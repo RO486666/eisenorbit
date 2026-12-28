@@ -119,8 +119,10 @@ func _run() -> State:
 	_enter(State.LOADING)
 	_http.download_file = DIR + "laden.tmp"
 	_http.body_size_limit = MAX_SIZE
+	_http.timeout = 900.0
 	r = await _fetch(_base + "spiel.pck" if _base != "" else "%sdownload/v%s/spiel.pck" % [RELEASES, new_version])
 	_http.download_file = ""
+	_http.timeout = 60.0
 	if r.is_empty() or not _genuine(DIR + "laden.tmp", next, m):
 		_drop("laden.tmp")
 		return State.IDLE
