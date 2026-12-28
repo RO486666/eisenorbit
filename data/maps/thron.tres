@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "thron"
+title = "Blutthron"
+size_name = "Riesig"
+about = "Fünf Relaisstationen und lange Wege für große Flotten."
+field_seed = 113
+field_size = Vector2(5150, 2650)
+ore_fields = 16
+ore_amount = 3600
+points = PackedInt32Array(2, 0, 3, 0, 2)
+tint = Color(0.85, 1, 1.1, 1)

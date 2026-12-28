@@ -74,7 +74,7 @@ func _ready() -> void:
 	m.set_shader_parameter("nebula", preload("res://assets/nebula.webp"))
 	m.set_shader_parameter("stars_far", preload("res://assets/stars_0.png"))
 	m.set_shader_parameter("stars_near", preload("res://assets/stars_1.png"))
-	m.set_shader_parameter("tint", cfg.sector.tint)
+	m.set_shader_parameter("tint", cfg.map.tint)
 	_space.material = m
 	back.add_child(_space)
 	add_child(back)

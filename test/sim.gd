@@ -12,9 +12,9 @@ func _init() -> void:
 	var worst := 0.0
 	var first := int(a[3]) if a.size() > 3 else 0
 	for g in range(first, first + n):
-		var sector := Catalog.SECTORS[(g * 5 + 3) % 14]
+		var map := Catalog.MAPS[g % Catalog.MAPS.size()]
 		var sim := BattleSim.new()
-		sim.setup({"sector": sector, "seed": 500 + g, "fleets": [[1, 1, 2], [1, 1, 2]]})
+		sim.setup({"map": map, "seed": 500 + g, "fleets": [[1, 1, 2], [1, 1, 2]]})
 		var ai := [AiCommander.new(sim, 0, g, l0, g), AiCommander.new(sim, 1, g + 1 + g / 3, l1, g + 9)]
 		var peak := 0
 		var shots := 0
@@ -40,7 +40,7 @@ func _init() -> void:
 		worst = maxf(worst, slow)
 		wins[sim.winner if sim.winner >= 0 else 2] += 1
 		lens.append(sim.time / 60.0)
-		print("%-14s %s gg %s  Sieger %2d  %5.1f min  max %3d Schiffe %3d Schüsse  %.2f ms/Schritt (max %.1f)  gebaut %s/%s verloren %s/%s  Erz %d/%d Stufen %s %s" % [sector.title, ai[0].p.title, ai[1].p.title, sim.winner, sim.time / 60.0, peak, shots, ms, slow, sim.teams[0].built, sim.teams[1].built, sim.teams[0].lost, sim.teams[1].lost, sim.teams[0].mined, sim.teams[1].mined, sim.teams[0].levels, sim.teams[1].levels])
+		print("%-14s %s gg %s  Sieger %2d  %5.1f min  max %3d Schiffe %3d Schüsse  %.2f ms/Schritt (max %.1f)  gebaut %s/%s verloren %s/%s  Erz %d/%d Stufen %s %s" % [map.title, ai[0].p.title, ai[1].p.title, sim.winner, sim.time / 60.0, peak, shots, ms, slow, sim.teams[0].built, sim.teams[1].built, sim.teams[0].lost, sim.teams[1].lost, sim.teams[0].mined, sim.teams[1].mined, sim.teams[0].levels, sim.teams[1].levels])
 		print("   ", kinds)
 		sim.dispose()
 	print("Blau/Rot/Zeit abgelaufen: ", wins, "  längster Schritt %.1f ms" % worst)

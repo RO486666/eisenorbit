@@ -49,9 +49,8 @@ var _grid := {}
 
 
 func setup(cfg: Dictionary) -> void:
-	var sector: SectorDef = cfg.sector
-	rng.seed = cfg.get("seed", sector.field_seed)
-	size = sector.field_size
+	var map: MapDef = cfg.map
+	size = map.field_size
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
 	shot_pos.resize(MAX_SHOTS)
 	shot_vel.resize(MAX_SHOTS)
@@ -61,6 +60,10 @@ func setup(cfg: Dictionary) -> void:
 	shot_team.resize(MAX_SHOTS)
 	shot_weapon.resize(MAX_SHOTS)
 	shot_target.resize(MAX_SHOTS)
+	# Das Feld hängt nur von der Karte ab, alles Weitere vom Gefecht.
+	rng.seed = map.field_seed
+	_build_field(map)
+	rng.seed = cfg.get("seed", map.field_seed)
 	for t in 2:
 		var ts := TeamState.new()
 		var mods: Dictionary = cfg.get("mods", [{}, {}])[t]
@@ -79,7 +82,6 @@ func setup(cfg: Dictionary) -> void:
 		ts.rally = Vector2(x + (520.0 if t == 0 else -520.0), size.y * 0.5)
 		for i in ts.drones_max():
 			_spawn_drone(t)
-	_build_field(sector)
 	var fleets: Array = cfg.get("fleets", [[], []])
 	for t in 2:
 		var list: Array[Unit] = []
@@ -103,22 +105,22 @@ func setup(cfg: Dictionary) -> void:
 	_update_sight()
 
 
-func _build_field(sector: SectorDef) -> void:
+func _build_field(map: MapDef) -> void:
 	var near := [Vector2(250, -640), Vector2(130, 560), Vector2(620, 700)]
 	for p: Vector2 in near:
-		_mirror_rock(Vector2(330 + p.x - 180, size.y * 0.5 + p.y), sector.ore_amount * 0.8)
-	var pairs := maxi(0, (sector.ore_fields - 6) / 2)
+		_mirror_rock(Vector2(330 + p.x - 180, size.y * 0.5 + p.y), map.ore_amount * 0.8)
+	var pairs := maxi(0, (map.ore_fields - 6) / 2)
 	var tries := 0
 	while pairs > 0 and tries < 400:
 		tries += 1
 		var p := Vector2(rng.randf_range(900, size.x * 0.5), rng.randf_range(180, size.y - 180))
 		if _free_spot(p, 330):
-			_mirror_rock(p, sector.ore_amount * 1.4)
+			_mirror_rock(p, map.ore_amount * 1.4)
 			pairs -= 1
-	var n := sector.points.size()
+	var n := map.points.size()
 	for i in n:
 		var cp := ControlPoint.new()
-		cp.kind = sector.points[i] as ControlPoint.Kind
+		cp.kind = map.points[i] as ControlPoint.Kind
 		var f := (i + 0.5) / n
 		var bend := 0.0 if n < 3 else (absf(f - 0.5) * 2.0) * (260.0 if i % 2 == 0 else -260.0)
 		cp.pos = Vector2(size.x * 0.5 + bend * (1.0 if i < n / 2.0 else -1.0), lerpf(240, size.y - 240, f))

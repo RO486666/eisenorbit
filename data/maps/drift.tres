@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "drift"
+title = "Drift"
+size_name = "Mittel"
+about = "Zwei Raffinerien und ein Dock in der Mitte. Gut zum Einsteigen."
+field_seed = 105
+field_size = Vector2(4450, 2350)
+ore_fields = 12
+ore_amount = 3600
+points = PackedInt32Array(0, 3, 0)
+tint = Color(0.85, 1.1, 0.95, 1)

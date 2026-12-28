@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "eisen"
+title = "Eisengürtel"
+size_name = "Mittel"
+about = "Viel Erz, bewacht von einer Geschützplattform."
+field_seed = 103
+field_size = Vector2(4450, 2350)
+ore_fields = 15
+ore_amount = 5200
+points = PackedInt32Array(0, 2, 0)
+tint = Color(1.15, 0.95, 0.8, 1)

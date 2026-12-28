@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "rand"
+title = "Randposten"
+size_name = "Klein"
+about = "Kurze Wege und wenig Erz. Hier zählt der schnelle Angriff."
+field_seed = 101
+field_size = Vector2(4100, 2200)
+ore_fields = 10
+ore_amount = 3600
+points = PackedInt32Array(0, 2)
+tint = Color(0.85, 1, 1.1, 1)

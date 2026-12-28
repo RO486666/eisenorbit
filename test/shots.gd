@@ -17,7 +17,7 @@ func _ready() -> void:
 
 func _battle(secs: float, fleets: Array, mods: Dictionary, sector := "anker") -> void:
 	var foe := mods.duplicate()
-	main.start_battle({"sector": Campaign.sector(sector), "seed": 7, "fleets": fleets, "mods": [mods, foe], "level": 1, "profile": 1, "title": "Test", "first_wave": 999 if what != "end" else 24})
+	main.start_battle({"map": Catalog.map(sector), "seed": 7, "fleets": fleets, "mods": [mods, foe], "level": 1, "profile": 1, "title": "Test", "first_wave": 999 if what != "end" else 24})
 	var v := main.battle
 	v.hud._tip_wait = 999.0
 	var ai := AiCommander.new(v.sim, 0, 1, 1, 3)
@@ -34,7 +34,6 @@ func _process(_d: float) -> void:
 	if n == 2:
 		match what:
 			"menu":
-				App_campaign()
 				main.show_menu()
 				for i in 30 * 26:
 					for a in main.battle.ais:
@@ -44,13 +43,10 @@ func _process(_d: float) -> void:
 			"end":
 				_battle(200.0, [[2, 2, 2, 0, 0, 0, 0, 0], [2, 2, 2, 0, 0, 0, 0, 0]], {}, "rand")
 				main.battle._finish(1)
-			"attack":
-				App_campaign()
-				App.campaign.pending = "anker"
-				App.campaign.pending_power = 2300.0
-				main.show_galaxy()
+			"setup":
+				main.show_setup()
 			"start":
-				main.start_battle({"sector": Campaign.sector("rand"), "seed": 7, "fleets": [[2, 2, 2, 0, 0, 0, 0, 0], [1, 1, 2, 0, 0, 0, 0, 0]], "level": 1, "title": "Test"})
+				main.start_battle({"map": Catalog.map("rand"), "seed": 7, "fleets": [[2, 2, 2, 0, 0, 0, 0, 0], [1, 1, 2, 0, 0, 0, 0, 0]], "level": 1, "title": "Test"})
 			"lines", "upgrades", "info":
 				var big := [3, 4, 9, 3, 5, 1, 2, 1]
 				_battle(1.0, [big, big], {"ore": 3000.0, "levels": PackedInt32Array([4, 3, 4, 2, 2, 5])})
@@ -73,19 +69,6 @@ func _process(_d: float) -> void:
 					v.sim.events.clear()
 				v.zoom = 0.62
 				v.cam_pos = mid
-			"galaxy", "fleet", "tech":
-				App_campaign()
-				main.show_galaxy()
-				main.screen.tab = {"galaxy": "system", "fleet": "fleet", "tech": "tech"}[what]
-				main.screen._build()
 	if n == (90 if what in ["fight", "menu"] else 40):
 		get_viewport().get_texture().get_image().save_png(out)
 		get_tree().quit()
-
-func App_campaign() -> void:
-	App.campaign = Campaign.start(1)
-	for s: String in ["saphir", "eisen", "anker"]:
-		App.campaign.owner[s] = 0
-	App.campaign.owner["krone"] = 1
-	App.campaign.credits = 780
-	App.campaign.news.push_front("Ankerplatz erobert.")

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "krone"
+title = "Krone"
+size_name = "Groß"
+about = "Zwei Plattformen riegeln oben und unten ab."
+field_seed = 109
+field_size = Vector2(4800, 2500)
+ore_fields = 14
+ore_amount = 3600
+points = PackedInt32Array(2, 0, 3, 2)
+tint = Color(1.15, 0.95, 0.8, 1)

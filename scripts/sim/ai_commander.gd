@@ -34,6 +34,7 @@ const LEVELS := [
 	{"title": "Leicht", "income": 0.65, "think": 2.6, "skills": false, "start": 60.0},
 	{"title": "Normal", "income": 0.95, "think": 1.4, "skills": true, "start": 20.0},
 	{"title": "Schwer", "income": 1.25, "think": 0.8, "skills": true, "start": 0.0},
+	{"title": "Extrem", "income": 1.55, "think": 0.5, "skills": true, "start": 0.0},
 ]
 
 var sim: BattleSim
@@ -58,7 +59,7 @@ func _init(s: BattleSim, t: int, profile: int, difficulty: int, seed_value := 1)
 	sim = s
 	team = t
 	p = profiles()[profile % 3]
-	level = clampi(difficulty, 0, 2)
+	level = clampi(difficulty, 0, LEVELS.size() - 1)
 	rng.seed = seed_value * 31 + t
 	sim.teams[t].income_factor = LEVELS[level].income
 

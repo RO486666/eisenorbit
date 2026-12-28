@@ -42,7 +42,7 @@ const TIPS := [
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
 	"Nimm die Relaisstationen in der Mitte ein. Sie bringen Erz und Energie.",
 	"Lange drücken und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
-	"Zerstöre die rote Werft, um das System zu erobern.",
+	"Zerstöre die rote Werft, um zu gewinnen.",
 ]
 
 
@@ -354,7 +354,7 @@ func pause() -> void:
 	pause_box = Dialog.make("Pause", view.cfg.get("title", ""), [
 		["Weiter", Kit.CYAN, _resume],
 		["Ton: an" if App.settings.sound else "Ton: aus", Kit.LINE, _toggle_sound],
-		["Rückzug aus dem Gefecht", Kit.GOLD, func() -> void:
+		["Aufgeben", Kit.GOLD, func() -> void:
 			_resume()
 			view.give_up()],
 	])

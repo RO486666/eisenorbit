@@ -32,22 +32,22 @@ const ABILITIES: Array[AbilityDef] = [
 	preload("res://data/abilities/jump.tres"),
 ]
 
-const SECTORS: Array[SectorDef] = [
-	preload("res://data/sectors/heim.tres"),
-	preload("res://data/sectors/rand.tres"),
-	preload("res://data/sectors/saphir.tres"),
-	preload("res://data/sectors/eisen.tres"),
-	preload("res://data/sectors/kessel.tres"),
-	preload("res://data/sectors/drift.tres"),
-	preload("res://data/sectors/anker.tres"),
-	preload("res://data/sectors/nebel.tres"),
-	preload("res://data/sectors/graben.tres"),
-	preload("res://data/sectors/krone.tres"),
-	preload("res://data/sectors/klinge.tres"),
-	preload("res://data/sectors/rost.tres"),
-	preload("res://data/sectors/asche.tres"),
-	preload("res://data/sectors/thron.tres"),
+const MAPS: Array[MapDef] = [
+	preload("res://data/maps/rand.tres"),
+	preload("res://data/maps/drift.tres"),
+	preload("res://data/maps/eisen.tres"),
+	preload("res://data/maps/kessel.tres"),
+	preload("res://data/maps/anker.tres"),
+	preload("res://data/maps/graben.tres"),
+	preload("res://data/maps/krone.tres"),
+	preload("res://data/maps/thron.tres"),
 ]
+
+static func map(id: String) -> MapDef:
+	for m in MAPS:
+		if m.id == id:
+			return m
+	return MAPS[0]
 
 static func ship_index(id: String) -> int:
 	for i in SHIPS.size():

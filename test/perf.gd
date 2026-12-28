@@ -6,7 +6,7 @@ func _ready() -> void:
 	var big := [10, 10, 14, 6, 6, 2, 2, 1]
 	var m := {"ore": 9000.0, "supply": 90, "levels": PackedInt32Array([4, 3, 4, 2, 2, 6])}
 	var v := BattleView.new()
-	v.cfg = {"sector": Campaign.sector("thron"), "seed": 3, "fleets": [big, big], "mods": [m, m.duplicate()], "level": 1, "first_wave": 999}
+	v.cfg = {"map": Catalog.map("thron"), "seed": 3, "fleets": [big, big], "mods": [m, m.duplicate()], "level": 1, "first_wave": 999}
 	add_child(v)
 	v.set_process(false)
 	var s := v.sim

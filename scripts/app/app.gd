@@ -1,30 +1,51 @@
 extends Node
-## Einstellungen, Spielstand und Abstände für Kamera-Aussparungen.
+## Einstellungen, Bilanz und Abstände für Kamera-Aussparungen.
 
-const SAVE := "user://feldzug.json"
 const SETTINGS := "user://einstellungen.json"
+const RECORDS := "user://bilanz.json"
 
-var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "level": 1}
-var campaign: Campaign
+var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true,
+	"map": "drift", "level": 1, "foe": 0, "fleet": 1, "ore": 1}
+## "karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
+var records := {}
 
 
 func _enter_tree() -> void:
 	var s := _read(SETTINGS)
 	for k: String in settings:
 		if s.has(k):
-			settings[k] = int(s[k]) if k == "level" else bool(s[k])
-	var c := _read(SAVE)
-	if not c.is_empty():
-		campaign = Campaign.from_dict(c)
+			settings[k] = type_convert(s[k], typeof(settings[k]))
+	records = _read(RECORDS)
+	for r: Dictionary in records.values():   # JSON kennt nur Kommazahlen
+		r.wins = int(r.wins)
+		r.losses = int(r.losses)
 
 
 func save_settings() -> void:
 	_write(SETTINGS, settings)
 
 
-func save_campaign() -> void:
-	if campaign != null:
-		_write(SAVE, campaign.to_dict())
+func record(map: String, level: int) -> Dictionary:
+	return records.get("%s|%d" % [map, level], {"wins": 0, "losses": 0, "best": 0.0})
+
+
+## Trägt ein Ergebnis ein. Liefert true bei neuer Bestzeit.
+func add_result(map: String, level: int, won: bool, secs: float) -> bool:
+	var r := record(map, level).duplicate()
+	r["wins" if won else "losses"] += 1
+	var fresh: bool = won and (r.best <= 0.0 or secs < r.best)
+	if fresh:
+		r.best = secs
+	records["%s|%d" % [map, level]] = r
+	_write(RECORDS, records)
+	return fresh
+
+
+func total(key: String) -> int:
+	var n := 0
+	for r: Dictionary in records.values():
+		n += int(r[key])
+	return n
 
 
 func _read(path: String) -> Dictionary:
