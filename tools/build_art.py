@@ -4,6 +4,8 @@
 Aufruf:  pip install cairosvg pillow numpy scipy && python3 tools/build_art.py
 Ergebnis: assets/atlas.png, assets/nebula.webp, assets/stars_*.png,
           assets/icon*.png und scripts/view/atlas.gd (Lage der Bilder im Atlas).
+Alle Schiffe sind in Blau gezeichnet, Rot entsteht im Shader durch Vertauschen der
+Farbkanäle (scripts/view/batch.gdshader). Grau bleibt dabei Grau.
 Alle Schiffe zeigen nach rechts (+x). Umrisse werden nur für die untere Hälfte
 angegeben und an der Längsachse gespiegelt.
 """
@@ -16,10 +18,13 @@ from scipy.ndimage import gaussian_filter
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 OUT.mkdir(exist_ok=True)
-ATLAS = 2048
+ATLAS_W, ATLAS_H = 4096, 2048
 
-BLUE = dict(dark="#06283a", hull="#0d5876", plate="#1579a0", hi="#2aa6d4", line="#4fd8ff", light="#d8f8ff", glow="#59e0ff")
-RED = dict(dark="#33060f", hull="#7f0f2a", plate="#ad1a3a", hi="#d93152", line="#ff5f78", light="#ffe0d0", glow="#ff7a4a")
+TEAM = dict(line="#4fd8ff", light="#d8f8ff", glow="#59e0ff")
+# Bauart je Fraktion, die Teamfarbe steckt in plate, hi, line und glow.
+UNION = dict(dark="#0a1c2a", hull="#566676", plate="#14749b", hi="#2aa6d4", **TEAM)
+DOMINAT = dict(dark="#0a0d13", hull="#2e343f", plate="#0f5f85", hi="#2796c4", **TEAM)
+VAEL = dict(dark="#10323f", hull="#9fb0b8", plate="#1b86ad", hi="#5cc4e6", **TEAM)
 
 
 def pts(p):
@@ -108,16 +113,16 @@ class Ship:
 
 S = {}
 
-# ---------------------------------------------------------------- Blau: kantig, industriell
-def blue():
-    p = BLUE
+# ---------------------------------------------------------------- Union: kantig, industriell
+def union():
+    p = UNION
     s = Ship(120, 96, p, 2)  # Jäger
     s.pair([(-34, 10), (-6, 9), (6, 38), (-16, 42), (-30, 30)], "plate")
     s.line(4, 38, 24, 38, "light", 3)
     s.full([(52, 0), (30, 7), (4, 12), (-34, 13), (-42, 6), (-42, 0)], "hull", greeble=6)
     s.full([(26, 0), (18, 5), (4, 5), (0, 0)], "light", None)
     s.nozzle(-42, 0, 16, 7)
-    S["b_fighter"] = s
+    S["u_fighter"] = s
 
     s = Ship(170, 104, p, 3)  # Korvette
     s.pair([(-52, 14), (4, 14), (18, 30), (4, 44), (-40, 44), (-58, 30)], "plate", greeble=6)
@@ -126,7 +131,7 @@ def blue():
     s.full([(44, 0), (36, 7), (12, 7), (6, 0)], "hi", "line", 1.6)
     s.turret(-18, 0, 8)
     s.nozzle(-60, 0, 18, 8); s.nozzle(-56, 34, 13, 7)
-    S["b_corvette"] = s
+    S["u_corvette"] = s
 
     s = Ship(256, 128, p, 4)  # Fregatte
     s.pair([(-84, 26), (30, 26), (52, 38), (40, 54), (-60, 54), (-92, 42)], "plate", greeble=12)
@@ -137,7 +142,7 @@ def blue():
     s.windows(-70, 40, 28, 7)
     s.turret(50, 0, 9); s.turret(-20, 42, 7)
     s.nozzle(-104, 13, 18, 9); s.nozzle(-92, 42, 12, 8)
-    S["b_frigate"] = s
+    S["u_frigate"] = s
 
     s = Ship(256, 144, p, 5)  # Raketenfregatte: zwei Rümpfe, offene Mitte
     s.pair([(-100, 26), (-60, 18), (40, 18), (66, 30), (100, 34), (108, 46), (84, 62), (-70, 62), (-104, 50)], "hull", greeble=20)
@@ -148,7 +153,7 @@ def blue():
     s.turret(4, 0, 8)
     s.windows(50, 90, 50, 7)
     s.nozzle(-102, 38, 18, 9); s.nozzle(-76, 0, 16, 8)
-    S["b_missile"] = s
+    S["u_missile"] = s
 
     s = Ship(384, 176, p, 6)  # Kreuzer
     s.pair([(-150, 34), (-70, 40), (60, 40), (96, 52), (70, 78), (-96, 78), (-150, 62)], "plate", greeble=20)
@@ -161,7 +166,7 @@ def blue():
     s.windows(-110, 90, 34, 7, 1.4)
     s.turret(56, 0, 11); s.turret(-12, 0, 11); s.turret(-20, 60, 9); s.turret(34, 60, 9)
     s.nozzle(-164, 14, 22, 11); s.nozzle(-150, 48, 20, 10)
-    S["b_cruiser"] = s
+    S["u_cruiser"] = s
 
     s = Ship(440, 232, p, 7)  # Träger: zwei Hangardecks
     s.pair([(-170, 44), (-120, 34), (110, 34), (160, 44), (196, 60), (196, 84), (150, 104), (-140, 104), (-180, 84)], "plate", greeble=30)
@@ -174,7 +179,7 @@ def blue():
     s.windows(-140, 120, 30, 7, 1.5)
     s.turret(106, 0, 10); s.turret(-90, 0, 10); s.turret(-150, 74, 8)
     s.nozzle(-196, 12, 20, 12); s.nozzle(-180, 62, 26, 11)
-    S["b_carrier"] = s
+    S["u_carrier"] = s
 
     s = Ship(512, 232, p, 8)  # Schlachtschiff
     s.pair([(-200, 44), (-150, 56), (40, 56), (76, 70), (52, 104), (-150, 104), (-206, 82)], "plate", greeble=34)
@@ -190,7 +195,7 @@ def blue():
         s.turret(x, 82, 12)
     s.turret(78, 0, 15); s.turret(150, 56, 11)
     s.nozzle(-222, 20, 30, 14); s.nozzle(-206, 64, 28, 12)
-    S["b_battleship"] = s
+    S["u_battleship"] = s
 
     s = Ship(720, 320, p, 9)  # Dreadnought mit Bugkanone
     s.pair([(-290, 60), (-220, 72), (70, 72), (120, 92), (90, 146), (-200, 146), (-300, 112)], "plate", greeble=56)
@@ -211,13 +216,13 @@ def blue():
         s.turret(x, 116, 15)
     s.turret(-190, 62, 11); s.turret(210, 72, 13); s.turret(70, 0, 15)
     s.nozzle(-316, 28, 42, 17); s.nozzle(-300, 86, 36, 15)
-    S["b_dreadnought"] = s
+    S["u_dreadnought"] = s
 
     s = Ship(72, 64, p, 10)  # Drohne
     s.pair([(-10, 10), (14, 12), (26, 22), (6, 22), (-14, 18)], "plate")
     s.full([(16, 0), (10, 10), (-16, 12), (-22, 0)], "hull", greeble=4)
     s.dot(4, 0, 4); s.nozzle(-20, 0, 10, 5)
-    S["b_drone"] = s
+    S["u_drone"] = s
 
     s = Ship(560, 640, p, 11)  # Werft: Halbmond, Öffnung nach rechts
     arc = lambda r, a: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
@@ -237,25 +242,49 @@ def blue():
     s.turret(-200, 0, 17); s.turret(-116, 170, 15)
     for y in (22, 60, 98):
         s.line(60, y, 130, y, "line", 3, .7); s.dot(136, y, 4, "glow")
-    S["b_station"] = s
+    S["u_station"] = s
+
+    s = Ship(320, 150, p, 12)  # Zerstörer: schlanker Rumpf mit Turmreihe
+    s.pair([(-124, 26), (-40, 30), (24, 30), (52, 42), (30, 60), (-96, 60), (-128, 48)], "plate", greeble=16)
+    s.full([(150, 0), (142, 11), (104, 18), (72, 30), (-96, 34), (-116, 22), (-138, 20), (-138, 0)], "hull", greeble=36)
+    s.pair([(94, 5), (138, 5), (134, 10), (102, 13)], "dark", "light", 1.2)
+    s.full([(20, 0), (12, 14), (-34, 15), (-46, 0)], "plate", "line", 1.7, 6)
+    s.line(-104, 9, -54, 9, "glow", 2.6, .9)
+    s.windows(-90, 66, 25, 7, 1.3)
+    s.turret(72, 0, 9); s.turret(42, 0, 9); s.turret(-72, 0, 9); s.turret(-30, 46, 8)
+    s.nozzle(-138, 10, 17, 10); s.nozzle(-126, 38, 16, 9)
+    S["u_destroyer"] = s
+
+    s = Ship(340, 300, p, 13)  # Bastion: Schildring um schweren Rumpf
+    s.pair([(-60, 40), (20, 40), (46, 92), (30, 120), (-50, 120), (-76, 92)], "plate", greeble=20)
+    ring = [(118 * math.cos(math.radians(a)), 118 * math.sin(math.radians(a))) for a in range(0, 360, 10)]
+    hole = [(98 * math.cos(math.radians(a)), 98 * math.sin(math.radians(a))) for a in range(360, -1, -10)]
+    s.poly(ring + ring[:1] + hole, "hull"); s.greeble(ring + ring[:1] + hole, 50); s.poly(ring, "none", "line", 2.4); s.poly(hole, "none", "line", 2)
+    for a in range(15, 360, 30):
+        s.dot(108 * math.cos(math.radians(a)), 108 * math.sin(math.radians(a)), 5, "glow", 1, False)
+    s.full([(160, 0), (146, 16), (90, 26), (60, 40), (-90, 44), (-120, 28), (-150, 24), (-150, 0)], "hull", greeble=40)
+    s.dot(0, 0, 30, "dark", 1, False, "line"); s.dot(0, 0, 19, "glow", 1, False); s.dot(0, 0, 9, "light", 1, False)
+    s.turret(84, 0, 10); s.turret(-74, 0, 10); s.windows(-110, 110, 34, 8, 1.4)
+    s.nozzle(-150, 12, 20, 11); s.nozzle(-72, 104, 18, 9)
+    S["u_special"] = s
 
 
-# ---------------------------------------------------------------- Rot: Klingen und Stacheln
-def red():
-    p = RED
+# ---------------------------------------------------------------- Dominat: Klingen und Stacheln
+def dominat():
+    p = DOMINAT
     s = Ship(120, 96, p, 22)
     s.pair([(-8, 6), (8, 16), (34, 40), (-4, 30), (-30, 40), (-22, 16)], "plate")
     s.full([(54, 0), (20, 8), (-6, 12), (-44, 8), (-32, 0)], "hull", greeble=6)
     s.full([(24, 0), (12, 5), (-2, 4), (-4, 0)], "light", None)
     s.nozzle(-34, 0, 11, 6)
-    S["r_fighter"] = s
+    S["d_fighter"] = s
 
     s = Ship(170, 104, p, 23)
     s.pair([(30, 12), (62, 34), (22, 30), (2, 48), (-10, 30), (-46, 46), (-36, 26), (-66, 24), (-44, 10)], "plate", greeble=8)
     s.full([(76, 0), (40, 10), (18, 18), (-40, 18), (-62, 8), (-54, 0)], "hull", greeble=12)
     s.full([(40, 0), (28, 7), (6, 7), (-2, 0)], "hi", "line", 1.6)
     s.turret(-20, 0, 8); s.nozzle(-56, 0, 13, 7)
-    S["r_corvette"] = s
+    S["d_corvette"] = s
 
     s = Ship(256, 128, p, 24)
     s.pair([(60, 16), (112, 40), (58, 38), (36, 58), (16, 40), (-20, 58), (-30, 40), (-78, 56), (-70, 36), (-112, 32), (-84, 14)], "plate", greeble=16)
@@ -264,7 +293,7 @@ def red():
     s.line(16, 5, 56, 5, "glow", 2.5)
     s.pair([(-20, 6), (-14, 18), (-54, 18), (-66, 8)], "hi", "line", 1.4)
     s.turret(78, 0, 8); s.turret(4, 30, 7); s.nozzle(-96, 0, 18, 9)
-    S["r_frigate"] = s
+    S["d_frigate"] = s
 
     s = Ship(256, 144, p, 25)
     s.pair([(-60, 14), (0, 22), (50, 26), (110, 56), (54, 50), (20, 66), (-10, 52), (-60, 66), (-58, 48), (-106, 50), (-86, 28)], "hull", greeble=20)
@@ -273,7 +302,7 @@ def red():
         s.pair([(x, 34), (x + 8, 35), (x + 8, 44), (x, 43)], "glow", "light", 1)
     s.full([(74, 0), (30, 12), (-50, 18), (-92, 10), (-80, 0)], "plate", greeble=10)
     s.turret(6, 0, 8); s.nozzle(-84, 0, 16, 8); s.nozzle(-88, 38, 12, 7)
-    S["r_missile"] = s
+    S["d_missile"] = s
 
     s = Ship(384, 176, p, 26)
     s.pair([(90, 22), (172, 60), (96, 54), (60, 82), (34, 58), (-20, 84), (-32, 60), (-100, 82), (-92, 56), (-168, 58), (-140, 34), (-120, 20)], "plate", greeble=26)
@@ -284,7 +313,7 @@ def red():
     s.windows(-100, 80, 38, 8, 1.4)
     s.turret(4, 0, 11); s.turret(132, 0, 8); s.turret(50, 50, 9); s.turret(-40, 52, 9)
     s.nozzle(-150, 0, 24, 11); s.nozzle(-150, 42, 13, 9)
-    S["r_cruiser"] = s
+    S["d_cruiser"] = s
 
     s = Ship(440, 232, p, 27)
     s.pair([(60, 30), (140, 44), (206, 96), (130, 82), (90, 112), (50, 90), (-20, 112), (-40, 92), (-120, 112), (-116, 88), (-196, 92), (-160, 60), (-150, 34)], "plate", greeble=36)
@@ -295,7 +324,7 @@ def red():
     s.full([(100, 0), (76, 20), (10, 26), (-30, 14), (-40, 0)], "plate", "line", 1.8, 10)
     s.full([(60, 0), (46, 9), (14, 9), (4, 0)], "light", None)
     s.turret(126, 0, 9); s.turret(-90, 0, 11); s.nozzle(-182, 0, 28, 12); s.nozzle(-168, 74, 18, 10)
-    S["r_carrier"] = s
+    S["d_carrier"] = s
 
     s = Ship(512, 232, p, 28)
     s.pair([(120, 30), (232, 84), (130, 74), (92, 110), (56, 80), (0, 112), (-20, 84), (-90, 112), (-100, 84), (-180, 108), (-160, 76), (-232, 76), (-190, 44), (-160, 26)], "plate", greeble=46)
@@ -309,7 +338,7 @@ def red():
     for x in (60, -30, -110):
         s.turret(x, 74, 12)
     s.nozzle(-208, 0, 34, 14); s.nozzle(-206, 56, 18, 11)
-    S["r_battleship"] = s
+    S["d_battleship"] = s
 
     s = Ship(720, 320, p, 29)
     s.pair([(170, 44), (330, 120), (190, 104), (150, 152), (100, 112), (20, 154), (0, 116), (-100, 154), (-116, 118), (-230, 150), (-206, 108), (-330, 112), (-270, 64), (-230, 40)], "plate", greeble=80)
@@ -326,13 +355,13 @@ def red():
     for x in (110, 10, -90):
         s.turret(x, 104, 15)
     s.nozzle(-294, 0, 46, 17); s.nozzle(-290, 80, 26, 14)
-    S["r_dreadnought"] = s
+    S["d_dreadnought"] = s
 
     s = Ship(72, 64, p, 30)
     s.pair([(-10, 6), (12, 12), (30, 26), (2, 20), (-18, 24)], "plate")
     s.full([(20, 0), (4, 9), (-18, 8), (-24, 0)], "hull", greeble=4)
     s.dot(2, 0, 4); s.nozzle(-20, 0, 9, 5)
-    S["r_drone"] = s
+    S["d_drone"] = s
 
     s = Ship(560, 640, p, 31)  # Station: Klingenkranz, Öffnung nach links wird im Spiel gedreht
     for k, (a, l) in enumerate(((66, 306), (92, 276), (118, 290), (146, 270))):
@@ -350,7 +379,153 @@ def red():
     s.full([(70, 0), (20, 30), (-60, 48), (-120, 34), (-140, 0)], "hull", "line", 2.2, 20)
     s.dot(-40, 0, 26, "dark", 1, False, "line"); s.dot(-40, 0, 16, "glow", 1, False); s.dot(-40, 0, 8, "light", 1, False)
     s.turret(-176, 0, 16); s.turret(70, 190, 17); s.turret(-96, 156, 15); s.turret(96, 0, 12)
-    S["r_station"] = s
+    S["d_station"] = s
+
+    s = Ship(320, 150, p, 32)
+    s.pair([(70, 18), (142, 52), (80, 46), (48, 68), (28, 46), (-30, 68), (-40, 46), (-104, 64), (-92, 42), (-144, 40), (-110, 18)], "plate", greeble=18)
+    s.full([(150, 0), (108, 14), (66, 30), (-70, 32), (-108, 18), (-136, 14), (-122, 0)], "hull", greeble=34)
+    s.full([(96, 0), (72, 13), (18, 16), (0, 0)], "dark", "line", 1.8)
+    s.line(20, 6, 74, 5, "glow", 2.6)
+    s.pair([(-10, 8), (-18, 23), (-66, 24), (-88, 9)], "hi", "line", 1.5, 4)
+    s.turret(106, 0, 8); s.turret(-34, 0, 9); s.turret(36, 40, 8); s.turret(-56, 42, 8)
+    s.nozzle(-124, 0, 20, 10); s.nozzle(-126, 30, 12, 8)
+    S["d_destroyer"] = s
+
+    s = Ship(340, 220, p, 33)  # Sturmbock: zwei Rammklingen um die Plasmakanone
+    s.pair([(-90, 30), (10, 34), (60, 44), (164, 30), (110, 66), (40, 78), (56, 100), (-20, 84), (-60, 104), (-70, 80), (-150, 84), (-120, 52)], "plate", greeble=34)
+    s.pair([(30, 50), (140, 38), (100, 58), (40, 66)], "hi", "light", 2)
+    s.full([(96, 0), (70, 26), (20, 42), (-90, 44), (-126, 26), (-156, 20), (-140, 0)], "hull", greeble=44)
+    s.full([(130, 0), (128, 10), (20, 15), (6, 0)], "dark", "light", 2)
+    s.line(20, 0, 124, 0, "glow", 8, 1, False); s.line(20, 0, 124, 0, "light", 3, 1, False)
+    s.pair([(-20, 10), (-30, 32), (-90, 32), (-112, 12)], "dark", "line", 1.8)
+    s.line(-98, 20, -36, 20, "glow", 4)
+    s.turret(-4, 26, 9); s.turret(-60, 62, 10)
+    s.nozzle(-142, 0, 28, 12); s.nozzle(-134, 62, 18, 10)
+    S["d_special"] = s
+
+
+# ---------------------------------------------------------------- Vael: gewachsen, weich, Sicheln
+def smooth(p, n=7):
+    """Weicher offener Zug durch alle Punkte (Catmull-Rom)."""
+    q = [p[0]] + p + [p[-1]]
+    out = []
+    for i in range(1, len(q) - 2):
+        a, b, c, d = q[i - 1], q[i], q[i + 1], q[i + 2]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) for j in (0, 1)))
+    return out + [p[-1]]
+
+
+def vael():
+    p = VAEL
+
+    def sickle(s, x, y, l, w, bend, fill="plate", tip=1.0):
+        """Sichelflügel: wächst bei x,y aus dem Rumpf und biegt nach vorn (bend>0) oder hinten."""
+        outer = smooth([(x - l * .30, y), (x - l * .22, y + w * .62), (x + bend * .35, y + w * .98), (x + bend, y + w * tip)])
+        inner = smooth([(x + bend, y + w * tip), (x + bend * .30 + l * .10, y + w * .70), (x + l * .20, y + w * .30), (x + l * .34, y)])
+        s.pair(outer + inner, fill, "line", 1.8, 5)
+
+    def body(s, l, w, nose=.25, ribs=5, eye=.0, r=None):
+        half = smooth([(l * .5, 0), (l * (.5 - nose * .4), w * .20), (l * .12, w * .46), (-l * .18, w * .5), (-l * .40, w * .26), (-l * .5, 0)])
+        s.full(half, "hull", "line", 2, 10)
+        core = smooth([(l * .34, 0), (l * .10, w * .20), (-l * .16, w * .24), (-l * .36, 0)])
+        s.full(core, "plate", "line", 1.5)
+        for i in range(ribs):
+            x = -l * .30 + i * l * .52 / max(1, ribs - 1)
+            s.line(x, w * .16, x - l * .035, w * .38, "dark", max(1.4, w * .035), .75)
+        r = r or w * .15
+        s.dot(l * eye, 0, r * 1.5, "dark", 1, False, "line"); s.dot(l * eye, 0, r, "glow", 1, False); s.dot(l * eye, 0, r * .5, "light", 1, False)
+
+    def pods(s, pp, r):
+        for x, y in pp:
+            s.dot(x, y, r * 1.5, "dark", 1, True, "line"); s.dot(x, y, r, "glow"); s.dot(x + r * .3, y, r * .45, "light")
+
+    s = Ship(120, 96, p, 42); sickle(s, -4, 7, 44, 36, 34); body(s, 88, 28, ribs=3, eye=.05); s.nozzle(-40, 0, 9, 5); S["v_fighter"] = s
+    s = Ship(170, 104, p, 43); sickle(s, -34, 10, 54, 38, -28, "hull"); sickle(s, 14, 9, 52, 40, 34); body(s, 146, 38, ribs=4, eye=.08); s.nozzle(-68, 0, 12, 6); S["v_corvette"] = s
+    s = Ship(256, 128, p, 44); sickle(s, -66, 16, 70, 40, -34, "hull"); sickle(s, 0, 20, 88, 42, 46); body(s, 230, 56, ribs=6, eye=.12); pods(s, [(-30, 38)], 5); s.nozzle(-110, 0, 18, 8); S["v_frigate"] = s
+    s = Ship(256, 144, p, 45); sickle(s, 30, 16, 80, 52, 62); sickle(s, -50, 18, 80, 52, -50); body(s, 190, 52, ribs=5, eye=-.1); pods(s, [(-20, 34), (4, 36), (-42, 34)], 6); s.nozzle(-92, 0, 16, 8); S["v_missile"] = s
+    s = Ship(320, 150, p, 46); sickle(s, -84, 18, 84, 46, -44, "hull"); sickle(s, -10, 24, 92, 48, 40); sickle(s, 60, 14, 60, 34, 46, "hi"); body(s, 290, 62, ribs=8, eye=.14); pods(s, [(-46, 40), (-14, 46)], 6); s.nozzle(-138, 0, 20, 9); S["v_destroyer"] = s
+    s = Ship(384, 176, p, 47); sickle(s, -104, 24, 104, 56, -54, "hull"); sickle(s, -20, 32, 120, 52, 56); sickle(s, 78, 18, 74, 44, 58, "hi"); body(s, 346, 86, ribs=9, eye=.10); pods(s, [(-70, 48), (-34, 56), (4, 56)], 7); s.nozzle(-164, 0, 26, 11); S["v_cruiser"] = s
+    s = Ship(400, 240, p, 48)  # Phantom: flacher Rochen
+    s.pair(smooth([(150, 6), (90, 40), (20, 96), (-70, 116), (-150, 108), (-100, 74), (-90, 40), (-150, 8)]), "plate", "line", 2.2, 26)
+    s.pair(smooth([(70, 24), (10, 70), (-70, 92), (-70, 60), (-40, 26)]), "dark", "line", 1.6)
+    body(s, 370, 58, ribs=9, eye=.22); pods(s, [(-60, 74), (-24, 66), (10, 50)], 6)
+    s.line(110, 0, 178, 0, "glow", 6, 1, False); s.line(110, 0, 178, 0, "light", 2, 1, False); s.nozzle(-178, 0, 18, 10); S["v_special"] = s
+    s = Ship(440, 232, p, 49); sickle(s, -110, 40, 150, 70, -80, "hull"); sickle(s, 20, 46, 170, 66, 96); sickle(s, 120, 24, 70, 48, 70, "hi"); body(s, 390, 136, .3, 10, -.05)
+    pods(s, [(-120, 50), (-84, 60), (-46, 66), (-8, 66), (30, 60), (66, 48)], 9); s.nozzle(-186, 0, 34, 13); S["v_carrier"] = s
+    s = Ship(512, 232, p, 50); sickle(s, -150, 30, 130, 78, -72, "hull"); sickle(s, -40, 44, 160, 70, 70); sickle(s, 70, 38, 120, 66, 84); sickle(s, 160, 18, 70, 44, 70, "hi"); body(s, 476, 122, ribs=12, eye=.12)
+    pods(s, [(-100, 68), (-56, 76), (-10, 78), (36, 72)], 9); s.nozzle(-226, 0, 36, 14); S["v_battleship"] = s
+    s = Ship(720, 320, p, 51); sickle(s, -220, 44, 180, 106, -100, "hull"); sickle(s, -90, 62, 210, 94, 70); sickle(s, 50, 62, 190, 92, 110); sickle(s, 190, 34, 120, 70, 130, "hi"); body(s, 680, 172, ribs=16, eye=.08, r=28)
+    s.line(110, 0, 336, 0, "glow", 8, 1, False); s.line(110, 0, 336, 0, "light", 3, 1, False)
+    pods(s, [(-170, 88), (-120, 100), (-60, 106), (0, 106), (60, 98), (120, 82)], 11); s.nozzle(-326, 0, 48, 17); S["v_dreadnought"] = s
+    s = Ship(72, 64, p, 52); sickle(s, 4, 6, 26, 20, 18); body(s, 46, 24, ribs=0, eye=0, r=4); S["v_drone"] = s
+    s = Ship(560, 640, p, 53)  # Station: Blüte mit zwei großen Sicheln
+    for k, a in enumerate((58, 84, 110, 136, 160)):
+        t = math.radians(a); c, q = math.cos(t), math.sin(t); l = (300, 262, 280, 250, 262)[k]
+        petal = smooth([(96, -30), (l * .62, -44), (l * .92, -20), (l, 6)]) + smooth([(l, 6), (l * .80, 34), (l * .5, 40), (96, 30)])
+        s.pair([(x * c - y * q, x * q + y * c) for x, y in petal], "plate" if k % 2 else "hull", "line", 3, 12)
+        for d in (150, 190, 226):
+            s.dot(d * c, d * q, 7, "glow", .95)
+    s.full(smooth([(170, 0), (120, 70), (20, 132), (-100, 120), (-190, 60), (-240, 0)]), "hull", "line", 3, 60)
+    s.full(smooth([(110, 0), (60, 56), (-40, 84), (-130, 50), (-170, 0)]), "plate", "line", 2.4, 20)
+    for x in range(-150, 100, 26):
+        s.line(x, 70 - abs(x + 30) * .3, x - 12, 100 - abs(x + 30) * .3, "dark", 5, .7)
+    s.dot(-30, 0, 44, "dark", 1, False, "line"); s.dot(-30, 0, 30, "glow", 1, False); s.dot(-30, 0, 15, "light", 1, False)
+    s.turret(120, 0, 13); s.turret(-190, 0, 15); s.turret(70, 100, 14); s.turret(-110, 96, 14)
+    S["v_station"] = s
+
+
+# ---------------------------------------------------------------- Verteidigungstürme
+def towers():
+    p = UNION
+    s = Ship(150, 150, p, 70)
+    oct_ = lambda r, o=22.5: [(r * math.cos(math.radians(a + o)), r * math.sin(math.radians(a + o))) for a in range(0, 360, 45)]
+    for a in range(0, 360, 90):
+        t = math.radians(a + 45); c, q = math.cos(t), math.sin(t)
+        s.poly([(x * c - y * q, x * q + y * c) for x, y in [(40, -15), (68, -10), (68, 10), (40, 15)]], "plate", "line", 2.2)
+    s.poly(oct_(52), "hull"); s.greeble(oct_(52), 26); s.poly(oct_(52), "none", "line", 2.6); s.poly(oct_(36), "dark", "line", 2)
+    for a in range(0, 360, 45):
+        s.dot(44 * math.cos(math.radians(a)), 44 * math.sin(math.radians(a)), 2.6, "glow", 1, False)
+    S["tw_base"] = s
+    s = Ship(120, 80, p, 71)  # Flakturm: vier kurze Rohre
+    for y in (-15, -6, 6, 15):
+        s.poly([(8, y - 2.6), (44, y - 2.6), (44, y + 2.6), (8, y + 2.6)], "light", "dark", 1)
+    s.full([(18, 0), (18, 20), (-16, 22), (-24, 12), (-24, 0)], "plate", "line", 2, 5); s.dot(-6, 0, 7, "glow", 1, False)
+    S["tw_flak"] = s
+    s = Ship(120, 80, p, 72)  # Plasmaturm: zwei schwere Rohre
+    for y in (-11, 11):
+        s.poly([(8, y - 6), (54, y - 4), (54, y + 4), (8, y + 6)], "hull", "line", 1.8); s.line(16, y, 50, y, "glow", 3, 1, False)
+    s.full([(18, 0), (12, 24), (-20, 26), (-32, 14), (-32, 0)], "plate", "line", 2.2, 6); s.dot(-8, 0, 10, "dark", 1, False, "line"); s.dot(-8, 0, 6, "glow", 1, False)
+    S["tw_plasma"] = s
+    s = Ship(130, 90, p, 73)  # Raketenturm: zwei Magazine
+    s.full([(10, 0), (6, 14), (-24, 14), (-34, 0)], "hull", "line", 2)
+    s.pair([(-26, 10), (32, 10), (32, 36), (-26, 36)], "plate", "line", 2.2, 5)
+    for y in (17, 29):
+        for x in (4, 20):
+            s.dot(x, y, 4.6, "dark", 1, True, "line"); s.dot(x + 1, y, 2.2, "light")
+    S["tw_rocket"] = s
+
+
+def shade(im, light=(-.35, -.75), seed=0):
+    """Gibt flachen Zeichnungen Volumen: Wölbung am Rand, Plattenkanten, Glanz und Gebrauchsspuren."""
+    a = np.asarray(im, np.float32) / 255
+    rgb, al = a[..., :3], a[..., 3]
+    lum = rgb @ np.array([.3, .5, .2], np.float32)
+    size = max(im.size)
+    dome = sum(gaussian_filter(al, size * k) * w for k, w in ((.012, .5), (.03, .9), (.07, 1.2)))
+    h = dome * size * .055 + gaussian_filter(lum * al, .8) * 2.2
+    gy, gx = np.gradient(h)
+    n = np.dstack([-gx, -gy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    l = np.array([light[0], light[1], .62]); l /= np.linalg.norm(l)
+    d = np.clip(n @ l, 0, 1)
+    spec = np.clip(n @ (l + np.array([0, 0, 1])) / np.linalg.norm(l + np.array([0, 0, 1])), 0, 1) ** 26
+    wear = gaussian_filter(np.random.default_rng(seed + 1).standard_normal(lum.shape), (1.2, 5)); wear /= wear.std()
+    glow = np.clip((lum - .62) * 4, 0, 1)
+    k = (.42 + .95 * d) * (1 + .045 * wear)
+    out = rgb * (k + (1 - k) * glow)[..., None] + (spec * .30 * (1 - glow))[..., None] * (.6 + .4 * rgb)
+    out = np.clip(out, 0, 1)
+    return Image.fromarray((np.dstack([out, al]) * 255 + .5).astype(np.uint8))
 
 
 # ---------------------------------------------------------------- Neutral, Effekte, Symbole
@@ -379,6 +554,24 @@ def noise(n, octaves, seed, base=4):
     return np.clip((out - lo) / (hi - lo), 0, 1)
 
 
+def fire(I):
+    """Feuerball in 16 Bildern: weißer Kern, aufreißende Flammen, dunkler Rauch."""
+    n, a, b = 144, noise(288, 6, 91, 5), noise(288, 6, 92, 5)
+    x, y = grid(n); r = np.hypot(x, y); ang = np.arctan2(y, x)
+    for f in range(16):
+        t = f / 15
+        size = .34 + .60 * (1 - (1 - t) ** 2.6)
+        zoom = 1.0 / (.55 + size * .75)
+        u = lambda q, o: q[((y * zoom * 70 + 144 + o) % 288).astype(int), ((x * zoom * 70 + 144 - o) % 288).astype(int)]
+        edge = r / size + (u(a, f * 2) - .5) * (.55 + .5 * t)
+        body = np.clip((1 - edge) * (5 - 2.2 * t), 0, 1)
+        heat = np.clip((1.18 - edge * .8) * (1.25 - 1.25 * t ** .8) + (u(b, -f * 3) - .5) * .9, 0, 1.3)
+        holes = np.clip((u(b, f * 4) - .15 - .75 * t ** 1.5) * 5, 0, 1)
+        col = np.stack([np.clip(.10 + heat * 2.1, 0, 1), np.clip(.07 + (heat - .28) * 1.75, .05, 1), np.clip(.07 + (heat - .70) * 1.9, .045, 1)], 2)
+        al = body * (holes if t > .25 else np.maximum(holes, 1 - t * 4)) * np.clip((1 - t) * 3.2, 0, 1)
+        I[f"fire{f:02d}"] = Image.fromarray((np.dstack([col, np.clip(al, 0, 1)]) * 255).astype(np.uint8))
+
+
 def effects():
     I = {}
     x, y = grid(128); r = np.hypot(x, y)
@@ -402,9 +595,16 @@ def effects():
     I["spark"] = white(np.clip(1 - np.abs(y) * 9 - np.abs(x) * .9, 0, 1) + np.clip(1 - np.abs(x) * 9 - np.abs(y) * .9, 0, 1))
     I["white"] = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
     # Rakete, Trümmer
-    for t, pal in (("b", BLUE), ("r", RED)):
-        s = Ship(48, 24, pal); s.pair([(-18, 2), (-6, 2), (-16, 9)], "hi", None); s.full([(20, 0), (10, 4), (-16, 4), (-16, 0)], "light", "line", 1.5); I[t + "_rocket"] = s.img()
-        s = Ship(48, 48, pal, 5); s.poly([(-16, -6), (-2, -16), (14, -8), (8, 4), (16, 12), (-4, 14), (-10, 4)], "hull", "line", 2); I[t + "_debris"] = s.img()
+    s = Ship(48, 24, UNION); s.pair([(-18, 2), (-6, 2), (-16, 9)], "hi", None); s.full([(20, 0), (10, 4), (-16, 4), (-16, 0)], "light", "line", 1.5); I["rocket"] = s.img()
+    for k in range(3):
+        g = random.Random(80 + k); s = Ship(72, 72, dict(dark="#101318", hull="#4b525d", plate="#646c78", hi="#7d8692", line="#9aa4b0", light="#c8d0d8", glow="#ff9a3c"), 5 + k)
+        o = [((26 + g.uniform(-15, 6)) * math.cos(i / 9 * math.tau), (20 + g.uniform(-12, 6)) * math.sin(i / 9 * math.tau)) for i in range(9)]
+        s.poly(o, "hull"); s.greeble(o, 9); s.poly(o, "none", "dark", 2); I[f"debris{k}"] = shade(s.img(), seed=k)
+    fire(I)
+    for k in range(2):   # weiche Wolken für Nebelfelder
+        x, y = grid(256); r = np.hypot(x, y); q = noise(256, 6, 300 + k, 3)
+        I[f"cloud{k}"] = white(np.clip(1 - r * 1.02, 0, 1) ** .8 * np.clip(q * 1.5 - .25, 0, 1))
+    n = noise(128, 5, 77); I["grime"] = Image.fromarray(np.dstack([(n * 255).astype(np.uint8)] * 3 + [np.full((128, 128), 255, np.uint8)]))
     # Asteroiden und Erz
     for k in range(3):
         rng = random.Random(40 + k); s = Ship(160, 160, dict(dark="#15161b", hull="#33343d", plate="#454651", hi="#5a5b66", line="#7d7f8c", light="#a5a7b3", glow="#ff9a3c"), 50 + k)
@@ -417,7 +617,15 @@ def effects():
             cx, cy = rng.uniform(-32, 32), rng.uniform(-32, 32); q = rng.uniform(5, 10)
             s.poly([(cx, cy - q * 1.4), (cx + q * .7, cy), (cx, cy + q), (cx - q * .7, cy)], "#ff7a26", "#ffd08a", 1.4)
         s.poly(o, "none", "line", 2)
-        I[f"rock{k}"] = s.img()
+        I[f"rock{k}"] = shade(s.img(), seed=k)
+    for k in range(3):
+        rng = random.Random(60 + k); s = Ship(120, 120, dict(dark="#17181d", hull="#3a3c46", plate="#4b4d59", hi="#5f616d", line="#20222a", light="#a5a7b3", glow="#ffffff"), 90 + k)
+        o = [((44 + rng.uniform(-14, 12)) * math.cos(i / 10 * math.tau), (38 + rng.uniform(-12, 12)) * math.sin(i / 10 * math.tau)) for i in range(10)]
+        s.poly(o, "hull"); s.greeble(o, 10)
+        for _ in range(4):
+            cx, cy, cr = rng.uniform(-22, 22), rng.uniform(-20, 20), rng.uniform(4, 10)
+            s.dot(cx, cy, cr, "dark", .7, False); s.dot(cx + 1.5, cy + 2, cr * .72, "plate", .9, False)
+        I[f"stone{k}"] = shade(s.img(), seed=20 + k)
     ore = dict(dark="#7a2606", hull="#d84a12", plate="#ff7a26", hi="#ffa24d", line="#ffd29a", light="#fff0d8", glow="#ff9a3c")
     s = Ship(96, 96, ore)
     s.poly([(-6, -40), (12, -18), (6, 34), (-16, 34), (-22, -14)], "hull", "line", 2.5); s.poly([(-6, -40), (12, -18), (0, 34), (-4, 34), (-6, -12)], "plate")
@@ -435,7 +643,7 @@ def effects():
     o = [(46 * math.cos(i / 6 * math.tau), 46 * math.sin(i / 6 * math.tau)) for i in range(6)]
     s.poly(o, "hull"); s.greeble(o, 14); s.poly(o, "none", "line", 3)
     s.dot(0, 0, 24, "dark", 1, False, "line"); s.dot(0, 0, 13, "light", 1, False)
-    I["relay"] = s.img()
+    I["relay"] = shade(s.img())
     icons(I)
     return I
 
@@ -479,6 +687,14 @@ def icons(I):
         "swords": f'<path {L} d="M18 18 L70 70 M78 18 L26 70"/>',
         "supply": f'<path {L} d="M14 34 L48 16 L82 34 V66 L48 84 L14 66 Z M14 34 L48 52 L82 34 M48 52 V84"/>',
         "flag": f'<path {L} d="M26 12 V86"/><path {F} d="M26 14 H78 L64 32 L78 50 H26 Z"/>',
+        "tower": f'<path {L} d="M20 84 H76 L68 62 H28 Z M30 62 V44 H60 V62 M60 48 H86 M60 56 H86"/><circle {F} cx="45" cy="30" r="8"/>',
+        "grid": f'<path {L} d="M14 14 H82 V82 H14 Z M37 14 V82 M60 14 V82 M14 37 H82 M14 60 H82"/><path {F} d="M37 37 h23 v23 h-23 Z M14 60 h23 v22 h-23 Z"/>',
+        "crown": f'<path {L} d="M14 72 L10 28 L32 48 L48 18 L64 48 L86 28 L82 72 Z M18 84 H78"/>',
+        "cut": f'<path {L} d="M12 48 H34 M62 48 H84 M40 34 L56 62 M56 34 L40 62"/>',
+        "ship": f'<path {F} d="M86 48 L56 58 L44 78 L30 78 L36 58 L14 62 L14 34 L36 38 L30 18 L44 18 L56 38 Z"/>',
+        "em_union": f'<path {L} d="M48 8 L82 28 V68 L48 88 L14 68 V28 Z M48 28 L65 38 V58 L48 68 L31 58 V38 Z"/><circle {F} cx="48" cy="48" r="7"/>',
+        "em_dominat": f'<path {F} d="M48 6 L60 44 L90 30 L66 58 L74 90 L48 70 L22 90 L30 58 L6 30 L36 44 Z"/>',
+        "em_vael": f'<path {L} d="M70 14 Q24 20 24 52 Q26 80 58 84 Q38 70 40 50 Q44 28 70 14 Z"/><circle {F} cx="64" cy="50" r="9"/>',
         "gear": f'<circle {L} cx="48" cy="48" r="16"/><path {W} d="M48 10 V20 M48 76 V86 M10 48 H20 M76 48 H86 M21 21 L28 28 M68 68 L75 75 M75 21 L68 28 M28 68 L21 75"/>',
     }
     for k, v in d.items():
@@ -487,13 +703,13 @@ def icons(I):
 
 
 def pack(images):
-    at = Image.new("RGBA", (ATLAS, ATLAS))
+    at = Image.new("RGBA", (ATLAS_W, ATLAS_H))
     x = y = row = 0
     pad, rects = 6, {}
     for k, im in sorted(images.items(), key=lambda t: (-t[1].height, t[0])):
-        if x + im.width + pad > ATLAS:
+        if x + im.width + pad > ATLAS_W:
             x, y, row = 0, y + row, 0
-        if y + im.height + pad > ATLAS:
+        if y + im.height + pad > ATLAS_H:
             raise SystemExit("Atlas voll")
         at.paste(im, (x + pad // 2, y + pad // 2))
         rects[k] = (x + pad // 2, y + pad // 2, im.width, im.height)
@@ -502,7 +718,7 @@ def pack(images):
     print("Atlas bis Zeile", y + row, "Bilder", len(rects))
     at.save(OUT / "atlas.png")
     keys = sorted(rects)
-    gd = ["class_name Atlas", "## Erzeugt von tools/build_art.py. Nicht von Hand ändern.", "", 'const TEX := preload("res://assets/atlas.png")', f"const SIZE := {ATLAS}.0", ""]
+    gd = ["class_name Atlas", "## Erzeugt von tools/build_art.py. Nicht von Hand ändern.", "", 'const TEX := preload("res://assets/atlas.png")', f"const SIZE := Vector2({ATLAS_W}, {ATLAS_H})", ""]
     gd += [f"const {k.upper()} := {i}" for i, k in enumerate(keys)]
     gd += ["", "const RECTS: Array[Rect2] = ["] + [f"\tRect2({a}, {b}, {c}, {d})," for a, b, c, d in (rects[k] for k in keys)] + ["]", "", "const NAMES := {"]
     gd += [f'\t"{k}": {i},' for i, k in enumerate(keys)] + ["}", ""]
@@ -512,17 +728,18 @@ def pack(images):
 
 def background():
     n = 1024
-    a, b, c = noise(n, 7, 11, 3), noise(n, 7, 23, 3), noise(n, 6, 37, 2)
-    base = np.zeros((n, n, 3))
-    base += np.array([5, 7, 13])
-    cloud = np.clip(a * 1.6 - .75, 0, 1) ** 1.5
-    warm = np.clip(b * 1.7 - .85, 0, 1) ** 1.5
-    lane = np.clip(1.35 - c * 1.3, 0, 1)
-    base += cloud[..., None] * lane[..., None] * np.array([26, 60, 92])
-    base += warm[..., None] * lane[..., None] * np.array([84, 62, 30])
-    base += (cloud * warm)[..., None] * np.array([90, 40, 90])
+    a, b, c, d = noise(n, 8, 11, 3), noise(n, 8, 23, 3), noise(n, 7, 37, 2), noise(n, 8, 51, 6)
+    cloud = np.clip(a * 1.7 - .62, 0, 1) ** 1.4
+    warm = np.clip(b * 1.8 - .85, 0, 1) ** 1.5
+    lane = np.clip(1.25 - c * 1.25, 0, 1) * (1 - np.clip((d - .55) * 3.2, 0, .8))   # dunkle Staubbahnen
+    ridge = np.clip(1 - np.abs(d - .5) * 9, 0, 1) ** 2 * cloud                       # helle Fäden
+    base = np.zeros((n, n, 3)) + np.array([5, 7, 14])
+    base += (cloud * lane)[..., None] * np.array([34, 74, 112])
+    base += (warm * lane)[..., None] * np.array([112, 66, 40])
+    base += (cloud * warm)[..., None] * np.array([110, 48, 120])
+    base += ridge[..., None] * np.array([46, 70, 92])
     base += np.random.default_rng(1).uniform(-1, 1, base.shape)
-    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(OUT / "nebula.webp", quality=92)
+    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(OUT / "nebula.webp", quality=90)
     for i, (cnt, big) in enumerate(((420, 0), (150, 9))):
         m = 1024; rng = np.random.default_rng(70 + i)
         im = np.zeros((m, m, 3), np.float32)
@@ -542,6 +759,60 @@ def background():
         Image.fromarray((np.dstack([im / np.maximum(al, 1e-4), al]) * 255).astype(np.uint8)).save(OUT / f"stars_{i}.png")
 
 
+def planets():
+    """Vier Himmelskörper für den Hintergrund, beleuchtet von links oben."""
+    N = 900
+    x, y = grid(N); R = .74
+    px, py = x / R, y / R; rr = np.hypot(px, py)
+    z = np.sqrt(np.clip(1 - rr ** 2, 0, 1))
+    lon, lat = np.arctan2(px, z + 1e-6), np.arcsin(np.clip(py, -1, 1))
+    def tex(q, sx=1.0, sy=1.0, off=0):
+        m = q.shape[0]
+        u, v = (lon / math.pi * m * .5 * sx + off) % m, (lat / math.pi * m * .5 * sy + off * .7) % m
+        u0, v0 = u.astype(int), v.astype(int); fu, fv = u - u0, v - v0
+        g = lambda i, j: q[(v0 + j) % m, (u0 + i) % m]
+        return (g(0, 0) * (1 - fu) + g(1, 0) * fu) * (1 - fv) + (g(0, 1) * (1 - fu) + g(1, 1) * fu) * fv
+    A, B, C = noise(1024, 8, 201, 4), noise(1024, 8, 202, 5), noise(1024, 7, 203, 3)
+    ramp = lambda v, ks, cs: np.stack([np.interp(v, ks, [c[i] for c in cs]) for i in range(3)], 2)
+    a, b, c = tex(A), tex(B, off=100), tex(C, off=300)
+    warp = tex(A, .5, 5, 40) * .16 + tex(B, 1.4, 6, 9) * .05
+    band = (np.sin((lat * 9 + warp * 16)) * .5 + .5) * .75 + tex(C, .4, 7) * .25
+    vein = np.abs(a - .5) * 1.3 + np.abs(b - .5) * .7 + np.clip(.45 - c, 0, 1) * .5
+    kinds = {
+        "terra": (ramp(a, [0, .47, .5, .53, .66, .82, 1], [(5, 18, 42), (12, 46, 84), (30, 84, 110), (96, 92, 62), (62, 84, 48), (96, 86, 70), (190, 196, 200)]), (90, 170, 255), .9),
+        "gas": (ramp(band, [0, .3, .5, .7, 1], [(92, 52, 34), (168, 108, 66), (214, 170, 122), (150, 92, 64), (232, 204, 164)]), (255, 190, 130), .6),
+        "lava": (ramp(vein, [0, .05, .11, .18, .3, 1], [(255, 208, 90), (255, 120, 24), (150, 34, 8), (44, 20, 20), (32, 26, 30), (74, 64, 66)]), (255, 110, 50), .8),
+        "ice": (ramp(a * .6 + b * .4, [0, .4, .5, .6, 1], [(46, 86, 116), (104, 150, 176), (164, 198, 212), (206, 226, 232), (246, 250, 252)]), (150, 220, 255), .8),
+    }
+    gy, gx = np.gradient(gaussian_filter(a, 1.2)); bump = np.clip((gx + gy) * 16, -.5, .5)
+    L = np.array([-.62, -.50, .60]); L /= np.linalg.norm(L)
+    for k, (col, atm, haze) in kinds.items():
+        col = col / 255
+        dif = np.clip(px * L[0] + py * L[1] + z * L[2] - (0 if k == "gas" else bump * .8), 0, 1)
+        lit = dif ** .85 * 1.15
+        if k == "terra":
+            cl = np.clip((b - .52) * 4, 0, 1) * .85; col = col * (1 - cl[..., None]) + cl[..., None] * .95
+        out = col * lit[..., None]
+        if k == "lava":
+            out += np.clip(1 - vein * 7, 0, 1)[..., None] * np.array([1, .36, .06]) * .85
+        at = np.array(atm) / 255
+        rim = np.clip(rr, 0, 1) ** 5 * haze * np.clip(dif * 1.6 + .06, 0, 1)
+        out = out * (1 - rim[..., None] * .6) + at * rim[..., None]
+        inside = np.clip((1 - rr) * N * R * .5, 0, 1)
+        halo = np.exp(-np.clip(rr - 1, 0, 9) * 17) * np.clip((px * L[0] + py * L[1]) * .75 + .38, 0, 1) * .55 * (rr >= .99)
+        al = np.maximum(inside, halo)
+        rgb = out * inside[..., None] + at * (1 - inside[..., None])
+        if k == "gas":   # Ring, hinten vom Planeten verdeckt
+            t = math.radians(-18); qx, qy = x * math.cos(t) - y * math.sin(t), (x * math.sin(t) + y * math.cos(t)) / .24
+            q = np.hypot(qx, qy); line = noise(1024, 6, 9, 14)[500]
+            ring = ((q > .80) & (q < .985)) * (.25 + .75 * line[(q * 1023).clip(0, 1023).astype(int)]) * np.clip((q - .80) * 30, 0, 1) * np.clip((.985 - q) * 40, 0, 1)
+            ring *= np.where((qy < 0) & (rr < 1), 0, 1) * .85
+            shadow = np.where((qx > .1) & (qy < 0), .5, 1.0)
+            rc = np.array([.86, .74, .6]) * shadow[..., None]
+            rgb = rgb * (1 - ring[..., None]) + rc * ring[..., None]; al = np.maximum(al, ring)
+        Image.fromarray((np.clip(np.dstack([rgb, al]), 0, 1) * 255).astype(np.uint8)).save(OUT / f"planet_{k}.webp", quality=88, alpha_quality=90)
+
+
 def app_icon():
     neb = Image.open(OUT / "nebula.webp").convert("RGBA").crop((300, 200, 812, 712)).resize((432, 432), Image.LANCZOS)
     st = Image.open(OUT / "stars_1.png").crop((0, 0, 432, 432)); neb.alpha_composite(st)
@@ -549,16 +820,17 @@ def app_icon():
     x, y = grid(432)
     g = white(np.clip(1 - np.hypot(x, y) * 1.3, 0, 1) ** 1.6 * .55); g = Image.composite(Image.new("RGBA", g.size, (60, 190, 255, 255)), Image.new("RGBA", g.size), g.getchannel("A"))
     fg.alpha_composite(g)
-    st = S["b_station"].img().resize((210, 240), Image.LANCZOS); fg.alpha_composite(st, (84, 96))
-    sh = S["b_battleship"].img().resize((190, 86), Image.LANCZOS).rotate(24, expand=True, resample=Image.BICUBIC); fg.alpha_composite(sh, (170, 150))
+    st = shade(S["u_station"].img()).resize((210, 240), Image.LANCZOS); fg.alpha_composite(st, (84, 96))
+    sh = shade(S["u_battleship"].img()).resize((190, 86), Image.LANCZOS).rotate(24, expand=True, resample=Image.BICUBIC); fg.alpha_composite(sh, (170, 150))
     neb.convert("RGB").save(OUT / "icon_bg.png"); fg.save(OUT / "icon_fg.png")
     full = neb.copy(); full.alpha_composite(fg); full.crop((60, 60, 372, 372)).resize((192, 192), Image.LANCZOS).save(OUT / "icon.png")
 
 
 if __name__ == "__main__":
-    blue(); red()
-    imgs = {k: s.img() for k, s in S.items()}
+    union(); dominat(); vael(); towers()
+    imgs = {k: shade(s.img(), seed=i) for i, (k, s) in enumerate(S.items())}
     imgs.update(effects())
     pack(imgs)
     background()
+    planets()
     app_icon()

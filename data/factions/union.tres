@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FactionDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/faction_def.gd" id="1"]
+[ext_resource type="Resource" path="res://data/ships/special_union.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "union"
+title = "Union"
+about = "Ordnung durch Panzerstahl und starke Schilde. Hält jede Linie."
+traits = "Schilde +20 %, Hülle +5 %"
+icon = "ic_em_union"
+special = ExtResource("2")
+hull = 1.05
+shield = 1.2
+speed = 0.96

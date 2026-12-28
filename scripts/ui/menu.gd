@@ -4,11 +4,10 @@ extends CanvasLayer
 
 signal play(cfg: Dictionary)
 
-const FOES := [["Zufall", "Du erfährst erst im Gefecht, wer dir gegenübersteht."],
-	["Schwarm", "Greift früh und oft mit vielen kleinen Schiffen an."],
-	["Linie", "Ausgewogen, setzt auf Fregatten, Kreuzer und Schlachtschiffe."],
-	["Belagerer", "Baut lange aus und kommt dann mit Raketen und Großschiffen."]]
-const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0]], ["Normal", [1, 1, 2, 0, 0, 0, 0, 0]], ["Groß", [2, 2, 4, 1, 1, 0, 0, 0]]]
+const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]], ["Groß", [2, 3, 5, 1, 2, 1, 0, 0, 0, 0]]]
+const MODES := ["Zerstörung", "Vorherrschaft"]
+const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
+	"Wer weniger Quadranten hält, verliert Punkte. Bei null ist Schluss."]
 const ORES := [["Knapp", 500.0], ["Normal", 900.0], ["Reich", 2500.0]]
 const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und nutzt keine Fähigkeiten.",
 	"Etwa gleich starke Wirtschaft, der Gegner nutzt Fähigkeiten.",
@@ -20,8 +19,10 @@ var root := Control.new()
 var page := "start"
 var btns: Array[Control] = []
 var labels: Array = []        ## [Text, Ort] über den Auswahlzeilen
+var red := Control.new()      ## Schicht für rote Schiffsbilder
 var _field: BattleSim         ## nur für die Kartenvorschau
 var _field_id := ""
+var _planet: Texture2D
 
 
 func _ready() -> void:
@@ -30,6 +31,12 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.draw.connect(_paint)
 	add_child(root)
+	red.set_anchors_preset(Control.PRESET_FULL_RECT)
+	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	red.material = ShaderMaterial.new()
+	red.material.shader = preload("res://scripts/view/team_red.gdshader")
+	red.draw.connect(_paint_red)
+	add_child(red)
 	get_viewport().size_changed.connect(_build)
 	Updater.changed.connect(_build)
 	_build()
@@ -63,9 +70,10 @@ static func make_config() -> Dictionary:
 	var s := App.settings
 	var f := PackedInt32Array(FLEETS[clampi(s.fleet, 0, 2)][1])
 	var ore: float = ORES[clampi(s.ore, 0, 2)][1]
+	var foe: int = randi() % 3 if s.foe == 0 else s.foe - 1
 	return {"map": Catalog.map(s.map), "seed": randi() % 9999, "fleets": [f, f.duplicate()],
 		"mods": [{"ore": ore}, {"ore": ore}], "level": clampi(s.level, 0, AiCommander.LEVELS.size() - 1),
-		"profile": randi() % 3 if s.foe == 0 else s.foe - 1,
+		"factions": [clampi(s.faction, 0, 2), foe], "domination": s.mode == 1, "profile": randi() % 3,
 		"title": "%s, %s" % [Catalog.map(s.map).title, AiCommander.LEVELS[clampi(s.level, 0, 3)].title]}
 
 
@@ -82,7 +90,7 @@ func _btn(text: String, r: Rect2, f: Callable, col := Kit.CYAN, on := false, sub
 
 
 ## Eine Zeile mit gleich breiten Knöpfen, die eine Einstellung setzen.
-func _choice(title: String, key: String, names: Array, x: float, y: float, w: float, cols: Array = []) -> void:
+func _choice(title: String, key: String, names: Array, x: float, y: float, w: float, cols: Array = [], icons: Array = []) -> void:
 	labels.append([title, Vector2(x, y + 14)])
 	var n := names.size()
 	var bw := (w - (n - 1) * 8.0) / n
@@ -91,6 +99,8 @@ func _choice(title: String, key: String, names: Array, x: float, y: float, w: fl
 			App.settings[key] = i
 			App.save_settings()
 			_build(), cols[i] if not cols.is_empty() else Kit.CYAN, App.settings[key] == i)
+		if not icons.is_empty() and icons[i] >= 0:
+			(btns[-1] as UiButton).icon_idx = icons[i]
 
 
 ## Karte links, Auswahl rechts. Breite und Höhe richten sich nach dem Handy.
@@ -104,7 +114,7 @@ func _frame() -> Rect2:
 func _map_rect() -> Rect2:
 	var f := _frame()
 	var w := f.size.x * 0.46
-	return Rect2(f.position.x, f.position.y + 84, w, minf(w * 0.56, 360))
+	return Rect2(f.position.x, f.position.y + 76, w, minf(w * 0.58, 380))
 
 
 func _build() -> void:
@@ -128,7 +138,7 @@ func _build() -> void:
 		"setup":
 			_build_setup()
 		"set":
-			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["tips", "Tipps im Gefecht"]]
+			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["tips", "Tipps im Gefecht"], ["fps", "Bildrate zeigen"]]
 			for i in opts.size():
 				var k: String = opts[i][0]
 				_btn("%s: %s" % [opts[i][1], "an" if App.settings[k] else "aus"], Rect2(x, y + i * 60, w, 52), func() -> void:
@@ -136,8 +146,9 @@ func _build() -> void:
 					App.save_settings()
 					Sfx.music()
 					_build(), Kit.CYAN, App.settings[k])
-			_btn("Zurück", Rect2(x, y + 312, 160, 50), open.bind("start"), Kit.LINE)
+			_btn("Zurück", Rect2(x, y + 372, 160, 50), open.bind("start"), Kit.LINE)
 	root.queue_redraw()
+	red.queue_redraw()
 
 
 func _build_setup() -> void:
@@ -156,17 +167,23 @@ func _build_setup() -> void:
 	var x := r.end.x + 36
 	var w := f.end.x - x
 	var y := f.position.y + 72
-	_choice("Schwierigkeit", "level", AiCommander.LEVELS.map(func(l: Dictionary) -> String: return l.title), x, y, w, [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED])
-	_choice("Gegner", "foe", FOES.map(func(l: Array) -> String: return l[0]), x, y + 118, w)
-	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 236, w)
-	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x, y + 326, w)
-	_btn("Gefecht starten", Rect2(x, f.end.y - 100, w, 76), func() -> void: play.emit(make_config()), Kit.GREEN, true, "", true)
+	var emblems := Catalog.FACTIONS.map(func(d: FactionDef) -> int: return Atlas.NAMES[d.icon])
+	var names := Catalog.FACTIONS.map(func(d: FactionDef) -> String: return d.title)
+	_choice("Deine Fraktion", "faction", names, x, y - 14, w, [], emblems)
+	_choice("Gegner", "foe", ["Zufall"] + names, x, y + 134, w, [Kit.RED, Kit.RED, Kit.RED, Kit.RED], [-1] + emblems)
+	_choice("Schwierigkeit", "level", AiCommander.LEVELS.map(func(l: Dictionary) -> String: return l.title), x, y + 216, w, [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED])
+	_choice("Sieg durch", "mode", MODES, x, y + 324, w)
+	var hw := (w - 20) * 0.5
+	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 432, hw)
+	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x + hw + 20, y + 432, hw)
+	_btn("Gefecht starten", Rect2(x, f.end.y - 104, w, 72), func() -> void: play.emit(make_config()), Kit.GREEN, true, "", true)
 	if _field_id != App.settings.map:
 		if _field != null:
 			_field.dispose()
 		_field = BattleSim.new()
 		_field.setup({"map": Catalog.map(App.settings.map)})
 		_field_id = App.settings.map
+		_planet = load("res://assets/planet_%s.webp" % _field.map.planet)
 
 
 func _paint() -> void:
@@ -208,21 +225,54 @@ func _paint_setup(s: Vector2) -> void:
 	for l: Array in labels:
 		Kit.text(root, l[0], l[1], 17, Kit.DIM)
 	var x := r.end.x + 36
-	Kit.text(root, LEVEL_TEXT[App.settings.level], Vector2(x, f.position.y + 166), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, FOES[App.settings.foe][1], Vector2(x, f.position.y + 284), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, "Startflotte und Kapital gelten für beide Seiten.", Vector2(x, f.position.y + 494), 15, Kit.DIM)
+	var y := f.position.y + 72
+	var fd := Catalog.FACTIONS[clampi(App.settings.faction, 0, 2)]
+	Kit.text(root, fd.about, Vector2(x, y + 80), 15, Kit.TEXT, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, fd.traits, Vector2(x, y + 101), 15, Kit.GREEN, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, "Eigenes Schiff: %s. %s" % [fd.special.title, fd.special.hint], Vector2(x, y + 122), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, LEVEL_TEXT[App.settings.level], Vector2(x, y + 310), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(x, y + 418), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+
+
+## Lage der Vorschau: [Ursprung, Maßstab]
+func _map_fit(r: Rect2) -> Array:
+	var k := minf((r.size.x - 20) / _field.size.x, (r.size.y - 20) / _field.size.y)
+	return [r.get_center() - _field.size * k * 0.5, k]
 
 
 func _paint_map(r: Rect2) -> void:
 	Kit.panel(root, r, Color(0.01, 0.035, 0.07, 0.95), Kit.LINE, 14, 2)
-	var k := minf((r.size.x - 20) / _field.size.x, (r.size.y - 20) / _field.size.y)
-	var o := r.get_center() - _field.size * k * 0.5
+	var fit := _map_fit(r)
+	var o: Vector2 = fit[0]
+	var k: float = fit[1]
+	var m := _field.map
+	var ps := minf(r.size.y * 0.9, 300.0)
+	var at := (o + m.planet_at.clampf(0.2, 0.8) * _field.size * k).clamp(r.position + Vector2(ps, ps) * 0.5, r.end - Vector2(ps, ps) * 0.5)
+	root.draw_texture_rect(_planet, Rect2(at - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, Color(1, 1, 1, 0.45))
+	for z in _field.zones:
+		root.draw_circle(o + z.pos * k, z.r * k, Color(0.5, 0.36, 0.85, 0.28) if z.kind == Zone.Kind.NEBULA else Color(0.6, 0.6, 0.65, 0.16))
+	for c in _field.cells.size():
+		var own := _field.cell_owner(c)
+		var q := Rect2(o + Vector2(c % m.cols, c / m.cols) * m.cell * k, m.cell * k).grow(-1.5)
+		if own >= 0:
+			root.draw_rect(q, Color(Kit.TEAM[own], 0.22))
+		root.draw_rect(q, Color(Kit.team_color(own), 0.45), false, 1.5)
 	for a in _field.rocks:
-		root.draw_circle(o + a.pos * k, 5.0 * a.size + 1.0, Color(Kit.ORE, 0.75))
+		root.draw_circle(o + a.pos * k, 2.5 * a.size + 1.0, Color(Kit.ORE, 0.75))
 	for cp in _field.points:
 		var p := o + cp.pos * k
-		root.draw_circle(p, ControlPoint.RADIUS * k, Color(Kit.NEUTRAL, 0.10))
-		root.draw_arc(p, ControlPoint.RADIUS * k, 0, TAU, 40, Color(Kit.NEUTRAL, 0.6), 1.5, true)
-		Kit.icon(root, POINT_ICONS[cp.kind], p, 24)
-	for t in 2:
-		Kit.icon(root, [Atlas.B_STATION, Atlas.R_STATION][t], o + _field.teams[t].station.pos * k, 52, Color.WHITE)
+		root.draw_circle(p, 13, Color(0.02, 0.06, 0.1, 0.8))
+		Kit.icon(root, POINT_ICONS[cp.kind], p, 20)
+	_station(root, 0)
+
+
+func _station(on: Control, t: int) -> void:
+	var fit := _map_fit(_map_rect())
+	var d: ShipDef = Catalog.fleet(App.settings.faction if t == 0 else maxi(0, App.settings.foe - 1)).station
+	var s := clampf(_field.map.cell.y * float(fit[1]) * 0.8, 26, 58)
+	Kit.icon(on, Atlas.NAMES[d.sprite], fit[0] + _field.teams[t].station.pos * float(fit[1]), s, Color.WHITE, 0.0 if t == 0 else PI)
+
+
+func _paint_red() -> void:
+	if page == "setup" and _field != null:
+		_station(red, 1)

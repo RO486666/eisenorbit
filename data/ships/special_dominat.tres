@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 150.0
+cooldown = 2.20
+burst = 2
+burst_gap = 0.16
+reach = 250.0
+shot_speed = 800.0
+versus = PackedFloat32Array(0.4, 1.1, 1.35, 1.4)
+mounts = PackedVector2Array(0.36, 0)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 9.0
+cooldown = 1.00
+burst = 3
+burst_gap = 0.10
+reach = 240.0
+shot_speed = 850.0
+versus = PackedFloat32Array(1.4, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(-0.18, 0.28, -0.18, -0.28)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "special_dominat"
+title = "Sturmbock"
+hint = "Schwer gepanzert und schnell. Verheerend, sobald er nah dran ist."
+tier = 1
+row = 1
+cost = 1150
+build_time = 24.0
+supply = 7
+rank = 3
+hull = 2500.0
+shield = 500.0
+speed = 104.0
+turn = 1.1
+length = 132.0
+radius = 46.0
+sight = 560.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])

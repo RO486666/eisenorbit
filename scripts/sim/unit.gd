@@ -47,7 +47,12 @@ var sight2 := 0.0
 var seen := false         ## für den Gegner sichtbar
 var fade := 0.0           ## weiches Ein- und Ausblenden, nur für die Anzeige
 var selected := false
-var group := 0            ## KI: 0 Hauptflotte, 1 Stoßtrupp
+var zone := -1            ## Nebel oder Asteroidenfeld, siehe Zone.Kind
+var hidden := false       ## getarnt oder im Nebel
+var reveal := 0.0         ## nach dem Feuern kurz sichtbar
+var cruise := 0.0         ## Reiseantrieb 0..1
+var building := 0.0       ## Türme: Restzeit bis zur Fertigstellung
+var group := 0            ## KI: 0 Hauptflotte, ab 1 Stoßtrupps
 
 var home: Unit            ## Trägerschiff eines gestarteten Jägers
 var wing_n := 0

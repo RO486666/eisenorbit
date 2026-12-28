@@ -9,6 +9,11 @@ var view: BattleView
 var root := Control.new()
 var abilities: Array[UiButton] = []
 var cards: Array[UiButton] = []
+var tower_cards: Array[UiButton] = []
+var tower_btn: UiButton
+var rally_btn: UiButton
+var rank_box: UiButton
+var foe_icon := Control.new()    ## rotes Schiffsbild im Infofeld
 var chips: Array[UiButton] = []
 var res := Control.new()
 var note := Control.new()
@@ -40,7 +45,10 @@ const TIPS := [
 	"Tippe unten auf ein Schiff, um es zu bauen. Lange drücken zeigt Details.",
 	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin.",
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
-	"Nimm die Relaisstationen in der Mitte ein. Sie bringen Erz und Energie.",
+	"Erobere Quadranten: Halte Schiffe an der Relaisstation, bis der Ring voll ist.",
+	"Mehr verbundene Quadranten heißt höherer Rang. Damit werden bessere Schiffe frei.",
+	"„Türme“ links unten: Baue Geschütze in deinen Quadranten, am besten an der Front.",
+	"Schneide den Gegner ab: Quadranten ohne Verbindung zur Werft bringen ihm nichts.",
 	"Lange drücken und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
 	"Zerstöre die rote Werft, um zu gewinnen.",
 ]
@@ -57,12 +65,20 @@ func _ready() -> void:
 		b.held.connect(func() -> void: toast("%s: %s" % [Catalog.ABILITIES[i].title, Catalog.ABILITIES[i].hint], Kit.TEXT, 4.0))
 		abilities.append(b)
 		root.add_child(b)
-	for i in 8:
+	for i in Catalog.SHIPS.size():
 		var b := UiButton.new("", -1, _card.bind(i))
 		b.painter = _paint_card.bind(i)
 		b.held.connect(_card_held.bind(i))
 		cards.append(b)
 		root.add_child(b)
+	for i in Catalog.TOWERS.size():
+		var b := UiButton.new("", -1, _tower.bind(i))
+		b.painter = _paint_tower.bind(i)
+		b.visible = false
+		tower_cards.append(b)
+		root.add_child(b)
+	tower_btn = UiButton.new("Türme", Atlas.IC_TOWER, toggle_towers)
+	root.add_child(tower_btn)
 	var kinds := [Atlas.IC_ALL, Atlas.IC_SMALL, Atlas.IC_MID, Atlas.IC_LARGE]
 	for i in 4:
 		var b := UiButton.new("", kinds[i], _chip.bind(i))
@@ -85,7 +101,9 @@ func _ready() -> void:
 		if view.box_mode:
 			toast("Ziehe einen Rahmen um deine Schiffe")
 		refresh())
-	for b: UiButton in cmd + [form_btn, box_btn]:
+	rally_btn = UiButton.new("Sammeln", Atlas.IC_FLAG, _rally)
+	rally_btn.accent = Kit.GREEN
+	for b: UiButton in cmd + [form_btn, box_btn, rally_btn]:
 		root.add_child(b)
 	speed_btn = UiButton.new("", Atlas.IC_SPEED, func() -> void:
 		view.speed = 1.0 if view.speed > 1.0 else 2.0
@@ -94,9 +112,17 @@ func _ready() -> void:
 	pause_btn = UiButton.new("", Atlas.IC_PAUSE, pause)
 	root.add_child(speed_btn)
 	root.add_child(pause_btn)
-	for c: Control in [res, note, info]:
+	foe_icon.material = ShaderMaterial.new()
+	foe_icon.material.shader = preload("res://scripts/view/team_red.gdshader")
+	foe_icon.draw.connect(_draw_foe_icon)
+	info.add_child(foe_icon)
+	rank_box = UiButton.new("", -1, _rank_info)
+	rank_box.painter = func(_b: UiButton, _r: Rect2, _down: bool) -> void: _draw_rank()
+	root.add_child(rank_box)
+	for c: Control in [res, note, info, foe_icon]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(c)
+		if c != foe_icon:
+			root.add_child(c)
 	mini.gui_input.connect(_mini_input)
 	root.add_child(mini)
 	res.draw.connect(_draw_res)
@@ -125,26 +151,38 @@ func _layout() -> void:
 	var b := s.y - _m.w
 	for i in 4:
 		_place(abilities[i], Rect2(l + i * 82, _m.y, 78, 78))
-	_place(res, Rect2(s.x * 0.5 - 190, _m.y, 380, 46))
-	_place(note, Rect2(s.x * 0.5 - 330, _m.y + 54, 660, 70))
+	# Rohstoffe und Rang teilen sich den Platz zwischen Fähigkeiten und Pause.
+	var free0 := l + 4 * 82 + 8
+	var free1 := r - 204 - 58 - 8
+	var rx := clampf(s.x * 0.5 - 190, free0, maxf(free0, free1 - 380 - 6 - 196))
+	_place(res, Rect2(rx, _m.y, 380, 46))
+	_place(rank_box, Rect2(rx + 386, _m.y, 196, 46))
+	_place(note, Rect2(s.x * 0.5 - 330, _m.y + (72 if view.sim.domination else 54), 660, 70))
 	_place(mini, Rect2(r - 204, _m.y, 204, 112))
 	_place(pause_btn, Rect2(r - 204 - 58, _m.y, 52, 52))
 	_place(speed_btn, Rect2(r - 204 - 58, _m.y + 58, 52, 52))
 	for i in 4:
 		_place(chips[i], Rect2(l, _m.y + 112 + i * 70, 66, 64))
 	_place(up_btn, Rect2(l, b - CARD_H, 150, CARD_H))
+	_place(tower_btn, Rect2(l, b - CARD_H - 72, 150, 64))
 	# Rechts drei Befehle, darüber Formation und Rahmen.
 	var cw := 82.0
 	for i in 3:
 		_place(cmd[i], Rect2(r - (3 - i) * (cw + 6) + 6, b - CARD_H, cw, CARD_H))
 	_place(form_btn, Rect2(r - cw, b - CARD_H - 78, cw, 72))
 	_place(box_btn, Rect2(r - cw * 2 - 6, b - CARD_H - 78, cw, 72))
+	_place(rally_btn, Rect2(r - cw * 3 - 12, b - CARD_H - 78, cw, 72))
 	var x0 := l + 158
 	var x1 := r - 3 * (cw + 6) - 2
-	var w := minf(136.0, (x1 - x0 - 7 * 6) / 8.0)
-	var off := (x1 - x0 - (w * 8 + 42)) * 0.5
-	for i in 8:
-		_place(cards[i], Rect2(x0 + off + i * (w + 6), b - CARD_H, w, CARD_H))
+	var n := cards.size()
+	var w := minf(136.0, (x1 - x0 - (n - 1) * 5) / n)
+	var off := (x1 - x0 - (w * n + (n - 1) * 5)) * 0.5
+	for i in n:
+		_place(cards[i], Rect2(x0 + off + i * (w + 5), b - CARD_H, w, CARD_H))
+	var tw := minf(270.0, (x1 - x0 - 12) / 3.0)
+	for i in tower_cards.size():
+		_place(tower_cards[i], Rect2(x0 + (x1 - x0 - tw * 3 - 12) * 0.5 + i * (tw + 6), b - CARD_H, tw, CARD_H))
+	foe_icon.size = Vector2(148, 124)
 	_place(up_panel, Rect2(l, b - CARD_H - 8 - 262, 612, 262))
 	for i in 6:
 		_place(up_tiles[i], Rect2(12 + (i % 3) * 197, 40 + (i / 3) * 108, 192, 102))
@@ -161,7 +199,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [up_btn, mini, pause_btn, speed_btn, form_btn, box_btn] + abilities + cards + chips + cmd
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + cmd
 	if up_panel.visible:
 		list.append(up_panel)
 	for c: Control in list:
@@ -185,7 +223,7 @@ func _process(dt: float) -> void:
 	if App.settings.tips and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
-			toast(TIPS[_tip], Kit.TEXT, 6.5)
+			toast(TIPS[_tip] if _tip < TIPS.size() - 1 or not view.sim.domination else "Halte mehr Quadranten als der Gegner, dann laufen seine Punkte ab.", Kit.TEXT, 6.5)
 			_tip += 1
 			_tip_wait = 13.0
 			if _tip == TIPS.size():
@@ -198,8 +236,10 @@ func _process(dt: float) -> void:
 
 
 func refresh() -> void:
-	for c: Control in [res, note, mini, up_btn] + abilities + cards + chips:
+	for c: Control in [res, rank_box, note, mini, up_btn] + abilities + (cards if cards[0].visible else tower_cards) + chips:
 		c.queue_redraw()
+	rally_btn.active = view.aiming == BattleView.AIM_RALLY
+	rally_btn.queue_redraw()
 	box_btn.active = view.box_mode
 	box_btn.queue_redraw()
 	if up_panel.visible:
@@ -248,6 +288,7 @@ func _ability(i: int) -> void:
 			toast("Wähle erst Schiffe für den Sprung aus")
 			return
 		view.aiming = i
+		view.placing = -1
 		toast(a.hint, Kit.GOLD, 5.0)
 	else:
 		sim.ability(0, i)
@@ -255,15 +296,70 @@ func _ability(i: int) -> void:
 	refresh()
 
 
+## Wechselt die untere Leiste zwischen Schiffen und Türmen.
+func toggle_towers() -> void:
+	var on := cards[0].visible
+	for c in cards:
+		c.visible = not on
+	for c in tower_cards:
+		c.visible = on
+	view.placing = -1
+	tower_btn.active = on
+	tower_btn.caption = "Schiffe" if on else "Türme"
+	tower_btn.icon_idx = Atlas.IC_SHIP if on else Atlas.IC_TOWER
+	tower_btn.queue_redraw()
+	refresh()
+
+
+func _tower(i: int) -> void:
+	var d := view.sim.teams[0].fleet.towers[i]
+	if view.placing == i:
+		view.placing = -1
+	elif view.sim.teams[0].ore < d.cost:
+		toast("Zu wenig Erz für %s" % d.title)
+		Sfx.play("deny", 0.6)
+	else:
+		view.placing = i
+		view.aiming = -1
+		toast("%s: Tippe auf einen freien Platz in einem grünen Quadranten" % d.title, Kit.GREEN, 5.0)
+	refresh()
+
+
+## Erklärt, was für den nächsten Rang fehlt.
+func _rank_info() -> void:
+	var sim := view.sim
+	var ts := sim.teams[0]
+	if ts.rank >= 5:
+		toast("Höchster Rang erreicht, alle Schiffe sind frei", Kit.GOLD, 4.0)
+		return
+	var fresh := []
+	for d in ts.ships:
+		if d.rank == ts.rank + 1:
+			fresh.append(d.title)
+	var need := sim.map.need(ts.rank + 1)
+	var how := "Halte %d verbundene Quadranten, du hast %d." % [need, ts.sectors] if ts.sectors < need else "Läuft, halte deine Quadranten."
+	toast("Rang %d bringt %s. %s" % [ts.rank + 1, " und ".join(fresh), how], Kit.GOLD, 6.0)
+
+
+func _rally() -> void:
+	if view.aiming == BattleView.AIM_RALLY:
+		view.aiming = -1
+	else:
+		view.aiming = BattleView.AIM_RALLY
+		view.placing = -1
+		toast("Tippe auf die Karte: Dort sammeln sich neue Schiffe", Kit.GREEN, 5.0)
+	refresh()
+
+
 func _card(i: int) -> void:
 	var sim := view.sim
-	var d := Catalog.SHIPS[i]
+	var d := sim.teams[0].ships[i]
 	if sim.build(0, i):
 		Sfx.buzz(12)
 	else:
 		var ts := sim.teams[0]
-		if ts.levels[Catalog.Up.YARD] < d.yard_level:
-			toast("%s braucht Werft Stufe %d" % [d.title, d.yard_level])
+		if ts.rank < d.rank:
+			toast("%s braucht Rang %d: Halte %d verbundene Quadranten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
 		elif ts.ore < d.cost:
 			toast("Zu wenig Erz für %s" % d.title)
 		elif ts.queue.size() >= TeamState.QUEUE_MAX:
@@ -277,10 +373,10 @@ func _card(i: int) -> void:
 ## Lange drücken: laufenden Auftrag abbrechen, sonst Details zeigen.
 func _card_held(i: int) -> void:
 	if view.sim.cancel_build(0, i):
-		toast("%s abgebrochen, Erz erstattet" % Catalog.SHIPS[i].title)
+		toast("%s abgebrochen, Erz erstattet" % view.sim.teams[0].ships[i].title)
 		refresh()
 		return
-	info_ship = Catalog.SHIPS[i]
+	info_ship = view.sim.teams[0].ships[i]
 	info_unit = null
 	info_t = 6.0
 	info.queue_redraw()
@@ -421,6 +517,14 @@ func _draw_res() -> void:
 	Kit.icon(res, Atlas.IC_CAP, Vector2(268, 23), 26, Kit.CYAN)
 	var full := ts.supply_used + ts.supply_queued >= ts.supply_max - 2
 	Kit.text(res, "%d/%d" % [ts.supply_used + ts.supply_queued, ts.supply_max], Vector2(286, 31), 21, Kit.GOLD if full else Kit.TEXT, 0, Kit.BOLD)
+	if view.sim.domination:   # Punkte der Vorherrschaft: wer leer ist, verliert
+		var half := res.size.x * 0.5
+		for t in 2:
+			var f := view.sim.tickets[t] / BattleSim.TICKETS
+			var x := 0.0 if t == 0 else half + 4
+			res.draw_rect(Rect2(x, 51, half - 4, 13), Color(0, 0.02, 0.05, 0.8))
+			res.draw_rect(Rect2(x + (half - 4) * (1.0 - f) if t == 0 else x, 51, (half - 4) * f, 13), Color(Kit.TEAM[t], 0.75))
+			Kit.text(res, str(ceili(view.sim.tickets[t])), Vector2(half - 10 if t == 0 else half + 10, 62), 12, Color.WHITE, 2 if t == 0 else 0, Kit.BOLD)
 
 
 func _draw_note() -> void:
@@ -436,24 +540,29 @@ func _draw_note() -> void:
 	Kit.text(note, msg, Vector2(c - w * 0.5, 23), 17, Color(msg_col, a), 0, Kit.FONT, 640)
 
 
+## Schiffsbild so groß, dass Klassen unterscheidbar bleiben und in die Karte passen.
+func _ship_icon(b: Control, d: ShipDef, c: Vector2, w: float, h: float, tint: Color) -> void:
+	var s := Atlas.RECTS[Atlas.NAMES[d.sprite]].size
+	var want := w * lerpf(0.46, 0.95, clampf(sqrt(d.length / 290.0), 0.0, 1.0))
+	Kit.icon(b, Atlas.NAMES[d.sprite], c, minf(want, h * maxf(s.x, s.y) / s.y), tint)
+
+
 func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var d := Catalog.SHIPS[i]
 	var ts := view.sim.teams[0]
-	var open := ts.levels[Catalog.Up.YARD] >= d.yard_level
+	var d := ts.ships[i]
+	var open := ts.rank >= d.rank
 	var ok := view.sim.can_build(0, i)
 	Kit.panel(b, r, Color(0.05, 0.28, 0.5, 0.92) if ok else Color(0.03, 0.12, 0.21, 0.92), Kit.CYAN if down else (Color("2f9bd6") if ok else Color(Kit.LINE, 0.5)), 8)
-	var tint := Color.WHITE if ok else (Color(0.6, 0.7, 0.8, 0.75) if open else Color(0.35, 0.45, 0.55, 0.5))
-	Kit.icon(b, Atlas.NAMES["b_" + d.id], Vector2(r.size.x * 0.5, 40), r.size.x * [0.42, 0.5, 0.62, 0.62, 0.72, 0.74, 0.8, 0.86][i], tint)
-	Kit.text(b, _short(d.title, r.size.x), Vector2(7, 15), 11, Color(Kit.TEXT, 0.85 if open else 0.45))
+	var tint := Color.WHITE if ok else (Color(0.6, 0.7, 0.8, 0.8) if open else Color(0.35, 0.45, 0.55, 0.55))
+	_ship_icon(b, d, Vector2(r.size.x * 0.5, 42), r.size.x, 46, tint)
+	Kit.text(b, _short(d.title, r.size.x), Vector2(7, 15), 11, Color(Kit.TEXT, 0.9 if open else 0.5))
 	if not open:
-		Kit.icon(b, Atlas.IC_LOCK, Vector2(16, r.size.y - 14), 15, Kit.DIM)
-		Kit.text(b, "Werft %d" % d.yard_level, Vector2(27, r.size.y - 9), 13, Kit.DIM)
+		Kit.icon(b, Atlas.IC_LOCK, Vector2(15, r.size.y - 14), 15, Kit.GOLD)
+		Kit.text(b, "Rang %d" % d.rank, Vector2(26, r.size.y - 9), 13, Kit.GOLD)
 		return
-	Kit.icon(b, Atlas.IC_ORE, Vector2(r.size.x - 9 - Kit.text_w(Kit.num(d.cost), 16, Kit.BOLD) - 11, r.size.y - 15), 17)
-	Kit.text(b, Kit.num(d.cost), Vector2(r.size.x - 9, r.size.y - 9), 16, Kit.TEXT if ts.ore >= d.cost else Kit.RED, 2, Kit.BOLD)
-	for k in d.tier + 1:
-		var p := Vector2(12 + k * 9, r.size.y - 14)
-		b.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(4, 0), p + Vector2(0, 4), p + Vector2(-4, 0)]), Color(Kit.CYAN, 0.7))
+	var cost := Kit.num(d.cost)
+	Kit.icon(b, Atlas.IC_ORE, Vector2(r.size.x - 9 - Kit.text_w(cost, 16, Kit.BOLD) - 11, r.size.y - 15), 17)
+	Kit.text(b, cost, Vector2(r.size.x - 9, r.size.y - 9), 16, Kit.TEXT if ts.ore >= d.cost else Kit.RED, 2, Kit.BOLD)
 	var n := 0
 	var best := 0.0
 	for j in ts.queue:
@@ -465,6 +574,44 @@ func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 		b.draw_rect(Rect2(4, r.size.y - 30, (r.size.x - 8) * best, 4), Kit.GREEN)
 		b.draw_circle(Vector2(r.size.x - 14, 15), 11, Kit.GREEN)
 		Kit.text(b, str(n), Vector2(r.size.x - 14, 20), 15, Color("04210f"), 1, Kit.BOLD)
+
+
+func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var ts := view.sim.teams[0]
+	var d := ts.fleet.towers[i]
+	var ok := ts.ore >= d.cost
+	var on := view.placing == i
+	Kit.panel(b, r, Color(Kit.GREEN, 0.25) if on else (Color(0.05, 0.28, 0.5, 0.92) if ok else Color(0.03, 0.12, 0.21, 0.92)), Kit.GREEN if on or down else (Color("2f9bd6") if ok else Color(Kit.LINE, 0.5)), 8)
+	var tint := Color.WHITE if ok else Color(0.6, 0.7, 0.8, 0.75)
+	Kit.icon(b, Atlas.TW_BASE, Vector2(44, 48), 70, tint)
+	Kit.icon(b, Atlas.NAMES[d.sprite], Vector2(44, 48), 56, tint, -0.5)
+	Kit.text(b, d.title, Vector2(86, 24), 17, Kit.TEXT, 0, Kit.BOLD)
+	Kit.paragraph(b, d.hint, Rect2(86, 28, r.size.x - 92, 40), 12)
+	Kit.icon(b, Atlas.IC_ORE, Vector2(r.size.x - 10 - Kit.text_w(Kit.num(d.cost), 16, Kit.BOLD) - 11, r.size.y - 14), 17)
+	Kit.text(b, Kit.num(d.cost), Vector2(r.size.x - 10, r.size.y - 8), 16, Kit.TEXT if ok else Kit.RED, 2, Kit.BOLD)
+
+
+## Eroberte Quadranten und Fortschritt zum nächsten Rang.
+func _draw_rank() -> void:
+	var sim := view.sim
+	var ts := sim.teams[0]
+	Kit.panel(rank_box, Rect2(Vector2.ZERO, rank_box.size), Kit.PANEL, Kit.LINE, 12)
+	Kit.icon(rank_box, Atlas.IC_GRID, Vector2(22, 23), 24, Kit.CYAN)
+	var x := 96.0
+	if ts.rank >= 5:
+		Kit.text(rank_box, str(ts.sectors), Vector2(40, 31), 21, Kit.TEXT, 0, Kit.BOLD)
+		Kit.text(rank_box, "Rang 5", Vector2(x - 20, 21), 15, Kit.GOLD, 0, Kit.BOLD)
+		Kit.text(rank_box, "alle Schiffe frei", Vector2(x - 20, 37), 12, Kit.DIM)
+		return
+	var need := sim.map.need(ts.rank + 1)
+	var going := ts.sectors >= need
+	Kit.text(rank_box, "%d/%d" % [ts.sectors, need], Vector2(38, 30), 19, Kit.GREEN if going else Kit.TEXT, 0, Kit.BOLD)
+	Kit.text(rank_box, "Rang %d" % ts.rank, Vector2(x, 20), 15, Kit.GOLD, 0, Kit.BOLD)
+	var w := rank_box.size.x - x - 12
+	if going:
+		Kit.text(rank_box, "%d s" % ceili((BattleSim.RANK_TIME[ts.rank] - ts.rank_t) / (1.0 + 0.12 * (ts.sectors - need))), Vector2(rank_box.size.x - 12, 20), 13, Kit.GREEN, 2)
+	rank_box.draw_rect(Rect2(x, 28, w, 7), Color(1, 1, 1, 0.12))
+	rank_box.draw_rect(Rect2(x, 28, w * ts.rank_t / BattleSim.RANK_TIME[ts.rank], 7), Kit.GREEN if going else Kit.GOLD)
 
 
 func _short(s: String, w: float) -> String:
@@ -538,20 +685,27 @@ func _draw_mini() -> void:
 	Kit.panel(mini, r, Color(0.01, 0.03, 0.06, 0.88), Kit.LINE, 8)
 	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
 	var o := (r.size - sim.size * k) * 0.5
-	for a in sim.rocks:
-		if a.ore > 50:
-			mini.draw_rect(Rect2(o + a.pos * k - Vector2(1.5, 1.5), Vector2(3, 3)), Color(Kit.ORE, 0.8))
+	for c in sim.cells.size():
+		var own := sim.cell_owner(c)
+		var q := Rect2(o + Vector2(c % sim.map.cols, c / sim.map.cols) * sim.map.cell * k, sim.map.cell * k).grow(-0.8)
+		mini.draw_rect(q, Color(Kit.team_color(own), 0.07 if own < 0 else (0.38 if sim.holds(own, c) else 0.15)))
 	for cp in sim.points:
-		mini.draw_arc(o + cp.pos * k, 6, 0, TAU, 16, Kit.team_color(cp.owner), 2.5, true)
+		if cp.contested or absf(cp.progress) < 0.999 and absf(cp.progress) > 0.02:
+			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(0 if cp.progress > 0 else 1), 2, true)
 	for u in sim.units:
 		if u.team == 1 and not u.seen:
 			continue
 		var s: float = [2.0, 3.2, 5.0, 10.0][u.def.tier]
 		if u.def.role == ShipDef.Role.DRONE:
 			continue
+		if u.def.role == ShipDef.Role.TOWER:
+			mini.draw_circle(o + u.pos * k, 1.8, Kit.TEAM[u.team].lightened(0.4))
+			continue
 		mini.draw_rect(Rect2(o + u.pos * k - Vector2(s, s) * 0.5, Vector2(s, s)), Color("9dffce") if u.selected else Kit.TEAM[u.team])
 	var v := view._view_rect
 	mini.draw_rect(Rect2(o + v.position * k, v.size * k).intersection(r.grow(-3)), Color(1, 1, 1, 0.7), false, 1.5)
+	if App.settings.fps:
+		Kit.text(mini, "%d FPS" % Engine.get_frames_per_second() + ("" if App.lite == 0 else "  Sparstufe %d" % App.lite), Vector2(r.size.x - 6, r.size.y + 18), 14, Kit.DIM, 2)
 	if alarm_t > 0.0 and fmod(alarm_t, 0.5) > 0.2:
 		mini.draw_arc(o + alarm_pos * k, 11, 0, TAU, 20, Kit.RED, 3, true)
 
@@ -566,25 +720,38 @@ func _mini_input(e: InputEvent) -> void:
 
 
 func _draw_info() -> void:
+	foe_icon.queue_redraw()
 	if info_ship == null:
 		return
 	var d := info_ship
 	var r := Rect2(Vector2.ZERO, info.size)
 	var foe := info_unit != null
-	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe else Kit.CYAN, 12)
-	Kit.icon(info, Atlas.NAMES[("r_" if foe else "b_") + d.id], Vector2(74, 62), 112)
+	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe and info_unit.team == 1 else Kit.CYAN, 12)
+	if not foe or info_unit.team == 0:
+		_info_icon(info)
 	Kit.text(info, d.title, Vector2(148, 30), 21, Kit.TEXT, 0, Kit.BOLD)
 	Kit.paragraph(info, d.hint, Rect2(148, 36, 280, 50), 14)
 	var hull := info_unit.hull if foe else d.hull
 	var sh := info_unit.shield if foe else d.shield
-	var dps := 0.0
-	for w in d.weapons:
-		dps += w.damage * w.burst / (w.cooldown + w.burst_gap * (w.burst - 1))
-	Kit.text(info, "Hülle %s   Schild %s   Schaden/s %d" % [Kit.num(maxf(0, hull)), Kit.num(sh), dps * d.count], Vector2(16, 114), 14, Kit.TEXT)
+	Kit.text(info, "Hülle %s   Schild %s   Schaden/s %d" % [Kit.num(maxf(0, hull)), Kit.num(sh), d.dps()], Vector2(16, 114), 14, Kit.TEXT)
 	var good := []
 	if not d.weapons.is_empty():
 		var v := d.weapons[0].versus
 		for i in 3:
 			if v[i] >= 1.0:
 				good.append(["kleine", "mittlere", "große"][i])
-	Kit.text(info, "Stark gegen: %s   Reichweite %d   Limit %d" % [", ".join(good) if good else "nichts", d.reach(), d.supply], Vector2(16, 136), 14, Kit.DIM)
+	Kit.text(info, "Stark gegen: %s   Reichweite %d%s" % [", ".join(good) if good else "nichts", d.reach(), "   Limit %d" % d.supply if d.supply > 0 else ""], Vector2(16, 136), 14, Kit.DIM)
+
+
+func _info_icon(on: Control) -> void:
+	var c := Vector2(74, 62)
+	if info_ship.role == ShipDef.Role.TOWER:
+		Kit.icon(on, Atlas.TW_BASE, c, 96)
+		Kit.icon(on, Atlas.NAMES[info_ship.sprite], c, 76, Color.WHITE, -0.4)
+	else:
+		_ship_icon(on, info_ship, c, 124, 92, Color.WHITE)
+
+
+func _draw_foe_icon() -> void:
+	if info_ship != null and info_unit != null and info_unit.team == 1:
+		_info_icon(foe_icon)

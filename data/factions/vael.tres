@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="FactionDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/faction_def.gd" id="1"]
+[ext_resource type="Resource" path="res://data/ships/special_vael.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "vael"
+title = "Vael"
+about = "Gewachsene Schiffe, die im Kampf heilen und schnell nachkommen."
+traits = "Hülle heilt, Bau 18 % schneller, Schilde -30 %"
+icon = "ic_em_vael"
+special = ExtResource("2")
+shield = 0.7
+cost = 0.95
+build_time = 0.82
+regen = 0.009

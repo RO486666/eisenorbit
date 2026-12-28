@@ -1,0 +1,20 @@
+class_name Zone
+extends RefCounted
+## Gelände: Nebel verbirgt Schiffe, Asteroidenfelder bremsen große und schützen kleine.
+
+enum Kind { NEBULA, BELT }
+const TITLES: Array[String] = ["Nebel", "Asteroidenfeld"]
+const EFFECTS: Array[String] = ["Schiffe darin sieht man erst aus der Nähe", "bremst große Schiffe, kleine weichen besser aus"]
+
+var kind := Kind.NEBULA
+var pos := Vector2.ZERO
+var r := 400.0
+var r2 := 160000.0
+var look := 0
+
+func _init(k: int, p: Vector2, radius: float, l: int) -> void:
+	kind = k as Kind
+	pos = p
+	r = radius
+	r2 = r * r
+	look = l

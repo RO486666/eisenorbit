@@ -3,7 +3,9 @@ extends MultiMeshInstance2D
 ## Fester Puffer für viele Bilder pro Frame: begin(), put()..., end().
 
 const STRIDE := 16
-const BAR := 200.0
+const BAR := 900.0
+## Auf die Bildnummer addiert: Schiffe in Rot.
+const RED := 256
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()
@@ -27,7 +29,7 @@ static func rect_uniform() -> PackedVector4Array:
 	var out := PackedVector4Array()
 	for r in Atlas.RECTS:
 		out.append(Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
-	while out.size() < 96:
+	while out.size() < 160:
 		out.append(Vector4.ZERO)
 	return out
 
@@ -47,6 +49,9 @@ func _init(cap: int, additive := false) -> void:
 	m.shader = preload("res://scripts/view/batch_add.gdshader") if additive else preload("res://scripts/view/batch.gdshader")
 	m.set_shader_parameter("rects", rect_uniform())
 	m.set_shader_parameter("atlas_size", Atlas.SIZE)
+	if not additive:
+		var g := Atlas.RECTS[Atlas.GRIME].grow(-1.0)
+		m.set_shader_parameter("grime", Vector4(g.position.x / Atlas.SIZE.x, g.position.y / Atlas.SIZE.y, g.size.x / Atlas.SIZE.x, g.size.y / Atlas.SIZE.y))
 	material = m
 	if _sizes.is_empty():
 		for r in Atlas.RECTS:
@@ -79,9 +84,14 @@ func put(idx: float, p: Vector2, rot: float, w: float, h: float, c: Color, y := 
 	_buf[i + 15] = q
 
 ## Bild in Originalproportion, Breite w.
-func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0) -> void:
-	var s := _sizes[idx]
-	put(idx, p, rot, w, w * s.y / s.x, c, flash)
+func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0) -> void:
+	var s := _sizes[idx & 255]
+	put(idx, p, rot, w, w * s.y / s.x, c, flash, damage)
+
+## Abgebrochenes Stück eines Schiffs von a bis b (0 Heck, 1 Bug), heat lässt die Kante glühen.
+func wreck(idx: int, p: Vector2, rot: float, w: float, alpha: float, heat: float, a: float, b: float) -> void:
+	var s := _sizes[idx & 255]
+	put(idx, p, rot, w, w * s.y / s.x, Color(1, 1, 1, alpha), -heat - 0.01, a, b)
 
 func end() -> void:
 	multimesh.visible_instance_count = _n

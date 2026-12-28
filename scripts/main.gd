@@ -27,7 +27,8 @@ func show_menu() -> void:
 	battle = BattleView.new()
 	battle.demo = true
 	battle.cfg = {"map": Catalog.map("anker"), "seed": randi() % 999, "level": 1, "profile": randi() % 3,
-		"fleets": [PackedInt32Array([3, 3, 5, 2, 3, 0, 1, 0]), PackedInt32Array([3, 3, 5, 2, 3, 0, 1, 0])],
+		"factions": [randi() % 3, randi() % 3], "first_wave": 90,
+		"fleets": [PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0]), PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0])],
 		"mods": [{"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}, {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}]}
 	battle.ended.connect(func(_a: int, _b: PackedInt32Array, _c: Dictionary) -> void: _again.call_deferred())
 	add_child(battle)
@@ -59,7 +60,8 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
 	var best := App.add_result(cfg.map.id, level, outcome > 0, st.time)
-	var rows := [["Gegner", "%s, %s" % [AiCommander.LEVELS[level].title, battle.ais[0].p.title]],
+	var foe: FactionDef = battle.sim.teams[1].fleet.faction
+	var rows := [["Gegner", "%s, %s" % [foe.title, AiCommander.LEVELS[level].title]],
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
 	var layer := CanvasLayer.new()

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "yard"
 title = "Werft"
-effect = "Neue Schiffsklassen, schnellerer Bau"
+effect = "Baut schneller, ab Stufe 3 zwei Schiffe zugleich"
 icon = "ic_yard"
 costs = PackedInt32Array(500, 1200, 2600)
 times = PackedFloat32Array(18, 30, 45)

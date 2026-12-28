@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 0
+damage = 22.0
+cooldown = 1.15
+burst = 4
+burst_gap = 0.11
+reach = 390.0
+shot_speed = 950.0
+versus = PackedFloat32Array(0.7, 1.15, 0.85, 0.85)
+mounts = PackedVector2Array(0.24, 0, 0.13, 0, -0.23, 0, -0.1, 0.15)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 7.0
+cooldown = 1.00
+burst = 2
+burst_gap = 0.10
+reach = 250.0
+shot_speed = 850.0
+versus = PackedFloat32Array(1.4, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(0.1, 0.14, 0.1, -0.14)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "destroyer"
+title = "Zerstörer"
+hint = "Schneller Jäger der Mittelklasse mit durchgehender Turmreihe."
+tier = 1
+row = 2
+cost = 660
+build_time = 16.0
+supply = 4
+rank = 2
+hull = 900.0
+shield = 600.0
+speed = 92.0
+turn = 1.4
+length = 108.0
+radius = 36.0
+sight = 560.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])

@@ -11,9 +11,9 @@ func _init() -> void:
 			var away := true
 			for run in 6:
 				var sim := BattleSim.new()
-				var f := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
+				var f := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 				f[ship] = 3
-				sim.setup({"map": Catalog.map("drift"), "seed": run, "fleets": [f, PackedInt32Array([2, 2, 2, 0, 0, 0, 0, 0])]})
+				sim.setup({"map": Catalog.map("drift"), "seed": run, "fleets": [f, PackedInt32Array([2, 2, 2, 0, 0, 0, 0, 0, 0, 0])]})
 				var mine := sim.warships(0)
 				var foes := sim.warships(1)
 				var c := sim.size * 0.5

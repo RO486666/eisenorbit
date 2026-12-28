@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 46.0
+cooldown = 1.70
+burst = 4
+burst_gap = 0.16
+reach = 560.0
+shot_speed = 780.0
+versus = PackedFloat32Array(0.5, 1.15, 1.0, 0.8)
+mounts = PackedVector2Array(0.4, 0.09, 0.4, -0.09)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "tower_plasma"
+title = "Plasmaturm"
+hint = "Schwere Rohre gegen Mittel- und Großschiffe."
+sprite = "tw_plasma"
+cost = 460
+build_time = 14.0
+hull = 1700.0
+shield = 900.0
+turn = 2.4
+length = 84.0
+radius = 42.0
+sight = 680.0
+role = 3
+tier = 1
+speed = 0.0
+row = 4
+supply = 0
+weapons = Array[ExtResource("2")]([SubResource("w0")])

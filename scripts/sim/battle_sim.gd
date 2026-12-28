@@ -9,11 +9,20 @@ const MAX_SHOTS := 800
 const FIRST_WAVE := 24
 ## Sekunden je Limitpunkt, bis das nächste Schiff einspringt.
 const WAVE_GAP := 2.4
-## Ab dann halten Stationen jede Minute weniger aus.
+## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
 const SIEGE_START := 420.0
 const CELL := 240.0
+## Getarnte Schiffe und Schiffe im Nebel sieht man erst aus dieser Nähe.
+const HIDE_SIGHT := 300.0
+const TOWERS_PER_SECTOR := 4
+const TICKETS := 400.0
+## Sekunden, die man die Quadranten für den nächsten Rang halten muss (Index = jetziger Rang).
+const RANK_TIME: Array[float] = [0.0, 35.0, 70.0, 110.0, 150.0]
+const AURA := 340.0
+## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
+const CRUISE := 1.3
 
-enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT }
+enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT }
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -28,6 +37,14 @@ var units: Array[Unit] = []
 var team_units: Array = [[], []]
 var by_id := {}
 var points: Array[ControlPoint] = []
+var map: MapDef
+var cells: Array = []        ## Relaisstation je Quadrant, null bei den Werften
+var home := PackedInt32Array([0, 0])
+var zones: Array[Zone] = []
+var domination := false      ## Sieg auch über gehaltene Quadranten
+var tickets := PackedFloat32Array([TICKETS, TICKETS])
+var fallen: Array[Unit] = [] ## gerade zerstört, für Wracks in der Anzeige
+var siege_start := SIEGE_START
 var rocks: Array[OreField] = []
 var next_id := 1
 var rng := RandomNumberGenerator.new()
@@ -49,8 +66,10 @@ var _grid := {}
 
 
 func setup(cfg: Dictionary) -> void:
-	var map: MapDef = cfg.map
-	size = map.field_size
+	map = cfg.map
+	size = map.size()
+	siege_start = SIEGE_START + map.cols * map.rows * 14.0
+	domination = cfg.get("domination", false)
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
 	shot_pos.resize(MAX_SHOTS)
 	shot_vel.resize(MAX_SHOTS)
@@ -66,6 +85,8 @@ func setup(cfg: Dictionary) -> void:
 	rng.seed = cfg.get("seed", map.field_seed)
 	for t in 2:
 		var ts := TeamState.new()
+		ts.fleet = Catalog.fleet(cfg.get("factions", [0, 1])[t])
+		ts.ships = ts.fleet.ships
 		var mods: Dictionary = cfg.get("mods", [{}, {}])[t]
 		ts.ore = mods.get("ore", 900.0)
 		ts.mod_damage = mods.get("damage", 1.0)
@@ -76,10 +97,9 @@ func setup(cfg: Dictionary) -> void:
 		for i in 6:
 			ts.levels[i] = clampi(lv[i], 1, Catalog.UPGRADES[i].max_level())
 		teams.append(ts)
-		var x := 330.0 if t == 0 else size.x - 330.0
-		ts.station = _add(Catalog.STATION, t, Vector2(x, size.y * 0.5), 0.0 if t == 0 else PI)
+		ts.station = _add(ts.fleet.station, t, center_of(home[t]), 0.0 if t == 0 else PI)
 		ts.station.seen = true
-		ts.rally = Vector2(x + (520.0 if t == 0 else -520.0), size.y * 0.5)
+		ts.rally = ts.station.pos + _forward(t) * 480.0
 		for i in ts.drones_max():
 			_spawn_drone(t)
 	var fleets: Array = cfg.get("fleets", [[], []])
@@ -91,7 +111,7 @@ func setup(cfg: Dictionary) -> void:
 			for i in fleets[t].size():
 				if k >= int(fleets[t][i]):
 					continue
-				var need := Catalog.SHIPS[i].supply
+				var need := teams[t].ships[i].supply
 				if room >= need or list.is_empty():
 					room -= need
 					list.append_array(_spawn_ship(i, t, teams[t].station.pos))
@@ -102,38 +122,143 @@ func setup(cfg: Dictionary) -> void:
 			u.pos = u.goal
 			u.prev_pos = u.pos
 		_count_supply(t)
+	_link()
 	_update_sight()
 
 
-func _build_field(map: MapDef) -> void:
-	var near := [Vector2(250, -640), Vector2(130, 560), Vector2(620, 700)]
-	for p: Vector2 in near:
-		_mirror_rock(Vector2(330 + p.x - 180, size.y * 0.5 + p.y), map.ore_amount * 0.8)
-	var pairs := maxi(0, (map.ore_fields - 6) / 2)
+func _build_field(m: MapDef) -> void:
+	var n := m.cols * m.rows
+	home = PackedInt32Array([m.rows / 2 * m.cols, n - 1 - m.rows / 2 * m.cols])
+	# Relaisstationen: immer paarweise, damit beide Seiten dasselbe vorfinden.
+	cells.resize(n)
+	var bag := []
+	for c in n / 2:
+		if c != home[0] and c != home[1]:
+			bag.append([0, 1, 0, 3, 2, 0, 3, 1, 0, 2][bag.size() % 10])
+	for i in range(bag.size() - 1, 0, -1):
+		var k := rng.randi_range(0, i)
+		var h: int = bag[i]
+		bag[i] = bag[k]
+		bag[k] = h
+	for c in (n + 1) / 2:
+		if c == home[0] or c == home[1]:
+			continue
+		var mirror := n - 1 - c
+		var off := Vector2(rng.randf_range(-0.1, 0.1), rng.randf_range(-0.1, 0.1)) * m.cell
+		_add_point(c, m.center if c == mirror else bag.pop_back(), Vector2.ZERO if c == mirror else off)
+		if c != mirror:
+			_add_point(mirror, cells[c].kind, -off)
+	var st := center_of(home[0])
+	for off: Vector2 in [Vector2(-330, -330), Vector2(-410, 210), Vector2(150, 390), Vector2(300, -390)]:
+		_mirror_rock((st + off).clamp(Vector2(110, 110), size - Vector2(110, 110)), m.ore_amount * 0.8)
+	var pairs := m.ore_fields
 	var tries := 0
-	while pairs > 0 and tries < 400:
+	while pairs > 0 and tries < 900:
 		tries += 1
-		var p := Vector2(rng.randf_range(900, size.x * 0.5), rng.randf_range(180, size.y - 180))
-		if _free_spot(p, 330):
-			_mirror_rock(p, map.ore_amount * 1.4)
+		var cp: ControlPoint = points[rng.randi_range(0, points.size() - 1)]
+		var p := cp.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(270, 470)
+		if p.x > 130 and p.y > 130 and p.x < size.x - 130 and p.y < size.y - 130 and _free_spot(p, 260 if tries < 500 else 190):
+			_mirror_rock(p, m.ore_amount * rng.randf_range(0.8, 1.4))
 			pairs -= 1
-	var n := map.points.size()
-	for i in n:
-		var cp := ControlPoint.new()
-		cp.kind = map.points[i] as ControlPoint.Kind
-		var f := (i + 0.5) / n
-		var bend := 0.0 if n < 3 else (absf(f - 0.5) * 2.0) * (260.0 if i % 2 == 0 else -260.0)
-		cp.pos = Vector2(size.x * 0.5 + bend * (1.0 if i < n / 2.0 else -1.0), lerpf(240, size.y - 240, f))
-		points.append(cp)
-	for r in rocks:
+	for kind: int in [Zone.Kind.NEBULA, Zone.Kind.BELT]:
+		var left := m.nebulas if kind == Zone.Kind.NEBULA else m.belts
+		tries = 0
+		while left > 0 and tries < 400:
+			tries += 1
+			var r := rng.randf_range(340, 520)
+			var p := Vector2(rng.randf_range(300, size.x - 300), rng.randf_range(200, size.y - 200))
+			if p.distance_to(st) < r + 520 or p.distance_to(size - st) < r + 520 or p.distance_to(size - p) < r * 1.7:
+				continue
+			var free := true
+			for z in zones:
+				if z.pos.distance_to(p) < z.r + r * 0.9:
+					free = false
+			if free:
+				zones.append(Zone.new(kind, p, r, zones.size()))
+				zones.append(Zone.new(kind, size - p, r, zones.size()))
+				left -= 1
+
+
+func _add_point(c: int, kind: int, off: Vector2) -> void:
+	var cp := ControlPoint.new()
+	cp.cell = c
+	cp.kind = kind as ControlPoint.Kind
+	cp.pos = center_of(c) + off
+	cells[c] = cp
+	points.append(cp)
+
+
+func center_of(c: int) -> Vector2:
+	return Vector2((c % map.cols + 0.5) * map.cell.x, (c / map.cols + 0.5) * map.cell.y)
+
+
+func cell_at(p: Vector2) -> int:
+	return clampi(int(p.x / map.cell.x), 0, map.cols - 1) + clampi(int(p.y / map.cell.y), 0, map.rows - 1) * map.cols
+
+
+func cell_name(c: int) -> String:
+	return String.chr(65 + c % map.cols) + str(c / map.cols + 1)
+
+
+func cell_owner(c: int) -> int:
+	if cells[c] == null:
+		return 0 if c == home[0] else 1
+	return cells[c].owner
+
+
+## Gehört der Quadrant dieser Seite und ist er mit ihrer Werft verbunden?
+func holds(t: int, c: int) -> bool:
+	return c == home[t] or (cells[c] != null and cells[c].owner == t and cells[c].linked)
+
+
+func neighbours(c: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var x := c % map.cols
+	var y := c / map.cols
+	if x > 0: out.append(c - 1)
+	if x < map.cols - 1: out.append(c + 1)
+	if y > 0: out.append(c - map.cols)
+	if y < map.rows - 1: out.append(c + map.cols)
+	return out
+
+
+## Nur Quadranten mit Verbindung zur eigenen Werft bringen etwas ein.
+func _link() -> void:
+	for t in 2:
+		var open := PackedInt32Array([home[t]])
+		var done := {home[t]: true}
+		var own := 1
 		for cp in points:
-			if r.pos.distance_to(cp.pos) < 210:
-				r.pos.x += 230.0 if r.pos.x > cp.pos.x else -230.0
+			if cp.owner == t:
+				own += 1
+		while not open.is_empty():
+			var c := open[-1]
+			open.remove_at(open.size() - 1)
+			for n in neighbours(c):
+				if not done.has(n) and cell_owner(n) == t:
+					done[n] = true
+					open.append(n)
+		for cp in points:
+			if cp.owner == t:
+				var now := done.has(cp.cell)
+				if cp.linked and not now and not cp.fresh:
+					ev(Ev.CUT, cp.pos, t)
+				cp.linked = now
+				cp.fresh = false
+		var ts := teams[t]
+		ts.sectors = done.size()
+		ts.held = own
 
 
 func _free_spot(p: Vector2, d: float) -> bool:
 	for r in rocks:
 		if r.pos.distance_to(p) < d or r.pos.distance_to(size - p) < d:
+			return false
+	for cp in points:
+		if cp.pos.distance_to(p) < 230:
+			return false
+	for h in home:
+		if center_of(h).distance_to(p) < 420:
 			return false
 	return p.distance_to(size - p) > d
 
@@ -159,6 +284,7 @@ func dispose() -> void:
 		u.home = null
 		u.seer = null
 		u.rock = null
+	fallen.clear()
 	units.clear()
 	team_units = [[], []]
 	by_id.clear()
@@ -201,11 +327,11 @@ func _station_factor(t: int) -> float:
 
 func _spawn_drone(t: int) -> void:
 	var st := teams[t].station
-	_add(Catalog.DRONE, t, st.pos + _forward(t) * 60.0 + Vector2(0, rng.randf_range(-40, 40)), st.rot)
+	_add(teams[t].fleet.drone, t, st.pos + _forward(t) * 60.0 + Vector2(0, rng.randf_range(-40, 40)), st.rot)
 
 
 func _spawn_ship(ship: int, t: int, from: Vector2) -> Array[Unit]:
-	var d := Catalog.SHIPS[ship]
+	var d := teams[t].ships[ship]
 	var out: Array[Unit] = []
 	for k in d.count:
 		var off := Vector2(rng.randf_range(-10, 10), (k - (d.count - 1) * 0.5) * d.radius * 2.6)
@@ -220,18 +346,18 @@ func _count_supply(t: int) -> void:
 	for u: Unit in team_units[t]:
 		if u.def.role == ShipDef.Role.DRONE:
 			dr += 1
-		elif u.home == null:
+		elif u.home == null and u.def.role == ShipDef.Role.WARSHIP:
 			s += u.def.supply / float(u.def.count)
 	ts.supply_used = ceili(s)
 	ts.drones = dr
 	var q := 0
 	for j in ts.queue:
-		q += Catalog.SHIPS[j.ship].supply
+		q += ts.ships[j.ship].supply
 	ts.supply_queued = q
-	var m := 32 + 16 * ts.levels[Catalog.Up.COMMAND] + ts.mod_supply
+	var m := 44 + 18 * ts.levels[Catalog.Up.COMMAND] + ts.mod_supply
 	for cp in points:
-		if cp.owner == t and cp.kind == ControlPoint.Kind.DOCK:
-			m += 14
+		if cp.owner == t and cp.linked and cp.kind == ControlPoint.Kind.DOCK:
+			m += 8
 	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX)
 
 
@@ -248,8 +374,8 @@ func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
 
 func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
-	var d := Catalog.SHIPS[ship]
-	return winner < 0 and ts.levels[Catalog.Up.YARD] >= d.yard_level and ts.ore >= d.cost \
+	var d := ts.ships[ship]
+	return winner < 0 and ts.rank >= d.rank and ts.ore >= d.cost \
 		and ts.queue.size() < TeamState.QUEUE_MAX and ts.supply_used + ts.supply_queued + d.supply <= ts.supply_max
 
 
@@ -259,10 +385,10 @@ func build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var j := TeamState.Job.new()
 	j.ship = ship
-	j.total = Catalog.SHIPS[ship].build_time
+	j.total = ts.ships[ship].build_time
 	ts.queue.append(j)
-	ts.ore -= Catalog.SHIPS[ship].cost
-	ts.supply_queued += Catalog.SHIPS[ship].supply
+	ts.ore -= ts.ships[ship].cost
+	ts.supply_queued += ts.ships[ship].supply
 	return true
 
 
@@ -271,11 +397,64 @@ func cancel_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	for i in range(ts.queue.size() - 1, -1, -1):
 		if ts.queue[i].ship == ship:
-			ts.ore += Catalog.SHIPS[ship].cost
-			ts.supply_queued -= Catalog.SHIPS[ship].supply
+			ts.ore += ts.ships[ship].cost
+			ts.supply_queued -= ts.ships[ship].supply
 			ts.queue.remove_at(i)
 			return true
 	return false
+
+
+## Warum hier kein Turm stehen kann. Leer heißt: Platz ist frei.
+func tower_problem(t: int, kind: int, p: Vector2) -> String:
+	var ts := teams[t]
+	if winner >= 0 or ts.ore < ts.fleet.towers[kind].cost:
+		return "Zu wenig Erz für %s" % ts.fleet.towers[kind].title
+	var c := cell_at(p)
+	if not bounds.has_point(p) or not holds(t, c):
+		return "Türme gehen nur in eigene, verbundene Quadranten"
+	if towers_in(t, c) >= TOWERS_PER_SECTOR:
+		return "In diesem Quadranten stehen schon %d Türme" % TOWERS_PER_SECTOR
+	if p.distance_to(ts.station.pos) < 290.0:
+		return "Zu nah an der Werft"
+	if cells[c] != null and p.distance_to(cells[c].pos) < 130.0:
+		return "Zu nah an der Relaisstation"
+	for r in rocks:
+		if r.pos.distance_to(p) < 85.0 * r.size + 45.0:
+			return "Hier liegt ein Asteroid"
+	for u: Unit in team_units[t]:
+		if u.def.role == ShipDef.Role.TOWER and u.pos.distance_to(p) < 100.0:
+			return "Zu nah an einem anderen Turm"
+	for u: Unit in team_units[1 - t]:
+		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
+			return "Der Gegner ist zu nah"
+	return ""
+
+
+func towers_in(t: int, c: int) -> int:
+	var n := 0
+	for u: Unit in team_units[t]:
+		if u.def.role == ShipDef.Role.TOWER and cell_at(u.pos) == c:
+			n += 1
+	return n
+
+
+func build_tower(t: int, kind: int, p: Vector2) -> bool:
+	if tower_problem(t, kind, p) != "":
+		return false
+	var ts := teams[t]
+	var d := ts.fleet.towers[kind]
+	ts.ore -= d.cost
+	var u := _add(d, t, p, _forward(t).angle())
+	u.building = d.build_time
+	u.hull = u.hull_max * 0.2
+	u.shield = 0.0
+	u.seen = false
+	return true
+
+
+## Neue Schiffe sammeln sich ab jetzt hier.
+func set_rally(t: int, p: Vector2) -> void:
+	teams[t].rally = p.clamp(bounds.position + Vector2(200, 200), bounds.end - Vector2(200, 200))
 
 
 func can_upgrade(t: int, i: int) -> bool:
@@ -404,6 +583,8 @@ func warships(t: int) -> Array[Unit]:
 func step() -> void:
 	tick += 1
 	time += STEP
+	if fallen.size() > 64:
+		fallen.clear()   # läuft ohne Anzeige
 	for t in 2:
 		_economy(t)
 	if tick % 6 == 0:
@@ -431,12 +612,12 @@ func _economy(t: int) -> void:
 	for i in 4:
 		ts.ability_cd[i] = maxf(0.0, ts.ability_cd[i] - STEP)
 	for cp in points:
-		if cp.owner == t:
-			if cp.kind == ControlPoint.Kind.REFINERY:
-				ts.ore += 8.0 * f * STEP
-				ts.mined += 8.0 * f * STEP
-			elif cp.kind == ControlPoint.Kind.REACTOR:
-				ts.energy = minf(ts.energy_max(), ts.energy + 1.2 * STEP)
+		if cp.owner == t and cp.linked:
+			var got := (ControlPoint.ORE_REFINERY if cp.kind == ControlPoint.Kind.REFINERY else ControlPoint.ORE) * f * STEP
+			ts.ore += got
+			ts.mined += got
+			if cp.kind == ControlPoint.Kind.REACTOR:
+				ts.energy = minf(ts.energy_max(), ts.energy + 0.8 * STEP)
 	for i in 6:
 		if ts.up_left[i] > 0.0:
 			ts.up_left[i] -= STEP
@@ -446,13 +627,13 @@ func _economy(t: int) -> void:
 		_count_supply(t)
 	if ts.drones < ts.drones_max():
 		ts.drone_t += STEP
-		if ts.drone_t >= Catalog.DRONE.build_time:
+		if ts.drone_t >= ts.fleet.drone.build_time:
 			ts.drone_t = 0.0
 			ts.drones += 1
 			_spawn_drone(t)
 	if not ts.reserve.is_empty():
 		ts.reserve_t += STEP
-		if ts.reserve_t >= reserve_time(t) and ts.supply_used + ts.supply_queued + Catalog.SHIPS[ts.reserve[0]].supply <= ts.supply_max:
+		if ts.reserve_t >= reserve_time(t) and ts.supply_used + ts.supply_queued + ts.ships[ts.reserve[0]].supply <= ts.supply_max:
 			ts.reserve_t = 0.0
 			_reinforce(t, ts.reserve.pop_front())
 	if ts.queue.is_empty():
@@ -489,7 +670,7 @@ func _finish_upgrade(t: int, i: int) -> void:
 
 
 func reserve_time(t: int) -> float:
-	return WAVE_GAP * Catalog.SHIPS[teams[t].reserve[0]].supply
+	return WAVE_GAP * teams[t].ships[teams[t].reserve[0]].supply
 
 
 func _reinforce(t: int, ship: int) -> void:
@@ -538,22 +719,25 @@ func _rally_spot(u: Unit) -> Vector2:
 
 
 func _points(dt: float) -> void:
+	var changed := false
 	for cp in points:
-		var w0 := 0.0
-		var w1 := 0.0
-		for u in units:
-			if u.alive and u.def.role == ShipDef.Role.WARSHIP and u.pos.distance_squared_to(cp.pos) < ControlPoint.RADIUS * ControlPoint.RADIUS:
-				var w := u.def.supply / float(u.def.count)
-				if u.team == 0:
-					w0 += w
-				else:
-					w1 += w
-		cp.presence[0] = w0
-		cp.presence[1] = w1
+		cp.presence[0] = 0.0
+		cp.presence[1] = 0.0
+	# Jeder Ring liegt ganz in seinem Quadranten, darum genügt ein Blick je Schiff.
+	for u in units:
+		if u.alive and u.def.role == ShipDef.Role.WARSHIP:
+			var cp: ControlPoint = cells[cell_at(u.pos)]
+			if cp != null and u.pos.distance_squared_to(cp.pos) < ControlPoint.RADIUS * ControlPoint.RADIUS:
+				cp.presence[u.team] += u.def.supply / float(u.def.count)
+	for cp in points:
+		var w0 := cp.presence[0]
+		var w1 := cp.presence[1]
 		cp.contested = w0 > 0.0 and w1 > 0.0
 		if not cp.contested:
 			if w0 + w1 > 0.0:
-				var s := minf(0.16, 0.06 + 0.012 * (w0 + w1)) * dt
+				var s := minf(0.085, 0.024 + 0.003 * (w0 + w1)) * dt
+				if cp.progress * (w0 - w1) < 0.0:
+					s *= 2.0   # fremde Relais fallen schneller, als man eigene aufbaut
 				cp.progress = clampf(cp.progress + (s if w0 > 0.0 else -s), -1.0, 1.0)
 			elif cp.owner >= 0:
 				cp.progress = move_toward(cp.progress, 1.0 if cp.owner == 0 else -1.0, 0.03 * dt)
@@ -567,9 +751,31 @@ func _points(dt: float) -> void:
 		elif (cp.owner == 0 and cp.progress <= 0.0) or (cp.owner == 1 and cp.progress >= 0.0):
 			cp.owner = -1
 		if old != cp.owner:
+			changed = true
+			cp.linked = false
+			cp.fresh = true
 			ev(Ev.POINT, cp.pos, cp.kind, cp.owner, old)
 		if cp.owner >= 0:
 			_point_guard(cp, dt)
+	if changed:
+		_link()
+	# Rang: genug Quadranten halten, bis die Forschung fertig ist. Mehr Quadranten, schneller fertig.
+	for t in 2:
+		var ts := teams[t]
+		if ts.rank < 5:
+			var extra := ts.sectors - map.need(ts.rank + 1)
+			if extra >= 0:
+				ts.rank_t += dt * (1.0 + 0.12 * extra)
+				if ts.rank_t >= RANK_TIME[ts.rank]:
+					ts.rank_t = 0.0
+					ts.rank += 1
+					ev(Ev.RANK, ts.station.pos, t, ts.rank)
+	if domination and winner < 0:
+		var lead := (teams[0].sectors - teams[1].sectors) / float(map.cols * map.rows)
+		var loser := 1 if lead > 0.0 else 0
+		tickets[loser] = maxf(0.0, tickets[loser] - absf(lead) * 4.0 * dt)
+		if tickets[loser] <= 0.0:
+			winner = 1 - loser
 
 
 const _GUN_LIGHT: WeaponDef = preload("res://data/guard_light.tres")
@@ -588,10 +794,11 @@ func _point_guard(cp: ControlPoint, dt: float) -> void:
 	var bd := gun.reach * gun.reach
 	for u: Unit in team_units[1 - cp.owner]:
 		var d := u.pos.distance_squared_to(cp.pos)
-		if d < bd and u.alive:
+		if d < bd and u.alive and u.seen:
 			bd = d
 			best = u
 	if best == null:
+		cp.cd = 0.4   # niemand da, später wieder nachsehen
 		return
 	_shoot(cp.pos, best, gun, cp.owner, 1.0)
 	cp.burst += 1
@@ -607,25 +814,37 @@ func _update_sight(phase := -1) -> void:
 		if (phase >= 0 and u.id % 7 != phase) or u.def.role == ShipDef.Role.STATION:
 			continue
 		var p := u.pos
+		var ship := u.def.role == ShipDef.Role.WARSHIP
+		if ship:
+			u.zone = zone_at(p)
+		u.hidden = ship and u.reveal <= 0.0 and (u.def.stealth or u.zone == Zone.Kind.NEBULA)
 		# Wer zuletzt hingesehen hat, sieht es meist immer noch.
 		var s := u.seer
 		if s != null:
-			if s.alive and s.pos.distance_squared_to(p) < s.sight2:
+			if s.alive and s.pos.distance_squared_to(p) < (HIDE_SIGHT * HIDE_SIGHT if u.hidden else s.sight2):
 				continue
 			u.seer = null
 		var t := 1 - u.team
 		var vis := false
 		for m: Unit in team_units[t]:
-			if m.pos.distance_squared_to(p) < m.sight2:
+			if m.pos.distance_squared_to(p) < (HIDE_SIGHT * HIDE_SIGHT if u.hidden else m.sight2):
 				vis = true
 				u.seer = m
 				break
-		if not vis:
+		if not vis and not u.hidden:
 			for cp in points:
 				if cp.owner == t and cp.pos.distance_squared_to(p) < 640000.0:
 					vis = true
 					break
 		u.seen = vis
+
+
+## Nebel oder Asteroidenfeld an dieser Stelle, sonst -1.
+func zone_at(p: Vector2) -> int:
+	for z in zones:
+		if z.pos.distance_squared_to(p) < z.r2:
+			return z.kind
+	return -1
 
 
 # ------------------------------------------------------------------ Bewegung
@@ -677,9 +896,10 @@ func _push_pair(a: Unit, b: Unit) -> void:
 	var f := (r - l) * 3.0
 	var ma := a.def.radius * a.def.radius
 	var mb := b.def.radius * b.def.radius
-	if a.def.role == ShipDef.Role.STATION:
-		b.push -= n * f
-	elif b.def.role == ShipDef.Role.STATION:
+	if a.def.speed <= 0.0:
+		if b.def.speed > 0.0:
+			b.push -= n * f
+	elif b.def.speed <= 0.0:
 		a.push += n * f
 	else:
 		a.push += n * f * mb / (ma + mb)
@@ -690,6 +910,9 @@ func _step_unit(u: Unit) -> void:
 	u.prev_pos = u.pos
 	u.prev_rot = u.rot
 	u.flash = maxf(0.0, u.flash - STEP * 5.0)
+	u.reveal = maxf(0.0, u.reveal - STEP)
+	if u.def.regen > 0.0 and u.hull < u.hull_max and u.building <= 0.0:
+		u.hull = minf(u.hull_max, u.hull + u.hull_max * u.def.regen * STEP)
 	if u.shield_max > 0.0:
 		if u.shield_wait > 0.0:
 			u.shield_wait -= STEP
@@ -700,6 +923,8 @@ func _step_unit(u: Unit) -> void:
 			_step_drone(u)
 		ShipDef.Role.STATION:
 			_step_station(u)
+		ShipDef.Role.TOWER:
+			_step_tower(u)
 		_:
 			_step_ship(u)
 
@@ -711,8 +936,23 @@ func _step_station(u: Unit) -> void:
 		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.002 * STEP)
 	if tick % 15 == u.team:
 		for o: Unit in team_units[u.team]:
-			if o != u and o.hull < o.hull_max and o.pos.distance_squared_to(u.pos) < 480.0 * 480.0:
+			if o != u and o.hull < o.hull_max and o.building <= 0.0 and o.pos.distance_squared_to(u.pos) < 480.0 * 480.0:
 				o.hull = minf(o.hull_max, o.hull + o.hull_max * 0.03 * 0.5)
+
+
+func _step_tower(u: Unit) -> void:
+	if u.building > 0.0:
+		u.building -= STEP
+		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.8 * STEP / u.def.build_time)
+		if u.building <= 0.0:
+			ev(Ev.TOWER, u.pos, Catalog.TOWERS.find_custom(func(d: ShipDef) -> bool: return d.id == u.def.id), u.team)
+		return
+	_acquire(u)
+	if u.target != null:
+		u.rot += clampf(wrapf((u.target.pos - u.pos).angle() - u.rot, -PI, PI), -u.def.turn * STEP, u.def.turn * STEP)
+	_weapons(u)
+	if u.shield_wait <= 0.0 and u.hull < u.hull_max:
+		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.006 * STEP)
 
 
 func _step_ship(u: Unit) -> void:
@@ -720,6 +960,10 @@ func _step_ship(u: Unit) -> void:
 		u.home = null   # verwaiste Jäger gehören ab jetzt zur Flotte
 	if u.def.wing != null:
 		_hangar(u)
+	if u.def.aura > 0.0 and tick % 30 == u.id % 30:
+		for o: Unit in team_units[u.team]:
+			if o.shield < o.shield_max and o.def.role == ShipDef.Role.WARSHIP and o.pos.distance_squared_to(u.pos) < AURA * AURA:
+				o.shield = minf(o.shield_max, o.shield + o.shield_max * u.def.aura)
 	if u.order != Unit.Order.RETREAT:
 		_acquire(u)
 	else:
@@ -731,6 +975,8 @@ func _step_ship(u: Unit) -> void:
 	var fighting := false
 	if u.escaping():
 		cap *= 1.3 if u.def.tier == ShipDef.Tier.SMALL else 1.12
+	if u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL:
+		cap *= 0.65
 	if u.home != null and u.target == null:
 		dest = u.home.pos + Vector2.from_angle(u.id * 1.7 + time * 0.5) * (u.home.def.radius + 60.0)
 		face = u.home.rot
@@ -760,6 +1006,10 @@ func _step_ship(u: Unit) -> void:
 			var want := u.def.fight_distance() + u.target.def.radius * 0.7
 			if dist > want:
 				_fly(u, u.target.pos, minf(cap, u.pace * 1.15), INF, false)
+			elif u.def.tier == ShipDef.Tier.MID and u.def.weapons[0].kind != WeaponDef.Kind.BEAM and u.target.def.speed > 0.0:
+				# Mittlere Schiffe umkreisen ihr Ziel und zeigen ihm die Breitseite.
+				var side := 1.0 if u.id % 2 == 0 else -1.0
+				_fly(u, u.pos + d.rotated(side * (PI * 0.5 + (0.6 if dist < want * 0.6 else -0.12))), cap * 0.42, INF, false)
 			else:
 				_brake(u, d.angle())
 	else:
@@ -772,7 +1022,13 @@ func _step_ship(u: Unit) -> void:
 				u.engage = true
 				u.pace = INF
 		else:
-			_fly(u, dest, cap, dist, true)
+			# Freie Strecke: Reiseantrieb, bis Gegner oder Ziel nahe sind.
+			var calm := dist > 420.0 and u.target == null and u.shield_wait <= 0.0 and u.home == null \
+				and not (u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL)
+			u.cruise = move_toward(u.cruise, 1.0 if calm else 0.0, STEP * (0.6 if calm else 2.0))
+			_fly(u, dest, cap * (1.0 + CRUISE * u.cruise), dist, true)
+	if fighting:
+		u.cruise = 0.0
 	_weapons(u)
 
 
@@ -920,7 +1176,7 @@ func _acquire(u: Unit) -> void:
 		return
 	u.scan = 0.35
 	var look := u.def.reach() + 170.0
-	if u.def.role == ShipDef.Role.STATION:
+	if u.def.speed <= 0.0:
 		look = u.def.reach() + 60.0
 	elif u.home != null:
 		look = 620.0
@@ -968,8 +1224,8 @@ func _find(u: Unit, look: float) -> void:
 			s *= 0.6
 		if o.def.role == ShipDef.Role.DRONE:
 			s *= 3.0
-		elif o.def.role == ShipDef.Role.STATION:
-			s *= 1.6
+		elif o.def.speed <= 0.0:
+			s *= 1.6 if o.def.role == ShipDef.Role.STATION else 1.2
 		if s < bs and sqrt(d2) - o.def.radius < look:
 			bs = s
 			best = o
@@ -1002,6 +1258,8 @@ func _weapons(u: Unit) -> void:
 				continue
 		if u.def.row == 0 and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.5:
 			continue   # Jäger schießen nur nach vorn
+		if u.def.role == ShipDef.Role.TOWER and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.3:
+			continue
 		if w.kind == WeaponDef.Kind.BEAM and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.2:
 			continue
 		var m := w.mounts[u.mount % w.mounts.size()] * u.def.length
@@ -1010,6 +1268,7 @@ func _weapons(u: Unit) -> void:
 		if u.def.role == ShipDef.Role.STATION:
 			factor *= 1.0 + 0.25 * (ts.levels[Catalog.Up.YARD] - 1)
 		_shoot(u.pos + m.rotated(u.rot), t, w, u.team, factor)
+		u.reveal = 2.5
 		u.bursts[i] += 1
 		u.cds[i] = w.burst_gap
 		if u.bursts[i] >= w.burst:
@@ -1033,6 +1292,8 @@ func _shoot(from: Vector2, t: Unit, w: WeaponDef, team: int, factor: float) -> v
 	var dodge := t.def.evasion + (0.2 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0)
 	if w.kind == WeaponDef.Kind.FLAK or w.kind == WeaponDef.Kind.ROCKET:
 		dodge = 0.35 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0
+	if t.zone == Zone.Kind.BELT and t.def.tier == ShipDef.Tier.SMALL:
+		dodge += 0.18
 	var miss := rng.randf() < dodge
 	if miss:
 		dir = dir.rotated(rng.randf_range(0.05, 0.13) * (1.0 if rng.randf() < 0.5 else -1.0))
@@ -1093,8 +1354,8 @@ func _step_shots() -> void:
 func _damage(t: Unit, dmg: float, by: int, from: Vector2) -> void:
 	if not t.alive or winner >= 0:
 		return
-	if t.def.role == ShipDef.Role.STATION and time > SIEGE_START:
-		dmg *= 1.0 + (time - SIEGE_START) / 60.0 * 0.25   # lange Belagerungen enden
+	if t.def.role == ShipDef.Role.STATION and time > siege_start:
+		dmg *= 1.0 + (time - siege_start) / 60.0 * 0.25   # lange Belagerungen enden
 	teams[by].damage += dmg
 	t.shield_wait = 4.0
 	t.hit_dir = (from - t.pos).angle()
@@ -1117,6 +1378,7 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2) -> void:
 func _kill(t: Unit, by: int) -> void:
 	t.alive = false
 	teams[by].kills += 1
+	fallen.append(t)
 	ev(Ev.BOOM, t.pos, t.def.length, t.team, t.def.tier)
 	if t.def.role == ShipDef.Role.WARSHIP and t.home == null:
 		teams[t.team].lost += 1
@@ -1151,6 +1413,8 @@ func _sweep() -> void:
 	if not dirty:
 		return
 	units = units.filter(func(u: Unit) -> bool: return u.alive)
+	for u in fallen:
+		u.rock = null
 	for t in 2:
 		for u: Unit in team_units[t]:
 			if not u.alive:

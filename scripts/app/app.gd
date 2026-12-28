@@ -4,10 +4,13 @@ extends Node
 const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
-var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true,
-	"map": "drift", "level": 1, "foe": 0, "fleet": 1, "ore": 1}
-## "karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
+var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
+	"map": "drift", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 1, "ore": 1, "tour": 0}
+## "2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
+## Einträge ohne "2:" stammen von den Karten vor Version 2.0 und zählen nur noch in der Bilanz.
 var records := {}
+## 0 volle Grafik, 1 weniger Partikel und Wolken, 2 nur das Nötigste. Steigt von selbst, wenn das Handy nicht mitkommt.
+var lite := 0
 
 
 func _enter_tree() -> void:
@@ -15,6 +18,9 @@ func _enter_tree() -> void:
 	for k: String in settings:
 		if s.has(k):
 			settings[k] = type_convert(s[k], typeof(settings[k]))
+	if settings.tour < 2:   # Version 2.0 hat neue Tipps, auch für alte Spieler
+		settings.tour = 2
+		settings.tips = true
 	records = _read(RECORDS)
 	for r: Dictionary in records.values():   # JSON kennt nur Kommazahlen
 		r.wins = int(r.wins)
@@ -26,7 +32,7 @@ func save_settings() -> void:
 
 
 func record(map: String, level: int) -> Dictionary:
-	return records.get("%s|%d" % [map, level], {"wins": 0, "losses": 0, "best": 0.0})
+	return records.get("2:%s|%d" % [map, level], {"wins": 0, "losses": 0, "best": 0.0})
 
 
 ## Trägt ein Ergebnis ein. Liefert true bei neuer Bestzeit.
@@ -36,7 +42,7 @@ func add_result(map: String, level: int, won: bool, secs: float) -> bool:
 	var fresh: bool = won and (r.best <= 0.0 or secs < r.best)
 	if fresh:
 		r.best = secs
-	records["%s|%d" % [map, level]] = r
+	records["2:%s|%d" % [map, level]] = r
 	_write(RECORDS, records)
 	return fresh
 

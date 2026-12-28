@@ -2,7 +2,7 @@ class_name FxPool
 extends MultiMeshInstance2D
 ## Ringpuffer für Partikel. Kosten entstehen nur beim Start, danach animiert der Shader.
 
-enum Mode { SPARK, WAVE, FLASH, SMOKE, WARN }
+enum Mode { SPARK, WAVE, FLASH, SMOKE, WARN, FIRE }
 
 var _next := 0
 var _cap := 0
@@ -39,7 +39,7 @@ func emit(idx: int, p: Vector2, rot: float, w: float, c: Color, life: float, mod
 		var s := Atlas.RECTS[idx].size
 		h = w * s.y / s.x
 	multimesh.set_instance_transform_2d(i, Transform2D(rot, Vector2(w, h), 0.0, p))
-	multimesh.set_instance_color(i, Color(c.r, c.g, c.b, idx + 100.0 * mode))
+	multimesh.set_instance_color(i, Color(c.r, c.g, c.b, idx + 256.0 * mode))
 	var t := floorf(_now)
 	# Weg in Einheiten der eigenen Breite, weil die Transformation mitskaliert.
 	multimesh.set_instance_custom_data(i, Color(t, _now - t, life, travel / w))

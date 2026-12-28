@@ -3,11 +3,13 @@ extends Resource
 ## Bauplan eines Schiffstyps. Alle Werte lassen sich im Godot-Inspektor ändern.
 
 enum Tier { SMALL, MID, LARGE, STATION }
-enum Role { WARSHIP, DRONE, STATION }
+enum Role { WARSHIP, DRONE, STATION, TOWER }
 
 @export var id := ""
 @export var title := ""
 @export_multiline var hint := ""
+## Name im Atlas. Schiffe bekommen ihn von Catalog.fleet(), Türme haben einen eigenen.
+@export var sprite := ""
 @export var role := Role.WARSHIP
 @export var tier := Tier.SMALL
 ## Reihe in der Formation: 0 ganz vorn, 4 ganz hinten.
@@ -19,7 +21,8 @@ enum Role { WARSHIP, DRONE, STATION }
 @export var supply := 1
 ## Schiffe je Bauauftrag (Jäger kommen als Staffel).
 @export var count := 1
-@export var yard_level := 1
+## Rang 1..5, der durch eroberte Quadranten frei wird, siehe MapDef.need().
+@export var rank := 1
 
 @export_group("Werte")
 @export var hull := 100.0
@@ -31,6 +34,12 @@ enum Role { WARSHIP, DRONE, STATION }
 @export var sight := 500.0
 ## Chance, einem normalen Schuss auszuweichen.
 @export_range(0, 1) var evasion := 0.0
+## Anteil der Hülle, der pro Sekunde nachwächst.
+@export var regen := 0.0
+## Lädt Schilde der Nachbarn auf, Anteil pro Sekunde.
+@export var aura := 0.0
+## Unsichtbar für den Gegner, solange es nicht feuert.
+@export var stealth := false
 @export var weapons: Array[WeaponDef] = []
 
 @export_group("Hangar")
@@ -53,3 +62,10 @@ func fight_distance() -> float:
 		if not w.secondary:
 			r = minf(r, w.reach)
 	return r * 0.88 if r < INF else 300.0
+
+## Schaden pro Sekunde aller Waffen eines Bauauftrags.
+func dps() -> float:
+	var s := 0.0
+	for w in weapons:
+		s += w.damage * w.burst / (w.cooldown + w.burst_gap * (w.burst - 1))
+	return s * count

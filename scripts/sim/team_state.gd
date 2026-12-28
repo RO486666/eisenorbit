@@ -8,14 +8,20 @@ class Job:
 	var total := 1.0
 
 const QUEUE_MAX := 10
-const SUPPLY_HARD_MAX := 160
+const SUPPLY_HARD_MAX := 200
 
+var fleet: Catalog.Fleet
+var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
+var sectors := 1                 ## mit der Werft verbundene Quadranten, samt Werft
+var held := 1                    ## alle eigenen Quadranten
+var rank := 1                    ## höchster je erreichter Rang, bestimmt baubare Schiffe
+var rank_t := 0.0                ## Sekunden Forschung am nächsten Rang
 var ore := 900.0
 var energy := 40.0
 var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
 var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var queue: Array[Job] = []
-## Schiffe der Feldzugsflotte, die noch unterwegs sind (Index in Catalog.SHIPS).
+## Schiffe der Feldzugsflotte, die noch unterwegs sind (Index in ships).
 var reserve: Array[int] = []
 var reserve_t := 0.0
 var ability_cd := PackedFloat32Array([0, 0, 0, 0])
