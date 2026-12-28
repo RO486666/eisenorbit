@@ -1,10 +1,15 @@
 .godot/
 build/
+build.txt
 *.apk
 !android/engine-arm64.apk
 # Signaturschlüssel bleibt privat, nie einchecken
-android/*.jks
-android/*.keystore
-android/keystore.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+*.env
+keystore.properties*
 __pycache__/
-Schluessel-fuer-GitHub.txt
+Schluessel*
+schluessel*

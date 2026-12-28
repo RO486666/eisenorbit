@@ -1,0 +1,68 @@
+diff --git a/core/config/project_settings.cpp b/core/config/project_settings.cpp
+index 0e078c3..96a2a85 100644
+--- a/core/config/project_settings.cpp
++++ b/core/config/project_settings.cpp
+@@ -674,6 +674,50 @@ void ProjectSettings::_convert_to_last_version(int p_from_version) {
+  *    If a project file is found, load it or fail.
+  *    If nothing was found, error out.
+  */
++// Eisenorbit: Ein nachgeladenes Spielpaket ersetzt das mitgelieferte, wenn es neuer ist.
++// Startet es zweimal hintereinander nicht richtig, wird es gesperrt und das mitgelieferte Spiel benutzt.
++static String _find_update_pack() {
++#ifdef ANDROID_ENABLED
++	const String dir = OS::get_singleton()->get_user_data_dir("").path_join("update");
++	const String base_info = "res://build.txt";
++#else
++	if (!OS::get_singleton()->has_environment("EISENORBIT_UPDATE_TEST")) {
++		return String();
++	}
++	const String dir = OS::get_singleton()->get_environment("EISENORBIT_UPDATE_TEST").path_join("update");
++	const String base_info = dir.path_join("base.txt");
++#endif
++	const String active = dir.path_join("active.txt");
++	if (!FileAccess::exists(active)) {
++		return String();
++	}
++	const int64_t have = FileAccess::exists(base_info) ? FileAccess::get_file_as_string(base_info).get_slicec('\n', 0).to_int() : 0;
++	const String info = FileAccess::get_file_as_string(active);
++	const int64_t code = info.get_slicec('\n', 0).to_int();
++	const String pack = dir.path_join(vformat("spiel_%d.pck", code));
++	if (code <= have || info.get_slicec('\n', 1).strip_edges() != GODOT_VERSION_BUILD || !FileAccess::exists(pack)) {
++		return String();
++	}
++	const String marker = dir.path_join("start.txt");
++	const int64_t failed = FileAccess::exists(marker) ? FileAccess::get_file_as_string(marker).to_int() : 0;
++	if (failed >= 2) {
++		Ref<FileAccess> bad = FileAccess::open(dir.path_join("gesperrt.txt"), FileAccess::WRITE);
++		if (bad.is_valid()) {
++			bad->store_string(itos(code));
++		}
++		Ref<DirAccess> d = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
++		d->remove(active);
++		d->remove(marker);
++		return String();
++	}
++	Ref<FileAccess> f = FileAccess::open(marker, FileAccess::WRITE);
++	if (f.is_null()) {
++		return String();
++	}
++	f->store_string(itos(failed + 1));
++	return pack;
++}
++
+ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, bool p_upwards, bool p_ignore_override) {
+ 	if (!OS::get_singleton()->get_resource_dir().is_empty()) {
+ 		// OS will call ProjectSettings->get_resource_path which will be empty if not overridden!
+@@ -684,6 +728,12 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 		}
+ 	}
+ 
++	const String update_pack = _find_update_pack();
++	if (!update_pack.is_empty() && _load_resource_pack(update_pack, false, 0, true)) {
++		print_line("Eisenorbit: Update geladen: " + update_pack.get_file());
++		return _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++	}
++
+ 	// Attempt with a user-defined main pack first
+ 
+ 	if (!p_main_pack.is_empty()) {

@@ -12,6 +12,9 @@ out="${OUT:-$root/android/engine-$arch.apk}"
 base="${TEMPLATE:-$HOME/.local/share/godot/export_templates/4.7.2.stable/android_release.apk}"
 cp "$root/tools/engine_options.py" "$src/custom.py"
 cd "$src"
+# Einmalig: Update-Lader einbauen. Die Kennung muss zu android/engine.txt passen.
+grep -q _find_update_pack core/config/project_settings.cpp || patch -p1 < "$root/tools/engine.patch"
+export BUILD_NAME="$(cat "$root/android/engine.txt")"
 [ -d thirdparty/swappy-frame-pacing ] || python3 misc/scripts/install_swappy_android.py
 scons platform=android arch="$arch" target=template_release swappy=yes -j"${JOBS:-$(nproc)}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

@@ -31,7 +31,13 @@ func _ready() -> void:
 	root.draw.connect(_paint)
 	add_child(root)
 	get_viewport().size_changed.connect(_build)
+	Updater.changed.connect(_build)
 	_build()
+
+
+func _process(_dt: float) -> void:
+	if Updater.state == Updater.State.LOADING:
+		root.queue_redraw()
 
 
 func _exit_tree() -> void:
@@ -115,6 +121,10 @@ func _build() -> void:
 			var c := make_config()
 			_btn("Sofort starten", Rect2(x, y + 86, w, 72), func() -> void: play.emit(make_config()), Kit.CYAN, false, c.title, true)
 			_btn("Einstellungen", Rect2(x, y + 172, w, 54), open.bind("set"), Kit.LINE)
+			if Updater.state == Updater.State.READY:
+				_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 300, w, 72), Updater.restart, Kit.GOLD, true, "Tippen zum Neustart", true)
+			elif Updater.state == Updater.State.NEEDS_APK:
+				_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 300, w, 72), Updater.open_download_page, Kit.GOLD, true, "Dieses Update braucht eine neue APK", true)
 		"setup":
 			_build_setup()
 		"set":
@@ -174,6 +184,11 @@ func _paint() -> void:
 	var losses := App.total("losses")
 	if page == "start" and wins + losses > 0:
 		Kit.text(root, "Siege: %d     Niederlagen: %d" % [wins, losses], Vector2(x, 524), 18, Kit.DIM)
+	if page == "start" and Updater.version != "":
+		var t := "Version " + Updater.version
+		if Updater.state == Updater.State.LOADING:
+			t += "   Update wird geladen: %d %%" % int(Updater.progress() * 100.0)
+		Kit.text(root, t, Vector2(x, s.y - 22), 15, Kit.DIM)
 
 
 func _paint_setup(s: Vector2) -> void:

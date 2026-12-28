@@ -77,3 +77,7 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 
 func strength() -> float:
 	return def.cost / float(def.count) * (0.35 + 0.65 * (hull + shield) / (hull_max + shield_max))
+
+## Löst sich auf Befehl aus dem Kampf: schneller und schwerer zu treffen.
+func escaping() -> bool:
+	return shield_wait > 0.0 and (order == Order.RETREAT or (order == Order.MOVE and not engage))

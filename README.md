@@ -7,11 +7,12 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Gefecht gegen die KI:** Echtzeit. Drohnen fördern Erz, die Werft baut Schiffe, Relaisstationen bringen Boni. Fällt eine Werft, ist das Gefecht entschieden.
 - **Auswahl vor dem Start:** 8 Karten, 4 Schwierigkeiten, 3 Gegnertypen, Startflotte und Startkapital. Bestzeiten je Karte und Stufe werden gespeichert.
 
-## Neue Version aufs Handy
+## Updates
 
-1. Am PC im Projektordner **Scan.bat** doppelklicken. Sie lädt eigene Änderungen hoch und holt neue herunter.
-2. GitHub baut daraus automatisch die signierte APK (`.github/workflows/apk.yml`).
-3. Am Handy bei GitHub angemeldet <https://github.com/RO486666/eisenorbit/releases/latest> öffnen, `Eisenorbit.apk` laden und über die alte Version installieren.
+- **Handy:** Das installierte Spiel sucht beim Start nach einer neuen Version, lädt nur das Spielpaket (rund 2 MB), prüft die Signatur und zeigt „Update ist da“. Ohne Internet startet es normal. Startet ein Update zweimal nicht, nimmt das Spiel die alte Version. Code: `scripts/app/updater.gd` und `tools/engine.patch`.
+- **PC:** `Scan.bat` im Projektordner starten und offen lassen. Sie gleicht jede Minute mit GitHub ab: eigene Änderungen gehen hoch, neue kommen herunter. Hochgeladen werden nur die Spielordner und `ideen/` (für Bilder und Notizen), weil hier alles öffentlich ist.
+- **GitHub:** `.github/workflows/apk.yml` testet jede Änderung und veröffentlicht `Eisenorbit.apk`, `spiel.pck` und `update.json` als Release. Dafür muss das Repository öffentlich sein.
+- Eine neue APK von Hand ist nur nötig, wenn sich die Engine ändert. Dann `android/engine.txt` hochzählen und `tools/build_engine.sh` laufen lassen.
 
 Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING` (Base64 von `tar cz release.jks keystore.properties`).
 
@@ -102,6 +103,7 @@ Vor jeder neuen Version `version/code` in `export_presets.cfg` erhöhen. **Den S
 
 ```sh
 godot --headless --path . -s test/sim.gd -- 6 1 1        # KI gegen KI: Partien, Stufe Rot, Stufe Blau
+godot --headless --path . -s test/escape.gd                # Rückzug aus dem Kampf
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht
 ```

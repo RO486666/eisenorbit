@@ -311,6 +311,7 @@ func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := t
 		u.engage = engage
 		u.forced = null
 		u.pace = slow * 1.12
+		u.passing = false
 		if not engage:
 			u.target = null
 
@@ -728,12 +729,15 @@ func _step_ship(u: Unit) -> void:
 	var face := u.goal_rot
 	var cap := u.def.speed
 	var fighting := false
+	if u.escaping():
+		cap *= 1.3 if u.def.tier == ShipDef.Tier.SMALL else 1.12
 	if u.home != null and u.target == null:
 		dest = u.home.pos + Vector2.from_angle(u.id * 1.7 + time * 0.5) * (u.home.def.radius + 60.0)
 		face = u.home.rot
-	elif u.target != null and u.order != Unit.Order.RETREAT and u.order != Unit.Order.HOLD and u.engage:
+	elif u.target != null and u.order != Unit.Order.RETREAT and u.order != Unit.Order.HOLD and u.engage \
+			and (u.order != Unit.Order.IDLE or u.home != null or u.target == u.forced or _near_post(u)):
 		fighting = true
-	elif u.order == Unit.Order.MOVE:
+	elif u.order == Unit.Order.MOVE and not u.escaping():
 		cap = minf(cap, u.pace)
 	elif u.order == Unit.Order.HOLD and u.target != null:
 		face = (u.target.pos - u.pos).angle()
@@ -770,6 +774,12 @@ func _step_ship(u: Unit) -> void:
 		else:
 			_fly(u, dest, cap, dist, true)
 	_weapons(u)
+
+
+## Ohne Angriffsbefehl bleibt ein Schiff bei seinem Posten und jagt niemandem hinterher.
+func _near_post(u: Unit) -> bool:
+	var leash := u.def.reach() + 170.0
+	return u.target.pos.distance_squared_to(u.goal) < leash * leash
 
 
 ## Fliegt vorwärts auf ein Ziel zu. arrive bremst rechtzeitig ab.
@@ -966,8 +976,6 @@ func _find(u: Unit, look: float) -> void:
 	u.target2 = best2 if best2 != null else best
 	if u.forced == null:
 		u.target = best
-		if u.target != null and u.order == Unit.Order.IDLE and u.home == null and u.pos.distance_to(u.goal) > 700.0:
-			u.target = null   # nicht endlos verfolgen
 
 
 func _weapons(u: Unit) -> void:
@@ -1022,7 +1030,10 @@ func _shoot(from: Vector2, t: Unit, w: WeaponDef, team: int, factor: float) -> v
 	shot_n += 1
 	var aim := t.pos + t.vel * (from.distance_to(t.pos) / w.shot_speed)
 	var dir := (aim - from).normalized()
-	var miss := w.kind != WeaponDef.Kind.FLAK and w.kind != WeaponDef.Kind.ROCKET and rng.randf() < t.def.evasion
+	var dodge := t.def.evasion + (0.2 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0)
+	if w.kind == WeaponDef.Kind.FLAK or w.kind == WeaponDef.Kind.ROCKET:
+		dodge = 0.35 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0
+	var miss := rng.randf() < dodge
 	if miss:
 		dir = dir.rotated(rng.randf_range(0.05, 0.13) * (1.0 if rng.randf() < 0.5 else -1.0))
 	if w.kind == WeaponDef.Kind.ROCKET:

@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Eisenorbit"
-config/version="1.1.0"
+config/version="1.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.02, 0.03, 0.05, 1)
@@ -15,6 +15,7 @@ config/icon="res://assets/icon.png"
 
 App="*res://scripts/app/app.gd"
 Sfx="*res://scripts/app/sfx.gd"
+Updater="*res://scripts/app/updater.gd"
 
 [display]
 

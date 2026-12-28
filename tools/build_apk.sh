@@ -20,6 +20,8 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(prop password)"
 version=$(sed -n 's/^version\/name="\(.*\)"/\1/p' export_presets.cfg)
 out="build/Eisenorbit-$version.apk"
 mkdir -p build
+# Damit das Spiel weiß, welche Version es ist (siehe scripts/app/updater.gd).
+{ sed -n 's/^version\/code=//p' export_presets.cfg; echo "$version"; } > build.txt
 godot --headless --path . --import >/dev/null 2>&1 || true
 godot --headless --path . --export-release Android "$out"
 tool=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)

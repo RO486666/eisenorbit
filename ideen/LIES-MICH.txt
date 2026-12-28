@@ -1,0 +1,2 @@
+Bilder und Notizen für das Spiel hier ablegen, Scan.bat lädt sie hoch.
+Achtung: Dieses Repository ist öffentlich.

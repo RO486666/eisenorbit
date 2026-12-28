@@ -345,7 +345,7 @@ func _tap(p: Vector2) -> void:
 		Sfx.play("click", 0.5, 1.2)
 		return
 	if not sel.is_empty():
-		sim.order_move(sel, w, formation)
+		sim.order_move(sel, w, formation, false)
 		_mark(w, Kit.CYAN)
 		Sfx.play("click", 0.6)
 
@@ -414,7 +414,7 @@ func set_formation(f: Formation.Type) -> void:
 	var c := Vector2.ZERO
 	for u in g:
 		c += u.pos
-	sim.order_move(g, c / g.size(), f)
+	sim.order_move(g, c / g.size(), f, false)
 
 
 # ------------------------------------------------------------------ Ereignisse

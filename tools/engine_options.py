@@ -22,6 +22,7 @@ module_ogg_enabled=True
 module_vorbis_enabled=True
 module_svg_enabled=True
 module_jpg_enabled=True
+module_mbedtls_enabled=True
 progress=False
 warnings="no"
 scu_build=True
