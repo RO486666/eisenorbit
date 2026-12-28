@@ -2,7 +2,12 @@
 chcp 65001 >nul
 setlocal
 title Eisenorbit Scan
-cd /d "%~dp0"
+rem Laeuft als Kopie im Temp-Ordner, damit ein Update diese Datei gefahrlos ersetzen kann.
+if /i not "%~2"=="kopie" (
+  copy /y "%~f0" "%TEMP%\eisenorbit-scan.bat" >nul || exit /b 1
+  "%TEMP%\eisenorbit-scan.bat" "%~1" kopie "%~dp0."
+)
+cd /d "%~3" || exit /b 1
 set "REPO=https://github.com/RO486666/eisenorbit.git"
 echo.
 echo   EISENORBIT SCAN
@@ -61,9 +66,16 @@ if errorlevel 1 (
   echo   Nichts ist verloren, aber das muss Claude zusammenfuehren.
   goto ende
 )
+set "NEU=0"
+for /f %%n in ('git rev-list --count origin/main..HEAD') do set "NEU=%%n"
+if "%NEU%"=="0" (
+  echo.
+  echo   Alles aktuell, es gab nichts hochzuladen.
+  goto ende
+)
 git push -q origin HEAD:main || goto fehler
 echo.
-echo   Fertig. In etwa 5 Minuten liegt die neue APK hier:
+echo   Hochgeladen. In etwa 5 Minuten liegt die neue APK hier:
 echo   https://github.com/RO486666/eisenorbit/releases/latest
 goto ende
 
