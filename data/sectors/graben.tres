@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SectorDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/sector_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "graben"
+title = "Graben"
+place = Vector2(0.61, 0.8)
+links = PackedStringArray("drift", "anker", "krone", "rost")
+start_owner = -1
+capital = false
+income = 120
+bonus = 1
+defense = 2
+field_seed = 108
+field_size = Vector2(4800, 2500)
+ore_fields = 17
+ore_amount = 5200
+points = PackedInt32Array(0, 2, 0, 2)
+tint = Color(0.8, 0.95, 1.25, 1)

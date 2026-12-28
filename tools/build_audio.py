@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Erzeugt alle Töne und die Musik rechnerisch. Braucht numpy, scipy und ffmpeg.
+Aufruf: python3 tools/build_audio.py  ->  assets/audio/*.ogg"""
+import pathlib, subprocess
+import numpy as np
+from scipy.signal import butter, sosfilt
+
+SR = 44100
+OUT = pathlib.Path(__file__).resolve().parent.parent / "assets/audio"
+OUT.mkdir(parents=True, exist_ok=True)
+rng = np.random.default_rng(7)
+
+t = lambda d: np.arange(int(SR * d)) / SR
+env = lambda x, a, k: np.minimum(x / a, 1) * np.exp(-x * k)
+noise = lambda x: rng.uniform(-1, 1, len(x))
+sweep = lambda x, f0, f1, k: np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-x * k)) / SR)
+
+def filt(x, f, kind="low"):
+    return sosfilt(butter(2, f, kind, fs=SR, output="sos"), x)
+
+def save(name, x, vol=.8, q=4):
+    x = np.asarray(x, float)
+    fade = min(400, x.shape[0] // 4)
+    if name != "music":
+        x[-fade:] *= np.linspace(1, 0, fade).reshape((-1,) + (1,) * (x.ndim - 1))
+    x = x / np.abs(x).max() * vol
+    ch = 1 if x.ndim == 1 else 2
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", str(ch), "-i", "-",
+                    "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=(x * 32767).astype("<i2").tobytes(), check=True)
+
+def boom(d, low, k):
+    x = t(d)
+    return filt(noise(x), low * 9) * env(x, .004, k) + 1.2 * sweep(x, low * 2.4, low * .5, 7) * env(x, .004, k * .8) + .3 * filt(noise(x), [900, 4000], "band") * env(x, .002, k * 4)
+
+x = t(.16); save("laser", sweep(x, 2100, 420, 26) * env(x, .002, 24) + .3 * sweep(x, 4200, 800, 26) * env(x, .002, 34))
+x = t(.3); save("plasma", np.tanh(2.2 * sweep(x, 620, 110, 15)) * env(x, .003, 13) + .25 * filt(noise(x), 1800) * env(x, .002, 26))
+x = t(.09); save("flak", filt(noise(x), [500, 3200], "band") * env(x, .001, 48) + .5 * sweep(x, 700, 180, 50) * env(x, .001, 45))
+x = t(.6); save("rocket", filt(noise(x), [300, 2400], "band") * np.minimum(x / .05, 1) * np.exp(-x * 5) + .25 * sweep(x, 220, 90, 5) * env(x, .02, 6))
+x = t(1.3); save("beam", (np.tanh(3 * np.sin(2 * np.pi * 92 * x + 2.5 * np.sin(2 * np.pi * 31 * x))) * .7 + sweep(x, 2600, 300, 3) * .35 + filt(noise(x), 900) * .6) * np.minimum(x / .02, 1) * np.exp(-x * 2.6))
+save("boom_s", boom(.45, 90, 10)); save("boom_m", boom(1.0, 62, 5)); save("boom_l", boom(2.4, 42, 2.1), .95)
+x = t(.05); save("click", np.sin(2 * np.pi * 1250 * x) * env(x, .001, 80))
+x = t(.14); save("deny", np.tanh(2 * np.sin(2 * np.pi * 170 * x)) * env(x, .003, 20))
+def chord(notes, gap, d, k):
+    x = t(d + gap * len(notes)); o = np.zeros_like(x)
+    for i, f in enumerate(notes):
+        y = np.clip(x - i * gap, 0, None); o += (np.sin(2 * np.pi * f * y) + .3 * np.sin(4 * np.pi * f * y)) * np.minimum(y / .006, 1) * np.exp(-y * k)
+    return o
+save("built", chord([660, 880], .07, .28, 11), .5); save("upgrade", chord([523, 659, 784, 1047], .08, .5, 6), .6)
+save("point", chord([440, 660], .12, .5, 6), .6); save("ability", chord([330, 495, 742], .05, .6, 5), .7)
+save("win", chord([392, 494, 587, 784, 988], .16, 1.6, 2.2)); save("lose", chord([392, 330, 262, 196], .24, 1.6, 2.2))
+x = t(.7); save("alarm", np.tanh(2 * np.sin(2 * np.pi * np.where((x % .24) < .12, 740, 555) * x)) * env(x, .005, 3), .6)
+x = t(1.1); save("jump", (sweep(x[::-1], 90, 1600, 3)[::-1] * .6 + filt(noise(x), [400, 3000], "band") * .5) * np.minimum(x / .3, 1) * np.exp(-np.clip(x - .4, 0, None) * 7))
+
+# Musik: ruhige Klangfläche, 64 s, nahtlos (alles läuft im Kreis)
+D = 64; N = SR * D; x = np.arange(N) / SR; L = np.zeros(N); R = np.zeros(N)
+hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+chords = [(38, 53, 57, 60, 64), (34, 53, 58, 62, 65), (41, 53, 57, 60, 67), (36, 52, 55, 60, 62)] * 2
+seg = N // len(chords)
+win = np.sin(np.linspace(0, np.pi, seg * 2)) ** 1.3
+for c, notes in enumerate(chords):
+    idx = (np.arange(seg * 2) + c * seg - seg // 2) % N; y = np.arange(seg * 2) / SR
+    for j, m in enumerate(notes):
+        for det in (-.12, .13):
+            f = hz(m) * 2 ** (det / 12); ph = rng.uniform(0, 6)
+            saw = sum(np.sin(2 * np.pi * f * h * y + ph * h) / h ** 1.7 for h in range(1, 6)) * (.34 if j else .8)
+            pan = .5 + .35 * np.sin(j * 2 + det * 9)
+            np.add.at(L, idx, saw * win * pan); np.add.at(R, idx, saw * win * (1 - pan))
+for k in range(int(D / .5)):  # leise Glockenpunkte
+    if rng.random() < .3:
+        c = chords[int(k * .5 / (D / len(chords))) % len(chords)]; f = hz(c[rng.integers(1, 5)] + 24); n = int(SR * 2.4); y = np.arange(n) / SR
+        g = np.sin(2 * np.pi * f * y) * np.exp(-y * 2.2) * np.minimum(y / .01, 1) * .16; i0 = (int(k * .5 * SR) + np.arange(n)) % N; p = rng.uniform(.2, .8)
+        np.add.at(L, i0, g * p); np.add.at(R, i0, g * (1 - p))
+for k in range(int(D / 2)):  # tiefer Puls
+    n = int(SR * .9); y = np.arange(n) / SR; g = np.sin(2 * np.pi * 46 * y) * np.exp(-y * 5) * np.minimum(y / .01, 1) * .7; i0 = (int(k * 2 * SR) + np.arange(n)) % N
+    np.add.at(L, i0, g); np.add.at(R, i0, g)
+save("music", np.stack([L, R], 1), .6, 3)

@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Resource" path="res://data/ships/fighter.tres" id="3"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 0
+damage = 16.0
+cooldown = 1.4
+burst = 4
+burst_gap = 0.12
+reach = 420.0
+shot_speed = 950.0
+versus = PackedFloat32Array(0.8, 0.9, 0.7, 0.6)
+mounts = PackedVector2Array(0.24, 0, -0.2, 0)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 9.0
+cooldown = 1.1
+burst = 3
+burst_gap = 0.1
+reach = 300.0
+shot_speed = 850.0
+versus = PackedFloat32Array(1.5, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(-0.34, 0.17, -0.34, -0.17)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "carrier"
+title = "Träger"
+hint = "Startet laufend kostenlose Jäger und repariert Schiffe in der Nähe."
+tier = 2
+row = 4
+cost = 1750
+build_time = 34.0
+supply = 10
+yard_level = 3
+hull = 2080.0
+shield = 1560.0
+speed = 60.0
+turn = 0.7
+length = 170.0
+radius = 60.0
+sight = 760.0
+wing_max = 9
+wing_interval = 11.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
+wing = ExtResource("3")

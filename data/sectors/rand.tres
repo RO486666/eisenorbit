@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SectorDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/sector_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "rand"
+title = "Randposten"
+place = Vector2(0.17, 0.42)
+links = PackedStringArray("heim", "kessel", "eisen")
+start_owner = 0
+capital = false
+income = 90
+bonus = 0
+defense = 1
+field_seed = 101
+field_size = Vector2(4100, 2200)
+ore_fields = 10
+ore_amount = 3600
+points = PackedInt32Array(0, 2)
+tint = Color(0.85, 1, 1.1, 1)

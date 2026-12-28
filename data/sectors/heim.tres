@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SectorDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/sector_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "heim"
+title = "Neu Kiel"
+place = Vector2(0.07, 0.7)
+links = PackedStringArray("rand", "saphir")
+start_owner = 0
+capital = true
+income = 220
+bonus = 0
+defense = 2
+field_seed = 100
+field_size = Vector2(4450, 2350)
+ore_fields = 12
+ore_amount = 3600
+points = PackedInt32Array(0, 1, 0)
+tint = Color(1, 1, 1, 1)

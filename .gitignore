@@ -1,0 +1,9 @@
+.godot/
+build/
+*.apk
+!android/engine-arm64.apk
+# Signaturschlüssel bleibt privat, nie einchecken
+android/*.jks
+android/*.keystore
+android/keystore.properties
+__pycache__/

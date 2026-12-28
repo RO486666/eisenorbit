@@ -1,0 +1,59 @@
+class_name TeamState
+extends RefCounted
+## Wirtschaft, Ausbau und Bauliste einer Seite.
+
+class Job:
+	var ship := 0
+	var t := 0.0
+	var total := 1.0
+
+const QUEUE_MAX := 10
+const SUPPLY_HARD_MAX := 160
+
+var ore := 900.0
+var energy := 40.0
+var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
+var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
+var queue: Array[Job] = []
+## Schiffe der Feldzugsflotte, die noch unterwegs sind (Index in Catalog.SHIPS).
+var reserve: Array[int] = []
+var reserve_t := 0.0
+var ability_cd := PackedFloat32Array([0, 0, 0, 0])
+var volley_t := 0.0
+var supply_used := 0
+var supply_queued := 0
+var supply_max := 48
+var drones := 0
+var drone_t := 0.0
+var station: Unit
+var rally := Vector2.ZERO
+var income_factor := 1.0
+var alarm_t := 0.0
+## Feste Zuschläge aus der Kampagne.
+var mod_damage := 1.0
+var mod_hull := 1.0
+var mod_income := 1.0
+var mod_supply := 0
+
+# Statistik
+var built := 0
+var lost := 0
+var kills := 0
+var mined := 0.0
+var damage := 0.0
+
+func energy_max() -> float:
+	return 70.0 + 30.0 * levels[Catalog.Up.REACTOR]
+
+func damage_factor() -> float:
+	return mod_damage * (1.0 + 0.10 * (levels[Catalog.Up.WEAPONS] - 1))
+
+func shield_factor() -> float:
+	return 1.0 + 0.15 * (levels[Catalog.Up.SHIELDS] - 1)
+
+func drones_max() -> int:
+	return 3 + levels[Catalog.Up.MINING]
+
+func upgrade_cost(i: int) -> int:
+	var d := Catalog.UPGRADES[i]
+	return d.costs[levels[i] - 1] if levels[i] < d.max_level() else 0

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="AbilityDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ability_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "jump"
+title = "Hypersprung"
+hint = "Tippe auf ein Ziel: die ausgewählten Schiffe springen dorthin."
+icon = "ic_jump"
+energy = 60.0
+cooldown = 50.0
+reactor_level = 3
+targeted = true

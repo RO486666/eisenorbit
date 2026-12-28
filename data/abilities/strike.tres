@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="AbilityDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ability_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "strike"
+title = "Orbitalschlag"
+hint = "Tippe auf ein Ziel: schwerer Einschlag nach kurzer Verzögerung."
+icon = "ic_strike"
+energy = 55.0
+cooldown = 35.0
+reactor_level = 2
+targeted = true

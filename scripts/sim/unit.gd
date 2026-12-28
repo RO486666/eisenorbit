@@ -1,0 +1,79 @@
+class_name Unit
+extends RefCounted
+## Laufzeitzustand eines Schiffs, einer Drohne oder einer Station.
+
+enum Order { IDLE, MOVE, ATTACK, HOLD, RETREAT }
+enum DroneState { TO_ROCK, MINING, RETURN }
+
+var id := 0
+var team := 0
+var def: ShipDef
+var alive := true
+
+var radius := 1.0
+var reach_own := 1.0      ## halber Platzbedarf in Längsrichtung
+var pos := Vector2.ZERO
+var prev_pos := Vector2.ZERO
+var rot := 0.0
+var prev_rot := 0.0
+var vel := Vector2.ZERO
+var push := Vector2.ZERO
+
+var hull := 1.0
+var hull_max := 1.0
+var shield := 0.0
+var shield_max := 0.0
+var shield_wait := 0.0
+var flash := 0.0
+var hit_dir := 0.0
+
+var order := Order.IDLE
+var goal := Vector2.ZERO
+var goal_rot := 0.0
+var pace := INF           ## Tempolimit, damit Verbände zusammenbleiben
+var engage := true        ## unterwegs auf Gegner eingehen
+var target: Unit
+var target2: Unit
+var forced: Unit          ## vom Spieler gewähltes Ziel
+var scan := 0.0
+var passing := false      ## Jäger fliegt nach dem Angriff durch
+
+var cds := PackedFloat32Array()
+var bursts := PackedInt32Array()
+var mount := 0
+
+var seer: Unit            ## letzter Gegner mit Sicht auf dieses Schiff
+var sight2 := 0.0
+var seen := false         ## für den Gegner sichtbar
+var fade := 0.0           ## weiches Ein- und Ausblenden, nur für die Anzeige
+var selected := false
+var group := 0            ## KI: 0 Hauptflotte, 1 Stoßtrupp
+
+var home: Unit            ## Trägerschiff eines gestarteten Jägers
+var wing_n := 0
+var wing_t := 0.0
+
+var rock: OreField
+var drone_state := DroneState.TO_ROCK
+var drone_t := 0.0
+var cargo := 0.0
+
+func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
+	def = d
+	team = t
+	radius = d.radius
+	sight2 = d.sight * d.sight
+	reach_own = maxf(d.radius, d.length * 0.48)
+	pos = p
+	prev_pos = p
+	rot = r
+	prev_rot = r
+	goal = p
+	goal_rot = r
+	cds.resize(d.weapons.size())
+	bursts.resize(d.weapons.size())
+	for i in d.weapons.size():
+		cds[i] = randf() * d.weapons[i].cooldown
+
+func strength() -> float:
+	return def.cost / float(def.count) * (0.35 + 0.65 * (hull + shield) / (hull_max + shield_max))

@@ -1,0 +1,44 @@
+extends Node
+## Misst die Rechenzeit einer Großschlacht am Flottenlimit (ohne Grafikkarte).
+##   xvfb-run godot --path . res://test/perf.tscn
+
+func _ready() -> void:
+	var big := [10, 10, 14, 6, 6, 2, 2, 1]
+	var m := {"ore": 9000.0, "supply": 90, "levels": PackedInt32Array([4, 3, 4, 2, 2, 6])}
+	var v := BattleView.new()
+	v.cfg = {"sector": Campaign.sector("thron"), "seed": 3, "fleets": [big, big], "mods": [m, m.duplicate()], "level": 1, "first_wave": 999}
+	add_child(v)
+	v.set_process(false)
+	var s := v.sim
+	var c := s.size * 0.5
+	s.order_move(s.warships(0), c - Vector2(300, 0), Formation.Type.LINE)
+	s.order_move(s.warships(1), c + Vector2(300, 0), Formation.Type.LINE)
+	v.zoom = 0.4
+	v.cam_pos = c
+	var a := []
+	var b := []
+	var d := []
+	var units := 0
+	for i in 30 * 60:
+		var t0 := Time.get_ticks_usec()
+		v.ais[0].step(BattleSim.STEP)
+		s.step()
+		var t1 := Time.get_ticks_usec()
+		v._consume()
+		var t2 := Time.get_ticks_usec()
+		v._update_camera(0.016)
+		v._draw_world(0.5, 0.016)
+		var t3 := Time.get_ticks_usec()
+		if i > 30 * 15:
+			a.append((t1 - t0) / 1000.0)
+			b.append((t2 - t1) / 1000.0)
+			d.append((t3 - t2) / 1000.0)
+			units = maxi(units, s.units.size())
+		if s.winner >= 0:
+			break
+	for x: Array in [["Logikschritt (30/s)", a], ["Ereignisse (30/s)", b], ["Zeichenliste (60/s)", d]]:
+		x[1].sort()
+		var n: int = x[1].size()
+		print("%-22s Mitte %.2f ms   95 %% %.2f ms   max %.2f ms" % [x[0], x[1][n / 2], x[1][int(n * 0.95)], x[1][-1]])
+	print("Einheiten gleichzeitig: ", units, "  übrig: ", s.units.size())
+	get_tree().quit()

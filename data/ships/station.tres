@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 66.0
+cooldown = 1.5
+burst = 9
+burst_gap = 0.1
+reach = 620.0
+shot_speed = 800.0
+versus = PackedFloat32Array(0.5, 1.0, 1.0, 1.0)
+mounts = PackedVector2Array(0.27, 0.35, 0.27, -0.35, -0.2, 0.3, -0.2, -0.3)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 14.0
+cooldown = 0.8
+burst = 4
+burst_gap = 0.09
+reach = 380.0
+shot_speed = 850.0
+versus = PackedFloat32Array(1.5, 0.7, 0.4, 0.3)
+mounts = PackedVector2Array(0.27, 0.35, 0.27, -0.35)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "station"
+title = "Werft"
+hint = "Das Herz deiner Flotte. Fällt sie, ist die Schlacht verloren."
+role = 2
+tier = 3
+cost = 0
+supply = 0
+hull = 17000.0
+shield = 8000.0
+speed = 0.0
+turn = 0.0
+length = 330.0
+radius = 150.0
+sight = 1000.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])

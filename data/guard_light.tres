@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+kind = 0
+damage = 14.0
+cooldown = 1.6
+burst = 3
+burst_gap = 0.12
+reach = 380.0
+shot_speed = 900.0
+versus = PackedFloat32Array(0.9, 1.0, 0.8, 0.5)
+mounts = PackedVector2Array(0, 0)
+secondary = false

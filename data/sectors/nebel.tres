@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SectorDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/sector_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "nebel"
+title = "Schleiernebel"
+place = Vector2(0.52, 0.16)
+links = PackedStringArray("kessel", "anker", "krone", "klinge")
+start_owner = -1
+capital = false
+income = 110
+bonus = 3
+defense = 1
+field_seed = 107
+field_size = Vector2(4450, 2350)
+ore_fields = 12
+ore_amount = 3600
+points = PackedInt32Array(1, 2, 1)
+tint = Color(0.85, 1, 1.1, 1)

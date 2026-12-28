@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SectorDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/sector_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "asche"
+title = "Aschewelt"
+place = Vector2(0.87, 0.44)
+links = PackedStringArray("krone", "klinge", "rost", "thron")
+start_owner = 1
+capital = false
+income = 120
+bonus = 3
+defense = 2
+field_seed = 112
+field_size = Vector2(4450, 2350)
+ore_fields = 12
+ore_amount = 3600
+points = PackedInt32Array(1, 2, 3)
+tint = Color(1, 1, 1, 1)
