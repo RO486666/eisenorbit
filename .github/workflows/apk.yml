@@ -25,12 +25,11 @@ jobs:
           sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
       - name: Schlüssel ablegen
         env:
-          KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
-          PROPS: ${{ secrets.KEYSTORE_PROPERTIES }}
+          SIGNING: ${{ secrets.SIGNING }}
         run: |
-          if [ -z "$KEYSTORE" ]; then echo "::warning::Das Secret KEYSTORE_BASE64 fehlt, es wird nur getestet."; exit 0; fi
-          printf '%s' "$KEYSTORE" | base64 -d > android/release.jks
-          printf '%s\n' "$PROPS" > android/keystore.properties
+          if [ -z "$SIGNING" ]; then echo "::warning::Das Secret SIGNING fehlt, es wird nur getestet."; exit 0; fi
+          printf '%s' "$SIGNING" | tr -d ' \r\n' | base64 -d | tar xz -C android
+          test -s android/release.jks && test -s android/keystore.properties
           echo "SIGN=1" >> "$GITHUB_ENV"
       - name: Version setzen
         run: |
@@ -41,7 +40,7 @@ jobs:
         run: |
           godot --headless --path . --import > /dev/null 2>&1 || true
           godot --headless --path . -s test/sim.gd -- 1 1 1 1 | tee /tmp/sim.txt
-          ! grep -q "SCRIPT ERROR" /tmp/sim.txt
+          if grep -q "SCRIPT ERROR" /tmp/sim.txt; then exit 1; fi
           grep -q "längster Schritt" /tmp/sim.txt
       - name: APK bauen
         if: env.SIGN == '1'

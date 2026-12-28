@@ -13,7 +13,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 2. GitHub baut daraus automatisch die signierte APK (`.github/workflows/apk.yml`).
 3. Am Handy bei GitHub angemeldet <https://github.com/RO486666/eisenorbit/releases/latest> öffnen, `Eisenorbit.apk` laden und über die alte Version installieren.
 
-Der Signaturschlüssel liegt nicht im Repository, sondern nur in den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PROPERTIES`.
+Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING` (Base64 von `tar cz release.jks keystore.properties`).
 
 ## Steuerung
 

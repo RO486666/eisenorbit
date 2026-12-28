@@ -7,3 +7,4 @@ android/*.jks
 android/*.keystore
 android/keystore.properties
 __pycache__/
+Schluessel-fuer-GitHub.txt

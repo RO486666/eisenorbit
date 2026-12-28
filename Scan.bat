@@ -9,10 +9,6 @@ echo   EISENORBIT SCAN
 echo   Ordner: %cd%
 echo.
 
-if not exist "project.godot" (
-  echo   Hier liegt kein Eisenorbit-Projekt. Ich mache nichts.
-  goto ende
-)
 where git >nul 2>nul
 if errorlevel 1 (
   echo   Git fehlt auf diesem PC. Bitte installieren: https://git-scm.com/download/win
@@ -26,6 +22,8 @@ if not exist ".git" (
   git fetch -q origin main || goto erstfehler
   git reset -q --mixed origin/main || goto fehler
   git branch -q --set-upstream-to=origin/main main
+  rem Nur fehlende Dateien holen, vorhandene bleiben, wie sie sind.
+  git ls-files -d -z | git checkout-index -z --stdin -u || goto fehler
 )
 
 rem Sicherung: niemals in ein anderes Repository hochladen.
@@ -41,6 +39,10 @@ git config user.name >nul || git config user.name "RO486666"
 git config user.email >nul || git config user.email "RO486666@users.noreply.github.com"
 
 echo   Suche Aenderungen ...
+if not exist "project.godot" (
+  echo   Hier fehlt das Spiel ^(project.godot^). Ich lade nichts hoch.
+  goto ende
+)
 git add -A || goto fehler
 git diff --cached --quiet
 if errorlevel 1 (
@@ -72,4 +74,4 @@ echo.
 echo   Das hat nicht geklappt. Die Meldung oben sagt, warum.
 :ende
 echo.
-pause
+if /i not "%~1"=="auto" pause
