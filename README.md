@@ -31,15 +31,22 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Geste | Wirkung |
 |---|---|
 | Schiff antippen, doppelt antippen | auswählen, alle sichtbaren desselben Typs auswählen |
-| Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf |
-| Lange drücken und ziehen, oder „Rahmen“ | Auswahlrahmen |
+| Eigenes Schiff kurz halten, dann ziehen | graue Geisterschiffe zeigen den Platz, loslassen schickt es hin, auf einem Gegner greift es an |
+| Beim Ziehen stillhalten | der Platz rastet ein, der Finger dreht die Front |
+| Verband von der Leiste oder „Angriff“ auf die Karte ziehen | Verband fliegt dorthin, beziehungsweise dorthin und bekämpft alles auf dem Weg |
+| Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
+| Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
+| Abwählen | hebt die Auswahl auf |
 | „+ Verband“ (rechts, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
 | Verband antippen (rechte Leiste, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
-| Karte antippen | Auswahl fliegt in Formation dorthin und bekämpft Gegner unterwegs |
+| Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
 | Angriff / Halten / Rückzug | gilt für die Auswahl, ohne Auswahl für die ganze Flotte |
-| Wischen, zwei Finger | Karte schieben, zoomen |
+| Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
+| Freie Fläche doppelt antippen, Rahmenknopf oben | Ort heranholen, ganzes System zeigen und zurück |
+| Tempoknopf | 1×, 2×, ½×. Beim Zielen läuft die Zeit langsamer (abschaltbar) |
+| Zurück-Taste | bricht erst das Angefangene ab, dann Pause |
 | Baukarte lange drücken | letzten Auftrag abbrechen, sonst Schiffsdaten zeigen |
 | Schiff aus der Leiste „Im Hyperraum“ ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
 | Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
@@ -59,7 +66,7 @@ data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, AbilityDef, MapDef) und Catalog
   sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, AiCommander
-  view/          Darstellung: BattleView, Globe (Planeten, Sonnen), SectorLayer, SpriteBatch, FxPool, Shader
+  view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, SpriteBatch, FxPool, Shader
   ui/            HUD, Startbild, Gefechtsauswahl, Dialoge
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
 assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/ erzeugt)

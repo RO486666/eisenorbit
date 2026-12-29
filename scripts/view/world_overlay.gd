@@ -11,10 +11,7 @@ var box_on := false
 var ghost := -1            ## Turm, der gerade unter dem Finger liegt
 var ghost_pos := Vector2.ZERO
 var ghost_ok := false
-var gate := Vector2.INF    ## hier soll gleich ein Schiff aus dem Hyperraum kommen
-var gate_rot := 0.0
 var _tags := PackedVector2Array([Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF])
-var gate_why := ""         ## warum es dort nicht geht
 
 func tick(dt: float) -> void:
 	for i in range(marks.size() - 1, -1, -1):
@@ -84,8 +81,10 @@ func _draw() -> void:
 		_draw_fleets(sim, z)
 	if not view.demo:
 		_draw_tags(z)
-	if gate != Vector2.INF:
-		_draw_gate(z)
+	if not view.demo:
+		_draw_orders(z)
+	if view.input.aiming() and view.input.spot != Vector2.INF:
+		_draw_aim(z)
 	if view.hud != null and sim.teams[0].auto:
 		var flag := sim.teams[0].rally
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
@@ -248,25 +247,106 @@ func _draw_gates(sim: BattleSim, z: float) -> void:
 			draw_circle(a.pos, a.r, Color(Kit.RED, pulse * 0.7))
 
 
-## Zielkreuz am Ankunftsort, dahinter die Bahn, auf der das Schiff aus dem Hyperraum kommt.
-func _draw_gate(z: float) -> void:
-	var good := gate_why == ""
-	var col := Color(0.85, 0.95, 1.0) if good else Kit.RED
+## Gestrichelte Bahn, die Striche wandern in Flugrichtung.
+func _path(a: Vector2, b: Vector2, col: Color, w: float, z: float) -> void:
+	var d := b - a
+	var far := d.length()
+	if far < 40.0 * z:
+		return
+	var dir := d / far
+	var gap := 26.0 * z
+	var x := fmod(view.clock * 60.0 * z, gap)
+	while x < far - 16.0 * z:
+		draw_line(a + dir * x, a + dir * minf(x + gap * 0.5, far), col, w)
+		x += gap
+	var side := dir.orthogonal() * 9.0 * z
+	draw_colored_polygon(PackedVector2Array([b, b - dir * 20.0 * z + side, b - dir * 20.0 * z - side]), col)
+
+
+## Wohin die ausgewählten Schiffe unterwegs sind, je Verband eine Linie.
+func _draw_orders(z: float) -> void:
+	var lines := {}
+	for u in view.selection:
+		if not u.alive or u.warp > 0.0:
+			continue
+		var at := u.goal
+		var foe := u.order == Unit.Order.ATTACK and u.forced != null and u.forced.alive
+		if foe:
+			at = u.forced.pos
+		elif u.order != Unit.Order.MOVE and u.order != Unit.Order.RETREAT:
+			continue
+		var k := u.group + (100 if foe else 0)
+		var l: Array = lines.get(k, [Vector2.ZERO, Vector2.ZERO, 0])
+		l[0] += u.pos
+		l[1] += at
+		l[2] += 1
+		lines[k] = l
+	for k: int in lines:
+		var l: Array = lines[k]
+		var a: Vector2 = l[0] / l[2]
+		var b: Vector2 = l[1] / l[2]
+		if a.distance_to(b) > 160.0:
+			_path(a, b, Color(Kit.RED if k >= 100 else Color("9dffce"), 0.5), 2.5 * z, z)
+
+
+## Alles rund ums Zielen: Ring um die Geisterschiffe, Pfeil in Blickrichtung, Bahn dorthin.
+func _draw_aim(z: float) -> void:
+	var aim := view.input
+	var at := aim.spot
+	var warp := aim.aim == BattleInput.Aim.WARP
+	var good := aim.why == ""
+	var tone := Color(0.85, 0.95, 1.0) if warp else (Color("ff8a78") if aim.aim == BattleInput.Aim.ATTACK else Color("8fe6ff"))
+	if not good:
+		tone = Kit.RED if warp else Kit.DIM
+	if not warp and not aim._units.is_empty():
+		var c := Vector2.ZERO
+		for u in aim._units:
+			c += u.pos / aim._units.size()
+		_path(c, aim.foe.pos if aim.foe != null else at, Color(Kit.RED if aim.foe != null else tone, 0.8), 3.0 * z, z)
 	var r := 60.0
-	for g: Array in view._ghosts:
-		r = maxf(r, gate.distance_to(g[1]) + view.sim.teams[0].ships[g[0]].length * 0.62)
-	var spin := view.clock * 0.7
-	for i in 4:
-		draw_arc(gate, r + 14 * z, spin + i * TAU / 4, spin + i * TAU / 4 + 0.95, 16, Color(col, 0.9), 2.5 * z, true)
-	draw_arc(gate, r + 6 * z, 0, TAU, 64, Color(col, 0.25), 1.5 * z, true)
-	var back := -Vector2.from_angle(gate_rot)
-	for i in 7:
-		var a := r + (30 + i * 34 + fmod(-view.clock * 90.0, 34.0)) * z
-		draw_line(gate + back * (a + 18 * z), gate + back * a, Color(col, 0.55 * (1.0 - i / 7.0)), 3 * z)
-	var say := "Loslassen: Schiff springt hier ein" if good else gate_why
-	var top := maxf(gate.y - r - 30 * z, view._view_rect.position.y + 130 * z)
-	draw_set_transform(Vector2(gate.x, top), 0.0, Vector2(z, z))
+	var say := ""
+	if aim.foe != null:   # Ziel erfasst
+		at = aim.foe.pos
+		r = aim.foe.def.radius + 26.0 * z + 5.0 * z * sin(view.clock * 9.0)
+		for i in 4:
+			var q := Vector2.from_angle(TAU * (i + 0.5) / 4.0) * r * 1.3
+			draw_line(at + q, at + Vector2(q.x * 0.55, q.y), Kit.RED, 4 * z)
+			draw_line(at + q, at + Vector2(q.x, q.y * 0.55), Kit.RED, 4 * z)
+		tone = Kit.RED
+		say = "Loslassen: Angriff auf %s" % aim.foe.def.title
+	else:
+		for g: Array in aim.ghosts:
+			r = maxf(r, at.distance_to(g[1]) + g[0].length * 0.62)
+		var spin := view.clock * (0.0 if aim.locked else 0.7)
+		for i in 4:
+			draw_arc(at, r + 14 * z, spin + i * TAU / 4, spin + i * TAU / 4 + 0.95, 16, Color(tone, 0.9), 2.5 * z, true)
+		draw_arc(at, r + 6 * z, 0, TAU, 64, Color(tone, 0.25), 1.5 * z, true)
+		if aim.still > 0.15 and good and not aim.locked:
+			draw_arc(at, r + 14 * z, -PI / 2, -PI / 2 + TAU * minf(1.0, aim.still / BattleInput.LOCK_AFTER), 48, Color(Kit.GOLD, 0.9), 4 * z, true)
+		if good:   # dorthin zeigt der Bug, Treffer ins Heck tun weh
+			var dir := Vector2.from_angle(aim.rot)
+			var tip := at + dir * (r + (48.0 if aim.locked else 36.0) * z)
+			var wing := dir.orthogonal() * (22.0 if aim.locked else 14.0) * z
+			var col := Kit.GOLD if aim.locked else tone
+			draw_polyline(PackedVector2Array([tip - dir * 16 * z + wing, tip, tip - dir * 16 * z - wing]), Color(col, 0.95), 4 * z, true)
+		if warp:
+			var back := -Vector2.from_angle(aim.rot)
+			for i in 7:
+				var a := r + (30 + i * 34 + fmod(-view.clock * 90.0, 34.0)) * z
+				draw_line(at + back * (a + 18 * z), at + back * a, Color(tone, 0.55 * (1.0 - i / 7.0)), 3 * z)
+		if not good:
+			say = aim.why
+		elif aim.locked:
+			say = "Finger bewegen dreht die Front, loslassen %s" % ("lässt einspringen" if warp else "schickt sie los")
+		elif warp:
+			say = "Loslassen: %s hier ein" % ("Schiff springt" if view.warping.size() == 1 else "Schiffe springen")
+		else:
+			say = "Loslassen: hierher %s" % ("und alles angreifen" if aim.aim == BattleInput.Aim.ATTACK else "fliegen")
+	var seen := view._view_rect
 	var w := Kit.text_w(say, 17, Kit.BOLD)
-	draw_rect(Rect2(-w * 0.5 - 10, -19, w + 20, 27), Color(0.01, 0.04, 0.08, 0.8))
-	Kit.text(self, say, Vector2.ZERO, 17, col, 1, Kit.BOLD)
+	var half := (w * 0.5 + 90.0) * z
+	var top := Vector2(clampf(at.x, seen.position.x + half, maxf(seen.position.x + half, seen.end.x - half)), maxf(at.y - r - 34 * z, seen.position.y + 130 * z))
+	draw_set_transform(top, 0.0, Vector2(z, z))
+	draw_rect(Rect2(-w * 0.5 - 10, -19, w + 20, 27), Color(0.01, 0.04, 0.08, 0.85))
+	Kit.text(self, say, Vector2.ZERO, 17, Kit.GOLD if aim.locked and good else tone, 1, Kit.BOLD)
 	draw_set_transform(Vector2.ZERO)

@@ -645,18 +645,14 @@ func upgrade(t: int, i: int) -> bool:
 	return true
 
 
-func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := true) -> void:
+## face: gewünschte Blickrichtung am Ziel, sonst zählt die Flugrichtung.
+func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := true, face := NAN) -> void:
 	if list.is_empty():
 		return
-	var c := Vector2.ZERO
 	var slow := INF
 	for u in list:
-		c += u.pos
 		slow = minf(slow, u.def.speed)
-	c /= list.size()
-	var dir := p - c
-	if dir.length() < 260.0:
-		dir = _forward(list[0].team)   # kurze Wege: Front zum Gegner beibehalten
+	var dir := Vector2.from_angle(move_facing(list, p) if is_nan(face) else face)
 	Formation.assign(list, p.clamp(bounds.position, bounds.end), dir, type, bounds)
 	for u in list:
 		u.goal = system.off_sun(u.goal)
@@ -667,6 +663,16 @@ func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := t
 		u.passing = false
 		if not engage:
 			u.target = null
+
+
+## Blickrichtung nach einem Flug dorthin.
+func move_facing(list: Array[Unit], p: Vector2) -> float:
+	var c := Vector2.ZERO
+	for u in list:
+		c += u.pos
+	var dir := p - c / list.size()
+	# kurze Wege: Front zum Gegner beibehalten
+	return dir.angle() if dir.length() >= 260.0 else _forward(list[0].team).angle()
 
 
 func order_attack(list: Array[Unit], target: Unit) -> void:
@@ -948,7 +954,7 @@ func warp_facing(t: int, p: Vector2) -> float:
 
 
 ## Holt wartende Schiffe genau hier aus dem Hyperraum.
-func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.LINE) -> bool:
+func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.LINE, face := NAN) -> bool:
 	var ts := teams[t]
 	var big := 0.0
 	for i in list:
@@ -958,7 +964,7 @@ func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.L
 	for i in list:
 		if ts.pool[i] < list.count(i):
 			return false
-	var rot := warp_facing(t, p)
+	var rot := warp_facing(t, p) if is_nan(face) else face
 	var plan := warp_plan(t, list, p, rot, type)
 	# Kleine zuerst, die größten Schiffe zuletzt.
 	plan.sort_custom(func(a: Array, b: Array) -> bool: return ts.ships[a[0]].length < ts.ships[b[0]].length)

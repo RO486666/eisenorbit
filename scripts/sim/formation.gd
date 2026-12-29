@@ -9,8 +9,16 @@ const GAP_BACK := 44.0 ## und hintereinander
 
 ## Setzt goal und goal_rot aller Schiffe. dir zeigt zum Gegner.
 static func assign(units: Array[Unit], center: Vector2, dir: Vector2, type: Type, bounds: Rect2) -> void:
+	for g: Array in plan(units, center, dir, type):
+		g[0].goal = g[1].clamp(bounds.position, bounds.end)
+		g[0].goal_rot = dir.angle()
+
+
+## Wer welchen Platz bekommt: Liste aus [Schiff, Ort].
+static func plan(units: Array[Unit], center: Vector2, dir: Vector2, type: Type) -> Array:
+	var out := []
 	if units.is_empty():
-		return
+		return out
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
 	# Wer schon rechts steht, bleibt rechts: die Wege kreuzen sich nicht.
@@ -22,9 +30,8 @@ static func assign(units: Array[Unit], center: Vector2, dir: Vector2, type: Type
 		defs.append(u.def)
 	var spots := layout(defs, center, dir, type)
 	for i in list.size():
-		var u: Unit = list[i]
-		u.goal = spots[i].clamp(bounds.position, bounds.end)
-		u.goal_rot = dir.angle()
+		out.append([list[i], spots[i]])
+	return out
 
 
 ## Plätze für diese Baupläne, in derselben Reihenfolge. Vorn die kleinen, hinten die Träger.

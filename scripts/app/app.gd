@@ -5,7 +5,7 @@ const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
 var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
-	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_warp": false, "tour": 0}
+	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_warp": false, "slow": true, "tour": 0}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
 ## Einträge ohne "2.2:" stammen von älteren Karten und zählen nur noch in der Bilanz.
 var records := {}
@@ -18,9 +18,10 @@ func _enter_tree() -> void:
 	for k: String in settings:
 		if s.has(k):
 			settings[k] = type_convert(s[k], typeof(settings[k]))
-	if settings.tour < 4:   # Version 2.2 hat neue Tipps, auch für alte Spieler
-		settings.tour = 4
-		settings.fleet = 2   # Schlachten sind jetzt größer gedacht
+	if settings.tour < 4:
+		settings.fleet = 2   # Schlachten sind seit Version 2.2 größer gedacht
+	if settings.tour < 5:   # Version 2.3 hat neue Griffe und Tipps, auch für alte Spieler
+		settings.tour = 5
 		settings.tips = true
 	if not Catalog.MAPS.any(func(m: MapDef) -> bool: return m.id == settings.map):
 		settings.map = Catalog.MAPS[0].id   # Karten aus älteren Versionen
@@ -73,6 +74,14 @@ func _write(path: String, d: Dictionary) -> void:
 	f.store_string(JSON.stringify(d))
 	f.close()
 	DirAccess.rename_absolute(path + ".neu", path)
+
+
+## Bildpunkte der Oberfläche je Millimeter auf dem echten Schirm: Finger sind überall gleich groß.
+func px_per_mm() -> float:
+	var win := DisplayServer.window_get_size()
+	if not OS.has_feature("mobile") or win.y <= 0:
+		return 10.0
+	return clampf(get_viewport().get_visible_rect().size.y / win.y * DisplayServer.screen_get_dpi() / 25.4, 6.0, 14.0)
 
 
 ## Ränder links, oben, rechts, unten in Oberflächen-Einheiten.

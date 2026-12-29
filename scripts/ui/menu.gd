@@ -166,15 +166,15 @@ func _build() -> void:
 		"setup":
 			_build_setup()
 		"set":
-			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["tips", "Tipps im Gefecht"], ["fps", "Bildrate zeigen"]]
+			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["slow", "Zeitlupe beim Zielen"], ["tips", "Tipps im Gefecht"], ["fps", "Bildrate zeigen"]]
 			for i in opts.size():
 				var k: String = opts[i][0]
-				_btn("%s: %s" % [opts[i][1], "an" if App.settings[k] else "aus"], Rect2(x, y + i * 60, w, 52), func() -> void:
+				_btn("%s: %s" % [opts[i][1], "an" if App.settings[k] else "aus"], Rect2(x, y + i * 54, w, 48), func() -> void:
 					App.settings[k] = not App.settings[k]
 					App.save_settings()
 					Sfx.music()
 					_build(), Kit.CYAN, App.settings[k])
-			_btn("Zurück", Rect2(x, y + 372, 160, 50), open.bind("start"), Kit.LINE)
+			_btn("Zurück", Rect2(x, y + 390, 160, 50), open.bind("start"), Kit.LINE)
 	root.queue_redraw()
 	red.queue_redraw()
 

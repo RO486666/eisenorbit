@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Baukarten unten, Befehle unten rechts, Auswahl-Kürzel am linken Rand.
 
 const CARD_H := 92.0
+const SPEEDS := [1.0, 2.0, 0.5]
 
 var view: BattleView
 var root := Control.new()
@@ -31,6 +32,8 @@ var info := Control.new()
 var form_btn: UiButton
 var box_btn: UiButton
 var speed_btn: UiButton
+var whole_btn: UiButton       ## ganzes System zeigen und zurück
+var drop_sel: UiButton        ## Auswahl aufheben
 var pause_btn: UiButton
 var cmd: Array[UiButton] = []
 var pause_box: Control
@@ -52,6 +55,8 @@ var _squad_at := 0
 
 const TIPS := [
 	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
+	"Halte ein eigenes Schiff kurz und zieh es: Du siehst grau, wo es hinfliegt. Auf einen Gegner gezogen greift es ihn an.",
+	"Bleib beim Ziehen kurz stehen: Der Platz rastet ein, und dein Finger dreht die Front. Bug zum Gegner hält mehr aus.",
 	"Tippe unten auf ein Schiff, um es zu bauen. Danach wartet es im Hyperraum auf dich.",
 	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin.",
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
@@ -65,7 +70,9 @@ const TIPS := [
 	"„Sammeln“: Neue Schiffe springen dann von selbst an diesem Punkt ein.",
 	"Schwere Schiffe laufen auf Minen. Korvetten räumen sie gefahrlos.",
 	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
-	"Lange drücken und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
+	"Auf freier Fläche halten und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
+	"Zieh einen Verband von rechts auf die Karte, um ihn loszuschicken. Zieh „Angriff“ auf die Karte, um dort alles zu bekämpfen.",
+	"Zweimal auf freie Fläche tippen holt den Ort heran. Der Knopf mit dem Rahmen oben zeigt das ganze System.",
 	"Greif von hinten an: Treffer ins Heck richten 40 % mehr Schaden an und legen oft den Antrieb lahm.",
 	"Schiffe mit goldenen Sternen treffen besser und halten mehr aus. Bring sie zum Reparieren zurück.",
 	"Zerstöre die rote Werft, um zu gewinnen.",
@@ -107,7 +114,7 @@ func _ready() -> void:
 		var one := i < Catalog.SHIPS.size()
 		var b := UiButton.new("", -1, _gate.bind(i))
 		b.painter = (_paint_gate if one else _paint_gate_all).bind(i)
-		b.gui_input.connect(_gate_input.bind(i, b))
+		b.pull = _gate_pull.bind(i)
 		b.visible = false
 		root.add_child(b)
 		if one:
@@ -120,12 +127,16 @@ func _ready() -> void:
 	for i in 4:
 		var b := UiButton.new("", kinds[i], _chip.bind(i))
 		b.painter = _paint_chip.bind(i)
+		b.held.connect(_chip_held.bind(i))
 		chips.append(b)
 		root.add_child(b)
 	for i in Squads.MAX:
 		var b := UiButton.new("", -1, _squad.bind(i))
 		b.painter = _paint_squad.bind(i)
 		b.held.connect(_squad_held.bind(i))
+		b.ripe.connect(_squad_ripe.bind(i))
+		b.late = true
+		b.pull = _squad_pull.bind(i)
 		b.visible = false
 		squads.append(b)
 		root.add_child(b)
@@ -142,6 +153,13 @@ func _ready() -> void:
 		UiButton.new("Rückzug", Atlas.IC_RETREAT, _order.bind(2)),
 	]
 	cmd[0].accent = Kit.RED
+	cmd[0].pull = _attack_pull
+	drop_sel = UiButton.new("", -1, func() -> void: view.select([] as Array[Unit]))
+	drop_sel.painter = _paint_drop_sel
+	root.add_child(drop_sel)
+	whole_btn = UiButton.new("", -1, func() -> void: view.overview())
+	whole_btn.painter = _paint_whole
+	root.add_child(whole_btn)
 	cmd[2].accent = Kit.GOLD
 	form_btn = UiButton.new("Linie", Atlas.IC_F_LINE, _next_formation)
 	box_btn = UiButton.new("Rahmen", Atlas.IC_SELECT, func() -> void:
@@ -153,10 +171,10 @@ func _ready() -> void:
 	rally_btn.accent = Kit.GREEN
 	for b: UiButton in cmd + [form_btn, box_btn, rally_btn]:
 		root.add_child(b)
-	speed_btn = UiButton.new("", Atlas.IC_SPEED, func() -> void:
-		view.speed = 1.0 if view.speed > 1.0 else 2.0
-		speed_btn.active = view.speed > 1.0
+	speed_btn = UiButton.new("", -1, func() -> void:
+		view.speed = SPEEDS[(SPEEDS.find(view.speed) + 1) % SPEEDS.size()]
 		speed_btn.queue_redraw())
+	speed_btn.painter = _paint_speed
 	pause_btn = UiButton.new("", Atlas.IC_PAUSE, pause)
 	root.add_child(speed_btn)
 	root.add_child(pause_btn)
@@ -214,6 +232,8 @@ func _layout() -> void:
 	_place(mini, Rect2(r - 204, _m.y, 204, 112))
 	_place(pause_btn, Rect2(r - 204 - 58, _m.y, 52, 52))
 	_place(speed_btn, Rect2(r - 204 - 58, _m.y + 58, 52, 52))
+	_place(whole_btn, Rect2(r - 204 - 58, _m.y + 116, 52, 52))
+	_place(drop_sel, Rect2(l, _m.y + 112 + 4 * 70, 66, 50))
 	for i in 4:
 		_place(chips[i], Rect2(l, _m.y + 112 + i * 70, 66, 64))
 	_place(up_btn, Rect2(l, b - CARD_H, 150, CARD_H))
@@ -254,7 +274,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, drop_sel, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
 	if up_panel.visible:
 		list.append(up_panel)
 	for c: Control in list:
@@ -295,6 +315,7 @@ func refresh() -> void:
 		c.queue_redraw()
 	_arrange_gates()
 	_arrange_squads()
+	drop_sel.visible = not view.selected().is_empty()
 	rally_btn.active = view.aiming == BattleView.AIM_RALLY or view.sim.teams[0].auto
 	rally_btn.queue_redraw()
 	box_btn.active = view.box_mode
@@ -443,19 +464,32 @@ func _gate(i: int) -> void:
 	refresh()
 
 
-## Von der Karte direkt aufs Schlachtfeld ziehen.
-func _gate_input(e: InputEvent, i: int, b: UiButton) -> void:
-	var at := b.get_global_transform() * (e as InputEventMouse).position if e is InputEventMouse else Vector2.ZERO
-	if e is InputEventMouseMotion and e.button_mask != 0:
-		if view._finger != Vector2.INF or not b.get_global_rect().grow(12).has_point(at):
-			if view.warping.is_empty() or view._finger == Vector2.INF:
-				view.aim_warp(_gate_list(i))
-			if not view.warping.is_empty():
-				view.hold_warp(at, true)
-	elif e is InputEventMouseButton and not e.pressed and view._finger != Vector2.INF:
-		view.drop_warp(at)
+## Von der Leiste direkt aufs Schlachtfeld ziehen.
+func _gate_pull(p: Vector2, phase: UiButton.Pull, i: int) -> void:
+	_pull(phase, p, func() -> void: view.input.pull_warp(_gate_list(i), p))
+	if phase != UiButton.Pull.MOVE:
 		view.aim_warp(PackedInt32Array())
 		refresh()
+
+
+## Verband auf die Karte ziehen: Dorthin fliegt er.
+func _squad_pull(p: Vector2, phase: UiButton.Pull, i: int) -> void:
+	_pull(phase, p, func() -> void: view.input.pull_order(Squads.members(view.sim, i), BattleInput.Aim.MOVE, p))
+
+
+## „Angriff“ auf die Karte ziehen: Dorthin fliegen und unterwegs alles bekämpfen.
+func _attack_pull(p: Vector2, phase: UiButton.Pull) -> void:
+	_pull(phase, p, func() -> void: view.input.pull_order(view.command_group().duplicate(), BattleInput.Aim.ATTACK, p))
+
+
+func _pull(phase: UiButton.Pull, p: Vector2, move: Callable) -> void:
+	match phase:
+		UiButton.Pull.MOVE:
+			move.call()
+		UiButton.Pull.DROP:
+			view.input.drop(p)
+		UiButton.Pull.STOP:
+			view.input.cancel()
 
 
 ## Neu fertig: Beim ersten Mal erklären, was zu tun ist.
@@ -596,8 +630,7 @@ func _squad(i: int) -> void:
 	_squad_last = i
 	_squad_at = now
 	if twice:
-		view.cam_pos = f.pos
-		view._inertia = Vector2.ZERO
+		view.glide(f.pos, maxf(view.zoom, 0.45))
 		view.pick_squad(i)
 	elif f.picked == f.n and view.selected().size() == f.n:
 		view.select([] as Array[Unit])
@@ -614,6 +647,11 @@ func _squad_new() -> void:
 	refresh()
 
 
+func _squad_ripe(i: int) -> void:
+	var n := view.selected().filter(func(u: Unit) -> bool: return u.group != i + 1).size()
+	toast("Loslassen: %s. Ziehen: losschicken" % ("Verband %d auflösen" % (i + 1) if n == 0 else "%d %s in Verband %d aufnehmen" % [n, "Schiff" if n == 1 else "Schiffe", i + 1]), Squads.TINT[i], 2.0)
+
+
 ## Lange drücken: Ausgewählte Schiffe kommen dazu. Gibt es keine anderen, löst er sich auf.
 func _squad_held(i: int) -> void:
 	var list := view.selected().filter(func(u: Unit) -> bool: return u.group != i + 1)
@@ -628,6 +666,14 @@ func _squad_held(i: int) -> void:
 		toast("%d %s zu Verband %d" % [list.size(), "Schiff kommt" if list.size() == 1 else "Schiffe kommen", i + 1], Squads.TINT[i])
 	view.squads.scan(view.sim)
 	refresh()
+
+
+## Lange drücken: nur die, die gerade im Bild sind.
+func _chip_held(i: int) -> void:
+	var seen := view._view_rect
+	var list: Array[Unit] = view.sim.warships(0).filter(func(u: Unit) -> bool: return (i == 0 or u.def.tier == i - 1) and seen.has_point(u.pos))
+	view.select(list)
+	toast("%d %s im Bild ausgewählt" % [list.size(), "Schiff" if list.size() == 1 else "Schiffe"], Kit.GREEN, 2.0)
 
 
 func _order(i: int) -> void:
@@ -764,7 +810,7 @@ func _notification(what: int) -> void:
 	# Während einer Benachrichtigung nimmt der Baum keine neuen Knoten an, darum aufgeschoben.
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			(pause if pause_box == null else _resume).call_deferred()
+			_back.call_deferred()
 		NOTIFICATION_APPLICATION_PAUSED:   # App verlassen: Android darf sie ab jetzt jederzeit beenden
 			view.freeze()
 			freeze.call_deferred()
@@ -772,6 +818,25 @@ func _notification(what: int) -> void:
 			if OS.has_feature("mobile"):
 				view.running = false
 				freeze.call_deferred()
+
+
+## Zurück-Taste oder Zurück-Geste: erst das Angefangene abbrechen, dann Pause.
+func _back() -> void:
+	if pause_box != null:
+		_resume()
+	elif view.input.cancel():
+		view.aim_warp(PackedInt32Array())
+	elif not view.warping.is_empty() or view.placing >= 0 or view.aiming >= 0 or view.box_mode:
+		view.aim_warp(PackedInt32Array())
+		view.box_mode = false
+	elif up_panel.visible:
+		up_panel.visible = false
+	elif tower_cards[0].visible:
+		toggle_towers()
+	else:
+		pause()
+		return
+	refresh()
 
 
 # ------------------------------------------------------------------ Zeichnen
@@ -985,6 +1050,30 @@ func _paint_chip(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.text(b, "%s %d" % [["Alle", "Klein", "Mittel", "Groß"][i], n], Vector2(r.size.x * 0.5, 57), 13, Color(Kit.TEXT, 1.0 if n > 0 else 0.4), 1)
 
 
+func _paint_drop_sel(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.panel(b, r, Color(0.06, 0.42, 0.55, 0.94) if down else Color(0.03, 0.11, 0.2, 0.86), Color(Kit.TEXT, 0.6), 8)
+	var c := Vector2(r.size.x * 0.5, 18)
+	for d: Vector2 in [Vector2(8, 8), Vector2(8, -8)]:
+		b.draw_line(c - d, c + d, Kit.TEXT, 3.5, true)
+	Kit.text(b, "Abwählen", Vector2(r.size.x * 0.5, r.size.y - 8), 12, Kit.TEXT, 1)
+
+
+func _paint_whole(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.panel(b, r, Color(Kit.CYAN, 0.30) if down else Color(Kit.DEEP, 0.92), Color(Kit.CYAN, 0.95), 10)
+	var c := r.get_center()
+	for i in 4:   # vier Ecken eines Rahmens um eine kleine Welt
+		var q := Vector2(-1 if i % 2 == 0 else 1, -1 if i < 2 else 1) * 14.0
+		b.draw_polyline(PackedVector2Array([c + Vector2(q.x * 0.45, q.y), c + q, c + Vector2(q.x, q.y * 0.45)]), Kit.CYAN.lightened(0.35), 3.0)
+	b.draw_circle(c, 4.5, Kit.CYAN.lightened(0.35))
+
+
+func _paint_speed(b: UiButton, r: Rect2, down: bool) -> void:
+	var on := view.speed != 1.0
+	Kit.panel(b, r, Color(Kit.CYAN, 0.30) if on or down else Color(Kit.DEEP, 0.92), Color(Kit.CYAN, 0.95), 10)
+	Kit.icon(b, Atlas.IC_SPEED, Vector2(r.size.x * 0.5, 19), 24, Kit.CYAN.lightened(0.35))
+	Kit.text(b, "½×" if view.speed < 1.0 else "%d×" % int(view.speed), Vector2(r.size.x * 0.5, r.size.y - 7), 14, Kit.TEXT, 1, Kit.BOLD)
+
+
 func _paint_squad(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var f := view.squads.infos[i]
 	if f.lead == null:
@@ -1058,7 +1147,8 @@ func _mini_input(e: InputEvent) -> void:
 		var k := minf((mini.size.x - 10) / sim.size.x, (mini.size.y - 10) / sim.size.y)
 		var o := (mini.size - sim.size * k) * 0.5
 		view.cam_pos = (e.position - o) / k
-		view._inertia = Vector2.ZERO
+		view.stop_glide()
+		view.input.inertia = Vector2.ZERO
 
 
 func _draw_info() -> void:

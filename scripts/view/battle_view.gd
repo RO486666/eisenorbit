@@ -12,11 +12,8 @@ const BAR_TINT := [Color("2fe07f"), Color("ff4d55")]
 const WARP_TINT := [Color(0.35, 0.72, 1.0), Color(1.0, 0.42, 0.36)]
 ## Was von der Anzeige mit eingefroren wird.
 const KEEP := ["cam_pos", "zoom", "speed", "formation", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks"]
-const TAP_SLOP := 16.0
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
-## So viele Bildpunkte schwebt das Geisterschiff über dem Finger, damit man es sieht.
-const LIFT := 84.0
 
 var cfg := {}
 var demo := false
@@ -28,6 +25,7 @@ var speed := 1.0
 var acc := 0.0
 var selection: Array[Unit] = []
 var squads := Squads.new()
+var input := BattleInput.new()
 var formation := Formation.Type.LINE
 var aiming := -1                ## Fähigkeit, die auf einen Zielpunkt wartet
 var placing := -1               ## Turmart, die gerade gesetzt wird
@@ -64,21 +62,15 @@ var _beams: Array = []          ## [von, nach, Rest, Team]
 var _streaks: Array = []        ## Lichtspuren von Sprüngen [Mitte, Drehung, Länge, Breite, Rest, Dauer, Team]
 var _later: Array = []          ## verzögerte Folgeexplosionen [Zeit, Ort, Größe, Team]
 var _shake := 0.0
-var _touch := {}
-var _press := Vector2.ZERO
-var _press_at := 0
-var _mode := 0                  ## 0 nichts, 1 möglich Tippen, 2 Schieben, 3 Rahmen, 4 Zoomen, 6 Turm setzen, 7 Schiff setzen
-var _inertia := Vector2.ZERO
-var _tap_at := 0
-var _finger := Vector2.INF       ## Finger, der gerade ein Schiff aus dem Hyperraum setzt
-var _finger_at := 0
-var _ghosts: Array = []          ## Aufstellung am Finger: je Schiff [Bauplan, Ort]
-var _tap_unit: Unit
 var _ids := {}                  ## Bauplan -> Bildnummer
 var _stones: Array = []         ## Haufen von Asteroiden [Mitte, Umkreis, [[Ort, Drehung, Größe, Bild], ...]]
 var _wrecks: Array[Wreck] = []
 var _view_rect := Rect2()
 var _end_wait := 0.0
+var _glide_to := Vector2.ZERO
+var _glide_zoom := 0.0           ## Ziel der Kamerafahrt, 0 heißt: steht
+var _before := [Vector2.ZERO, 0.6]  ## Ausschnitt vor der Übersicht
+var _slow := 1.0                 ## Zeitlupe, solange der Finger zielt
 var _look := Vector2.ZERO        ## Blickziel der Menükamera
 var _look_t := 0.0
 var _warm := 1.0                ## nach dem Auftauen läuft die Zeit weich wieder an
@@ -131,6 +123,8 @@ func _ready() -> void:
 	back.add_child(_space)
 	add_child(back)
 	_scatter_stones()
+	input.setup(self)
+	add_child(input)
 
 	_fog_view.size = Vector2i(int(sim.size.x / 32), int(sim.size.y / 32))
 	_fog_view.disable_3d = true
@@ -186,6 +180,7 @@ func freeze(parked := false) -> void:
 		_finish.call_deferred(1 if sim.winner == 0 else -1)
 		return
 	running = false
+	input.cancel()
 	var part := {}
 	for k: String in KEEP:
 		part[k] = get(k)
@@ -289,7 +284,8 @@ func _process(dt: float) -> void:
 		_warm = minf(1.0, _warm + dt * 1.6)
 		_watch_pace(dt)
 	if running and _end_wait <= 0.0:
-		acc = minf(acc + dt * speed * _warm, 0.15)
+		_slow = move_toward(_slow, 0.4 if App.settings.slow and input.aiming() else 1.0, dt * 3.5)
+		acc = minf(acc + dt * speed * _warm * _slow, 0.15)
 		while acc >= BattleSim.STEP:
 			acc -= BattleSim.STEP
 			for a in ais:
@@ -303,21 +299,19 @@ func _process(dt: float) -> void:
 		_end_wait -= dt
 		if _end_wait <= 0.0:
 			_finish(1 if sim.winner == 0 else -1)
-	var fx_dt := dt * _warm if running else 0.0
+	var fx_dt := dt * _warm * _slow if running else 0.0
 	sky_time += fx_dt
 	_sparks.advance(fx_dt)
 	_smoke.advance(fx_dt)
 	_run_later(fx_dt)
-	_hover(dt)
+	if not demo:
+		input.step(dt)
 	_update_camera(dt)
 	if not demo:
 		squads.scan(sim)
 	_draw_world(clampf(acc / BattleSim.STEP, 0, 1), fx_dt)
 	_overlay.tick(dt)
-	if _mode == 1 and not demo and Time.get_ticks_msec() - _press_at > 330 and _touch.size() == 1:
-		_mode = 3   # lange gedrückt: Rahmen aufziehen
-		Sfx.buzz(15)
-		_drag_box(_press)
+
 
 
 ## Unter 42 Bildern pro Sekunde über längere Zeit: Grafik eine Stufe sparsamer.
@@ -392,11 +386,16 @@ func _update_camera(dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if demo:
 		_watch_action(dt)
-	if _touch.is_empty():
-		cam_pos += _inertia * dt
-		_inertia *= pow(0.02, dt)
-	var zmin := maxf(vs.y / (sim.size.y + 500), vs.x / (sim.size.x + 500))
-	zoom = clampf(zoom, minf(zmin, 0.4), 1.7)
+	if not input.touching():
+		cam_pos += input.inertia * dt
+		input.inertia *= pow(0.02, dt)
+	if _glide_zoom > 0.0:
+		var k := 1.0 - exp(-dt * 9.0)
+		cam_pos = cam_pos.lerp(_glide_to, k)
+		zoom *= pow(_glide_zoom / zoom, k)
+		if cam_pos.distance_to(_glide_to) * zoom < 2.0 and absf(zoom / _glide_zoom - 1.0) < 0.01:
+			_glide_zoom = 0.0
+	zoom = clampf(zoom, _zoom_min(), 1.7)
 	var half := vs * 0.5 / zoom
 	var low := Vector2(-160, -160) + half - Vector2(0, 40 / zoom)
 	var high := sim.size + Vector2(160, 160) - half + Vector2(0, 90 / zoom)
@@ -435,156 +434,55 @@ func _watch_action(dt: float) -> void:
 	cam_pos = cam_pos.lerp(aim, 1.0 - exp(-dt * 0.55))
 
 
+## So weit heraus, dass das ganze System aufs Bild passt.
+func _zoom_min() -> float:
+	var vs := get_viewport_rect().size
+	return minf(maxf(vs.y / (sim.size.y + 500), vs.x / (sim.size.x + 500)), 0.4)
+
+
+## Kamera gleitet zu einem Ort, bis ein Finger auf die Karte kommt.
+func glide(to: Vector2, to_zoom := 0.0) -> void:
+	_glide_to = to
+	_glide_zoom = to_zoom if to_zoom > 0.0 else zoom
+	input.inertia = Vector2.ZERO
+
+
+func stop_glide() -> void:
+	_glide_zoom = 0.0
+
+
+## Ganzes System zeigen, beim zweiten Mal zurück zur Auswahl oder dorthin, wo man vorher war.
+func overview() -> void:
+	if zoom > _zoom_min() * 1.15:
+		_before = [cam_pos, zoom]
+		glide(sim.size * 0.5, _zoom_min())
+		return
+	var to: Vector2 = _before[0]
+	var sel := selected()
+	if not sel.is_empty():
+		to = Vector2.ZERO
+		for u in sel:
+			to += u.pos / sel.size()
+	glide(to, maxf(_before[1], 0.4))
+
+
 func to_world(p: Vector2) -> Vector2:
 	return cam_pos + (p - get_viewport_rect().size * 0.5) / zoom
 
 
-func _zoom_at(p: Vector2, factor: float) -> void:
+func zoom_at(p: Vector2, factor: float) -> void:
 	var before := to_world(p)
 	zoom = clampf(zoom * factor, 0.06, 1.7)
 	cam_pos += before - to_world(p)
 
 
-# ------------------------------------------------------------------ Eingabe
-
-func _unhandled_input(e: InputEvent) -> void:
-	if demo or over:
-		return
-	if e is InputEventMouseButton and e.pressed:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_at(e.position, 1.12)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_at(e.position, 1 / 1.12)
-	elif e is InputEventScreenTouch:
-		if e.pressed:
-			if hud.covers(e.position):
-				return
-			_touch[e.index] = e.position
-			_inertia = Vector2.ZERO
-			if _touch.size() == 1:
-				_press = e.position
-				_press_at = Time.get_ticks_msec()
-				_mode = 7 if not warping.is_empty() else (6 if placing >= 0 else 1)
-				_ghost(e.position)
-				if _mode == 7:
-					hold_warp(e.position)
-			else:
-				_mode = 4
-				_finger = Vector2.INF
-				_overlay.ghost = -1
-				_overlay.box_on = false
-		elif _touch.has(e.index):
-			_touch.erase(e.index)
-			if _touch.is_empty():
-				if _mode == 1:
-					_tap(e.position)
-				elif _mode == 3:
-					_end_box()
-				elif _mode == 6:
-					_place(e.position)
-				elif _mode == 7:
-					drop_warp(e.position)
-				_mode = 0
-			else:
-				_mode = 5   # nach dem Zoomen nicht ruckartig weiterschieben
-	elif e is InputEventScreenDrag and _touch.has(e.index):
-		var old: Vector2 = _touch[e.index]
-		if _touch.size() >= 2:
-			var ks := _touch.keys()
-			var other: Vector2 = _touch[ks[1] if ks[0] == e.index else ks[0]]
-			_touch[e.index] = e.position
-			var d0 := maxf(20.0, old.distance_to(other))
-			var d1 := maxf(20.0, e.position.distance_to(other))
-			_zoom_at((e.position + other) * 0.5, d1 / d0)
-			cam_pos -= (e.position - old) * 0.5 / zoom
-			return
-		_touch[e.index] = e.position
-		if _mode == 1 and e.position.distance_to(_press) > TAP_SLOP:
-			_mode = 3 if box_mode else 2
-		if _mode == 2 or _mode == 5:
-			cam_pos -= (e.position - old) / zoom
-			_inertia = -e.velocity / zoom * 0.6
-		elif _mode == 3:
-			_drag_box(e.position)
-		elif _mode == 6:
-			_ghost(e.position)
-		elif _mode == 7:
-			hold_warp(e.position)
-
-
-# ------------------------------------------------------------------ Schiffe einspringen lassen
+# ------------------------------------------------------------------ Auswahl und Befehle
 
 ## Welche wartenden Schiffe als Nächstes gesetzt werden. Leer beendet die Auswahl.
 func aim_warp(list: PackedInt32Array) -> void:
 	warping = list
 	placing = -1
 	aiming = -1
-	_finger = Vector2.INF
-
-
-## Der Finger liegt mit einem Schiff aus dem Hyperraum auf der Karte. pulled: von der Leiste gezogen.
-func hold_warp(p: Vector2, pulled := false) -> void:
-	if _finger == Vector2.INF:
-		_finger_at = Time.get_ticks_msec() - (1000 if pulled else 0)
-	_finger = p
-
-
-## Zielort: Beim kurzen Tippen genau dort, beim Ziehen ein Stück über dem Finger.
-func _warp_spot() -> Vector2:
-	var held := clampf((Time.get_ticks_msec() - _finger_at - 130) / 170.0, 0.0, 1.0)
-	return to_world(_finger - Vector2(0, LIFT * held))
-
-
-## Finger losgelassen: Die Schiffe springen dort ein, wo die Geisterschiffe standen.
-func drop_warp(p: Vector2) -> void:
-	if _finger == Vector2.INF:
-		return
-	_finger = p
-	var at := _warp_spot()
-	_finger = Vector2.INF
-	if hud.covers(p):   # zurück auf die Leiste gezogen
-		return
-	var why := sim.warp_problem(0, at, _warp_size())
-	if why != "":
-		hud.toast(why, Kit.RED)
-		Sfx.play("deny", 0.7)
-		return
-	var ship := warping[0]
-	var one := warping.size() == 1
-	if sim.deploy(0, warping, at, formation):
-		Sfx.play("ability", 0.5, 1.3)
-		Sfx.buzz(25)
-	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
-	if not one or sim.teams[0].pool[ship] <= 0:
-		warping = PackedInt32Array()
-	hud.refresh()
-
-
-func _warp_size() -> float:
-	var r := 0.0
-	for i in warping:
-		r = maxf(r, sim.teams[0].ships[i].radius)
-	return r
-
-
-## Geisterschiffe folgen dem Finger. Am Bildrand wandert die Karte mit.
-func _hover(dt: float) -> void:
-	_ghosts.clear()
-	_overlay.gate = Vector2.INF
-	if _finger == Vector2.INF or warping.is_empty() or over:
-		return
-	var vs := get_viewport_rect().size
-	var push := Vector2(clampf((_finger.x - vs.x + 70.0) / 70.0, 0, 1) - clampf((70.0 - _finger.x) / 70.0, 0, 1),
-		clampf((_finger.y - vs.y + 40.0) / 40.0, 0, 1) - clampf((70.0 - _finger.y) / 70.0, 0, 1))
-	cam_pos += push * 900.0 / zoom * dt
-	if hud.covers(_finger):
-		return
-	var at := _warp_spot()
-	var rot := sim.warp_facing(0, at)
-	_ghosts = sim.warp_plan(0, warping, at, rot, formation)
-	_overlay.gate = at
-	_overlay.gate_rot = rot
-	_overlay.gate_why = sim.warp_problem(0, at, _warp_size())
 
 
 ## Graues Abbild eines Schiffs, das noch im Hyperraum steckt.
@@ -594,134 +492,7 @@ func _draw_ghost(d: ShipDef, p: Vector2, rot: float, alpha: float, bad := false)
 	_ships.sprite(_ids[d] + SpriteBatch.GHOST, p, rot, d.length * 1.12, Color(tone, 0.72 * alpha))
 
 
-## Vorschau des Turms unter dem Finger.
-func _ghost(p: Vector2) -> void:
-	_overlay.ghost = placing
-	if placing >= 0:
-		_overlay.ghost_pos = to_world(p)
-		_overlay.ghost_ok = sim.tower_problem(0, placing, to_world(p)) == ""
-
-
-func _place(p: Vector2) -> void:
-	_overlay.ghost = -1
-	var w := to_world(p)
-	var why := sim.tower_problem(0, placing, w)
-	if why != "":
-		hud.toast(why)
-		Sfx.play("deny", 0.7)
-		return
-	sim.build_tower(0, placing, w)
-	_sparks.emit(Atlas.RING, w, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
-	Sfx.play("built", 0.6, 0.8)
-	Sfx.buzz(20)
-	placing = -1
-	hud.refresh()
-
-
-func _drag_box(p: Vector2) -> void:
-	var a := to_world(_press)
-	_overlay.box = Rect2(a, Vector2.ZERO).expand(to_world(p))
-	_overlay.box_on = true
-
-
-func _end_box() -> void:
-	_overlay.box_on = false
-	var r := _overlay.box
-	if r.size.length() * zoom < 20:
-		return
-	var list: Array[Unit] = []
-	for u in sim.warships(0):
-		if r.grow(u.def.radius * 0.5).has_point(u.pos):
-			list.append(u)
-	select(list)
-	box_mode = false
-	hud.refresh()
-
-
-func _tap(p: Vector2) -> void:
-	var w := to_world(p)
-	if aiming == AIM_RALLY:
-		sim.set_rally(0, w)
-		hud.set_auto(true)
-		_mark(sim.teams[0].rally, Kit.GREEN)
-		hud.toast("Fertige Schiffe springen ab jetzt von selbst hierher", Kit.GREEN, 3.0)
-		Sfx.play("click", 0.6)
-		aiming = -1
-		hud.refresh()
-		return
-	if aiming >= 0:
-		var ok := sim.ability(0, aiming, w, selected())
-		if not ok:
-			hud.toast("Erst Schiffe auswählen" if aiming == Catalog.Ab.JUMP and selected().is_empty() else "Noch nicht bereit")
-			Sfx.play("deny")
-		aiming = -1
-		hud.refresh()
-		return
-	var slop := 26.0 / zoom
-	var best: Unit = null
-	var bd := INF
-	for u in sim.units:
-		if u.team == 1 and not u.seen:
-			continue
-		if (u.home != null and u.team == 0) or (u.def.role == ShipDef.Role.TOWER and u.team == 0 and not selected().is_empty()):
-			continue
-		var d := u.pos.distance_to(w) - u.def.radius
-		if d < slop and d < bd:
-			bd = d
-			best = u
-	var tag := _tag_at(p)
-	if tag >= 0:
-		pick_squad(tag)
-		Sfx.play("click", 0.5, 1.2)
-		return
-	var sel := selected()
-	if best == null and not sel.is_empty():   # auf den Schild getippt: Der Generator ist gemeint
-		var c := sim.cell_at(w)
-		var gen := sim.domes[c]
-		if gen != null and gen.team == 1 and gen.seen and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
-			best = gen
-			hud.toast("Feuer auf den Schildgenerator!", Kit.RED, 2.0)
-	if best != null and best.team == 1:
-		if sel.is_empty():
-			hud.show_unit(best)
-			return
-		sim.order_attack(sel, best)
-		_mark(best.pos, Kit.RED)
-		Sfx.play("click", 0.6, 0.8)
-		return
-	if best != null and best.def.role == ShipDef.Role.STATION and sel.is_empty():
-		hud.toggle_upgrades()
-		return
-	if best != null and best.def.role == ShipDef.Role.TOWER:
-		hud.show_unit(best)
-		return
-	if best != null and best.def.role == ShipDef.Role.WARSHIP and (sel.is_empty() or bd < 4.0 / zoom):
-		if best.group > 0 and Squads.exactly(sim, sel) != best.group - 1 and not (sel.size() == 1 and sel[0].group == best.group):
-			# Erst der ganze Verband, nochmal tippen: nur dieses Schiff.
-			pick_squad(best.group - 1)
-			_tap_unit = null
-			Sfx.play("click", 0.5, 1.2)
-			return
-		var twice := _tap_unit != null and _tap_unit.def == best.def and Time.get_ticks_msec() - _tap_at < 420
-		_tap_unit = best
-		_tap_at = Time.get_ticks_msec()
-		if twice:
-			var same: Array[Unit] = []
-			for u in sim.warships(0):
-				if u.def == best.def and _view_rect.has_point(u.pos):
-					same.append(u)
-			select(same)
-		else:
-			select([best] as Array[Unit])
-		Sfx.play("click", 0.5, 1.2)
-		return
-	if not sel.is_empty():
-		sim.order_move(sel, w, formation, false)
-		_mark(w, Kit.CYAN)
-		Sfx.play("click", 0.6)
-
-
-func _mark(p: Vector2, c: Color) -> void:
+func mark(p: Vector2, c: Color) -> void:
 	_overlay.marks.append([p, 0.6, c])
 
 
@@ -733,14 +504,6 @@ func select(list: Array[Unit]) -> void:
 		u.selected = true
 	if hud != null:
 		hud.refresh()
-
-
-## Nummernschild eines Verbands unter dem Finger, sonst -1.
-func _tag_at(p: Vector2) -> int:
-	for i in Squads.MAX:
-		if squads.infos[i].n > 0 and _overlay.tag_spot(i).distance_to(to_world(p)) < 30.0 / zoom:
-			return i
-	return -1
 
 
 func pick_squad(i: int) -> void:
@@ -793,7 +556,7 @@ func command_attack() -> void:
 		sim.order_attack(g, st)
 	else:
 		sim.order_move(g, goal, formation)
-	_mark(goal, Kit.RED)
+	mark(goal, Kit.RED)
 
 
 func command_hold() -> void:
@@ -1230,8 +993,8 @@ func _draw_world(k: float, dt: float) -> void:
 				_bars.put(Atlas.IC_STAR, top + Vector2((i - (u.stars - 1) * 0.5) * tag, -bar_h - tag * 0.5), 0, tag, tag, Color(Kit.GOLD, u.fade))
 			if u.broke != Unit.Broke.NONE and fmod(clock, 0.7) < 0.5:
 				_bars.put([0, Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD][u.broke], top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, u.fade))
-	for g: Array in _ghosts:
-		_draw_ghost(sim.teams[0].ships[g[0]], g[1], _overlay.gate_rot, 0.9 + 0.1 * sin(clock * 6.0), _overlay.gate_why != "")
+	for g: Array in input.ghosts:
+		_draw_ghost(g[0], g[1], input.rot, 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
 	var back := (1.0 - k) * BattleSim.STEP
 	for i in sim.shot_n:
 		var v := sim.shot_vel[i]

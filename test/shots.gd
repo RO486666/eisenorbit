@@ -155,8 +155,24 @@ func _process(_d: float) -> void:
 				v.hud.msg_t = 0.0
 				if num == 2.0:
 					v.cam_pos = v.sim.system.suns[0][0] - Vector2(400, 0)
-				v._finger = Vector2(930, 380) if num != 0.0 else Vector2(838, 420)
-				v._finger_at = -2000
+				v.input.pull_warp(v.hud._gate_list(10 if num == 1.0 else 4), Vector2(930, 380) if num != 0.0 else Vector2(838, 420))
+			"order":   # Zahl: 0 fliegen, 1 eingerastet und gedreht, 2 Angriff auf einen Gegner
+				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])
+				v.zoom = 0.45
+				v.cam_pos = v.sim.teams[0].station.pos + Vector2(1050, 0)
+				var bold := v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 2)
+				var prey := v.sim.warships(1)[8]
+				prey.pos = v.cam_pos + Vector2(150, -330)
+				prey.goal = prey.pos
+				v.input.pull_order(bold, BattleInput.Aim.MOVE, Vector2(900, 440))
+				v.input.still = -9.0   # nicht von selbst einrasten
+				if num == 1.0:
+					v.input.locked = true
+					v.input.spot = v.to_world(Vector2(900, 330))
+					v.input._lock_at = Vector2(900, 440)
+					v.input._face = -0.7
+				elif num == 2.0:
+					v.input.finger = Vector2(800, 360) + (prey.pos - v.cam_pos) * v.zoom + Vector2(0, v.input.lift)
 			"squads":   # Zahl: Zoom in Prozent
 				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])
 				v.zoom = maxf(num, 30.0) / 100.0

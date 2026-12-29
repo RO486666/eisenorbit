@@ -115,7 +115,7 @@ func _run() -> void:
 	while sim.warp_problem(0, goal, 40.0) != "" and goal.y < home.y + 400:
 		goal.y += 40
 	var many0 := sim.units.size()
-	await swipe(mid(v.hud.gates[2]), screen(v, goal) + Vector2(0, BattleView.LIFT), 0.35)
+	await swipe(mid(v.hud.gates[2]), screen(v, goal) + Vector2(0, v.input.lift), 0.35)
 	var fresh := sim.units.back() as Unit
 	ok("Fregatte aufs Feld gezogen (%d daneben)" % fresh.goal.distance_to(goal), sim.units.size() == many0 + 1 and sim.teams[0].pool[2] == frig - 1 and fresh.goal.distance_to(goal) < 45.0 and fresh.warp > 0.0)
 	await swipe(mid(v.hud.gates[2]), screen(v, home + Vector2(60, 0)), 0.35)
@@ -198,7 +198,7 @@ func _run() -> void:
 	var cam := v.cam_pos
 	await swipe(Vector2(900, 560), Vector2(700, 460))
 	ok("Schieben bewegt Karte", v.cam_pos.distance_to(cam) > 60 and v.selected().is_empty())
-	v._inertia = Vector2.ZERO
+	v.input.inertia = Vector2.ZERO
 	v.cam_pos = cam
 	sim.order_hold(sim.warships(0))   # sonst fliegt während des Ziehens eins aus dem Rahmen
 	await wait(1.5)
@@ -262,6 +262,7 @@ func _run() -> void:
 	await wait(0.5)
 	await tap(mid(v.hud.squads[1]))
 	await tap(mid(v.hud.squads[1]))
+	await wait(0.7)
 	ok("Zweimal kurz tippen springt zum Verband", v.selected().size() == smalls and v.cam_pos.distance_to(v.squads.infos[1].pos) < 60.0)
 	spot = v.cam_pos + Vector2(120, 160)
 	var others := Squads.members(sim, 0)
@@ -283,6 +284,116 @@ func _run() -> void:
 	ok("Lange drücken nimmt das Schiff auf", one.group == 2 and v.squads.infos[1].n == smalls + 1 and v.squads.infos[0].n == mids - 1)
 	await tap(screen(v, v._overlay.tag_spot(0)))
 	ok("Schild auf der Karte wählt den Verband", v.selected().size() == mids - 1)
+	print("Ziehen")
+	sim.order_hold(sim.warships(0))
+	v.zoom = 0.5
+	v.cam_pos = home + Vector2(1000, 0)
+	await wait(0.3)
+	var to := Vector2(760, 330)
+	var gang := Squads.members(sim, 1)
+	await swipe(mid(v.hud.squads[1]), to)
+	var mean := Vector2.ZERO
+	for u in gang:
+		mean += u.goal / gang.size()
+	ok("Verband aus der Leiste auf die Karte gezogen (%d daneben)" % mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))), v.selected().size() == gang.size() and gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE and not u.engage) and mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))) < 220.0)
+	sim.order_hold(gang)
+	await swipe(mid(v.hud.squads[1]), mid(v.hud.cards[4]))
+	ok("Auf eine Leiste gezogen: nichts passiert", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.HOLD) and not v.input.aiming())
+	await swipe(mid(v.hud.cmd[0]), to)
+	ok("Angriff auf die Karte gezogen", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE and u.engage))
+	sim.order_hold(sim.warships(0))
+	v.select([] as Array[Unit])
+	var pilot := others[1]
+	v.cam_pos = pilot.pos + Vector2(300, 100)
+	await wait(0.3)
+	var from := screen(v, pilot.pos)
+	var cam0 := v.cam_pos
+	await swipe(from, from + Vector2(160, 90))
+	ok("Schnelles Wischen auf einem Schiff schiebt nur die Karte", v.cam_pos.distance_to(cam0) > 60.0 and pilot.order == Unit.Order.HOLD)
+	v.input.inertia = Vector2.ZERO
+	v.cam_pos = cam0
+	await wait(0.1)
+	from = screen(v, pilot.pos)
+	touch(from, true)
+	await wait(0.32)
+	for k in 8:
+		drag(from + Vector2(35, 12) * k, from + Vector2(35, 12) * (k + 1))
+		await wait(0.02)
+	var end := from + Vector2(280, 96)
+	ok("Halten und ziehen: Geisterschiffe am Ziel", v.input.aim == BattleInput.Aim.MOVE and v.input.ghosts.size() == v.selected().size() and v._slow < 1.0)
+	await wait(0.85)
+	ok("Stillhalten rastet ein", v.input.locked)
+	drag(end, end + Vector2(0, 70))
+	await wait(0.1)
+	touch(end + Vector2(0, 70), false)
+	await wait(0.1)
+	ok("Front gedreht", pilot.order == Unit.Order.MOVE and absf(angle_difference(pilot.goal_rot, PI / 2)) < 0.15)
+	sim.order_hold(sim.warships(0))
+	var prey: Unit = sim.warships(1).reduce(func(a: Unit, b: Unit) -> Unit: return a if a.hull_max > b.hull_max else b)
+	prey.hull = 9e5
+	prey.hull_max = 9e5
+	prey.pos = v.to_world(Vector2(900, 260))
+	prey.prev_pos = prey.pos
+	sim.order_hold([prey] as Array[Unit])
+	await wait(0.6)
+	await swipe(mid(v.hud.squads[1]), screen(v, prey.pos) + Vector2(0, v.input.lift))
+	ok("Auf einen Gegner gezogen greift er ihn an", gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey))
+	prey.hull = 500.0
+	prey.hull_max = 500.0
+	prey.pos = sim.teams[1].station.pos
+	prey.prev_pos = prey.pos
+	sim.order_hold(sim.warships(0))
+	print("Zwei Daumen")
+	ore = sim.teams[0].ore
+	touch(Vector2(700, 300), true, 0)
+	await wait(0.05)
+	drag(Vector2(700, 300), Vector2(640, 280), 0)
+	touch(mid(v.hud.cards[0]), true, 1)
+	await wait(0.08)
+	touch(mid(v.hud.cards[0]), false, 1)
+	await wait(0.08)
+	ok("Bauen, während der andere Daumen die Karte schiebt", sim.teams[0].queue.size() == 1 and v.input.touching())
+	touch(Vector2(640, 280), false, 0)
+	await wait(0.1)
+	touch(mid(v.hud.squads[1]), true, 0)
+	for k in 6:
+		drag(mid(v.hud.squads[1]), mid(v.hud.squads[1]) - Vector2(90, 0) * (k + 1), 0)
+		await wait(0.02)
+	cam0 = v.cam_pos
+	touch(Vector2(500, 450), true, 1)
+	await wait(0.05)
+	for k in 6:
+		drag(Vector2(500 + 20 * k, 450), Vector2(520 + 20 * k, 450), 1)
+		await wait(0.02)
+	touch(Vector2(620, 450), false, 1)
+	ok("Karte schieben, während der andere zielt", v.input.aiming() and v.cam_pos.x < cam0.x - 100.0)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await wait(0.1)
+	ok("Zurück-Geste bricht nur das Zielen ab", not v.input.aiming() and v.running)
+	touch(mid(v.hud.squads[1]) - Vector2(540, 0), false, 0)
+	await wait(0.1)
+	ok("Danach kein Befehl", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.HOLD))
+	print("Kamera und Auswahl")
+	await tap(mid(v.hud.chips[0]))
+	await tap(mid(v.hud.drop_sel))
+	ok("Abwählen", v.selected().is_empty() and not v.hud.drop_sel.visible)
+	touch(mid(v.hud.chips[0]), true)
+	await wait(0.6)
+	touch(mid(v.hud.chips[0]), false)
+	await wait(0.1)
+	ok("Lange drücken wählt nur, was im Bild ist", v.selected().size() == sim.warships(0).filter(func(u: Unit) -> bool: return v._view_rect.has_point(u.pos)).size())
+	v.select([] as Array[Unit])
+	var near := v.zoom
+	await tap(mid(v.hud.whole_btn))
+	await wait(0.9)
+	ok("Übersicht zeigt alles", v.zoom < near * 0.6 and v._view_rect.has_point(home) and v._view_rect.has_point(sim.teams[1].station.pos))
+	await tap(mid(v.hud.whole_btn))
+	await wait(0.9)
+	ok("Und zurück", absf(v.zoom - near) < 0.03)
+	await tap(mid(v.hud.speed_btn))
+	await tap(mid(v.hud.speed_btn))
+	ok("Halbes Tempo", v.speed == 0.5)
+	await tap(mid(v.hud.speed_btn))
 	touch(mid(v.hud.squads[0]), true)
 	await wait(0.6)
 	touch(mid(v.hud.squads[0]), false)
