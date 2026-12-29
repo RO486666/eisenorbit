@@ -101,7 +101,7 @@ func _crowd(secs: float, cross: bool) -> void:
 		v.sim.step()
 		v.sim.events.clear()
 	v.cam_pos = mid
-	v.zoom = 0.78
+	v.zoom = 0.62
 	v.hud.visible = false
 
 
@@ -402,6 +402,23 @@ func _process(_d: float) -> void:
 					v.sim.teams[0].levels[Catalog.Up.LAB] = 3
 					v.sim.teams[0].levels[Catalog.Up.MEGA] = 2
 				v.hud._show_tray(v.hud.Tray.SPECIAL)
+			"parade":   # alle Schiffe einer Fraktion nebeneinander. Zahl: Fraktion
+				v = _battle(1.0, [[1], [1]], RICH, "frost", [int(num), (int(num) + 1) % 3])
+				var mid := v.sim.points[2].pos + Vector2(0, 700)
+				for u in v.sim.warships(0) + v.sim.warships(1):
+					v.sim._place(u, mid + Vector2(5000, 0), 0)
+				for row: Array in [[[0, 1, 2, 3, 4, 5], -780, -330], [[6, 7], -780, -60], [[8, 9], -260, -60], [[10, 11], -780, 270], [[12], 330, 200]]:
+					var x := float(row[1])
+					for i: int in row[0]:
+						var d := v.sim.teams[0].ships[i]
+						var u: Unit = v.sim._add(d, 0, mid + Vector2(x + d.length * 0.55, row[2]), 0)
+						u.goal = u.pos
+						u.order = Unit.Order.HOLD
+						x += d.length * 1.15 + 60.0
+				v.sim.rocks.clear()
+				v.zoom = 0.78
+				v.cam_pos = mid + Vector2(40, -10)
+				v.hud.visible = false
 			"mega", "emp", "titans", "aim":
 				# mega: Zahl = Zehntelsekunden seit dem Auslösen, Hunderter = Fraktion. titans: Parade aller neun
 				var f := int(num) / 100 if num >= 0 else 0

@@ -87,6 +87,7 @@ static func fleet(f: int) -> Fleet:
 		var d := _tuned(fd.special if i == SPECIAL else SHIPS[i], fd)
 		d.id = "special" if i == SPECIAL else d.id
 		d.sprite = fd.id.left(1) + "_" + d.id
+		_fit(d)
 		if d.mega:
 			d.title = fd.titan
 		out.ships.append(d)
@@ -140,6 +141,13 @@ static func _tuned(src: ShipDef, fd: FactionDef) -> ShipDef:
 		ws.append(c)
 	d.weapons = ws
 	return d
+
+## Geschütze und Rumpfbreite kommen vom Modell der Fraktion.
+static func _fit(d: ShipDef) -> void:
+	var at: Array = Guns.AT.get(d.sprite, [])
+	for i in mini(at.size(), d.weapons.size()):
+		d.weapons[i].mounts = at[i]
+	d.beam = d.length * float(Guns.BEAM.get(d.sprite, d.beam / d.length))
 
 enum Up { YARD, REACTOR, MINING, WEAPONS, SHIELDS, COMMAND, ENGINES, ARMOR, LAB, MEGA }
 const UPGRADES: Array[UpgradeDef] = [

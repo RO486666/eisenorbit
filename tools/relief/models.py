@@ -11,7 +11,8 @@ D=fleets.DIM; K=fleets.RANK
 D.update(missile=(1.18,.50,.13),special=(2.0,.70,.19),dreadnought=(4.5,1.30,.35)); K.update(missile=1,special=3,dreadnought=5)
 fleets.DIM=kit.DIM=D
 import special   # Forschungsschiffe
-SIZE=dict(fighter=128,corvette=164,frigate=212,missile=216,destroyer=274,cruiser=326,special=336,carrier=424,battleship=500,dreadnought=700,drone=112,station=660)   # Bildpunkte in Längsrichtung
+import flotte    # Klassen mit eigenem Umriss
+SIZE=dict(fighter=128,corvette=164,frigate=212,missile=216,destroyer=274,cruiser=326,special=430,carrier=424,battleship=500,dreadnought=700,drone=112,station=660)   # Bildpunkte in Längsrichtung
 
 def mats(f):
     lamp=lambda n:emit(n,(1,1,1),1)
@@ -313,7 +314,8 @@ def make(name):
     if f=='r': return stone(int(k))
     if f=='s': import swarm; return swarm.make(k)
     if f in 'udv':
-        if k in special.SIZE: b=special.build(f,k); px=special.SIZE[k]
+        if flotte.has(name): b,px=flotte.make(name)
+        elif k in special.SIZE: b=special.build(f,k); px=special.SIZE[k]
         else: b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
     else:
         b={'builder':builder,'pylon':pylon,'dyson':dyson,'outpost':outpost,'freighter':freighter}[k]() if k in ('builder','pylon','dyson','outpost','freighter') else sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'builder':300,'pylon':170,'dyson':230,'outpost':250,'freighter':330,'mine':84,'rocketshot':72,'base':230}.get(k,180)
@@ -321,7 +323,7 @@ def make(name):
     if (f in 'udv' and k!='station') or k in ('builder','freighter'):
         for v in b.bm.verts: v.co.x-=c
         b.engines=[(x-c,y,z,r) for x,y,z,r in b.engines]
-    eng=[list(e) for e in b.engines]; muz=[list(m) for m in b.muzzles]; o,_,_=b.obj(name,mats(f if f in 'udv' else 'n'),bevel=.004*L**.6)
+    eng=[list(e) for e in b.engines]; muz=[[m[0]-(c if f in 'udv' and k!='station' else 0),m[1],m[2],m[3] if len(m)>3 else .02*L] for m in b.muzzles]; o,_,_=b.obj(name,mats(f if f in 'udv' else 'n'),bevel=.004*L**.6)
     return o,(px-8)/L,{'eng':eng,'muz':muz}
 def stone(i):
     """0 bis 2 mit Erz, 3 bis 5 blanker Fels."""

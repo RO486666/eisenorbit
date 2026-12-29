@@ -17,7 +17,7 @@ def barrel(b,x0,x1,y,z,r,rings=6,mat=HULL,tip=True):
     L=x1-x0; b.cyl((x0,y,z),(x0+L*.62,y,z),r*1.25,r*1.05,mat,24); b.cyl((x0+L*.60,y,z),(x1,y,z),r*.86,r*.78,DARK,24)
     for i in range(rings): x=x0+L*(.08+.86*i/max(1,rings-1)); b.torus((x,y,z),r*(1.24-.34*i/rings),r*.17,LITE if i%2 else TEAM,'x',30,8)
     if tip: b.torus((x1,y,z),r*.80,r*.20,HULL,'x',30,10); b.cyl((x1-.01,y,z),(x1+r*.12,y,z),r*.60,r*.60,GLOW,24)
-    b.muzzles.append((x1+r*.2,y,z))
+    b.muzzles.append((x1+r*.2,y,z,r*3))
 def body(b,x0,x1,w,z0,z1,y=0,mat=HULL,p=.75,mirror=False,ch=.5,bend=0,n=24,e=.72):
     q=lambda t:max(.015,S(math.pi*t**p)**e); b.loft([(x0+(x1-x0)*t,w*q(t),z0*q(t),z1*q(t),bend*S(math.pi*t)) for t in [i/n for i in range(n+1)]],mat,y,mirror,ch)
 

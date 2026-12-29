@@ -13,5 +13,5 @@ back=(1-al)      # Glut liegt hinter dem Rumpf, der Schein darüber
 rgb=rgb+L*(.12+.88*back)+g*.9; al=np.clip(al+(L.max(-1,keepdims=True)*back+g.max(-1,keepdims=True)*.8*back),0,1); out=np.clip(rgb/np.maximum(al,1e-4),0,1)
 a=np.asarray(Image.fromarray((np.concatenate([out,al],-1)*255+.5).astype('u1')).transpose(Image.FLIP_LEFT_RIGHT)).astype(float)
 sm=lambda p,q,v:(lambda t:t*t*(3-2*t))(np.clip((v-p)/(q-p),0,1)); y,x=np.mgrid[0:h,0:w]
-a[...,3]*=(1-(1-sm(150,360,x))*(1-sm(332,352,y)))*np.where((y>470)&(y<620),1-sm(1405,1450,x),1)*sm(0,24,x)*sm(0,20,w-1-x)
+a[...,3]*=(1-(1-sm(150,360,x))*(1-sm(332,352,y)))*np.where((y>470)&(y<620),1-sm(1405,1450,x),1)*sm(0,24,x)*sm(0,20,w-1-x)*sm(90,150,y)
 Image.fromarray(a.astype('u1')).crop((60,90,1500,900)).save(os.path.join(HIER,'../../assets/fleet_%s.webp'%f),quality=88,method=6)

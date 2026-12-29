@@ -7,7 +7,7 @@ from mathutils import Vector
 import models
 OUT=WERK+'bk/'
 SS=2       # Überabtastung
-def bake(name,spp=24):
+def bake(name,spp=int(os.environ.get('PROBEN','24'))):
     t=time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); s=bpy.context.scene
     ob,scale,info=models.make(name)          # Objekt mit Bug nach +X, scale = Bildpunkte je Einheit
     me=ob.data; co=np.empty(len(me.vertices)*3,np.float32)

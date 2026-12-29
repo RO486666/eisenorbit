@@ -945,7 +945,7 @@ func _run() -> void:
 	var many0 := sim.units.size()
 	await swipe(mid(v.hud.gates[2]), screen(v, goal) + Vector2(0, v.input.lift), 0.35)
 	var fresh := sim.units.back() as Unit
-	ok("Fregatte aufs Feld gezogen (%d daneben)" % fresh.goal.distance_to(goal), sim.units.size() == many0 + 1 and sim.teams[0].pool[2] == frig - 1 and fresh.goal.distance_to(goal) < 45.0 and fresh.warp > 0.0)
+	ok("Fregatte aufs Feld gezogen (%d daneben, %d neu, %d weniger im Vorrat, Sprung %.1f)" % [fresh.goal.distance_to(goal), sim.units.size() - many0, frig - sim.teams[0].pool[2], fresh.warp], sim.units.size() == many0 + 1 and sim.teams[0].pool[2] == frig - 1 and fresh.goal.distance_to(goal) < 45.0 and fresh.warp > 0.0)
 	await swipe(mid(v.hud.gates[2]), screen(v, home + Vector2(60, 0)), 0.35)
 	ok("Auf der Werft geht es nicht", sim.teams[0].pool[2] == frig - 1 and v.hud.msg.contains("Werft"))
 	await wait(1.2)

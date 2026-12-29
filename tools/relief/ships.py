@@ -61,7 +61,7 @@ class Build:
             o=(i-(barrels-1)/2)*k*.20
             s.cyl((x+.25*k*face,y+o,z+.22*k),(x+1.05*k*face,y+o,z+.25*k),k*.052,k*.042,DARK,8)
             s.cyl((x+.95*k*face,y+o,z+.245*k),(x+1.08*k*face,y+o,z+.252*k),k*.066,k*.066,HULL,8)
-        s.muzzles.append((x+1.1*k*face,y,z+.25*k))
+        s.muzzles.append((x+1.1*k*face,y,z+.25*k,k))
     def tree(s):
         s.bm.normal_update(); return BVHTree.FromBMesh(s.bm)
     def greeble(s,n,x0,x1,y0,y1,size,h=.35,mats=((HULL,6),(DARK,2),(LITE,1)),flat=.80,only=None):

@@ -28,13 +28,13 @@ def put(name,loc,rot,k=1.0):
                     m.node_tree.links.new(mx.outputs[2],b)
     return o,info
 # Bug nach +X. Kamera vorn links tief, Flotte kommt nach links auf den Betrachter zu.
-FLEET={'u':[('u_dreadnought',(0,0,0),(0,0,0),1.0),('u_battleship',(-3.6,2.9,.85),(0,0,0),1),('u_cruiser',(-1.2,3.6,-.35),(0,0,0),1),('u_carrier',(-5.2,-1.9,-.9),(0,0,0),1),('u_destroyer',(.55,-1.75,-.62),(0,0,0),1),('u_frigate',(1.9,1.65,.55),(0,0,0),1),('u_corvette',(2.35,-1.15,.55),(0,0,0),1)],}
+FLEET={'u':[('u_dreadnought',(0,0,0),(0,0,0),1.0),('u_battleship',(-3.6,2.9,-.05),(0,0,0),1),('u_cruiser',(-.9,3.0,-.35),(0,0,0),1),('u_carrier',(-4.6,-1.75,-.9),(0,0,0),1),('u_destroyer',(.55,-1.95,-.62),(0,0,0),1),('u_frigate',(1.3,2.05,.45),(0,0,0),1),('u_corvette',(2.55,-1.75,.05),(0,0,0),1)],}
 FLEET['d']=[(n.replace('u_','d_'),*r) for n,*r in FLEET['u']]; FLEET['v']=[(n.replace('u_','v_'),*r) for n,*r in FLEET['u']]
 FLEET['s']=[('s_dreadnought',(0,0,0),(0,0,0),1.0),('s_carrier',(-3.6,1.2,.5),(0,0,0),1),('s_special',(-.6,3.3,.3),(0,0,10),1),('s_destroyer',(-.25,-2.35,-.35),(0,0,0),1),('s_missile',(-2.6,-1.25,.95),(0,0,0),1),('s_corvette',(1.75,.55,-.75),(0,0,0),1)]
 obs=[]
 for n,l,r,k in FLEET[f]: obs.append(put(n,l,r,k))
-for i,(x,y,z) in enumerate(([(2.75,-1.62,-.10),(2.45,-2.0,-.02),(2.35,-1.45,-.32),(2.9,.9,.95),(3.2,1.3,.88)] if f!='s' else [(-1.6,2.1,.75),(-1.1,2.5,.85),(.9,-1.55,.30),(1.25,-1.35,.12),(1.5,1.5,.35)])): obs.append(put(f+'_fighter',(x,y,z),(12,0,0),1.0))
-V={'s':('38','(4.7,-3.6,1.9)','(-.2,.0,-.05)','0.5')}.get(f,('42','(4.9,-3.3,.75)','(-.15,.25,.0)','0.1'))   # Brennweite, Ort, Ziel, Belichtung
+for i,(x,y,z) in enumerate(([(1.75,-1.35,-.15),(1.35,-1.45,.0),(1.95,-1.0,-.30),(2.9,.9,.75),(3.2,1.3,.68)] if f!='s' else [(-1.6,2.1,.75),(-1.1,2.5,.85),(.9,-1.55,.30),(1.25,-1.35,.12),(1.5,1.5,.35)])): obs.append(put(f+'_fighter',(x,y,z),(12,0,0),1.0))
+V={'s':('38','(4.7,-3.6,1.9)','(-.2,.0,-.05)','0.5')}.get(f,('42','(5.6,-3.9,2.3)','(-.35,.15,-.32)','0.1'))   # Brennweite, Ort, Ziel, Belichtung
 cam=bpy.data.cameras.new('c'); cam.lens=float(os.environ.get('LENS',V[0])); c=bpy.data.objects.new('c',cam); s.collection.objects.link(c); s.camera=c
 pos=Vector(eval(os.environ.get('CAM',V[1]))); aim=Vector(eval(os.environ.get('AIM',V[2]))); c.location=pos; c.rotation_euler=(aim-pos).to_track_quat('-Z','Y').to_euler(); cam.clip_end=500
 def sun(d,e,col,ang=.6):
