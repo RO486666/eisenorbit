@@ -291,7 +291,7 @@ func _aim(dt: float) -> void:
 			spot = _lifted()
 		rot = sim.warp_facing(0, spot) if is_nan(_face) else _face
 		ghosts = []
-		for g: Array in sim.warp_plan(0, view.warping, spot, rot, view.forms[0]):
+		for g: Array in sim.warp_plan(0, view.warping, spot, rot, view.forms[view.enlist]):
 			ghosts.append([sim.teams[0].ships[g[0]], g[1], rot])
 		why = sim.warp_problem(0, spot, _warp_size())
 		return
@@ -392,7 +392,9 @@ func _warp(at: Vector2, face: float) -> void:
 		view.hud.toast(problem, Kit.RED)
 		Sfx.play("deny", 0.7)
 		return
-	if sim.deploy(0, list, at, view.forms[0], face):
+	if sim.deploy(0, list, at, view.forms[view.enlist], face, view.enlist):
+		if view.enlist > 0:
+			view.hud.enlisted(view.enlist, list)
 		Sfx.play("ability", 0.5, 1.3)
 		Sfx.buzz(25)
 	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
@@ -552,7 +554,7 @@ func _tap(p: Vector2) -> void:
 		sim.set_rally(0, w)
 		view.hud.set_auto(true)
 		view.mark(sim.teams[0].rally, Kit.GREEN)
-		view.hud.toast("Fertige Schiffe springen ab jetzt von selbst hierher", Kit.GREEN, 3.0)
+		view.hud.toast("Auto-Sprung an: Fertige Schiffe kommen ab jetzt von selbst hierher", Kit.GREEN, 3.5)
 		Sfx.play("click", 0.6)
 		view.aiming = -1
 		view.hud.refresh()

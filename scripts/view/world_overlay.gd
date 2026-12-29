@@ -367,7 +367,7 @@ func _draw_aim(z: float) -> void:
 		elif aim.locked:
 			say = "Finger bewegen dreht die Front, loslassen %s" % ("lässt einspringen" if warp else "schickt sie los")
 		elif warp:
-			say = "Loslassen: %s hier ein" % ("Schiff springt" if view.warping.size() == 1 else "Schiffe springen")
+			say = "Loslassen: %s hier ein%s" % ["Schiff springt" if view.warping.size() == 1 else "Schiffe springen", ", Verband %d" % view.enlist if view.enlist > 0 else ""]
 		else:
 			say = "Loslassen: hierher %s" % ("und alles angreifen" if aim.aim == BattleInput.Aim.ATTACK else "fliegen")
 	_say(at, r, say, Kit.GOLD if aim.locked and good else tone, z)

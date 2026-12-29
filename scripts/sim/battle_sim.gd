@@ -878,6 +878,53 @@ func order_retreat(list: Array[Unit], type: Formation.Type) -> void:
 		u.pace = INF
 
 
+## Neue Schiffe kommen in einen Verband und machen mit, was er gerade tut.
+func join(fresh: Array[Unit], squad: int, type: Formation.Type) -> void:
+	var old: Array[Unit] = []
+	for u in warships(fresh[0].team):
+		if u.group == squad and not fresh.has(u):
+			old.append(u)
+	for u in fresh:
+		u.group = squad
+	for u in old:
+		if u.mission != null and u.mission.join(self, fresh):
+			return
+	for u in old:
+		if u.order == Unit.Order.ATTACK and u.forced != null and u.forced.alive:
+			order_attack(fresh, u.forced)
+			return
+	# Mitfliegen oder dazustellen: Die Aufstellung wird mit den Neuen neu verteilt, ihre Mitte bleibt.
+	var lead: Unit = null
+	for o: Unit.Order in [Unit.Order.RETREAT, Unit.Order.MOVE, Unit.Order.HOLD, Unit.Order.IDLE]:
+		for u in old:
+			if lead == null and u.order == o:
+				lead = u
+	if lead == null:
+		return
+	var with: Array[Unit] = []
+	for u in old:
+		if u.order == lead.order:
+			with.append(u)
+	var dir := Vector2.from_angle(lead.goal_rot)
+	var mid := Vector2.ZERO
+	for u in with:
+		mid += u.goal / with.size()
+	var off := Vector2.ZERO
+	for g: Array in Formation.plan(with, mid, dir, type):
+		off += (g[1] - g[0].goal) / with.size()
+	var all := with + fresh
+	match lead.order:
+		Unit.Order.RETREAT:
+			order_retreat(all, type)
+		Unit.Order.HOLD:
+			Formation.assign(all, mid - off, dir, type, bounds)
+			for u in all:
+				u.goal = system.off_sun(u.goal)
+				u.order = Unit.Order.HOLD
+		_:
+			order_move(all, mid - off, type, lead.engage, lead.goal_rot)
+
+
 ## Alle kämpfenden Schiffe einer Seite (ohne Drohnen, Station, Trägerjäger).
 func warships(t: int) -> Array[Unit]:
 	var out: Array[Unit] = []
@@ -1117,8 +1164,8 @@ func warp_facing(t: int, p: Vector2) -> float:
 	return (at - p).angle()
 
 
-## Holt wartende Schiffe genau hier aus dem Hyperraum.
-func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.RANKS, face := NAN) -> bool:
+## Holt wartende Schiffe genau hier aus dem Hyperraum. Mit squad kommen sie gleich in diesen Verband.
+func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.RANKS, face := NAN, squad := 0) -> bool:
 	var ts := teams[t]
 	var big := 0.0
 	for i in list:
@@ -1132,11 +1179,15 @@ func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.R
 	var plan := warp_plan(t, list, p, rot, type)
 	# Kleine zuerst, die größten Schiffe zuletzt.
 	plan.sort_custom(func(a: Array, b: Array) -> bool: return ts.ships[a[0]].length < ts.ships[b[0]].length)
+	var fresh: Array[Unit] = []
 	for i in plan.size():
 		var u := _add(ts.ships[plan[i][0]], t, plan[i][1], rot)
 		_warp_to(u, plan[i][1], rot, minf(2.6, 0.13 * i))
 		u.goal = plan[i][1]
 		u.goal_rot = rot
+		fresh.append(u)
+	if squad > 0:
+		join(fresh, squad, type)
 	for i in list:
 		ts.pool[i] -= 1
 	_count_supply(t)

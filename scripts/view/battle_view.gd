@@ -27,6 +27,7 @@ var input := BattleInput.new()
 var forms := PackedInt32Array([3, 3, 3, 3, 3, 3, 3])
 var aiming := -1                ## Knopf, der auf einen Tipp auf die Karte wartet: AIM_RALLY oder ab AIM_MISSION
 var placing := -1               ## Turmart, die gerade gesetzt wird
+var enlist := 0                   ## Verband, in den sie dann kommen. 0: in keinen
 var warping := PackedInt32Array() ## Schiffe im Hyperraum, für die gerade ein Platz gesucht wird
 var box_mode := false
 var zoom := 0.6
@@ -156,7 +157,7 @@ func _ready() -> void:
 	zoom = 0.62
 	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
 	if not demo and frozen.is_empty():
-		sim.teams[0].auto = App.settings.auto_warp
+		sim.teams[0].auto = App.settings.auto_jump
 	if demo:
 		zoom = 0.5
 		cam_pos = sim.size * 0.5
@@ -488,7 +489,11 @@ func zoom_at(p: Vector2, factor: float) -> void:
 
 ## Welche wartenden Schiffe als Nächstes gesetzt werden. Leer beendet die Auswahl.
 func aim_warp(list: PackedInt32Array) -> void:
+	if list.is_empty() or warping.is_empty():
+		enlist = 0
 	if not list.is_empty():
+		if not selected().is_empty():
+			enlist = _only_squad(selected())
 		drop_selection()
 	warping = list
 	placing = -1

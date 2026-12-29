@@ -228,9 +228,16 @@ func _run() -> void:
 	ok("Zurück zu den Schiffen", v.placing == -1 and v.hud.cards[0].visible and not v.hud.tower_cards[0].visible)
 	await tap(mid(v.hud.rally_btn))
 	await tap(screen(v, home + Vector2(620, 150)))
-	ok("Sammelpunkt gesetzt, neue Schiffe kommen von selbst", v.aiming == -1 and sim.teams[0].auto and App.settings.auto_warp and sim.teams[0].rally.distance_to(home + Vector2(620, 150)) < 20)
+	ok("Auto-Sprung an, Ort gesetzt", v.aiming == -1 and sim.teams[0].auto and App.settings.auto_jump and sim.teams[0].rally.distance_to(home + Vector2(620, 150)) < 20)
 	await tap(mid(v.hud.rally_btn))
-	ok("Sammeln wieder aus", not sim.teams[0].auto and v.aiming == -1)
+	ok("Auto-Sprung wieder aus", not sim.teams[0].auto and v.aiming == -1 and not App.settings.auto_jump)
+	await tap(mid(v.hud.rally_btn))
+	await tap(mid(v.hud.rally_btn))
+	ok("Ortswahl abgebrochen, bleibt aus", not sim.teams[0].auto and v.aiming == -1)
+	sim.teams[0].pool[1] += 1
+	await wait(1.5)
+	ok("Aus heißt aus: Das Schiff wartet", sim.teams[0].pool[1] >= 1)
+	sim.teams[0].pool[1] -= 1
 	await tap(mid(v.hud.chips[0]))
 	await tap(mid(v.hud.up_btn))
 	ok("Ausbau offen, Auswahl aufgehoben", v.hud.up_panel.visible and v.selected().is_empty())
@@ -392,6 +399,30 @@ func _run() -> void:
 	ok("Halten beendet den Auftrag", guards.all(func(u: Unit) -> bool: return u.mission == null) and sim.missions.is_empty())
 	for u in sim.warships(0):   # zurück, damit der Rest des Tests alle beieinander findet
 		sim._place(u, home + Vector2(800, 0) + (u.pos - home).limit_length(420.0), 0.0)
+	print("Verstärkung in den Verband")
+	sim.teams[0].pool[2] += 3
+	v.zoom = 0.5
+	v.cam_pos = home + Vector2(1000, 0)
+	await wait(0.2)
+	var team2 := Squads.members(sim, 1)
+	sim.order_move(team2, home + Vector2(1500, 100), Formation.Type.LINE)
+	v.select([] as Array[Unit])
+	await tap(mid(v.hud.squads[1]))
+	ok("Kasten zeigt den Verband", v.hud._gate_squad() == 2)
+	var land := home + Vector2(700, -330)
+	while sim.warp_problem(0, land, 40.0) != "" and land.y < home.y + 400:
+		land.y += 40
+	await swipe(mid(v.hud.gates[2]), screen(v, land) + Vector2(0, v.input.lift), 0.35)
+	var extra := sim.units.back() as Unit
+	ok("Neues Schiff ist in Verband 2 und fliegt mit", extra.warp > 0.0 and extra.group == 2 and extra.order == Unit.Order.MOVE and extra.goal.distance_to(home + Vector2(1500, 100)) < 900.0)
+	ok("Hinweis nennt den Verband", v.hud.msg.contains("Verband 2") and v.selected().is_empty())
+	await swipe(mid(v.hud.gates[2]), screen(v, land) + Vector2(0, v.input.lift), 0.35)
+	extra = sim.units.back() as Unit
+	ok("Ohne Auswahl kommt es in keinen Verband", extra.warp > 0.0 and extra.group == 0)
+	sim.teams[0].pool[2] = 0
+	await wait(1.5)
+	for u in sim.warships(0):
+		sim._place(u, home + Vector2(800, 0) + (u.pos - home).limit_length(420.0), 0.0)
 	print("Ziehen")
 	sim.order_hold(sim.warships(0))
 	v.zoom = 0.5
@@ -408,7 +439,8 @@ func _run() -> void:
 	await swipe(mid(v.hud.squads[1]), mid(v.hud.cards[4]))
 	ok("Auf eine Leiste gezogen: nichts passiert", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.HOLD) and not v.input.aiming())
 	await swipe(mid(v.hud.cmd[0]), to)
-	ok("Angriff auf die Karte gezogen", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE and u.engage))
+	# Wer schon auf seinem Platz steht, ist gleich wieder ohne Befehl.
+	ok("Angriff auf die Karte gezogen", gang.all(func(u: Unit) -> bool: return u.order != Unit.Order.HOLD and u.engage) and gang.any(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE))
 	sim.order_hold(sim.warships(0))
 	v.select([] as Array[Unit])
 	var pilot := others[1]
@@ -439,12 +471,15 @@ func _run() -> void:
 	sim.order_hold(sim.warships(0))
 	var prey: Unit = sim.warships(1).reduce(func(a: Unit, b: Unit) -> Unit: return a if a.hull_max > b.hull_max else b)
 	prey.hull = 9e5
+	prey.reveal = 60.0   # sonst hängt es vom gewürfelten Nebel ab, ob man ihn sieht
 	prey.hull_max = 9e5
 	prey.pos = v.to_world(Vector2(900, 260))
 	prey.prev_pos = prey.pos
 	sim.order_hold([prey] as Array[Unit])
 	await wait(0.6)
 	await swipe(mid(v.hud.squads[1]), screen(v, prey.pos) + Vector2(0, v.input.lift))
+	if not gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey):   # wackelt selten, daher genau
+		print("    prey %s am Schirm %s sichtbar %s, Verband %s, Befehle %s" % [prey.pos, screen(v, prey.pos), prey.shown(), gang.size(), gang.map(func(u: Unit) -> Array: return [u.order, u.forced.def.title if u.forced != null else "-", u.goal.distance_to(prey.pos)])])
 	ok("Auf einen Gegner gezogen greift er ihn an", gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey))
 	prey.hull = 500.0
 	prey.hull_max = 500.0

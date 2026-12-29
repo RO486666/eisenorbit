@@ -167,6 +167,18 @@ func _process(_d: float) -> void:
 					v.select(v.sim.warships(0))
 					v.form_squad()
 					v.freeze()
+			"auto":   # Schalter für das Einspringen. Zahl: 0 aus, 1 Ort wählen, 2 an
+				v = _battle(1.0, [[2, 3, 5], [2, 2, 2]], {}, "helion", [0, 1])
+				v.sim.teams[0].auto = num == 2.0
+				v.sim.teams[0].pool = PackedInt32Array([0, 0, 3, 0, 2, 0, 0, 0, 0, 0])
+				if num == 1.0:
+					v.hud._rally()
+				v.hud.refresh()
+				if num == 3.0:   # Verband gewählt, Verstärkung kommt hinein
+					v.select(v.sim.warships(0).slice(0, 6))
+					v.form_squad()
+					v.hud.refresh()
+					v.input.pull_warp(v.hud._gate_list(4), Vector2(900, 380))
 			"gate":   # Zahl: 0 ein Zerstörer, 1 alle, 2 verbotener Platz
 				v = _battle(0.0, [[2, 3, 5, 1, 2, 1], BIG], {}, "helion", [0, 1])
 				v.sim.teams[0].auto = false

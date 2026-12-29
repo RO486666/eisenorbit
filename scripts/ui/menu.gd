@@ -166,10 +166,10 @@ func _build() -> void:
 		"setup":
 			_build_setup()
 		"set":
-			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["slow", "Zeitlupe beim Zielen"], ["tips", "Tipps im Gefecht"], ["fps", "Bildrate zeigen"], ["cheats", "Cheat-Menü zum Testen"]]
+			var opts := [["sound", "Töne"], ["music", "Musik"], ["haptics", "Vibration"], ["effects", "Volle Effekte"], ["slow", "Zeitlupe beim Zielen"], ["auto_jump", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht"], ["fps", "Bildrate zeigen"], ["cheats", "Cheat-Menü zum Testen"]]
 			for i in opts.size():
 				var k: String = opts[i][0]
-				_btn("%s: %s" % [opts[i][1], "an" if App.settings[k] else "aus"], Rect2(x, y + i * 49, w, 44), func() -> void:
+				_btn("%s: %s" % [opts[i][1], "an" if App.settings[k] else "aus"], Rect2(x, y + i * 44, w, 40), func() -> void:
 					App.settings[k] = not App.settings[k]
 					App.save_settings()
 					Sfx.music()

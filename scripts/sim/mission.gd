@@ -242,6 +242,29 @@ func start(sim: BattleSim, k: Kind, p: Dictionary, guarded: Array[Unit]) -> void
 			u.slot_rot = g[2] - rot
 
 
+## Verstärkung steigt in den laufenden Auftrag ein, die Plätze werden mit ihr neu verteilt.
+func join(sim: BattleSim, fresh: Array[Unit]) -> bool:
+	var all := crew.filter(func(u: Unit) -> bool: return u.alive and u.mission == self)
+	all.append_array(fresh)
+	if kind == Kind.PATROL:   # das Ziel ist das Ende, zu dem sie gerade unterwegs sind
+		crew = all
+		var slow := INF
+		for u in crew:
+			slow = minf(slow, u.def.speed)
+		for u in crew:
+			u.mission = self
+			u.pace = slow * 1.12
+		_send(sim)
+		return true
+	var guarded := ward.filter(func(u: Unit) -> bool: return u.alive)
+	var p := plan(sim, kind, all, spot, rot if kind == Kind.BLOCK else NAN, guarded, form)
+	if p.why != "":
+		return false
+	crew = []
+	start(sim, kind, p, guarded)
+	return true
+
+
 ## Ein Schritt der Simulation. Liefert false, wenn der Auftrag zu Ende ist.
 func step(sim: BattleSim) -> bool:
 	age += BattleSim.STEP
@@ -317,6 +340,11 @@ func _step_patrol(sim: BattleSim) -> void:
 		return
 	_wait = 0.0
 	_back = not _back
+	_send(sim)
+
+
+## Patrouille: alle in Formation zum nächsten Ende.
+func _send(sim: BattleSim) -> void:
 	var to := a if _back else b
 	var dir := to - (b if _back else a)
 	Formation.assign(crew, to, dir, form, sim.bounds)

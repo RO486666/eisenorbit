@@ -7,7 +7,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Gefecht gegen die KI:** Echtzeit. Drohnen und Bergwerke fördern Erz, die Werft baut Schiffe und Anlagen.
 - **Sonnensysteme:** Jede Karte ist ein weites System mit 8 bis 24 Planeten auf Umlaufbahnen um eine gelbe, rote oder blaue Sonne, ein Sonnenpaar oder ein schwarzes Loch. Lage und Art der Planeten, Asteroidengürtel und Nebel werden für jedes Gefecht neu gewürfelt, beide Seiten finden immer dasselbe vor. Bei „Unbekannt“ sind auch Sonne, Größe und Zahl der Welten zufällig. Wer Schiffe im Ring eines Planeten hält, erobert ihn und das Gebiet ringsum. Hyperraumrouten verbinden die Planeten. Nur was mit der eigenen Werft verbunden ist, zählt, Abgeschnittenes bringt nichts.
 - **Werftschild:** Verbundene Planeten halten bis zu 70 % des Schadens von der Werft ab. Erst das System erobern, dann die Werft angreifen.
-- **Hyperraum:** Fertige Schiffe warten im Hyperraum. Der Spieler zieht sie aufs Schlachtfeld, ein graues Geisterschiff zeigt den Platz, beim Loslassen springt das Schiff genau dort ein. Das geht überall, wo man Sicht hat, außer im Gebiet des Gegners, dicht bei ihm, im Asteroidengürtel und an Himmelskörpern (`BattleSim.warp_problem`). Mit „Sammeln“ kommen sie von selbst.
+- **Hyperraum:** Fertige Schiffe warten im Hyperraum. Der Spieler zieht sie aufs Schlachtfeld, ein graues Geisterschiff zeigt den Platz, beim Loslassen springt das Schiff genau dort ein. Das geht überall, wo man Sicht hat, außer im Gebiet des Gegners, dicht bei ihm, im Asteroidengürtel und an Himmelskörpern (`BattleSim.warp_problem`). Ist dabei ein Verband ausgewählt, kommen die Schiffe in diesen Verband und machen mit, was er gerade tut (`BattleSim.join`), sonst gehören sie zu keinem. Mit dem Schalter „Auto-Sprung“ (im Gefecht oder in den Einstellungen) kommen sie von selbst.
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Aufträge für Verbände:** Blockade (eine Linie quer über eine Hyperraumroute), Sperrkreis (rund um einen Planeten), Begleitschutz und Patrouille. Steht eine Sperre, kommt der Nachschub des Gegners dort nicht mehr durch, seine abgeschnittenen Planeten bringen nichts, und sein Reiseantrieb versagt in der Nähe. Die KI sperrt selbst Routen und sprengt feindliche Sperren (`scripts/sim/mission.gd`).
@@ -57,7 +57,7 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Schiff aus der Leiste „Im Hyperraum“ ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
 | Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
 | Anlagen (links unten) | Anlage wählen, dann den Platz antippen |
-| Sammeln | Punkt antippen, an dem neue Schiffe von selbst einspringen, nochmal tippen schaltet es ab |
+| Auto-Sprung | Schalter: An, dann Ort antippen, und neue Schiffe springen dort von selbst ein. Aus, und jedes wartet auf dich |
 | Rangfeld oben | zeigt, was für den nächsten Rang fehlt |
 
 ## Ordner

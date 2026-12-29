@@ -79,11 +79,12 @@ const TIPS := [
 	"„Anlagen“ links unten: Geschütze, Schilde und Minen für deine Planeten. Bergwerke stehen auf Erzbrocken.",
 	"Ein Schildgenerator macht den Planeten uneinnehmbar. Beim Gegner heißt das: Erst den Schild zerschießen.",
 	"Wähle Schiffe aus und tippe oben links auf „+ Verband“: So teilst du die Flotte in bis zu sechs Gruppen auf.",
+	"Ist ein Verband gewählt, kommen neue Schiffe aus dem Hyperraum gleich in ihn und übernehmen seinen Befehl.",
 	"Rechts gibst du der Auswahl Aufträge: Blockade, Sperrkreis, Begleiten, Patrouille. Tippe darauf und dann auf die Karte.",
 	"Eine Blockade auf einer Route schneidet dem Gegner Planeten ab. Ohne Verbindung bringen sie ihm nichts.",
 	"Rechts unten wählst du die Formation: Linie, Kolonne, Keil, Reihen oder Block. Jeder Verband merkt sich seine eigene.",
 	"Mit einer Korvette vorneweg siehst du mehr. Wo du Sicht hast, kann deine Flotte einspringen.",
-	"„Sammeln“: Neue Schiffe springen dann von selbst an diesem Punkt ein.",
+	"„Auto-Sprung“ an: Neue Schiffe springen von selbst ein. Aus: Du setzt jedes selbst.",
 	"Schwere Schiffe laufen auf Minen. Korvetten räumen sie gefahrlos.",
 	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
 	"Auf freier Fläche halten und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
@@ -197,8 +198,8 @@ func _ready() -> void:
 		if view.box_mode:
 			toast("Ziehe einen Rahmen um deine Schiffe")
 		refresh())
-	rally_btn = UiButton.new("Sammeln", Atlas.IC_FLAG, _rally)
-	rally_btn.accent = Kit.GREEN
+	rally_btn = UiButton.new("", -1, _rally)
+	rally_btn.painter = _paint_auto
 	for b: UiButton in cmd + [form_btn, box_btn, rally_btn]:
 		root.add_child(b)
 	speed_btn = UiButton.new("", -1, func() -> void:
@@ -366,7 +367,6 @@ func refresh() -> void:
 	for b in missions:
 		b.visible = drop_sel.visible
 		b.queue_redraw()
-	rally_btn.active = view.aiming == BattleView.AIM_RALLY or view.sim.teams[0].auto
 	rally_btn.queue_redraw()
 	box_btn.active = view.box_mode
 	box_btn.queue_redraw()
@@ -484,13 +484,13 @@ func _rank_info() -> void:
 	toast("Rang %d bringt %s. %s" % [ts.rank + 1, " und ".join(fresh), how], Kit.GOLD, 6.0)
 
 
-## Ohne Sammelpunkt setzt der Spieler jedes Schiff selbst ein.
+## Schalter „Auto-Sprung“. Aus: Der Spieler setzt jedes Schiff selbst ein.
 func _rally() -> void:
 	if view.aiming == BattleView.AIM_RALLY:
 		view.aiming = -1
 	elif view.sim.teams[0].auto:
 		set_auto(false)
-		toast("Sammeln aus: Du bestimmst wieder selbst, wo neue Schiffe einspringen", Kit.TEXT, 4.0)
+		toast("Auto-Sprung aus: Neue Schiffe warten, bis du sie aufs Schlachtfeld ziehst", Kit.TEXT, 4.0)
 	else:
 		view.aim_warp(PackedInt32Array())
 		view.aiming = BattleView.AIM_RALLY
@@ -500,7 +500,7 @@ func _rally() -> void:
 
 func set_auto(on: bool) -> void:
 	view.sim.teams[0].auto = on
-	App.settings.auto_warp = on
+	App.settings.auto_jump = on
 	App.save_settings()
 
 
@@ -516,6 +516,26 @@ func _gate_list(i: int) -> PackedInt32Array:
 		for n in pool[k]:
 			out.append(k)
 	return out
+
+
+## Verstärkung ist in einen Verband gekommen: sagen, was sie jetzt tut.
+func enlisted(squad: int, list: PackedInt32Array) -> void:
+	var u := Squads.members(view.sim, squad - 1).back() as Unit
+	var job := "stellt sich dazu"
+	if u.mission != null:
+		job = "macht mit: %s" % Mission.TITLES[u.mission.kind]
+	elif u.order == Unit.Order.ATTACK:
+		job = "greift mit an"
+	elif u.order == Unit.Order.RETREAT:
+		job = "zieht sich mit zurück"
+	elif u.order == Unit.Order.HOLD:
+		job = "hält mit die Position"
+	toast("%s kommt in Verband %d und %s" % [view.sim.teams[0].ships[list[0]].title if list.size() == 1 else "Verstärkung", squad, job], Squads.TINT[squad - 1], 3.5)
+
+
+## In welchen Verband Schiffe aus dem Hyperraum gerade kämen, 0: in keinen.
+func _gate_squad() -> int:
+	return view.enlist if not view.warping.is_empty() else view._only_squad(view.selected())
 
 
 ## Angetippt: Der nächste Tipp auf die Karte setzt das Schiff.
@@ -604,8 +624,13 @@ func _arrange_gates() -> void:
 
 func _draw_gate_box() -> void:
 	var r := Rect2(Vector2.ZERO, gate_box.size)
-	Kit.panel(gate_box, r, Color(0.02, 0.06, 0.11, 0.80), Color(0.75, 0.88, 0.96, 0.55), 10)
-	Kit.text(gate_box, "IM HYPERRAUM" if r.size.x < 330 else "IM HYPERRAUM: AUFS SCHLACHTFELD ZIEHEN", Vector2(12, 15), 12, Color(0.8, 0.92, 1.0, 0.9), 0, Kit.BOLD)
+	var g := _gate_squad()
+	var tone := Squads.TINT[g - 1] if g > 0 else Color(0.8, 0.92, 1.0)
+	Kit.panel(gate_box, r, Color(0.02, 0.06, 0.11, 0.80), Color(tone, 0.95 if g > 0 else 0.55), 10)
+	var say := "IM HYPERRAUM" if r.size.x < 330 else "IM HYPERRAUM: AUFS SCHLACHTFELD ZIEHEN"
+	if g > 0:
+		say = "KOMMT IN VERBAND %d" % g if r.size.x < 330 else "IM HYPERRAUM: KOMMT IN VERBAND %d" % g
+	Kit.text(gate_box, say, Vector2(12, 15), 12, Color(tone, 0.95), 0, Kit.BOLD)
 
 
 func _paint_gate(b: UiButton, r: Rect2, down: bool, i: int) -> void:
@@ -779,6 +804,26 @@ func _pick_formation(i: int) -> void:
 	toast("%s%s. %s" % ["Verband %d: " % squad if squad > 0 else "", Formation.TITLES[i], Formation.HINTS[i]], Squads.TINT[squad - 1] if squad > 0 else Kit.CYAN, 3.0)
 	Sfx.buzz(15)
 	refresh()
+
+
+## Ein echter Schalter, damit man auf einen Blick sieht, ob Schiffe von selbst kommen.
+func _paint_auto(b: UiButton, r: Rect2, down: bool) -> void:
+	var on := view.sim.teams[0].auto
+	var pick := view.aiming == BattleView.AIM_RALLY
+	var col := Kit.GOLD if pick else Kit.GREEN if on else Kit.DIM
+	Kit.panel(b, r, Color(col, 0.28) if on or pick or down else Color(Kit.DEEP, 0.92), Color(col, 0.95), 10)
+	var c := Vector2(r.size.x * 0.5, 23)
+	if pick:
+		Kit.icon(b, Atlas.IC_FLAG, c, 28, Kit.GOLD)
+	else:
+		var a := c + Vector2(-13, 0)
+		var z := c + Vector2(13, 0)
+		b.draw_circle(a, 12, col.darkened(0.45))
+		b.draw_circle(z, 12, col.darkened(0.45))
+		b.draw_rect(Rect2(a.x, c.y - 12, 26, 24), col.darkened(0.45))
+		b.draw_circle(z if on else a, 9.5, Color.WHITE if on else Color(0.72, 0.78, 0.84))
+	Kit.text(b, "Auto-Sprung", Vector2(r.size.x * 0.5, r.size.y - 22), 12, Kit.TEXT, 1)
+	Kit.text(b, "Ort antippen" if pick else "AN" if on else "AUS", Vector2(r.size.x * 0.5, r.size.y - 7), 12, col.lightened(0.25), 1, Kit.BOLD)
 
 
 func _paint_form_btn(b: UiButton, r: Rect2, down: bool) -> void:
