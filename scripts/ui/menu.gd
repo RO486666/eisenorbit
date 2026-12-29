@@ -49,8 +49,6 @@ func _ready() -> void:
 	add_child(marks)
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
 	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	red.material = ShaderMaterial.new()
-	red.material.shader = preload("res://scripts/view/team_red.gdshader")
 	red.draw.connect(_paint_red)
 	add_child(red)
 	get_viewport().size_changed.connect(_build)
@@ -323,7 +321,8 @@ func _paint_marks() -> void:
 func _station(on: Control, t: int) -> void:
 	var fit := _map_fit(_map_rect())
 	var d: ShipDef = Catalog.fleet(App.settings.faction if t == 0 else maxi(0, App.settings.foe - 1)).station
-	Kit.icon(on, Atlas.NAMES[d.sprite], fit[0] + _field.teams[t].station.pos * float(fit[1]), clampf(560.0 * float(fit[1]), 26, 58), Color.WHITE, 0.0 if t == 0 else PI)
+	var w := clampf(560.0 * float(fit[1]), 28, 62)
+	Portraits.draw(on, d.sprite, fit[0] + _field.teams[t].station.pos * float(fit[1]), w, w, Color.WHITE, t * SpriteBatch.SKIN)
 
 
 func _paint_red() -> void:

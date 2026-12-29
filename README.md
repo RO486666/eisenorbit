@@ -74,11 +74,12 @@ data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog
   sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, Modules, AiCommander
-  view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, SpriteBatch, FxPool, Shader
+  view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, HullBatch (Schiffe mit Höhe und Schatten), Portraits (Bilder für Knöpfe), SpriteBatch, FxPool, Shader
   ui/            HUD, Startbild, Gefechtsauswahl, Dialoge
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
 assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/ erzeugt)
-tools/           build_art.py, build_worlds.py, build_audio.py, build_apk.sh, build_engine.sh
+tools/           relief/ (alle Modelle, Feuer, Nebel, Wolken), icon.tscn (App-Symbol), build_art.py (Symbole, Effekte),
+                 build_worlds.py, build_audio.py, build_apk.sh, build_engine.sh
 test/            automatische Prüfungen
 android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschlüssel
 ```
@@ -91,7 +92,7 @@ android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschl
 **FactionDef**: Faktoren auf alle Schiffe, Spezialschiff, Wappen. `Catalog.fleet(f)` rechnet daraus fertige Baupläne.
 **MapDef**: Größe, Planeten je Umlaufbahn, Sonnenart, Erzfelder, Nebel, Asteroidengürtel und Farbton. `StarSystem` rechnet daraus Plätze, Routen und Gebiete, spiegelbildlich für beide Seiten.
 
-Neue Schiffe: `.tres` anlegen, in `scripts/model/catalog.gd` eintragen, in `tools/build_art.py` für jede Fraktion als `u_<id>`, `d_<id>` und `v_<id>` zeichnen. Alles ist in Blau gezeichnet, die sieben anderen Mannschaftsfarben macht der Shader (`Kit.PAINT`). Bauleiste und KI-Vorlieben sind auf zehn Typen ausgelegt und müssen dann mitwachsen.
+Neue Schiffe: `.tres` anlegen, in `scripts/model/catalog.gd` eintragen, in `tools/relief/models.py` für jede Fraktion als `u_<id>`, `d_<id>` und `v_<id>` bauen (siehe `tools/relief/README.md`). Die Mannschaftsfarbe malt der Shader auf die markierten Flächen (`Kit.PAINT`). Bauleiste und KI-Vorlieben sind auf zehn Typen ausgelegt und müssen dann mitwachsen.
 
 ## KI-Schleife (`scripts/sim/ai_commander.gd`)
 
@@ -110,7 +111,9 @@ Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie d
 - Logik läuft mit festen 30 Schritten pro Sekunde, die Anzeige interpoliert auf 60 Bilder.
 - Geschosse liegen in einem festen Feld mit 800 Plätzen, ohne Neuanlage im Gefecht.
 - Alle Schiffe, Schüsse und Balken laufen über wenige `MultiMesh`-Aufrufe mit einem gemeinsamen Atlas.
-- Partikel liegen in Ringpuffern (1200 leuchtend, 520 Feuer und Rauch) und werden im Shader animiert.
+- Schiffe, Türme und Felsen sind Höhenbilder: `hull.gdshader` tastet sie Bildpunkt für Bildpunkt ab und rechnet Seitenwände, Sonnenlicht, Schatten und den Schein naher Explosionen. Alles in zwei Aufrufen, ohne 3D-Engine.
+- Partikel liegen in Ringpuffern (1200 leuchtend, 420 Trümmer, 260 Feuerbälle) und werden im Shader animiert.
+- `test/frames.tscn` misst die Zeit je Bild bei drei Vergrößerungen und allen Sparstufen. Fällt das Handy unter 42 Bilder, schaltet das Spiel selbst eine Stufe zurück.
 - Schäden, Bruchkanten der Wracks und die Mannschaftsfarben entstehen im Shader aus demselben Schiffsbild.
 - Zielsuche und Sichtprüfung sind über mehrere Schritte verteilt.
 - Planeten, Sonnen, Schildkuppeln und schwarze Löcher sind je ein Rechteck mit eigenem Shader, gezeichnet wird nur, was im Bild ist.

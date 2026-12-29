@@ -231,7 +231,7 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 		draw_circle(ghost_pos, MineField.R, Color(col, 0.10))
 		draw_arc(ghost_pos, MineField.R + 20.0, 0, TAU, 56, Color(col, 0.8), 3 * z, true)
 		for k in MineField.COUNT:
-			Kit.icon(self, Atlas.MINE, ghost_pos + Vector2.from_angle(k * 2.39996) * MineField.R * sqrt((k + 0.4) / MineField.COUNT), 40.0, Color(0.85, 0.9, 0.95, 0.75))
+			draw_circle(ghost_pos + Vector2.from_angle(k * 2.39996) * MineField.R * sqrt((k + 0.4) / MineField.COUNT), 11.0, Color(col, 0.65))
 		return
 	var r := d.reach()
 	var mid := ghost_pos
@@ -242,8 +242,7 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 	if r > 0.0:
 		draw_circle(mid, r, Color(col, 0.07))
 		draw_arc(mid, r, 0, TAU, 72, Color(col, 0.8), 3 * z, true)
-	Kit.icon(self, Atlas.TW_BASE, ghost_pos, d.length * 1.5, Color(1, 1, 1, 0.85))
-	Kit.icon(self, Atlas.NAMES[d.sprite], ghost_pos, d.length * 1.2, Color(1, 1, 1, 0.9))
+	Portraits.draw(self, d.sprite, ghost_pos, d.length * 1.6, d.length * 1.6, Color(1, 1, 1, 0.9))
 	draw_arc(ghost_pos, 74, 0, TAU, 40, col, 5, true)
 
 
@@ -263,7 +262,7 @@ func _draw_rocks(sim: BattleSim, z: float) -> void:
 	var d := sim.teams[0].fleet.towers[ghost]
 	var at := pick.pos if pick != null else ghost_pos
 	var col := Kit.GREEN if ghost_ok else Kit.RED
-	Kit.icon(self, Atlas.NAMES[d.sprite], at, d.length * 1.35, Color(1, 1, 1, 0.92 if pick != null else 0.55))
+	Portraits.draw(self, d.sprite, at, d.length * 1.7, d.length * 1.7, Color(1, 1, 1, 0.92 if pick != null else 0.55))
 	draw_arc(at, 84, 0, TAU, 40, col, 4 * z, true)
 
 

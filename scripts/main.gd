@@ -11,9 +11,15 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	Engine.max_fps = 60
 	DisplayServer.screen_set_keep_on(true)
+	add_child(Portraits.new())
 	var ice := Snapshot.peek()
 	if ice.is_empty() or ice.get("parked", false) or not resume_battle():
 		show_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and Portraits.me != null:
+		Portraits.me.refresh()
 
 
 func _clear() -> void:

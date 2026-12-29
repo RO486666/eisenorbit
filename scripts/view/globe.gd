@@ -6,7 +6,7 @@ const AIR := {"terra": Color(0.45, 0.72, 1.0), "ocean": Color(0.35, 0.8, 1.0), "
 	"ash": Color(0.9, 0.5, 0.4), "gas": Color(1.0, 0.8, 0.55), "storm": Color(0.5, 0.75, 1.0), "rust": Color(1.0, 0.68, 0.45),
 	"moon": Color(0.6, 0.62, 0.68), "ice": Color(0.75, 0.92, 1.0), "city": Color(0.6, 0.72, 0.95)}
 const HAZE := {"moon": 0.25, "rust": 0.6, "ash": 0.7}
-const CLOUDS := {"terra": 0.9, "ocean": 0.8, "jungle": 0.55}
+const CLOUDS := {"terra": 1.0, "ocean": 1.0, "jungle": 0.7, "city": 0.35, "rust": 0.12}
 const LIGHT := {"gelb": Color(1.0, 0.95, 0.86), "rot": Color(1.0, 0.80, 0.68), "blau": Color(0.88, 0.95, 1.0), "loch": Color(1.0, 0.86, 0.78)}
 ## heiß, mittel, kühl
 const FIRE := {
@@ -28,6 +28,7 @@ static func planet(look: String, r: float, at: Vector2, sun: Vector2, kind: Stri
 	var ring := look == "gas" or (look == "storm" and number % 3 == 0)
 	g.span = 2.15 if ring else 1.35
 	g.mat.set_shader_parameter("surface", load("res://assets/world_%s.webp" % look))
+	g.mat.set_shader_parameter("sky", preload("res://assets/clouds.webp"))
 	g.mat.set_shader_parameter("air", AIR[look])
 	g.mat.set_shader_parameter("haze", HAZE.get(look, 0.85))
 	g.mat.set_shader_parameter("clouds", CLOUDS.get(look, 0.0))

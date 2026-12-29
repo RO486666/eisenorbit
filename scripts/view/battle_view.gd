@@ -7,10 +7,13 @@ signal parked                    ## Spieler geht ins Menü, das Gefecht liegt ei
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 
 ## Was von der Anzeige mit eingefroren wird.
-const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks"]
+const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
+const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
+const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
+const LOOK := 2                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -51,11 +54,13 @@ var _suns: Array[Globe] = []
 var _domes: Array[Dome] = []     ## Planetenschilde, null bei den Heimatwelten
 var _dome_layer := Node2D.new()
 var _ground := SpriteBatch.new(900)
+var _rocks := HullBatch.new(900)
 var _clouds := SpriteBatch.new(120)
-var _glow := SpriteBatch.new(1100, true)
-var _ships := SpriteBatch.new(1000)
+var _glow := SpriteBatch.new(1600, true)
+var _ships := HullBatch.new(1000)
 var _veil := SpriteBatch.new(80)
-var _smoke := FxPool.new(520, false)
+var _smoke := FxPool.new(420, false)
+var _fire := FxPool.new(260, false, true)
 var _shots := SpriteBatch.new(1100, true)
 var _sparks := FxPool.new(1200)
 var _bars := SpriteBatch.new(640)
@@ -63,6 +68,8 @@ var _overlay := WorldOverlay.new()
 var _beams: Array = []          ## [von, nach, Rest, Team]
 var _streaks: Array = []        ## Lichtspuren von Sprüngen [Mitte, Drehung, Länge, Breite, Rest, Dauer, Team]
 var _later: Array = []          ## verzögerte Folgeexplosionen [Zeit, Ort, Größe, Team]
+var look := LOOK                 ## Fassung der Bilder, gehört zum gespeicherten Stand
+var _blasts: Array = []         ## Explosionen, die Licht werfen [Ort, Reichweite, Kraft, Rest, Dauer]
 var _shake := 0.0
 var _ids := {}                  ## Bauplan -> Bildnummer
 var _stones: Array = []         ## Haufen von Asteroiden [Mitte, Umkreis, [[Ort, Drehung, Größe, Bild], ...]]
@@ -108,9 +115,9 @@ func _ready() -> void:
 	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side))
 	for ts in sim.teams:
 		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station]:
-			_ids[d] = Atlas.NAMES[d.sprite]
+			_ids[d] = HullBatch.model(d.sprite)
 			if d.wing != null:
-				_ids[d.wing] = Atlas.NAMES[d.wing.sprite]
+				_ids[d.wing] = HullBatch.model(d.wing.sprite)
 
 	var back := CanvasLayer.new()
 	back.layer = -5
@@ -151,7 +158,7 @@ func _ready() -> void:
 	add_child(_fog)
 	_sectors.sim = sim
 	_raise_worlds()
-	for n: Node in [_sectors, _sky, _ground, _clouds, _glow, _ships, _veil, _smoke, _shots, _dome_layer, _sparks, _bars, _overlay]:
+	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks, _bars, _overlay]:
 		add_child(n)
 	_overlay.view = self
 	add_child(_cam)
@@ -199,6 +206,9 @@ func _thaw_view() -> void:
 			have.assign(v)
 		elif v != null:
 			set(k, v)
+	if look != LOOK:   # Trümmer aus einer älteren Fassung hätten falsche Bilder
+		_wrecks.clear()
+		look = LOOK
 	hud._tip = frozen.tip
 	hud.refresh()
 	select(sim.warships(0).filter(func(u: Unit) -> bool: return u.selected))
@@ -241,6 +251,13 @@ func _raise_worlds() -> void:
 			dome = Dome.over(cp.pos, sim.dome_radius(c))
 			_dome_layer.add_child(dome)
 		_domes.append(dome)
+	var light: Color = {"gelb": Color(1.0, 0.77, 0.50), "rot": Color(1.0, 0.56, 0.36), "blau": Color(0.74, 0.86, 1.10), "loch": Color(1.0, 0.66, 0.34)}[kind]
+	for b: HullBatch in [_ships, _rocks]:
+		b.shine(sim.system.suns, light)
+	var sky: ShaderMaterial = _space.material
+	sky.set_shader_parameter("suns", PackedVector2Array([sim.system.suns[0][0], sim.system.suns[-1][0]]))
+	sky.set_shader_parameter("sunlight", Vector3(light.r, light.g * light.g, light.b * light.b))
+	sky.set_shader_parameter("reach", sim.size.x * 0.24)
 	_paint_worlds()
 	_spare()
 
@@ -265,7 +282,7 @@ func _scatter_stones() -> void:
 		for i in int(z.r / 10.0):
 			var far := pow(g.randf(), 0.6) * 1.12
 			heap.append([z.pos + Vector2.from_angle(g.randf() * TAU) * z.r * far, g.randf_range(-0.2, 0.2),
-				(g.randf_range(14, 40) if i % 4 != 0 else g.randf_range(60, 125)) * (1.2 - far * 0.45), Atlas.STONE0 + g.randi() % 3])
+				(g.randf_range(14, 40) if i % 4 != 0 else g.randf_range(60, 125)) * (1.2 - far * 0.45), STONE + g.randi() % 3])
 		_stones.append([z.pos, z.r * 1.2 + 80.0, heap])
 	# Staub und Splitter entlang des ganzen Gürtels, nur zur Zierde
 	var belt := sim.system.belt
@@ -275,7 +292,7 @@ func _scatter_stones() -> void:
 		for i in int((belt.x + belt.y) * 0.0012):
 			var p := sim.system.center + StarSystem._on(belt * g.randf_range(0.91, 1.09), (k + g.randf()) / 48.0)
 			if sim.points.all(func(cp: ControlPoint) -> bool: return cp.pos.distance_to(p) > cp.r + 90.0):
-				heap.append([p, g.randf_range(-0.25, 0.25), g.randf_range(9, 36), Atlas.STONE0 + g.randi() % 3])
+				heap.append([p, g.randf_range(-0.25, 0.25), g.randf_range(9, 36), STONE + g.randi() % 3])
 		_stones.append([mid, (belt.x + belt.y) * 0.1 + 300.0, heap])
 
 
@@ -307,6 +324,7 @@ func _process(dt: float) -> void:
 	sky_time += fx_dt
 	_sparks.advance(fx_dt)
 	_smoke.advance(fx_dt)
+	_fire.advance(fx_dt)
 	_run_later(fx_dt)
 	if not demo:
 		input.step(dt)
@@ -327,8 +345,11 @@ func _watch_pace(dt: float) -> void:
 		_spare()
 
 
-## Auf der kleinsten Stufe fallen die Wolken über den Planeten weg.
+## Auf der kleinsten Stufe fallen die Wolken über den Planeten weg, die Schiffe werfen vorher
+## schon keine Schatten mehr.
 func _spare() -> void:
+	_ships.material.set_shader_parameter("detail", (1.0 if App.settings.effects else 0.5) - App.lite * 0.5)
+	_rocks.material.set_shader_parameter("detail", 0.45 if App.lite == 0 else 0.0)
 	if App.lite >= 2:
 		for g in _worlds:
 			g.mat.set_shader_parameter("clouds", 0.0)
@@ -833,7 +854,7 @@ func _break_up(u: Unit) -> void:
 	if u.def.role == ShipDef.Role.TOWER:
 		var w := _add_wreck(u, 0.0, 1.0, 16.0)
 		if u.def.duty != ShipDef.Duty.DIG:
-			w.idx = Atlas.TW_BASE + Kit.SKIN[u.team]
+			w.idx = HullBatch.model("n_base") + Kit.SKIN[u.team]
 		w.width = u.def.length * 1.5
 		w.vel = Vector2.ZERO
 		return
@@ -867,31 +888,33 @@ func _add_wreck(u: Unit, from: float, to: float, life: float) -> Wreck:
 func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 	if not _view_rect.grow(size * 2.0 + 200.0).has_point(p):
 		return
-	var tint := Color(1.0, 0.66, 0.35)
-	_sparks.emit(Atlas.CORE, p, 0, size * 2.0, tint, 0.26, FxPool.Mode.FLASH)
-	_sparks.emit(Atlas.GLOW, p, 0, size * 4.2, Color(0.8, 0.36, 0.14), 0.6, FxPool.Mode.FLASH)
-	_sparks.emit(Atlas.SHOCK, p, 0, size * 3.4, tint, 0.6, FxPool.Mode.WAVE)
+	var warm := Color(1.0, 0.62, 0.32)
+	_blasts.append([p, size * 5.0 + 120.0, clampf(size / 90.0, 0.5, 2.0) * (1.6 if final else 1.0), 0.9, 0.9])
+	_sparks.emit(Atlas.CORE, p, 0, size * 1.7, Color(1.0, 0.80, 0.55), 0.22, FxPool.Mode.FLASH)
+	_sparks.emit(Atlas.GLOW, p, 0, size * 5.0, Color(0.62, 0.27, 0.10), 0.7, FxPool.Mode.FLASH)
 	var fx := _rich()
-	var slow := clampf(size / 95.0, 0.75, 1.9)
-	for k in (clampi(int(size / 42), 1, 6) if fx else 1):
-		var off := Vector2.ZERO if k == 0 else Vector2.from_angle(randf() * TAU) * size * randf_range(0.25, 0.65)
-		_smoke.emit(Atlas.FIRE00, p + off, randf() * TAU, size * (2.1 if k == 0 else randf_range(0.8, 1.4)), Color.WHITE, randf_range(0.75, 1.1) * slow, FxPool.Mode.FIRE)
+	var slow := clampf(size / 95.0, 0.7, 2.0)
+	if size > 50.0:   # schräg stehender Lichtring, dünn und schnell
+		var lean := randf_range(-0.6, 0.6)
+		_sparks.emit(Atlas.RING, p, lean, size * 4.6, warm, 0.7 * slow, FxPool.Mode.WAVE, 0.0, size * 4.6 * randf_range(0.42, 0.7))
+	for k in (clampi(int(size / 46), 1, 5) if fx else 1):
+		var off := Vector2.ZERO if k == 0 else Vector2.from_angle(randf() * TAU) * size * randf_range(0.3, 0.7)
+		_fire.blaze(p + off, size * (2.3 if k == 0 else randf_range(0.8, 1.5)), randf_range(1.0, 1.35) * slow, 0.0 if k == 0 else randf() * 0.15, 1.0, 1.0, randf() * TAU)
 	if final:
 		# Reaktor geht hoch: heller Schein über den Schirm, zweite Welle, Farbe der Besitzer.
-		_sparks.emit(Atlas.GLOW, p, 0, size * 8.0, Color(0.85, 0.5, 0.26), 0.7, FxPool.Mode.FLASH)
-		_sparks.emit(Atlas.RING, p, 0, size * 6.5, Kit.SHOT[team], 1.1, FxPool.Mode.WAVE)
-		_sparks.emit(Atlas.SHOCK, p, 0, size * 5.2, Color(1, 0.85, 0.6), 0.85, FxPool.Mode.WAVE)
+		_sparks.emit(Atlas.GLOW, p, 0, size * 8.0, Color(0.52, 0.27, 0.11), 0.6, FxPool.Mode.FLASH)
+		_sparks.emit(Atlas.RING, p, 0.3, size * 7.0, Kit.SHOT[team].lerp(Color.WHITE, 0.25), 1.3, FxPool.Mode.WAVE, 0.0, size * 4.0)
+		_sparks.emit(Atlas.GLOW, p, 0, size * 13.0, Color(1.0, 0.72, 0.45), 0.6, FxPool.Mode.FLASH, 0.0, size * 0.16)
 	if not fx:
 		return
 	var part := 1.0 if App.lite == 0 else 0.5
-	for k in clampi(int(size / 7 * part), 4, 30):
-		_sparks.emit(Atlas.BOLT, p, randf() * TAU, clampf(size * 0.35, 14, 60), Color(1, 0.62, 0.25), randf_range(0.35, 1.0), FxPool.Mode.SPARK, size * randf_range(0.7, 2.4))
+	for k in clampi(int(size / 6 * part), 5, 34):   # Funkenregen: lange dünne Striche
+		var l := clampf(size * randf_range(0.18, 0.55), 12, 80)
+		_sparks.emit(Atlas.BOLT, p, randf() * TAU, l, Color(1, 0.60, 0.24), randf_range(0.35, 1.1), FxPool.Mode.SPARK, size * randf_range(0.8, 2.8), clampf(l * 0.09, 2.0, 5.0))
 	for k in clampi(int(size / 14 * part), 2, 14):   # Glut, die noch lange treibt
-		_sparks.emit(Atlas.CORE, p, randf() * TAU, randf_range(5, 11), Color(1, 0.45, 0.14), randf_range(1.2, 2.8), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
-	for k in clampi(int(size / 34), 1, 6):
-		_smoke.emit(Atlas.SMOKE, p + Vector2.from_angle(randf() * TAU) * size * 0.3, randf() * TAU, size * randf_range(1.0, 1.8), Color(0.24, 0.2, 0.2), randf_range(1.2, 2.6), FxPool.Mode.SMOKE, size * 0.3)
-	for k in clampi(int(size / 18), 2, 10):
-		_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(size * randf_range(0.10, 0.24), 7, 40), Color(0.9, 0.85, 0.8), randf_range(0.8, 2.0), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
+		_sparks.emit(Atlas.CORE, p, randf() * TAU, randf_range(3, 7), Color(1, 0.45, 0.14), randf_range(1.2, 2.8), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
+	for k in clampi(int(size / 22), 1, 8):
+		_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(size * randf_range(0.08, 0.18), 6, 30), Color(0.42, 0.38, 0.36), randf_range(0.8, 2.0), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
 
 
 ## Kurz vor der Ankunft: Der Hyperraum reißt auf, das Schiff schießt als Lichtstreifen heran.
@@ -918,9 +941,8 @@ func _draw_warp(u: Unit, x: float, vr: Rect2) -> void:
 	_glow.put(Atlas.BEAM, p - dir * tail * 0.5, u.rot, tail, u.def.radius * 2.2, Color(c, 0.95))
 	_glow.put(Atlas.BEAM, p - dir * tail * 0.4, u.rot, tail * 0.8, u.def.radius * 0.8, Color(1, 1, 1, 0.9))
 	var idx: int = _ids[u.def] + Kit.SKIN[u.team]
-	var r := Atlas.RECTS[idx & 255].size
 	var w := size * 1.12
-	_ships.put(idx, p - dir * size * 1.6 * y, u.rot, w * (1.0 + 3.6 * y), w * r.y / r.x * (1.0 - 0.45 * y), Color(1, 1, 1, 1.0 - 0.5 * y), 0.25 + 0.6 * y)
+	_ships.put(idx, p - dir * size * 1.6 * y, u.rot, w * (1.0 + 3.6 * y), w * HullBatch.ratio(idx) * (1.0 - 0.45 * y), Color(1, 1, 1, 1.0 - 0.5 * y), 0.25 + 0.6 * y)
 
 
 func _arrived(p: Vector2, size: float, team: int, rot: float) -> void:
@@ -1039,7 +1061,7 @@ func _draw_probes(vr: Rect2) -> void:
 		if not vr.grow(b[3]).has_point(at):
 			continue
 		var out := clampf((b[4] - b[0]) * 0.5, 0.0, 1.0)
-		_ground.sprite(Atlas.SAT, at, clock * 0.5, 46.0, Color(1, 1, 1, out))
+		_rocks.sprite(HullBatch.model("n_sat"), at, clock * 0.5, 46.0, Color(1, 1, 1, out))
 		_glow.sprite(Atlas.GLOW, at, 0, 90.0 + 30.0 * sin(clock * 6.0), Color(c, 0.7 * out))
 		var t := fmod(b[0] / 2.6, 1.0)
 		_glow.sprite(Atlas.RING, at, 0, b[3] * 2.0 * t, Color(c, 0.5 * (1.0 - t) * out))
@@ -1048,8 +1070,9 @@ func _draw_probes(vr: Rect2) -> void:
 # ------------------------------------------------------------------ Zeichnen
 
 func _draw_world(k: float, dt: float) -> void:
-	for b: SpriteBatch in [_ground, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
+	for b: SpriteBatch in [_ground, _rocks, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
 		b.begin()
+	_light_up(dt)
 	var vr := _view_rect.grow(170)
 	var all: bool = demo or sim.teams[0].cheats.has("sicht")
 	_fog.visible = not all
@@ -1061,15 +1084,17 @@ func _draw_world(k: float, dt: float) -> void:
 		var f := r.ore / r.ore_max
 		var rot := r.spin * clock
 		var dim := 0.45 + 0.55 * f
-		_ground.sprite(Atlas.ROCK0 + r.look, r.pos, rot, 150.0 * r.size * (0.72 + 0.28 * f), Color(dim, dim, dim))
+		_rocks.sprite(ROCK + r.look, r.pos, rot, 150.0 * r.size * (0.72 + 0.28 * f), Color(dim, dim, dim))
 		if f > 0.05:
 			_glow.sprite(Atlas.GLOW, r.pos, 0, 190.0 * r.size, Color(1.0, 0.45, 0.12, 0.16 * f))
+	var mine := HullBatch.model("n_mine")
+	var sat := HullBatch.model("n_sat")
 	for f in sim.fields:
 		if (f.shown() or all) and vr.grow(200).has_point(f.pos):
 			var ready := f.arm <= 0.0
 			for i in f.mines.size():
 				var q := f.mines[i] + Vector2.from_angle(clock * 0.4 + i * 1.7) * 5.0
-				_ground.sprite(Atlas.MINE + Kit.SKIN[f.team], q, clock * 0.25 + i, 38.0, Color(1, 1, 1, 1.0 if ready else 0.45))
+				_rocks.sprite(mine + Kit.SKIN[f.team], q, clock * 0.25 + i, 38.0, Color(1, 1, 1, 1.0 if ready else 0.45))
 				if ready and fmod(clock + i * 0.23, 1.6) < 0.16:
 					_glow.sprite(Atlas.GLOW, q, 0, 62.0, Color(1.0, 0.25, 0.18, 0.9))
 	for cp in sim.points:
@@ -1080,7 +1105,7 @@ func _draw_world(k: float, dt: float) -> void:
 		if vr.grow(300).has_point(cp.pos):
 			for i in cp.satellites():
 				var q := cp.satellite(i, sim.time - (1.0 - k) * BattleSim.STEP)
-				_ground.sprite(Atlas.SAT + Kit.SKIN[cp.owner], q, (q - cp.pos).angle(), 66.0, Color.WHITE if cp.linked else Color(0.45, 0.45, 0.45))
+				_rocks.sprite(sat + Kit.SKIN[cp.owner], q, (q - cp.pos).angle(), 50.0, Color.WHITE if cp.linked else Color(0.45, 0.45, 0.45))
 				if cp.linked and fmod(sim.time + i * 0.5, 2.0) < 0.25:
 					_glow.sprite(Atlas.GLOW, q, 0, 46.0, Color(Kit.TEAM[cp.owner], 0.9))
 		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
@@ -1122,10 +1147,7 @@ func _draw_world(k: float, dt: float) -> void:
 			if tier < 3:
 				var go := minf(u.vel.length() / d.speed, 2.2)
 				if go > 0.08:
-					var tl := d.length * (0.35 + 0.75 * go) * (1.5 if tier == 0 else 1.0)
-					var tc: Color = Kit.TRAIL[u.team]
-					tc.a *= u.fade * minf(1.0, go * 1.4)
-					_glow.put(Atlas.TRAIL, p - Vector2.from_angle(rot) * (d.length * 0.44 + tl * 0.5), rot, tl, d.radius * 1.15, tc)
+					_draw_jets(u, p, rot, idx, go)
 			else:
 				_glow.sprite(Atlas.GLOW, p, 0, 560.0, Color(Kit.TRAIL[u.team], 0.22))
 				var ward := sim.ward(u.team)
@@ -1168,6 +1190,7 @@ func _draw_world(k: float, dt: float) -> void:
 	for g: Array in input.ghosts:
 		_draw_ghost(g[0], g[1], g[2], 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
 	var back := (1.0 - k) * BattleSim.STEP
+	var rocket := HullBatch.model("n_rocketshot")
 	for i in sim.shot_n:
 		var v := sim.shot_vel[i]
 		var p := sim.shot_pos[i] - v * back
@@ -1184,8 +1207,10 @@ func _draw_world(k: float, dt: float) -> void:
 			WeaponDef.Kind.FLAK:
 				_shots.put(Atlas.BOLT, p, a, 20, 5, Color(1.0, 0.9, 0.55))
 			WeaponDef.Kind.ROCKET:
-				_ships.sprite(Atlas.ROCKET + Kit.SKIN[sim.shot_team[i]], p, a, 24)
+				_ships.sprite(rocket + Kit.SKIN[sim.shot_team[i]], p, a, 26)
 				_glow.put(Atlas.TRAIL, p - v.normalized() * 34, a, 52, 14, Color(1, 0.65, 0.3, 0.9))
+	if _rich():
+		_draw_flare()
 	for i in range(_streaks.size() - 1, -1, -1):
 		var b: Array = _streaks[i]
 		b[4] -= dt
@@ -1205,8 +1230,72 @@ func _draw_world(k: float, dt: float) -> void:
 		var w: float = b[2] / 0.6
 		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 60 * w, Color(Kit.SHOT[b[3]], w))
 		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 20 * w, Color(1, 1, 1, w))
-	for b: SpriteBatch in [_ground, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
+	for b: SpriteBatch in [_ground, _rocks, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
 		b.end()
+
+
+## Die stärksten Explosionen beleuchten die Schiffe ringsum.
+func _light_up(dt: float) -> void:
+	for i in range(_blasts.size() - 1, -1, -1):
+		_blasts[i][3] -= dt
+		if _blasts[i][3] <= 0.0:
+			_blasts.remove_at(i)
+	while _blasts.size() > 24:
+		_blasts.pop_front()
+	var now := _blasts.filter(func(b: Array) -> bool: return _view_rect.grow(b[1]).has_point(b[0]))
+	now.sort_custom(func(a: Array, b: Array) -> bool: return a[2] * a[3] > b[2] * b[3])
+	var out := PackedVector4Array()
+	for i in HullBatch.LIGHTS:
+		if i < now.size():
+			var b: Array = now[i]
+			var t: float = b[3] / b[4]
+			out.append(Vector4(b[0].x, b[0].y, b[1], b[2] * t * t))
+		else:
+			out.append(Vector4.ZERO)
+	for b: HullBatch in [_ships, _rocks]:
+		b.material.set_shader_parameter("blasts", out)
+
+
+## Linsenreflexe wie im Kino: ein waagerechter Strich durch die Sonne und Flecken auf der Achse zur Bildmitte.
+func _draw_flare() -> void:
+	var mid := _view_rect.get_center()
+	var light: Color = Globe.FIRE[sim.map.sun][1]
+	for s: Array in sim.system.suns:
+		var at: Vector2 = s[0]
+		var off := (at - mid) / (_view_rect.size * 0.5)
+		var k := clampf(1.35 - maxf(absf(off.x), absf(off.y)), 0.0, 0.35) / 0.35
+		if k <= 0.0 or sim.map.sun == "loch":
+			continue
+		var r: float = s[1]
+		var u := 1.0 / zoom
+		_shots.put(Atlas.GLOW, at, 0, r * 9.0 + 900.0 * u, r * 0.10 + 5.0 * u, Color(light.lerp(Color.WHITE, 0.3), 0.75 * k))
+		_shots.put(Atlas.GLOW, at, 0, r * 5.0 + 400.0 * u, r * 0.30 + 26.0 * u, Color(light, 0.20 * k))
+		var ax := mid - at
+		var fade := k * clampf(ax.length() * zoom / 260.0, 0.0, 1.0)
+		for g: Array in [[0.45, 42.0, 0.10, 0.0], [0.80, 90.0, 0.06, 0.3], [1.25, 30.0, 0.13, 0.55], [1.55, 150.0, 0.05, 0.7], [1.95, 60.0, 0.08, 0.95]]:
+			_shots.put(Atlas.DISC, at + ax * g[0], 0, g[1] * u * 1.3, g[1] * u * 1.3, Color(light.lerp(Color(0.35, 0.75, 1.0), g[3]), g[2] * fade))
+
+
+## Feuer aus jeder einzelnen Düse, von weitem genügt ein Schweif.
+func _draw_jets(u: Unit, p: Vector2, rot: float, idx: int, go: float) -> void:
+	var d := u.def
+	var dir := Vector2.from_angle(rot)
+	var c: Color = Kit.TRAIL[u.team]
+	var a := u.fade * minf(1.0, go * 1.4)
+	var w := d.length * 1.12
+	var jets := Hulls.JETS[idx & 255]
+	if jets.is_empty() or d.length * zoom < 34.0:
+		var tl := d.length * (0.35 + 0.75 * go) * (1.5 if d.tier == 0 else 1.0)
+		_glow.put(Atlas.TRAIL, p - dir * (d.length * 0.44 + tl * 0.5), rot, tl, d.radius * 1.15, Color(c, c.a * a))
+		return
+	var flick := 0.92 + 0.08 * sin(clock * 47.0 + u.id * 3.1)
+	for j: Vector3 in jets:
+		var r := j.z * w
+		var at := p + dir * (j.x * w) + dir.orthogonal() * (-j.y * w)
+		var tl := (r * 6.0 + d.length * 0.16) * (0.35 + 0.8 * go) * flick
+		_glow.put(Atlas.TRAIL, at - dir * tl * 0.46, rot, tl, r * 4.4, Color(c, minf(1.0, c.a * 1.5) * a))
+		_glow.put(Atlas.TRAIL, at - dir * tl * 0.25, rot, tl * 0.55, r * 2.2, Color(1, 1, 1, 0.9 * a))
+		_shots.sprite(Atlas.GLOW, at, 0, r * 5.0 * flick, Color(c.lerp(Color.WHITE, 0.4), 0.8 * a))
 
 
 func _draw_zones(vr: Rect2) -> void:
@@ -1226,7 +1315,7 @@ func _draw_zones(vr: Rect2) -> void:
 		if vr.grow(heap[1]).has_point(heap[0]):
 			for b: Array in heap[2]:
 				if b[2] > least and vr.has_point(b[0]):
-					_ground.sprite(b[3], b[0], b[1] * clock + b[2], b[2])
+					_rocks.sprite(b[3], b[0], b[1] * clock + b[2], b[2])
 
 
 func _draw_wrecks(vr: Rect2, dt: float) -> void:
@@ -1257,8 +1346,7 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 ## Kleine Flamme mit Rauchfahne auf beschädigten Schiffen und Wracks.
 func _burn(p: Vector2, length: float) -> void:
 	var s := clampf(length * randf_range(0.14, 0.30), 14, 80)
-	_smoke.emit(Atlas.SMOKE, p, randf() * TAU, s * 1.7, Color(0.16, 0.14, 0.15), randf_range(1.0, 2.0), FxPool.Mode.SMOKE, s * 1.1)
-	_smoke.emit(Atlas.FIRE00, p, randf() * TAU, s, Color.WHITE, randf_range(0.5, 0.9), FxPool.Mode.FIRE)
+	_fire.blaze(p, s * 1.5, randf_range(0.9, 1.7), 0.30, 1.0, 0.9, randf() * TAU, s * 0.8)
 
 
 ## Bergwerk: sitzt auf dem Erzbrocken, bohrt Glut heraus und wirft Splitter.
@@ -1276,9 +1364,9 @@ func _draw_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: 
 	var d := u.def
 	var done := u.building <= 0.0
 	if d.duty != ShipDef.Duty.DIG:
-		_ships.sprite(Atlas.TW_BASE + skin, p, 0.0, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.55)), u.flash * 0.5, harm if done else 0.0)
+		_ships.sprite(HullBatch.model("n_base") + skin, p, 0.0, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.55)), u.flash * 0.5, harm if done else 0.0)
 	if done or d.duty == ShipDef.Duty.DIG:
-		_ships.sprite(idx, p, rot, d.length * (1.2 if d.duty == ShipDef.Duty.GUN else 1.35), Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.6)
+		_ships.sprite(idx, p - Vector2(0, d.length * 0.10), rot, d.length * (1.2 if d.duty == ShipDef.Duty.GUN else 1.35), Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.6)
 	if done:
 		if d.duty == ShipDef.Duty.SHIELD:
 			var beat := 0.75 + 0.25 * sin(clock * 5.0)

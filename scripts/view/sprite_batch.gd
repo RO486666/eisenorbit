@@ -8,9 +8,6 @@ const BAR := 9000.0
 const SKIN := 256
 ## Graues, durchscheinendes Bild eines Schiffs, das noch im Hyperraum wartet.
 const GHOST := 2048
-## Dieselben Farben wie in batch.gdshader, für einzelne Bilder in der Oberfläche.
-const SKINS: Array[Vector3] = [Vector3(0, 0.5, 1), Vector3(1, 0, 0), Vector3(0.05, 0.80, 0.14), Vector3(1, 0.46, 0),
-	Vector3(0.62, 0.12, 1), Vector3(0.80, 0.86, 0.95), Vector3(1, 0.22, 0.72), Vector3(0, 0.86, 0.68)]
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()
@@ -54,9 +51,6 @@ func _init(cap: int, additive := false) -> void:
 	m.shader = preload("res://scripts/view/batch_add.gdshader") if additive else preload("res://scripts/view/batch.gdshader")
 	m.set_shader_parameter("rects", rect_uniform())
 	m.set_shader_parameter("atlas_size", Atlas.SIZE)
-	if not additive:
-		var g := Atlas.RECTS[Atlas.GRIME].grow(-1.0)
-		m.set_shader_parameter("grime", Vector4(g.position.x / Atlas.SIZE.x, g.position.y / Atlas.SIZE.y, g.size.x / Atlas.SIZE.x, g.size.y / Atlas.SIZE.y))
 	material = m
 	if _sizes.is_empty():
 		for r in Atlas.RECTS:
@@ -89,14 +83,9 @@ func put(idx: float, p: Vector2, rot: float, w: float, h: float, c: Color, y := 
 	_buf[i + 15] = q
 
 ## Bild in Originalproportion, Breite w.
-func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0) -> void:
-	var s := _sizes[idx & 255]
-	put(idx, p, rot, w, w * s.y / s.x, c, flash, damage)
-
-## Abgebrochenes Stück eines Schiffs von a bis b (0 Heck, 1 Bug), heat lässt die Kante glühen.
-func wreck(idx: int, p: Vector2, rot: float, w: float, alpha: float, heat: float, a: float, b: float) -> void:
-	var s := _sizes[idx & 255]
-	put(idx, p, rot, w, w * s.y / s.x, Color(1, 1, 1, alpha), -heat - 0.01, a, b)
+func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, _flash := 0.0, _damage := 0.0) -> void:
+	var s := _sizes[idx]
+	put(idx, p, rot, w, w * s.y / s.x, c)
 
 func end() -> void:
 	multimesh.visible_instance_count = _n

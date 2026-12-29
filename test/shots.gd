@@ -18,6 +18,7 @@ func _ready() -> void:
 	add_child(main)
 	# Bis zum Foto muss nichts gezeichnet werden.
 	RenderingServer.render_loop_enabled = false
+	App.lite = int(OS.get_environment("LITE"))   # Sparstufe zum Vergleichen
 
 const BIG := [3, 4, 9, 3, 4, 4, 2, 1, 2, 1]
 var RICH := {"ore": 3000.0, "levels": PackedInt32Array([4, 3, 4, 2, 2, 5]), "supply": 60}
@@ -357,8 +358,8 @@ func _process(_d: float) -> void:
 				for u in v.sim.units:
 					u.fade = 1.0
 				v.zoom = 0.6
-			"fight", "boom":
-				v = _battle(1.0, [BIG, BIG], RICH, "frost", [int(num) / 100 % 10, int(num) / 1000 % 10] if num >= 1000 else [0, 2])
+			"fight", "boom", "near":   # near: Zahl = Fraktionen * 100 + Vergrößerung in Zehnteln
+				v = _battle(1.0, [BIG, BIG], RICH, "frost", [int(num) / 100 % 10, int(num) / 1000 % 10] if num >= 1000 or what == "near" else [0, 2])
 				var mid := v.sim.points[2].pos + Vector2(0, 330)
 				for u in v.sim.warships(0):
 					u.pos = mid + Vector2(-700, 0) + (u.pos - v.sim.teams[0].rally)
@@ -366,7 +367,7 @@ func _process(_d: float) -> void:
 					u.pos = mid + Vector2(700, 0) + (u.pos - v.sim.teams[1].rally)
 				v.sim.order_move(v.sim.warships(0), mid - Vector2(230, 0), 0)
 				v.sim.order_move(v.sim.warships(1), mid + Vector2(230, 0), 0)
-				for i in 30 * int(fmod(num, 100) if num >= 0 else 14.0):
+				for i in 30 * int(fmod(num, 100) if num >= 0 and what != "near" else 14.0):
 					v.sim.step()
 					if i % 30 != 0:
 						v.sim.events.clear()
@@ -374,6 +375,9 @@ func _process(_d: float) -> void:
 					v.sim.events.clear()
 				v.zoom = 0.62
 				v.cam_pos = mid
+				if what == "near":
+					v.zoom = fmod(num, 100) / 10.0
+					v.cam_pos = mid - Vector2(260, 60)
 	if what == "boom" and n == 26:
 		v = main.battle
 		for u in v.sim.warships(1):
@@ -383,7 +387,7 @@ func _process(_d: float) -> void:
 				v.cam_pos = u.pos
 				v.zoom = 0.8
 				break
-	var last := 100 if what in ["fight", "menu", "boom", "dome"] else 40
+	var last := 100 if what in ["fight", "near", "menu", "boom", "dome"] else 40
 	if what in ["warp", "warpwide"]:
 		last = 12
 	if what == "boom" and num > 14.0:

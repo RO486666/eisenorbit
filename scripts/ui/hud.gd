@@ -26,7 +26,6 @@ var gate_box := Control.new()
 var tower_btn: UiButton
 var rally_btn: UiButton
 var rank_box: UiButton
-var foe_icon := Control.new()    ## rotes Schiffsbild im Infofeld
 var chips: Array[UiButton] = []
 var squads: Array[UiButton] = []  ## Verbände oben links
 var squad_new: UiButton           ## macht aus der Auswahl einen Verband
@@ -222,17 +221,12 @@ func _ready() -> void:
 	cheat_btn.painter = _paint_cheat
 	cheat_btn.visible = App.settings.cheats
 	root.add_child(cheat_btn)
-	foe_icon.material = ShaderMaterial.new()
-	foe_icon.material.shader = preload("res://scripts/view/team_red.gdshader")
-	foe_icon.draw.connect(_draw_foe_icon)
-	info.add_child(foe_icon)
 	rank_box = UiButton.new("", -1, _rank_info)
 	rank_box.painter = func(_b: UiButton, _r: Rect2, _down: bool) -> void: _draw_rank()
 	root.add_child(rank_box)
-	for c: Control in [res, note, info, foe_icon]:
+	for c: Control in [res, note, info]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if c != foe_icon:
-			root.add_child(c)
+		root.add_child(c)
 	mini.gui_input.connect(_mini_input)
 	mini_map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mini_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -310,7 +304,6 @@ func _layout() -> void:
 	off = (x1 - x0 - (w * n + (n - 1) * 5)) * 0.5
 	for i in n:
 		_place(tower_cards[i], Rect2(x0 + off + i * (w + 5), b - CARD_H, w, CARD_H))
-	foe_icon.size = Vector2(148, 124)
 	_place(up_panel, Rect2(l, b - CARD_H - 8 - 262, 612, 262))
 	for i in 6:
 		_place(up_tiles[i], Rect2(12 + (i % 3) * 197, 40 + (i / 3) * 108, 192, 102))
@@ -1036,10 +1029,9 @@ func _draw_note() -> void:
 
 
 ## Schiffsbild so groß, dass Klassen unterscheidbar bleiben und in die Karte passen.
-func _ship_icon(b: Control, d: ShipDef, c: Vector2, w: float, h: float, tint: Color) -> void:
-	var s := Atlas.RECTS[Atlas.NAMES[d.sprite]].size
+func _ship_icon(b: Control, d: ShipDef, c: Vector2, w: float, h: float, tint: Color, skin := 0) -> void:
 	var want := w * lerpf(0.46, 0.95, clampf(sqrt(d.length / 290.0), 0.0, 1.0))
-	Kit.icon(b, Atlas.NAMES[d.sprite], c, minf(want, h * maxf(s.x, s.y) / s.y), tint)
+	Portraits.draw(b, d.sprite, c, want, h * 1.12, tint, skin)
 
 
 func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
@@ -1048,7 +1040,7 @@ func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var open := ts.rank >= d.rank
 	var ok := view.sim.can_build(0, i)
 	Kit.panel(b, r, Color(0.05, 0.28, 0.5, 0.92) if ok else Color(0.03, 0.12, 0.21, 0.92), Kit.CYAN if down else (Color("2f9bd6") if ok else Color(Kit.LINE, 0.5)), 8)
-	var tint := Color.WHITE if ok else (Color(0.6, 0.7, 0.8, 0.8) if open else Color(0.35, 0.45, 0.55, 0.55))
+	var tint := Color.WHITE if ok else (Color(0.72, 0.78, 0.85, 0.85) if open else Color(0.55, 0.64, 0.74, 0.55))
 	_ship_icon(b, d, Vector2(r.size.x * 0.5, 42), r.size.x, 46, tint)
 	Kit.text(b, _short(d.title, r.size.x), Vector2(7, 15), 11, Color(Kit.TEXT, 0.9 if open else 0.5))
 	if not open:
@@ -1079,12 +1071,7 @@ func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.panel(b, r, Color(Kit.GREEN, 0.25) if on else (Color(0.05, 0.28, 0.5, 0.92) if ok else Color(0.03, 0.12, 0.21, 0.92)), Kit.GREEN if on or down else (Color("2f9bd6") if ok else Color(Kit.LINE, 0.5)), 8)
 	var tint := Color.WHITE if ok else Color(0.6, 0.7, 0.8, 0.75)
 	var at := Vector2(36, 56)
-	if d.duty == ShipDef.Duty.MINES:
-		for k in 5:
-			Kit.icon(b, Atlas.MINE, at + Vector2.from_angle(k * TAU / 5.0) * 19.0, 25, tint)
-	else:
-		Kit.icon(b, Atlas.TW_BASE, at, 60, tint)
-		Kit.icon(b, Atlas.NAMES[d.sprite], at, 50, tint, -0.5)
+	Portraits.draw(b, d.sprite, at, 62, 58, tint)
 	Kit.text(b, d.title, Vector2(9, 18), 15 if Kit.text_w(d.title, 15, Kit.BOLD) < r.size.x - 16 else 13, Kit.TEXT, 0, Kit.BOLD)
 	Kit.paragraph(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten", "Falle", "+4 Erz/s"][i], Rect2(70, 28, r.size.x - 74, 40), 12)
 	Kit.icon(b, Atlas.IC_ORE, Vector2(r.size.x - 10 - Kit.text_w(Kit.num(d.cost), 16, Kit.BOLD) - 11, r.size.y - 14), 17)
@@ -1290,7 +1277,6 @@ func _mini_input(e: InputEvent) -> void:
 
 
 func _draw_info() -> void:
-	foe_icon.queue_redraw()
 	if info_ship == null:
 		return
 	var d := info_ship
@@ -1298,8 +1284,7 @@ func _draw_info() -> void:
 	var foe := info_unit != null
 	r.size.y -= 22.0 if d.modules.is_empty() else 0.0
 	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe and info_unit.side != 0 else Kit.CYAN, 12)
-	if not foe or Kit.SKIN[info_unit.team] == 0:
-		_info_icon(info)
+	_info_icon(info)
 	Kit.text(info, d.title, Vector2(148, 30), 21, Kit.TEXT, 0, Kit.BOLD)
 	for i in info_unit.stars if foe else 0:
 		Kit.icon(info, Atlas.IC_STAR, Vector2(r.size.x - 24 - i * 24, 23), 20, Kit.GOLD)
@@ -1323,17 +1308,8 @@ func _draw_info() -> void:
 
 
 func _info_icon(on: Control) -> void:
-	var c := Vector2(74, 62)
-	if info_ship.duty == ShipDef.Duty.MINES:
-		Kit.icon(on, Atlas.MINE, c, 76)
-	elif info_ship.role == ShipDef.Role.TOWER:
-		Kit.icon(on, Atlas.TW_BASE, c, 96)
-		Kit.icon(on, Atlas.NAMES[info_ship.sprite], c, 76, Color.WHITE, -0.4)
+	var skin: int = Kit.SKIN[info_unit.team] if info_unit != null else 0
+	if info_ship.role == ShipDef.Role.TOWER or info_ship.duty == ShipDef.Duty.MINES:
+		Portraits.draw(on, info_ship.sprite, Vector2(74, 62), 100, 96, Color.WHITE, skin)
 	else:
-		_ship_icon(on, info_ship, c, 124, 92, Color.WHITE)
-
-
-func _draw_foe_icon() -> void:
-	if info_ship != null and info_unit != null and Kit.SKIN[info_unit.team] != 0:
-		foe_icon.material.set_shader_parameter("skin", SpriteBatch.SKINS[Kit.SKIN[info_unit.team] / SpriteBatch.SKIN])
-		_info_icon(foe_icon)
+		_ship_icon(on, info_ship, Vector2(74, 62), 130, 88, Color.WHITE, skin)

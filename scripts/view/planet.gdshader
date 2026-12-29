@@ -3,6 +3,7 @@ shader_type canvas_item;
 // untere = Eigenlicht (Lava, Städte). Licht kommt aus Richtung der Sonne.
 uniform sampler2D surface : repeat_enable, filter_linear_mipmap;
 uniform sampler2D rough : repeat_enable, filter_linear_mipmap;
+uniform sampler2D sky : repeat_enable, filter_linear_mipmap;   // Wolken
 uniform vec2 sun_dir = vec2(-0.7, -0.4);
 uniform vec3 sun_col : source_color = vec3(1.0, 0.95, 0.88);
 uniform vec3 air : source_color = vec3(0.4, 0.7, 1.0);
@@ -20,25 +21,36 @@ vec3 globe(vec2 p, float rr, out float dark) {
 	vec2 q = vec2(p.x * ct + p.y * st, p.y * ct - p.x * st);
 	vec2 uv = vec2(atan(q.x, z) / 6.28318 + spin, asin(clamp(q.y, -1.0, 1.0)) / 3.14159 + 0.5);
 	vec2 m = vec2(uv.x, clamp(uv.y, 0.01, 0.985) * 0.5);
-	vec3 L = normalize(vec3(sun_dir, 0.62));
+	vec3 L = normalize(vec3(sun_dir, 0.50));
 	vec2 l2 = vec2(L.x * ct + L.y * st, L.y * ct - L.x * st);
 	vec3 col = texture(surface, m).rgb;
-	float fine = texture(rough, uv * vec2(9.0, 4.5)).r - 0.5;
-	col *= 1.0 + fine * 0.35;
-	// Grobe Höhen aus der Helligkeit, zur Sonne hin verschoben abgetastet.
-	float bump = dot(col, vec3(0.33)) - dot(texture(surface, m + l2 * vec2(0.0022, 0.0022)).rgb, vec3(0.33));
+	float sea = smoothstep(0.02, 0.16, col.b - max(col.r, col.g * 0.85));
+	// Feine Höhen aus Rauschen, zur Sonne hin verschoben abgetastet, dazu grobe aus der Helligkeit
+	vec2 d1 = uv * vec2(9.0, 4.5), d2 = uv * vec2(26.0, 13.0) + 0.3;
+	float n1 = texture(rough, d1).r, n2 = texture(rough, d2).r;
+	col *= 1.0 + ((n1 - 0.5) * 0.35 + (n2 - 0.5) * 0.40) * (1.0 - 0.7 * sea);
+	float bump = (dot(col, vec3(0.33)) - dot(texture(surface, m + l2 * vec2(0.0022, 0.0022)).rgb, vec3(0.33))) * 2.2;
+	bump += ((n1 - texture(rough, d1 + l2 * 0.012).r) * 1.3 + (n2 - texture(rough, d2 + l2 * 0.012).r) * 0.9) * (1.0 - sea);
 	float dif = dot(vec3(p, z), L);
 	float day = smoothstep(-0.06, 0.42, dif);
-	float lit = max(dif, 0.0) * (1.0 + bump * 2.2) * 1.18 + 0.035;
-	vec3 c = col * lit * sun_col;
+	float lit = max(dif, 0.0) * (1.0 + bump) * 1.30;
+	// Am Übergang zur Nacht geht die Sonne rot unter
+	vec3 dusk = mix(vec3(1.0, 0.42, 0.16), vec3(1.0), smoothstep(0.0, 0.42, dif + (1.0 - haze) * 0.4));
+	vec3 light = lit * sun_col * dusk + vec3(0.010, 0.016, 0.030);
+	vec3 c = col * light;
+	vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+	c += sun_col * dusk * pow(max(dot(vec3(p, z), H), 0.0), 60.0) * sea * 0.55 * step(0.0, dif);
 	if (clouds > 0.0) {
-		float w = texture(rough, uv * vec2(2.0, 1.4) + vec2(spin * 0.35, 0.0)).r * 0.6 + texture(rough, uv * vec2(5.0, 3.0) + vec2(-spin * 0.2, 0.3)).r * 0.4;
-		w = smoothstep(0.50, 0.72, w) * clouds;
-		c = mix(c, vec3(1.0) * lit * sun_col, w);
+		vec2 k = vec2(uv.x + spin * 0.35, clamp(uv.y, 0.01, 0.99));
+		float w = texture(sky, k).r;
+		float sh = texture(sky, k + l2 * vec2(0.005, 0.010)).r;
+		c *= 1.0 - 0.55 * sh * clouds;           // Wolkenschatten
+		float thick = clamp(w * (0.80 + 0.45 * n1), 0.0, 1.0) * clouds;
+		c = mix(c, vec3(1.0, 0.99, 0.97) * light * (0.82 + 0.55 * clamp(w - sh, -0.4, 0.5)), thick);
 	}
-	c += texture(surface, m + vec2(0.0, 0.5)).rgb * mix(1.15, 0.35, day);
-	float rim = pow(rr, 4.0);
-	c = mix(c, air * max(0.0, dif + 0.25) * 1.25, rim * haze);
+	c += texture(surface, m + vec2(0.0, 0.5)).rgb * mix(1.25, 0.25, day);
+	float rim = pow(rr, 5.0);
+	c = mix(c, air * dusk * max(0.0, dif + 0.18) * 1.35, rim * haze);
 	dark = max(0.0, dif);
 	return c;
 }
@@ -55,15 +67,15 @@ void fragment() {
 	}
 	// Lufthülle: zur Sonne hin hell, dazu ein Schimmer in der Farbe des Besitzers.
 	float side = clamp(dot(p / max(rr, 0.001), normalize(sun_dir)) * 0.6 + 0.5, 0.0, 1.0);
-	float halo = exp(-max(rr - 1.0, 0.0) * 13.0) * haze * side * 0.75;
-	float mine = exp(-abs(rr - 1.02) * 16.0) * owner.a;
+	float halo = (exp(-max(rr - 1.0, 0.0) * 16.0) * 0.7 + exp(-max(rr - 1.0, 0.0) * 5.0) * 0.16) * haze * side * side;
+	float mine = exp(-abs(rr - 1.01) * 20.0) * owner.a;
 	if (rr >= 1.0 - px * 1.5) {
 		vec3 glow = air * halo + owner.rgb * mine;
 		float a = max(halo, mine);
 		outc.rgb = mix(glow / max(a, 0.001), outc.rgb, outc.a);
 		outc.a = max(outc.a, a * smoothstep(span, span * 0.9, rr));
 	} else {
-		outc.rgb += owner.rgb * mine * 0.6;
+		outc.rgb += owner.rgb * mine;
 	}
 	if (ring > 0.0) {
 		float ct = cos(tilt), st = sin(tilt);

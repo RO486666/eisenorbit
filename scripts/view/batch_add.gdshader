@@ -2,7 +2,7 @@ shader_type canvas_item;
 render_mode blend_add;
 // Wie batch.gdshader, aber nur für leuchtende Bilder ohne Extras.
 uniform vec4 rects[160];
-uniform vec2 atlas_size = vec2(4096.0, 2048.0);
+uniform vec2 atlas_size = vec2(2048.0, 1024.0);
 varying flat vec4 tint;   // in fragment() steckt in COLOR schon das Bild
 
 void vertex() {

@@ -43,7 +43,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 ; Grafikchips mit wenig Uniform-Speicher lauffähig.
 limits/opengl/max_renderable_lights=2
 limits/opengl/max_lights_per_object=2
-textures/canvas_textures/default_texture_filter=3
+textures/canvas_textures/default_texture_filter=2
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.012, 0.016, 0.03, 1)
 
