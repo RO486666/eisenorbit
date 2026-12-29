@@ -32,6 +32,7 @@ Am PC (`scripts/app/desk.gd`, `Desk.on`) wählt die linke Maustaste aus und zieh
 - **PC:** `Scan.bat` im Projektordner starten und offen lassen. Sie gleicht jede Minute mit GitHub ab: eigene Änderungen gehen hoch, neue kommen herunter. Hochgeladen werden nur die Spielordner und `ideen/` (für Bilder und Notizen), weil hier alles öffentlich ist.
 - **GitHub:** `.github/workflows/apk.yml` testet jede Änderung und veröffentlicht `Eisenorbit.apk`, `spiel.pck` und `update.json` als Release. Dafür muss das Repository öffentlich sein.
 - **PC:** `Eisenorbit.exe` ist Engine und Spiel in einer Datei (`tools/build_pc.sh`) und aktualisiert sich genauso, mit demselben signierten Paket. Alles liegt unter `%APPDATA%\Godot\app_userdata\Eisenorbit`. Die Engine dazu ist `windows/engine.exe.xz` (`tools/build_engine_windows.sh`).
+- **Rechenkern (nur PC):** `tools/kern` ist ein C++-Modul in der Windows-Engine. Es rechnet und zeichnet Schiffe und Schüsse nach denselben Regeln wie `battle_sim.gd` und `battle_view.gd`, nur viel schneller, darum liegt das Flottenlimit dort bei 2500 (`TeamState.wide`). Fehlt es, wie am Handy, macht alles GDScript. Wer eine Regel ändert, die in beiden steht, ändert beide, erhöht `Kern::VERSION` und `BattleSim.KERN` und baut die Windows-Engine neu. Installierte PC-Versionen tauschen ihre exe dann selbst aus (`updater.gd`). `EISENORBIT_KERN=0` schaltet den Kern ab, `test/kern.gd` vergleicht beide, `test/mass.gd` und `test/flood.tscn` messen das Tempo.
 - Eine neue APK von Hand ist nur nötig, wenn sich die Engine ändert. Dann `android/engine.txt` hochzählen und `tools/build_engine.sh` laufen lassen.
 
 Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING` (Base64 von `tar cz release.jks keystore.properties`).
@@ -45,7 +46,7 @@ Singleplayer, „Verteidigung“, das Hauptspiel: ein Heimatplanet auf einer rie
 - **Vorposten** weit draußen reparieren Schiffe und eröffnen einen **Handelsweg**. Frachter bringen Erz zur Werft, vollzählige Geleite heben die Stufe des Wegs, Verluste senken sie. Ein Teil der Rudel macht Jagd auf sie (`scripts/sim/trade.gd`).
 - **Eigene Aufträge** statt Blockade und Sperrkreis: einen Planeten halten, bis zu sechs Sektoren halten, überall eingreifen (`scripts/sim/mission.gd`).
 - **Auto-Bau** setzt Anlagen von selbst, je Sorte abschaltbar, auch im normalen Gefecht (`scripts/sim/foreman.gd`).
-- Das Flottenlimit gilt nur hier je Schiff und lässt sich bis 999 ausbauen (`TeamState.flat`).
+- Das Flottenlimit gilt nur hier je Schiff und lässt sich bis 999 ausbauen (`TeamState.flat`), am PC gibt es bis 2500 keins.
 
 Regeln in `scripts/sim/siege.gd`, Karten `data/maps/heimat_*.tres`. `scripts/sim/swarm.gd` ist die Grundlage (Wellen, Verhalten der Tiere) und trägt noch Spielstände der alten Fassung mit vielen Planeten.
 
@@ -185,6 +186,8 @@ Die Nummern vergibt GitHub: Jede Änderung auf `main` ist einen Schritt weiter, 
 godot --headless --path . -s test/sim.gd -- 6 1 1        # KI gegen KI: Partien, Stufe Rot, Stufe Blau
 godot --headless --path . -s test/balance.gd -- 0 1       # Fraktion 0 gegen 1 auf allen Karten
 godot --headless --path . -s test/escape.gd                # Rückzug aus dem Kampf
+godot --headless --path . -s test/haul.gd                  # Händler kommen durch jede Flotte: außen herum oder unten durch
+godot --headless --path . -s test/stand.gd                 # Große Schiffe bleiben stehen, nur Jäger jagen
 godot --headless --path . -s test/crowd.gd -- grenze=2    # Schiffe weichen einander aus, ohne sich zu überdecken
 godot --headless --path . -s test/modules.gd               # Schiffsmodule
 godot --headless --path . -s test/teams.gd                 # Karten für drei und vier Mannschaften, mit „-- 0,0,1,1 3“ ein Gefecht

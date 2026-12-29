@@ -442,6 +442,7 @@ func _process(_d: float) -> void:
 							v._ids[u.def] = HullBatch.model(u.def.sprite)
 							u.goal = u.pos
 							u.order = Unit.Order.HOLD
+					v._native = v._ink()
 				var big: Unit = null
 				if what != "titans":
 					big = v.sim._add(ships[10 if what == "emp" else 12], 0, mid + Vector2(150 if what == "emp" else -420, 0), 0)
@@ -753,6 +754,45 @@ func _process(_d: float) -> void:
 				for u in v.sim.units:
 					u.fade = 1.0
 				v.zoom = 0.6
+			"haul":   # Händler tauchen unter der Flotte durch
+				main.start_battle(Siege.setting(0, 1, 10, 900.0, false, 7))
+				v = main.battle
+				v.set_process(false)
+				for i in 20:
+					v.sim.step()
+				var trade: Trade = v.sim.swarm.trade
+				var home := v.sim.teams[0].station.pos
+				var dir := (trade.routes[0].way[0] - home).normalized() as Vector2
+				v.sim.conjure(0, home + dir * 900.0, PackedInt32Array([26, 40, 48, 40, 40, 32, 12, 12, 12, 12]), dir.angle())
+				trade.routes[0].wait = 0.0
+				trade.routes[0].level = 6
+				for i in 30 * int(maxf(num, 38)):
+					v.sim.step()
+					v._consume()
+					v.sim.events.clear()
+				v.zoom = 0.75
+				for id: int in trade.cargo:
+					v.cam_pos = v.sim.by_id[id].pos
+				v.hud.visible = false
+				v.set_process(true)
+			"guns":   # Geschütztürme. Zahl: Fraktion * 10 + 0 in Ruhe, 1 Gegner darunter, 2 Gegner darüber
+				v = _battle(1.0, [[1], [1]], RICH, "frost", [int(num) / 10, (int(num) / 10 + 1) % 3])
+				var mid := v.sim.points[2].pos + Vector2(0, 900)
+				for u in v.sim.warships(0) + v.sim.warships(1):
+					v.sim._place(u, mid + Vector2(6000, 0), 0)
+				v.ais.clear()
+				v.sim.rocks.clear()
+				for t in 2:
+					v.sim.teams[t].cheats = {"schutz": true}
+				for e: Array in [[8, -420, -170], [9, 260, -190], [5, -640, 150], [4, -330, 170], [12, 150, 190], [2, -80, 330], [7, 560, 200]]:
+					var u: Unit = v.sim._add(v.sim.teams[0].ships[e[0]], 0, mid + Vector2(e[1], e[2]), 0)
+					u.goal = u.pos
+				if int(num) % 10 > 0:
+					var o: Unit = v.sim._add(v.sim.teams[1].ships[5], 1, mid + Vector2(120, 470 if int(num) % 10 == 1 else -560), 0)
+					o.goal = o.pos
+				v.zoom = 0.95 * maxf(1.0, float(OS.get_environment("NAH")))
+				v.cam_pos = mid + (Vector2(0, 40) if v.zoom < 1.0 else Vector2(-180, -150))
+				v.hud.visible = false
 			"fight", "boom", "near":   # near: Zahl = Fraktionen * 100 + Vergrößerung in Zehnteln
 				v = _battle(1.0, [BIG, BIG], RICH, "frost", [int(num) / 100 % 10, int(num) / 1000 % 10] if num >= 1000 or what == "near" else [0, 2])
 				var mid := v.sim.points[2].pos + Vector2(0, 330)
@@ -782,7 +822,7 @@ func _process(_d: float) -> void:
 				v.cam_pos = u.pos
 				v.zoom = 0.8
 				break
-	var last := 100 if what in ["fight", "near", "menu", "boom", "dome"] else 40
+	var last := 100 if what in ["fight", "near", "menu", "boom", "dome", "guns"] else 40
 	if what in ["warp", "warpwide"]:
 		last = 12
 	if what == "boom" and num > 14.0:

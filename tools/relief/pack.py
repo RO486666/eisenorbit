@@ -27,4 +27,13 @@ o+=['\t%.4f,'%(float(D[n][5]['zr']*D[n][5]['scale'])/D[n][0].shape[1]) for n in 
 for n in names:
     d=D[n][5]; s=float(d['scale'])/D[n][0].shape[1]; e=[(x*s,-y*s,r*s) for x,y,z,r in d['eng']] if len(d['eng']) else []
     e=sorted(e,key=lambda v:-v[2])[:6]; o.append('\t[%s],'%', '.join('Vector3(%.4f, %.4f, %.4f)'%v for v in e))
+o+=[']','','## Drehtürme je Schiff, sechs Zahlen je Turm: Ort, Höhe über der Mitte und Größe im Verhältnis zur Bildbreite, Ruhelage (1 vorn, -1 hinten), Rohre (0 Vael).','static var TURRETS: Array[PackedFloat32Array] = [']
+WEIT=[D['n_turm%d'%i][0].shape[1]/float(D['n_turm%d'%i][5]['scale']) for i in range(4)]   # so breit ist das Bild eines Turms der Größe 1
+SITZ=[float(D['n_turm%d'%i][5]['zb'])+.30*float(D['n_turm%d'%i][5]['zr'])-.10 for i in range(4)]   # so hoch liegt die Bildmitte des Turms über seinem Drehkranz
+def boden(n,x,y,k):   # Höhe des Rumpfs unter dem Turm im fertigen, gestauchten Bild, über der Schiffsmitte
+    d,h=D[n][5],D[n][1]; s=float(d['scale']); H,W=h.shape; r=max(int(k*.3*s),1); i,j=int(H/2-y*s),int(W/2+x*s)
+    return (float(np.median(h[max(i-r,0):i+r+1,max(j-r,0):j+r+1]))-.30)*float(d['zr'])
+for n in names:
+    d=D[n][5]; s=float(d['scale'])/D[n][0].shape[1]; t=d['tur'] if 'tur' in d else []
+    o.append('\t[%s],'%', '.join('%.4f, %.4f, %.4f, %.4f, %d, %d'%(x*s,-y*s,(boden(n,x,y,k)+SITZ[int(r)]*k)*s,k*s*WEIT[int(r)],f,r) for x,y,z,k,f,r in t))
 o+=[']','']; open(G+'scripts/view/hulls.gd','w').write('\n'.join(o)); print(len(names),W,H,'belegt %.0f %%'%(100*used/W/H),[os.path.getsize(G+'assets/hull_%s.png'%k)//1024 for k in 'ab'],'kB')

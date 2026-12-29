@@ -4,6 +4,10 @@ extends SpriteBatch
 
 const LIGHTS := 6
 const FLAT := 0.762   ## Verkürzung nach hinten beim schrägen Blick, wie in hull.gdshader
+const HIGH := 0.85 * FLAT   ## um so viel rückt nach oben, was höher liegt
+const TURRET: int = Hulls.NAMES["n_turm0"]   ## Kugelturm, danach die Türme mit einem, zwei und drei Rohren
+
+var least := 0.0      ## kleinere Türme fallen weg, man sähe sie nicht
 
 
 func _init(cap: int) -> void:
@@ -39,8 +43,25 @@ func shine(suns: Array, light: Color) -> void:
 	material.set_shader_parameter("sunlight", Vector3(light.r, light.g, light.b) * 1.62)
 
 
-func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0) -> void:
+## gaze: wohin die Türme zeigen, trained: wie weit sie sich dorthin gedreht haben, at: das Ziel selbst.
+func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0, gaze := 0.0, trained := 0.0, at := Vector2.INF) -> void:
 	put(idx, p, rot, w, w * ratio(idx), c, flash, damage)
+	var no := idx % 1024 % SKIN
+	var list: PackedFloat32Array = Hulls.TURRETS[no]
+	if list.is_empty():
+		return
+	var fore := Vector2.from_angle(rot)
+	var side := fore.orthogonal() * -1.0
+	for i in range(0, list.size(), 6):
+		var big := list[i + 3] * w
+		if big < least:
+			continue
+		var off := fore * (list[i] * w) + side * (list[i + 1] * w)
+		var turn := rot + (0.0 if list[i + 4] > 0.0 else PI)
+		if trained > 0.0:
+			turn = lerp_angle(turn, gaze if at == Vector2.INF else gaze + angle_difference((at - p).angle(), (at - p - off).angle()), trained)
+		var pic := TURRET + int(list[i + 5])
+		put(pic + idx - no, p + lay(off) - Vector2(0, list[i + 2] * w * HIGH), turn, big, big * ratio(pic), c, flash, damage)
 
 
 func wreck(idx: int, p: Vector2, rot: float, w: float, alpha: float, heat: float, a: float, b: float) -> void:

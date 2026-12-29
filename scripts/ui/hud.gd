@@ -366,7 +366,7 @@ func _layout() -> void:
 	_row(tower_cards, 230.0, r)
 	for i in checks.size():
 		_place(checks[i], Rect2(tower_cards[i].position + Vector2(0, CARD_H - 46), Vector2(48, 46)))
-	_row(up_tiles, 230.0, r)
+	_row(up_tiles.filter(func(b: UiButton) -> bool: return up_tiles.find(b) != Catalog.Up.COMMAND or not view.sim.teams[0].wide), 230.0, r)
 	_row(specials, 380.0, r)
 	_place(info, Rect2(clampf(s.x * 0.5 - 230, l, r), up - 184, 460, 176))
 
@@ -423,7 +423,7 @@ func _process(dt: float) -> void:
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
 			var own: Array[String] = PURGE_TIPS if view.sim.swarm is Purge else (HOME_TIPS if view.sim.swarm is Siege else SIEGE_TIPS)
 			if view.sim.swarm != null and _siege < own.size():
-				toast(own[_siege], Kit.TEXT, 7.0)
+				toast(own[_siege] if not view.sim.teams[0].wide else own[_siege].replace(" Mit dem Ausbau „Kommando“ geht das Flottenlimit bis 999.", " Bis zu %d dürfen es werden." % TeamState.WIDE_MAX), Kit.TEXT, 7.0)
 				_siege += 1
 				_tip_wait = 11.0
 				return
@@ -554,6 +554,8 @@ func _arrange_tray() -> void:
 			b.visible = on
 			if on:
 				b.queue_redraw()
+	if view.sim.teams[0].wide:
+		up_tiles[Catalog.Up.COMMAND].visible = false
 	var shown: Array[UiButton] = []
 	for i in PICKS:
 		picks[i].visible = i < pick_defs.size()
@@ -865,6 +867,9 @@ func _card(i: int) -> void:
 	var d := sim.teams[0].ships[i]
 	if sim.build(0, i):
 		Sfx.buzz(12)
+		for k in 9 if Desk.on and Input.is_key_pressed(KEY_SHIFT) and not d.mega else 0:   # gleich zehn
+			if not sim.build(0, i):
+				break
 	else:
 		var ts := sim.teams[0]
 		var lock := ts.ship_lock(d)
@@ -876,10 +881,10 @@ func _card(i: int) -> void:
 			toast("%s braucht Rang %d: Halte %d verbundene Planeten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
 		elif ts.ore < d.cost:
 			toast("Zu wenig Erz für %s" % d.title)
-		elif ts.queue.size() >= TeamState.QUEUE_MAX:
+		elif ts.queue.size() >= ts.queue_max():
 			toast("Bauliste ist voll")
 		else:
-			toast("Flottenlimit erreicht: Kommando ausbauen")
+			toast("Flottenlimit erreicht" + ("" if ts.wide else ": Kommando ausbauen"))
 		Sfx.play("deny", 0.6)
 	refresh()
 
@@ -1253,7 +1258,7 @@ func _draw_res() -> void:
 	Kit.text(res, "+%d/s" % roundi(ts.income), Vector2(167, 30), 17, Kit.GREEN, 2, Kit.BOLD)
 	Kit.icon(res, Atlas.IC_CAP, Vector2(203, 22), 24, Kit.ICE)
 	var used := view.sim.supply(0)
-	Kit.text(res, "%d/%d" % [used, ts.supply_max], Vector2(220, 30), 22, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
+	Kit.text(res, "%d/%d" % [used, ts.supply_max] if not ts.wide else str(used), Vector2(220, 30), 22, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
 	for x: float in [180.0, 298.0]:
 		res.draw_rect(Rect2(x, 10, 1, 24), Color(1, 1, 1, 0.16))
 	if view.sim.swarm != null:
@@ -1704,7 +1709,9 @@ func _draw_mini() -> void:
 	for cp in sim.points:
 		if (cp.contested or cp.progress < 0.999 and cp.progress > 0.02) and sim.fog.clear(cp.pos):
 			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(cp.by), 2, true)
-	for u in sim.units:
+	if sim.kern != null:
+		sim.kern.blips(mini.get_canvas_item(), o, k, Kit.TEAM, Color("9dffce"))
+	for u in sim.units if sim.kern == null else []:
 		if not u.shown():
 			continue
 		var s: float = [2.0, 3.2, 5.0, 10.0][u.def.tier]

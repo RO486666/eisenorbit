@@ -15,6 +15,7 @@ static var _sizes := PackedVector2Array()
 var _buf := PackedFloat32Array()
 var _n := 0
 var _cap := 0
+var most := 0          ## so weit darf der Puffer wachsen, wenn er nicht reicht. 0: gar nicht
 
 static func quad() -> ArrayMesh:
 	if _quad == null:
@@ -90,4 +91,9 @@ func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, _flash
 func end() -> void:
 	multimesh.visible_instance_count = _n
 	if _n > 0:
+		RenderingServer.multimesh_set_buffer(multimesh.get_rid(), _buf)
+	if _n >= _cap and _cap < most:   # ab dem nächsten Bild ist mehr Platz
+		_cap = mini(most, _cap * 2)
+		_buf.resize(_cap * STRIDE)
+		multimesh.instance_count = _cap
 		RenderingServer.multimesh_set_buffer(multimesh.get_rid(), _buf)

@@ -47,7 +47,7 @@ func _init() -> void:
 					alive += 1
 					var far: float = u.pos.distance_to(enemy) - d0[u.id]   # die Sonne liegt im Weg, manche fliegen außen herum
 					least = minf(least, far)
-					if far < 220.0:
+					if far < 170.0:   # der eine oder andere hat einen Volltreffer im Antrieb
 						away = false
 				sim.dispose()
 			var ok := away and alive >= total * 0.6

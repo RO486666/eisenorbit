@@ -22,6 +22,7 @@ Xpl0NV1sh4qe+zi+3jDcIuTdg+ItL/gbPLiV9rIWWkQeE5jy8zeXXM+d8hmizOm5
 -----END PUBLIC KEY-----
 """
 const MAX_SIZE := 60 * 1024 * 1024
+const MAX_EXE := 200 * 1024 * 1024
 const AGAIN_AFTER := 1800.0
 
 var state := State.OFF
@@ -43,9 +44,9 @@ func _ready() -> void:
 	# Nur die Testfassung für den Emulator fragt den eigenen Rechner.
 	if OS.has_feature("updatetest"):
 		_base = "http://10.0.2.2:8099/"
-	elif not OS.has_feature("mobile") and not OS.has_feature("windows"):
+	elif not OS.has_feature("mobile"):   # zum Ausprobieren, die Signatur muss trotzdem stimmen
 		_base = OS.get_environment("EISENORBIT_UPDATE_URL")
-		if _base == "":
+		if _base == "" and not OS.has_feature("windows"):
 			return
 	state = State.IDLE
 	DirAccess.make_dir_recursive_absolute(DIR)
@@ -107,10 +108,16 @@ func _run() -> State:
 		return State.IDLE
 	var next := int(m.get("code", 0))
 	new_version = str(m.get("name", ""))
-	if next <= code or next == int(_text("gesperrt.txt")) or not new_version.replace(".", "").is_valid_int():
+	if next < code or not new_version.replace(".", "").is_valid_int():
+		return State.IDLE
+	if next == code and _wants_exe(m) and str(m.get("engine", "")) == engine():
+		return await _swap_exe(next, m.pc)
+	if next == code or next == int(_text("gesperrt.txt")):
 		return State.IDLE
 	if str(m.get("engine", "")) != engine():
 		return State.NEEDS_APK
+	if _wants_exe(m):
+		return await _swap_exe(next, m.pc)
 	var file := "spiel_%d.pck" % next
 	if _text("active.txt").get_slice("\n", 0) == str(next) and FileAccess.file_exists(DIR + file):
 		return State.READY
@@ -123,7 +130,7 @@ func _run() -> State:
 	r = await _fetch(_base + "spiel.pck" if _base != "" else "%sdownload/v%s/spiel.pck" % [RELEASES, new_version])
 	_http.download_file = ""
 	_http.timeout = 60.0
-	if r.is_empty() or not _genuine(DIR + "laden.tmp", next, m):
+	if r.is_empty() or not _genuine(DIR + "laden.tmp", "%d|%s" % [next, engine()], m):
 		_drop("laden.tmp")
 		return State.IDLE
 	if DirAccess.rename_absolute(DIR + "laden.tmp", DIR + file) != OK:
@@ -138,6 +145,51 @@ func _run() -> State:
 	return State.READY if DirAccess.rename_absolute(DIR + "active.neu", DIR + "active.txt") == OK else State.IDLE
 
 
+## Der Rechenkern steckt am PC in der exe selbst. Fehlt er oder passt er nicht zum Spiel, wird die ganze exe getauscht.
+func _wants_exe(m: Dictionary) -> bool:
+	if not OS.has_feature("windows") or not m.get("pc") is Dictionary:
+		return false
+	return int(m.pc.get("core", 0)) != (int(ClassDB.class_call_static(&"Kern", &"version")) if ClassDB.class_exists(&"Kern") else 0)
+
+
+## Lädt die neue exe neben die alte und tauscht die Namen. Windows erlaubt das auch, während das Spiel läuft.
+func _swap_exe(next: int, pc: Dictionary) -> State:
+	var here := OS.get_executable_path()
+	var fresh := here + ".neu"
+	var old := here + ".alt"
+	if _text("exe.txt") == str(next):   # schon getauscht, es fehlt nur der Neustart
+		return State.READY
+	if int(pc.get("size", 0)) > MAX_EXE:
+		return State.IDLE
+	var probe := FileAccess.open(fresh, FileAccess.WRITE)
+	if probe == null:   # Der Ordner ist schreibgeschützt: von Hand laden
+		return State.NEEDS_APK
+	probe.close()
+	_enter(State.LOADING)
+	_http.download_file = fresh
+	_http.body_size_limit = MAX_EXE
+	_http.timeout = 1800.0
+	var r := await _fetch(_base + "Eisenorbit.exe" if _base != "" else "%sdownload/v%s/Eisenorbit.exe" % [RELEASES, new_version])
+	_http.download_file = ""
+	_http.timeout = 60.0
+	if r.is_empty() or not _genuine(fresh, "%d|exe" % next, pc):
+		DirAccess.remove_absolute(fresh)
+		return State.IDLE
+	if FileAccess.file_exists(old):
+		DirAccess.remove_absolute(old)
+	if DirAccess.rename_absolute(here, old) != OK:
+		DirAccess.remove_absolute(fresh)
+		return State.NEEDS_APK
+	if DirAccess.rename_absolute(fresh, here) != OK:
+		DirAccess.rename_absolute(old, here)
+		return State.NEEDS_APK
+	var f := FileAccess.open(DIR + "exe.txt", FileAccess.WRITE)
+	if f != null:
+		f.store_string(str(next))
+		f.close()
+	return State.READY
+
+
 ## Leer bei jedem Fehler, sonst [Inhalt].
 func _fetch(url: String) -> Array:
 	if _http.request(url) != OK:
@@ -149,7 +201,7 @@ func _fetch(url: String) -> Array:
 	return [a[3]]
 
 
-func _genuine(path: String, next: int, m: Dictionary) -> bool:
+func _genuine(path: String, what: String, m: Dictionary) -> bool:
 	var sha := FileAccess.get_sha256(path)
 	if sha == "" or sha != str(m.get("sha256", "")):
 		print("Update: Prüfsumme falsch")
@@ -159,7 +211,7 @@ func _genuine(path: String, next: int, m: Dictionary) -> bool:
 		return false
 	var h := HashingContext.new()
 	h.start(HashingContext.HASH_SHA256)
-	h.update(("%d|%s|%s" % [next, engine(), sha]).to_utf8_buffer())
+	h.update(("%s|%s" % [what, sha]).to_utf8_buffer())
 	var ok := Crypto.new().verify(HashingContext.HASH_SHA256, h.finish(), Marshalls.base64_to_raw(str(m.get("signature", ""))), key)
 	if not ok:
 		print("Update: Signatur falsch")
@@ -177,6 +229,11 @@ func _drop(file: String) -> void:
 
 ## Alte Pakete löschen, das laufende und das vorgemerkte bleiben.
 func _tidy() -> void:
+	if OS.has_feature("windows"):   # Diese exe läuft, die Reste vom Tausch können weg.
+		_drop("exe.txt")
+		for end: String in [".alt", ".neu"]:
+			if FileAccess.file_exists(OS.get_executable_path() + end):
+				DirAccess.remove_absolute(OS.get_executable_path() + end)
 	var keep := [code, int(_text("active.txt").get_slice("\n", 0))]
 	for f in DirAccess.get_files_at(DIR):
 		if f == "laden.tmp" or f.begins_with("spiel_") and int(f.trim_prefix("spiel_").trim_suffix(".pck")) not in keep:

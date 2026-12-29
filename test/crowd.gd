@@ -123,6 +123,8 @@ func _look(dt: float) -> void:
 		for j in range(i + 1, list.size()):
 			var b := list[j]
 			var far := (a.def.length + b.def.length) * 0.5
+			if a.slip > 0.0 != (b.slip > 0.0):   # einer taucht unter dem anderen durch
+				continue
 			if a.pos.distance_squared_to(b.pos) > far * far:
 				continue
 			var ra: float = BEAM[a.def.id]

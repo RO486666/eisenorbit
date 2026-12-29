@@ -10,6 +10,7 @@ class Job:
 const QUEUE_MAX := 10
 const SUPPLY_HARD_MAX := 260
 const FLAT_MAX := 999
+const WIDE_MAX := 2500          ## am PC mit Rechenkern, dort steht das Limit nicht im Weg
 
 var side := 0                    ## Bündnis: Wer dieselbe Zahl hat, kämpft zusammen.
 var alive := true                ## Die Werft steht noch.
@@ -18,6 +19,8 @@ var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
 var towers: Array[ShipDef] = []  ## Anlagen, die sie bauen kann
 var flat := false                ## Jedes Schiff zählt 1, und das Limit geht bis 999.
+var steady := false              ## Mensch: Alles außer Jägern bleibt ohne Befehl stehen und fliegt niemandem entgegen, siehe BattleSim._rigid.
+var wide := false                ## PC: Das Limit liegt von Anfang an bei WIDE_MAX, der Ausbau „Kommando“ fällt weg.
 var sectors := 1                 ## mit der Werft verbundene Planeten, samt Heimatwelt
 var held := 1                    ## alle eigenen Planeten
 var rank := 1                    ## höchster je erreichter Rang, bestimmt baubare Schiffe
@@ -36,6 +39,7 @@ var supply_used := 0
 var supply_queued := 0
 var supply_pool := 0             ## davon im Hyperraum
 var supply_max := 82
+var supply_plan := 82            ## ab wann die KI ihre Flotte für voll hält
 var digs := 0                    ## Bergwerke bei verbundenen Planeten
 var drones := 0
 var drone_t := 0.0
@@ -86,6 +90,9 @@ func speed_factor() -> float:
 func room(d: ShipDef) -> int:
 	return mini(1, d.supply) if flat else d.supply
 
+func queue_max() -> int:
+	return QUEUE_MAX * 4 if wide else QUEUE_MAX
+
 func plan(i: int) -> UpgradeDef:
 	return Catalog.COMMAND_LONG if flat and i == Catalog.Up.COMMAND else Catalog.UPGRADES[i]
 
@@ -109,5 +116,7 @@ func drones_max() -> int:
 	return 3 + levels[Catalog.Up.MINING]
 
 func upgrade_cost(i: int) -> int:
+	if wide and i == Catalog.Up.COMMAND:
+		return 0
 	var d := plan(i)
 	return d.costs[levels[i] - 1] if levels[i] < d.max_level() else 0

@@ -12,7 +12,7 @@ static var me: Portraits
 
 var _cells := {}             ## Name + Farbe -> Platz
 var _boxes: Array[Vector2] = []
-var _hulls := HullBatch.new(400)
+var _hulls := HullBatch.new(900)
 
 
 func _init() -> void:

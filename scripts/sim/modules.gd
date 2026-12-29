@@ -381,6 +381,8 @@ static func _spots(sim: BattleSim, u: Unit, r: float) -> bool:
 
 ## Eigene Schiffe und Anlagen im Umkreis, das Schiff selbst eingeschlossen.
 static func _around(sim: BattleSim, u: Unit, r: float) -> Array[Unit]:
+	if sim.kern != null:
+		return sim.kern.around(u, r)
 	var out: Array[Unit] = []
 	for o: Unit in sim.team_units[u.team]:
 		if o.alive and o.warp <= 0.0 and o.def.role == ShipDef.Role.WARSHIP and o.pos.distance_squared_to(u.pos) < r * r:

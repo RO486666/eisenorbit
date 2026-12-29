@@ -322,9 +322,9 @@ def make(name):
     b.bm.verts.ensure_lookup_table(); xs=[v.co.x for v in b.bm.verts]; ys=[v.co.y for v in b.bm.verts]; L=max(xs)-min(xs); c=(max(xs)+min(xs))/2
     if (f in 'udv' and k!='station') or k in ('builder','freighter'):
         for v in b.bm.verts: v.co.x-=c
-        b.engines=[(x-c,y,z,r) for x,y,z,r in b.engines]
+        b.engines=[(x-c,y,z,r) for x,y,z,r in b.engines]; b.turrets=[(t[0]-c,)+tuple(t[1:]) for t in b.turrets]
     eng=[list(e) for e in b.engines]; muz=[[m[0]-(c if f in 'udv' and k!='station' else 0),m[1],m[2],m[3] if len(m)>3 else .02*L] for m in b.muzzles]; o,_,_=b.obj(name,mats(f if f in 'udv' else 'n'),bevel=.004*L**.6)
-    return o,(px-8)/L,{'eng':eng,'muz':muz}
+    return o,(px-8)/L,{'eng':eng,'muz':muz,'tur':[list(t) for t in b.turrets]}
 def stone(i):
     """0 bis 2 mit Erz, 3 bis 5 blanker Fels."""
     import bmesh; from mathutils import noise as mn
@@ -352,8 +352,23 @@ def stone(i):
         for x in bpy.context.selected_objects: x.select_set(False)
         o.select_set(True); oo.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.join()
     return o,(240 if i<3 else 180)/2.4,{}
+def turm(n):
+    """Drehbarer Geschützturm, Drehpunkt im Ursprung, Größe 1. n Rohre, 0: Kugel mit schlankem Rohr (Vael)."""
+    b=B2(70+n); b.apart=False
+    if n==0:
+        b.ball((0,0,.06),.52,HULL,28,.62); b.torus((0,0,.10),.46,.05,TEAM,'z',36,8); b.ball((.16,0,.30),.15,GLOW,16,.6)
+        b.cyl((.30,0,.18),(1.35,0,.22),.135,.095,LITE,14); b.cyl((1.25,0,.215),(2.45,0,.25),.085,.055,DARK,12); b.torus((1.30,0,.22),.12,.035,HULL,'x',20,8); b.cyl((2.40,0,.25),(2.55,0,.25),.085,.070,LITE,12)
+        for sg in (1,-1): b.plate([(-.52,sg*.10),(-.86,sg*.30),(-.62,sg*.44),(-.20,sg*.40)],-.05,.22,.03,HULL,False)
+        return b
+    b.cyl((0,0,-.02),(0,0,.12),.47,.44,DARK,24); w=.30+.05*n
+    b.plate([(.40,0),(.40,w*.55),(.16,w),(-.36,w),(-.52,w*.62),(-.52,0)],.06,.36,.055,HULL); b.plate([(.14,0),(.10,w*.52),(-.34,w*.58),(-.40,0)],.30,.44,.03,HULL)
+    b.box((-.24,0,.44),(.16,w*.80,.04),TEAM); b.box((.06,-w*.42,.40),(.14,.09,.09),DARK); b.cyl((-.10,w*.44,.36),(-.10,w*.44,.50),.05,.04,LITE,10)
+    for i in range(n):
+        o=(i-(n-1)/2)*.21; b.box((.40,o,.21),(.20,.13,.15),DARK,0,.9); b.cyl((.36,o,.22),(1.02,o,.25),.062,.050,LITE,12); b.cyl((.62,o,.23),(.74,o,.236),.074,.074,DARK,12); b.cyl((.98,o,.247),(1.12,o,.252),.072,.068,HULL,12)
+    return b
 _t=tower
 def tower(k):
+    if k[:4]=='turm': return turm(int(k[4:]))
     if k!='rocketshot': return _t(k)
     b=B2(9); b.cyl((-.40,0,0),(.28,0,0),.075,.075,HULL,14); b.cyl((.28,0,0),(.45,0,0),.075,.01,TEAM,14); b.cyl((-.05,0,0),(.05,0,0),.082,.082,TEAM,14)
     for q in range(4): c,s=math.cos(q*math.pi/2+.785),math.sin(q*math.pi/2+.785); b.box((-.33,c*.11,s*.11-.01),(.14,.10,.02),DARK,0,.8)

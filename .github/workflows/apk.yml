@@ -48,6 +48,8 @@ jobs:
           godot --headless --path . -s test/escape.gd
           godot --headless --path . -s test/crowd.gd -- grenze=2
           godot --headless --path . -s test/join.gd
+          godot --headless --path . -s test/stand.gd
+          godot --headless --path . -s test/haul.gd
           godot --headless --path . -s test/modules.gd
           godot --headless --path . -s test/fog.gd
           godot --headless --path . -s test/teams.gd

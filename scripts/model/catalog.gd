@@ -147,6 +147,7 @@ static func _fit(d: ShipDef) -> void:
 	var at: Array = Guns.AT.get(d.sprite, [])
 	for i in mini(at.size(), d.weapons.size()):
 		d.weapons[i].mounts = at[i]
+		d.weapons[i].tube = d.length * float(Guns.TUBE[d.sprite][i])
 	d.beam = d.length * float(Guns.BEAM.get(d.sprite, d.beam / d.length))
 
 enum Up { YARD, REACTOR, MINING, WEAPONS, SHIELDS, COMMAND, ENGINES, ARMOR, LAB, MEGA }

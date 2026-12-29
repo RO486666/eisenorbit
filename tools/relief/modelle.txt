@@ -71,3 +71,7 @@ n_pylon
 n_dyson
 n_outpost
 n_freighter
+n_turm0
+n_turm1
+n_turm2
+n_turm3

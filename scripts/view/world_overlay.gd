@@ -324,8 +324,8 @@ func _badge(sim: BattleSim, t: int) -> void:
 
 ## Weit herausgezoomt sind Schiffe winzig: Marken zeigen, wie viele wo stehen.
 func _draw_fleets(sim: BattleSim, z: float) -> void:
-	var groups := {}
-	for u in sim.units:
+	var groups: Dictionary = sim.kern.fleets() if sim.kern != null else {}
+	for u in sim.units if sim.kern == null else []:
 		if u.def.role != ShipDef.Role.WARSHIP or u.home != null or u.warp > 0.0 or not u.shown():
 			continue
 		if u.team == 0 and u.group > 0:

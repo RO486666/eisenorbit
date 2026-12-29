@@ -16,7 +16,8 @@ Zwischenstände liegen in `/tmp/relief/`, mit der Umgebungsvariable `WERK` auch 
 
 - `models.py` beschreibt jedes Modell: `u_` Union (Speere), `d_` Dominat (Sicheln), `v_` Vael (Gleiter), `n_` Türme und Kleinteile, `r_` Felsen.
 - `flotte.py` baut die Schiffe der drei Flotten (Maße in `MASS`), `ships.py` und `special.py` den Rest.
-- `guns.py` sucht nach dem Backen die Mündungen und schreibt `scripts/model/guns.gd`, damit Schüsse dort herauskommen, wo die Rohre sind. Danach einmal `godot --headless --path . --import`.
+- `guns.py` verteilt die Waffen auf die Drehtürme und schreibt `scripts/model/guns.gd`, damit Schüsse dort herauskommen, wo die Rohre sind. Danach einmal `godot --headless --path . --import`.
+- Drehtürme sind nicht auf den Rumpf gebacken: `ships.py` merkt sich nur ihre Plätze, die Türme selbst sind eigene Modelle (`n_turm0` Kugel, `n_turm1` bis `3` nach Zahl der Rohre). `pack.py` schreibt die Plätze nach `Hulls.TURRETS`, `HullBatch.sprite()` und `tools/kern/paint.cpp` setzen sie darauf und drehen sie zum Ziel.
 - `PROBEN=24` vor `bake.py` backt schnell und rauschig, zum Ausprobieren.
 - `hull_a.png` enthält Farbe und im Alphakanal die Höhe, `hull_b.png` Normale, Lichter und Teamfläche.
 - `sheet.py u` zeigt alle fertigen Union-Modelle nebeneinander.

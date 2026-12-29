@@ -19,3 +19,5 @@ enum Kind { LASER, PLASMA, FLAK, ROCKET, BEAM }
 @export var mounts := PackedVector2Array([Vector2.ZERO])
 ## Nebenwaffen suchen sich eigene, möglichst kleine Ziele.
 @export var secondary := false
+## Länge des Rohrs, das sich zum Ziel dreht. Steht nicht in der Datei, sondern kommt mit den Türmen aus Guns.
+var tube := 0.0

@@ -536,7 +536,7 @@ func _command() -> void:
 	match state:
 		State.GATHER:
 			var need := maxf(600.0 + first_power * 1.25 + sim.time * 4.0 * (1.2 - p.aggression), known_foe * (1.45 - p.aggression * 0.6))
-			var full := ts.supply_used > ts.supply_max * 0.86
+			var full := ts.supply_used > ts.supply_plan * 0.86
 			if sim.time > LEVELS[level].start + 45.0 and (own > need or full or state_t > 170.0 - p.aggression * 70.0):
 				if own > 700.0 and (own > known_foe * 0.75 or sim.time > 900.0):
 					_enter(State.ATTACK)
@@ -658,7 +658,7 @@ func _deploy() -> void:
 		return
 	var main := _main()
 	# Unterlegen: im Hyperraum sammeln und dann alles auf einmal bringen.
-	if _weak() and hold_t < 75.0 and ts.supply_used < ts.supply_max * 0.9:
+	if _weak() and hold_t < 75.0 and ts.supply_used < ts.supply_plan * 0.9:
 		hold_t += LEVELS[level].think
 		var all := _power(main) + _reserve()
 		var near := _power(_foes_near(ts.station.pos, 1500.0))
@@ -719,7 +719,7 @@ func _pick_objective(c: Vector2) -> void:
 	objective = st.pos
 	if own > known_foe * (1.75 - p.aggression * 0.4) + 600.0 and (share > 0.42 or sim.time > sim.siege_start):
 		return
-	if sim.time > sim.siege_start and ts.supply_used > ts.supply_max * 0.8:
+	if sim.time > sim.siege_start and ts.supply_used > ts.supply_plan * 0.8:
 		return
 	var bs := c.distance_to(st.pos) * (0.9 - p.aggression * 0.15)
 	for cp in sim.points:

@@ -5,6 +5,8 @@ extends RefCounted
 
 const STEP := 1.0 / 30.0
 const MAX_SHOTS := 800
+const MANY_SHOTS := 6000   ## mit Rechenkern
+const KERN := 1            ## diese Fassung von tools/kern gehört zu den Regeln hier
 ## Anteil der Startflotte, der gleich auf dem Feld steht. Der Rest wartet im Hyperraum.
 const FIRST_WAVE := 0.6
 ## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
@@ -42,6 +44,8 @@ const AROUND := 1.4    ## Bogen um ein stehendes Schiff
 const ASIDE := 0.75    ## kleiner Schlenker vor einem, das selbst fährt
 const OUTPOST := 640.0  ## so weit repariert ein Vorposten
 const PILOT := 900.0    ## so weit voraus sucht ein Schiff seinen Weg um Liegende
+const SURFACE := 240.0  ## so viel Platz voraus braucht ein Schiff zum Auftauchen
+const WIDE := 7         ## so viele Schritte zur Seite gelten noch als Weg außen herum
 const BEND := 0.17      ## Schritt, in dem es Umwege ausprobiert
 const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
@@ -120,6 +124,8 @@ var fog := Fog.new()         ## was der Spieler vom System kennt
 var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die nicht durchkommen, als Bits
 
 var _grid := {}
+var kern: RefCounted        ## Rechenkern der PC-Engine (tools/kern), sonst null: Dann rechnet alles in GDScript.
+var _kern_asked := false
 
 
 func setup(cfg: Dictionary) -> void:
@@ -133,15 +139,16 @@ func setup(cfg: Dictionary) -> void:
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
 	if cfg.has("swarm"):
 		swarm = Purge.new() if cfg.has("purge") else (Siege.new() if cfg.has("siege") else Swarm.new())
-	shot_pos.resize(MAX_SHOTS)
-	shot_vel.resize(MAX_SHOTS)
-	shot_ttl.resize(MAX_SHOTS)
-	shot_dmg.resize(MAX_SHOTS)
-	shot_kind.resize(MAX_SHOTS)
-	shot_team.resize(MAX_SHOTS)
-	shot_weapon.resize(MAX_SHOTS)
-	shot_target.resize(MAX_SHOTS)
-	shot_by.resize(MAX_SHOTS)
+	var shots_max := MANY_SHOTS if has_kern() else MAX_SHOTS
+	shot_pos.resize(shots_max)
+	shot_vel.resize(shots_max)
+	shot_ttl.resize(shots_max)
+	shot_dmg.resize(shots_max)
+	shot_kind.resize(shots_max)
+	shot_team.resize(shots_max)
+	shot_weapon.resize(shots_max)
+	shot_target.resize(shots_max)
+	shot_by.resize(shots_max)
 	# Das Sonnensystem hängt nur von Karte und Wurf ab, alles Weitere vom Gefecht.
 	rng.seed = layout
 	_build_field(map)
@@ -168,6 +175,7 @@ func setup(cfg: Dictionary) -> void:
 		ts.fleet = Catalog.fleet(facs[t])
 		ts.ships = ts.fleet.ships
 		ts.flat = map.lone > 0 and ts.side == 0
+		ts.wide = cfg.get("wide", has_kern())
 		ts.towers = ts.fleet.towers + ts.fleet.works if ts.flat else ts.fleet.towers
 		ts.pool.resize(ts.ships.size())
 		var given: Array = cfg.get("mods", [])
@@ -701,7 +709,13 @@ func _count_supply(t: int) -> void:
 	var s := 0.0
 	var dr := 0
 	var digs := 0
-	for u: Unit in team_units[t]:
+	if kern != null:
+		var sum: Array = kern.supply(t)
+		s = sum[1 if ts.flat else 0]
+		dr = sum[2]
+		for u: Unit in sum[3]:
+			digs += 1 if ts.flat or holds(t, cell_at(u.pos)) else 0
+	for u: Unit in team_units[t] if kern == null else []:
 		if u.def.role == ShipDef.Role.DRONE:
 			dr += 1
 		elif u.home == null and u.def.role == ShipDef.Role.WARSHIP:
@@ -726,7 +740,11 @@ func _count_supply(t: int) -> void:
 	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX) + ts.bonus_supply
 	if ts.flat:
 		ts.supply_max = mini(TeamState.FLAT_MAX, 50 + 50 * ts.levels[Catalog.Up.COMMAND])
-	if ts.cheats.has("limit"):
+	ts.supply_plan = ts.supply_max
+	if ts.wide:
+		ts.supply_plan = maxi(ts.supply_max, 80 + int(time * 0.3))
+		ts.supply_max = TeamState.WIDE_MAX
+	elif ts.cheats.has("limit"):
 		ts.supply_max = 999
 
 
@@ -745,7 +763,7 @@ func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var d := ts.ships[ship]
 	return winner < 0 and ts.alive and ts.ship_lock(d) == "" and ts.ore >= d.cost and (not d.mega or megas(t) == 0) \
-		and ts.queue.size() < TeamState.QUEUE_MAX and supply(t) + ts.room(d) <= ts.supply_max
+		and ts.queue.size() < ts.queue_max() and supply(t) + ts.room(d) <= ts.supply_max
 
 
 ## Megaschiffe dieser Mannschaft: auf dem Feld, im Hyperraum und in Bau.
@@ -1127,14 +1145,24 @@ func step() -> void:
 	if tick % 30 == 0:
 		for r in rocks:
 			r.ore = minf(r.ore_max, r.ore + r.ore_max * 0.0035)
-	_update_sight(tick % 7)
-	fog.step(self)
-	_separate()
-	_step_missions()
-	for u in units:
-		if u.alive:
-			_step_unit(u)
-	_step_shots()
+	if kern == null and not _kern_asked:
+		_start_kern()
+	if kern != null:
+		kern.sight(tick % 7)
+		fog.step(self)
+		kern.separate()
+		_step_missions()
+		kern.units()
+		kern.shots()
+	else:
+		_update_sight(tick % 7)
+		fog.step(self)
+		_separate()
+		_step_missions()
+		for u in units:
+			if u.alive:
+				_step_unit(u)
+		_step_shots()
 	_step_strikes()
 	for i in range(probes.size() - 1, -1, -1):
 		probes[i][0] += STEP
@@ -1142,7 +1170,62 @@ func step() -> void:
 			probes.remove_at(i)
 	if tick % 5 == 3:
 		_step_mines()
-	_sweep()
+	if kern != null:
+		if kern.sweep():
+			for u in fallen:
+				u.rock = null
+	else:
+		_sweep()
+
+
+# ------------------------------------------------------------------ Rechenkern
+
+## Hat diese Engine den schnellen Rechenkern? Er macht Sicht, Ausweichen, Steuerung und Kampf der Schiffe
+## nach denselben Regeln wie die Funktionen hier, nur für Tausende. Seltenes ruft er über _kern_... zurück.
+static func has_kern() -> bool:
+	return ClassDB.class_exists(&"Kern") and OS.get_environment("EISENORBIT_KERN") != "0" and ClassDB.class_call_static(&"Kern", &"version") == KERN
+
+
+func _start_kern() -> void:
+	_kern_asked = true
+	if has_kern():
+		kern = ClassDB.instantiate(&"Kern")
+		if not kern.start(self):
+			kern = null
+
+
+func _kern_modules(u: Unit) -> void:
+	Modules.step(self, u)
+
+
+func _kern_act(u: Unit, i: int) -> void:
+	u.mod_on[i] -= STEP
+	Modules._act(self, u, u.def.modules[i], u.mod_on[i])
+
+
+func _kern_try(u: Unit, i: int) -> void:
+	if Modules.wants(self, u, i):
+		Modules.fire(self, u, i)
+
+
+func _kern_hangar(u: Unit) -> void:
+	Modules._hangar(self, u)
+
+
+func _kern_adopt(u: Unit) -> void:
+	Modules.adopt(self, u)
+
+
+func _kern_land(u: Unit) -> void:
+	Modules.land(self, u)
+
+
+func _kern_freight(u: Unit) -> bool:
+	return (swarm as Siege).trade.steer(self, u)
+
+
+func _kern_bar(u: Unit, from: Vector2) -> void:
+	swarm.bar(self, u, from)
 
 
 func _economy(t: int) -> void:
@@ -1463,7 +1546,17 @@ func _points(dt: float) -> void:
 	for cp in points:
 		cp.presence.fill(0.0)
 	# Jeder Ring liegt ganz im Gebiet seines Planeten, darum genügt ein Blick je Schiff.
-	for u in units:
+	if kern != null:
+		var mids := PackedVector2Array()
+		var rings := PackedFloat32Array()
+		for cp: ControlPoint in cells:
+			mids.append(cp.pos if cp != null else Vector2.ZERO)
+			rings.append(cp.ring if cp != null else 0.0)
+		var sums: PackedFloat32Array = kern.presence(mids, rings)
+		for cp in points:
+			for t in teams.size():
+				cp.presence[t] = sums[cp.cell * teams.size() + t]
+	for u in units if kern == null else []:
 		if u.alive and u.warp <= 0.0 and u.def.role == ShipDef.Role.WARSHIP:
 			var cp: ControlPoint = cells[cell_at(u.pos)]
 			if cp != null and u.pos.distance_squared_to(cp.pos) < cp.ring * cp.ring:
@@ -1791,6 +1884,8 @@ func _separate() -> void:
 
 ## Zwei Schiffe begegnen sich. Das leichtere weicht aus, bei gleichen beide nach rechts.
 func _meet(a: Unit, b: Unit) -> void:
+	if (a.slip > 0.0) != (b.slip > 0.0):   # einer taucht unter dem anderen durch
+		return
 	var p := b.pos - a.pos
 	var v := a.vel.lerp(a.wish, WISH) - b.vel.lerp(b.wish, WISH)
 	var reach := a.reach_own + b.reach_own + SPACE * 2.0
@@ -1810,8 +1905,6 @@ func _meet(a: Unit, b: Unit) -> void:
 	var give := 0.0 if fixed_a else (1.0 if fixed_b else wb / (wa + wb))
 	var lies := a.moored != b.moored and not fixed_a and not fixed_b and a.def.row != 0
 	if lies:   # Einer liegt, einer fährt: Der Liegende rührt sich nicht.
-		if (b if a.moored else a).slip > 0.0:
-			return
 		give = 0.0 if a.moored else 1.0
 	if p.length_squared() < reach * reach:
 		var n := _between(p, ha, hb)
@@ -1853,8 +1946,8 @@ func _dodge(u: Unit, o: Unit, to: Vector2, off: Vector2, k: float, t: float) -> 
 		u.room = minf(u.room, clampf(t / 1.5, 0.35, 1.0))
 
 
-## Sucht den kleinsten Umweg um alles, was still liegt. Das Ergebnis steht in lane.
-func _pilot(u: Unit, dest: Vector2, dist: float, dt: float) -> void:
+## Sucht den kleinsten Umweg um alles, was still liegt. Das Ergebnis steht in lane. false: Es gibt keinen.
+func _pilot(u: Unit, dest: Vector2, dist: float) -> bool:
 	var near: Array[Unit] = []
 	var far := minf(PILOT, dist)
 	for o in _moored:
@@ -1862,8 +1955,7 @@ func _pilot(u: Unit, dest: Vector2, dist: float, dt: float) -> void:
 			near.append(o)
 	if near.is_empty():
 		u.lane = 0.0
-		u.jam = 0.0
-		return
+		return true
 	if dist < u.def.length * 1.5 + 200.0 and u.order == Unit.Order.MOVE and u.mission == null:
 		dest = _berth(u, near)
 		far = minf(PILOT, u.pos.distance_to(dest))
@@ -1885,19 +1977,45 @@ func _pilot(u: Unit, dest: Vector2, dist: float, dt: float) -> void:
 			var free := _run_free(u, near, need, Vector2.from_angle(way + bend), far, minf(best + 40.0, far - 1.0))
 			if free >= far:
 				u.lane = bend
-				u.jam = maxf(0.0, u.jam - dt)
-				return
+				return i <= WIDE   # fast rückwärts ist kein Weg außen herum
 			if free > best + 40.0:
 				best = free
 				pick = bend
 	u.lane = pick
 	u.room = minf(u.room, clampf(best / (u.def.length * 1.5), 0.35, 1.0))
-	if u.vel.length_squared() < 400.0 or best < u.def.length * 0.3:
-		u.jam += dt
-		if u.jam > 2.5:   # Kein Weg außen herum: unten durchtauchen statt schieben.
-			u.jam = 0.0
-			u.slip = 6.0
-			u.lane = 0.0
+	return false
+
+
+## Kein Weg außen herum, oder es geht nicht voran, weil andere im Weg sind: unten durchtauchen statt schieben.
+## Händler tauchen sofort, alle anderen versuchen es erst eine Weile.
+func _dive(u: Unit, dest: Vector2, open: bool, dt: float) -> void:
+	var to := dest - u.pos
+	var fore := Vector2.from_angle(u.rot)
+	var held := to.length_squared() > u.def.length * u.def.length * 2.0 and fore.dot(to.normalized()) > 0.6 \
+		and u.vel.dot(fore) < u.def.speed * 0.3 and u.steer.length_squared() + u.push.length_squared() > 0.04
+	if u.def.role == ShipDef.Role.FREIGHT:
+		u.jam = u.jam + (dt * 4.0 if not open else dt) if held or not open else 0.0
+	else:
+		u.jam = u.jam + (dt if held else dt * 0.5) if held or not open else maxf(0.0, u.jam - dt)
+	if u.jam > 1.5:
+		u.jam = 0.0
+		u.slip = 2.0
+		u.lane = 0.0
+
+
+## Ist über u noch jemand, oder gleich voraus? Dann bleibt es unten.
+func _covered_up(u: Unit) -> bool:
+	var fore := Vector2.from_angle(u.rot)
+	var h := fore * (u.spine + SURFACE * 0.5)
+	var mid := u.pos + fore * SURFACE * 0.5
+	for o in units:
+		if o == u or o.def.row == 0 or o.slip > 0.0 or o.warp > 0.0 or not o.alive or o.def.role == ShipDef.Role.DRONE:
+			continue
+		var gap := u.def.beam + o.def.beam + SPACE
+		var far := gap + o.spine + u.spine + SURFACE * 0.5
+		if o.pos.distance_squared_to(mid) < far * far and _between(o.pos - mid, h, Vector2.from_angle(o.rot) * o.spine).length() < gap:
+			return true
+	return false
 
 
 ## So weit kommt u in Richtung dir, bevor ein Liegender im Weg ist. Bis least ist der Weg ohnehin zu kurz.
@@ -1975,9 +2093,14 @@ func _step_unit(u: Unit) -> void:
 		ShipDef.Role.TOWER:
 			_step_tower(u)
 		ShipDef.Role.FREIGHT:
-			(swarm as Siege).trade.fly(self, u)
+			_step_freight(u)
 		_:
 			_step_ship(u)
+
+
+func _step_freight(u: Unit) -> void:
+	if (swarm as Siege).trade.steer(self, u):
+		_fly(u, u.goal, u.def.speed, INF, false)
 
 
 func _step_station(u: Unit) -> void:
@@ -2057,6 +2180,7 @@ func _step_ship(u: Unit) -> void:
 	var tempo := teams[u.team].speed_factor()
 	var cap := u.def.speed * tempo * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0) * u.swift * (0.1 if u.held > 0.0 or u.stun > time else 1.0)
 	var fighting := false
+	var beast := _wild(u.team)   # Tiere wenden sich ihrer Beute zu. Schiffe behalten ihren Kurs, nur die Geschütze drehen sich.
 	if u.escaping():
 		cap *= 1.3 if u.def.tier == ShipDef.Tier.SMALL else 1.12
 	if u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL:
@@ -2066,15 +2190,15 @@ func _step_ship(u: Unit) -> void:
 		face = u.home.rot
 	elif u.target != null and u.order != Unit.Order.RETREAT and u.order != Unit.Order.HOLD and u.engage \
 			and (u.order != Unit.Order.IDLE or u.home != null or u.target == u.forced or _near_post(u)) \
-			and (u.mission == null or not u.mission.stands(u)):
+			and (u.mission == null or not u.mission.stands(u)) and not (_rigid(u) and (u.order == Unit.Order.IDLE or not _in_range(u))):
 		fighting = true
 	elif u.order == Unit.Order.MOVE and not u.escaping():
 		cap = minf(cap, u.pace * u.swift * tempo)
-	elif u.order == Unit.Order.HOLD and u.target != null:
+	elif beast and u.order == Unit.Order.HOLD and u.target != null:
 		face = (u.target.pos - u.pos).angle()
 	if u.mission != null and not fighting and u.target != null and u.mission.kind <= Mission.Kind.RING and u.pos.distance_squared_to(u.goal) < Mission.POST * Mission.POST:
-		dest = u.pos   # steht in der Sperre: Bug zum Gegner, erst danach zurück auf den Platz
-		face = (u.target.pos - u.pos).angle()
+		dest = u.pos   # steht in der Sperre und schießt, erst danach zurück auf den Platz
+		face = u.rot
 
 	if fighting:
 		var d := u.target.pos - u.pos
@@ -2092,10 +2216,14 @@ func _step_ship(u: Unit) -> void:
 			_fly(u, dest, cap, INF, false)
 		else:
 			var want := u.def.fight_distance() + u.target.def.radius * 0.7
+			if not beast and u.moored:   # Wer schon steht, rückt erst nach, wenn wirklich etwas außer Reichweite ist.
+				want = maxf(want * 1.12, u.def.reach() * 0.98 + u.target.def.radius * 0.7 if u.order == Unit.Order.IDLE else 0.0)
 			if dist > want:
 				_fly(u, u.target.pos, minf(cap, u.pace * tempo * 1.15), INF, false)
+			elif not beast:
+				_brake(u, u.rot)
 			elif u.def.tier == ShipDef.Tier.MID and u.def.weapons[0].kind != WeaponDef.Kind.BEAM and u.target.def.speed > 0.0:
-				# Mittlere Schiffe umkreisen ihr Ziel und zeigen ihm die Breitseite.
+				# Mittlere Tiere umkreisen ihre Beute.
 				var side := 1.0 if u.id % 2 == 0 else -1.0
 				_fly(u, u.pos + d.rotated(side * (PI * 0.5 + (0.6 if dist < want * 0.6 else -0.12))), cap * 0.42, INF, false)
 			else:
@@ -2120,6 +2248,17 @@ func _step_ship(u: Unit) -> void:
 	_weapons(u)
 
 
+## Die Schiffe des Spielers stehen wie Festungen: Außer Jägern fliegt keines von selbst zum Gegner, auch unterwegs nicht.
+## Kommt einer in Reichweite, halten sie an und feuern. Angriffsbefehle und Aufträge gehen vor.
+func _rigid(u: Unit) -> bool:
+	return teams[u.team].steady and u.def.row != 0 and u.home == null and u.mission == null and u.forced == null
+
+
+func _in_range(u: Unit) -> bool:
+	var far := (u.def.fight_distance() + u.target.def.radius * 0.7) * (1.12 if u.moored else 1.0)
+	return u.pos.distance_squared_to(u.target.pos) < far * far
+
+
 ## Ohne Angriffsbefehl bleibt ein Schiff bei seinem Posten und jagt niemandem hinterher.
 func _near_post(u: Unit) -> bool:
 	var leash := u.def.reach() + 170.0
@@ -2134,10 +2273,13 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 		dist = INF
 	u.moored = false
 	if u.def.row != 0 and u.def.speed > 0.0:
-		u.slip = maxf(0.0, u.slip - STEP)
+		if u.slip > 0.0:
+			u.slip = maxf(0.0, u.slip - STEP)
+			if u.slip <= 0.0 and _covered_up(u):
+				u.slip = 0.4
 		var beat := 6 if _moored.size() < 80 else 12   # sehr große Flotten schauen seltener voraus
 		if u.slip <= 0.0 and (tick + u.id) % beat == 0:
-			_pilot(u, dest, minf(dist, dest.distance_to(u.pos)), beat * STEP)
+			_dive(u, dest, _pilot(u, dest, minf(dist, dest.distance_to(u.pos))), beat * STEP)
 	else:
 		u.lane = 0.0
 	var d := (dest - u.pos).rotated(u.lane)
@@ -2180,6 +2322,8 @@ func _brake(u: Unit, face: float) -> void:
 
 
 func _advance(u: Unit) -> void:
+	if u.slip > 0.0 or u.deep > 0.0:
+		u.deep = move_toward(u.deep, 1.0 if u.slip > 0.0 else 0.0, STEP * 1.6)
 	var from := u.pos
 	u.pos += (u.vel + u.push * 3.0) * STEP
 	u.push *= 0.72
@@ -2311,6 +2455,8 @@ func _acquire(u: Unit) -> void:
 		look = u.def.reach() + 60.0
 	elif u.home != null:
 		look = 740.0
+	elif _rigid(u):   # nur was es von hier aus trifft
+		look = u.def.reach() + 20.0
 	_find(u, look)
 
 
@@ -2327,6 +2473,9 @@ func _acquire_near(u: Unit) -> void:
 
 
 func _find(u: Unit, look: float) -> void:
+	if kern != null:
+		kern.find(u, look)
+		return
 	var best: Unit = null
 	var bs := INF
 	var best2: Unit = null
@@ -2394,14 +2543,15 @@ func _weapons(u: Unit) -> void:
 			continue   # Jäger schießen nur nach vorn
 		if u.def.role == ShipDef.Role.TOWER and u.def.duty == ShipDef.Duty.GUN and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.3:
 			continue
-		if w.kind == WeaponDef.Kind.BEAM and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.2:
+		if w.kind == WeaponDef.Kind.BEAM and _wild(u.team) and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.2:
 			continue
 		var m := w.mounts[u.mount % w.mounts.size()] * u.def.length
 		u.mount += 1
 		var factor := ts.damage_factor()
 		if u.def.role == ShipDef.Role.STATION:
 			factor *= 1.0 + 0.25 * (ts.levels[Catalog.Up.YARD] - 1)
-		_shoot(u.pos + m.rotated(u.rot), t, w, u.team, factor * u.skill(), u)
+		var from := u.pos + m.rotated(u.rot)
+		_shoot(from + (t.pos - from).limit_length(w.tube), t, w, u.team, factor * u.skill(), u)
 		u.reveal = 2.5
 		u.bursts[i] += 1
 		u.cds[i] = w.burst_gap
@@ -2418,7 +2568,7 @@ func _shoot(from: Vector2, t: Unit, w: WeaponDef, team: int, factor: float, by: 
 		ev(Ev.BEAM, from, t.pos.x, t.pos.y, team)
 		_damage(t, dmg, team, from, by)
 		return
-	if shot_n >= MAX_SHOTS:
+	if shot_n >= shot_pos.size():
 		_damage(t, dmg, team, from, by)   # Pool voll: Treffer ohne sichtbares Geschoss
 		return
 	var i := shot_n

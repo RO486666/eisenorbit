@@ -35,6 +35,21 @@ func scan(sim: BattleSim) -> void:
 		f.picked = 0
 		f.hot = false
 		f.job = -1
+	if sim.kern != null:
+		var all: Array = sim.kern.tally(MAX)
+		for i in MAX:
+			var a: Array = all[i]
+			if not a.is_empty():
+				var f := infos[i]
+				f.n = a[0]
+				f.pos = a[1] / a[0]
+				f.top = a[2]
+				f.lead = a[3]
+				f.life = a[4] / a[0]
+				f.picked = a[5]
+				f.job = a[6].kind if a[6] != null else -1
+				f.hot = a[7]
+		return
 	for u: Unit in sim.team_units[0]:
 		if u.group < 1 or u.group > MAX or not u.alive:
 			continue

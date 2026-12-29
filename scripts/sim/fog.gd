@@ -80,7 +80,7 @@ func step(sim: BattleSim) -> void:
 	if off:
 		return
 	var turn := sim.tick % 8
-	for t in sim.teams.size():
+	for t in sim.teams.size() if sim.kern == null or not sim.kern.light(turn) else 0:
 		if sim.teams[t].side != 0:
 			continue
 		var list: Array = sim.team_units[t]

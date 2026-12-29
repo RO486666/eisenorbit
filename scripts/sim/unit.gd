@@ -7,6 +7,7 @@ enum Broke { NONE, ENGINE, WEAPONS, SHIELD }
 enum DroneState { TO_ROCK, MINING, RETURN }
 
 var id := 0
+var nr := -1                ## Platz im Rechenkern, siehe BattleSim.kern
 var team := 0
 var side := 0               ## B체ndnis, siehe TeamState.side
 var def: ShipDef
@@ -29,7 +30,8 @@ var moored := false        ## liegt still auf seinem Platz: Wer f채hrt, muss au�
 var asleep := false        ## dazu ohne Ber체hrung mit anderen, siehe BattleSim._separate
 var lane := 0.0            ## Umweg um Liegende, Winkel neben dem geraden Weg
 var jam := 0.0             ## so lange kommt es schon nicht durch
-var slip := 0.0            ## taucht noch so lange unter den Liegenden durch
+var slip := 0.0            ## taucht noch so lange unter den anderen durch
+var deep := 0.0            ## so tief ist es gerade, 0 bis 1
 
 var hull := 1.0
 var hull_max := 1.0
@@ -58,6 +60,8 @@ var seers: Array[Unit] = []   ## je Seite, wer dieses Schiff zuletzt gesehen hat
 var sight2 := 0.0
 var seen := 0             ## Seiten, die es gerade sehen, als Bits
 var fade := 0.0           ## weiches Ein- und Ausblenden, nur f체r die Anzeige
+var gaze := 0.0           ## wohin die Gesch체tzt체rme zeigen, vom Rumpf aus gemessen, nur f체r die Anzeige
+var trained := 0.0        ## 0 T체rme in Ruhelage, 1 aufs Ziel gerichtet
 var selected := false
 var zone := -1            ## Nebel oder Asteroidenfeld, siehe Zone.Kind
 var hidden := false       ## getarnt oder im Nebel

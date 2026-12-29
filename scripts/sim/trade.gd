@@ -118,23 +118,23 @@ func _settle(sim: BattleSim, _n: int, r: Dictionary) -> void:
 		sim.ev(BattleSim.Ev.TRADE, r.way[0], Ev.RISE if r.level > old else Ev.DROP, r.level)
 
 
-## Ein Frachter fliegt seinen Weg ab und lädt an der Werft aus.
-func fly(sim: BattleSim, u: Unit) -> void:
+## Ein Frachter fliegt seinen Weg ab und lädt an der Werft aus. true: Er ist noch unterwegs zu goal.
+func steer(sim: BattleSim, u: Unit) -> bool:
 	var c: Variant = cargo.get(u.id)
 	if c == null:
 		u.alive = false
-		return
+		return false
 	var way: PackedVector2Array = c[2]
 	var to := way[c[1]]
 	var last: bool = c[1] == way.size() - 1
 	if u.pos.distance_squared_to(to) < (DOCK * DOCK if last else 200.0 * 200.0):
 		if last:
 			_dock(sim, u, c)
-			return
+			return false
 		c[1] += 1
 		to = way[c[1]]
 	u.goal = to
-	sim._fly(u, to, u.def.speed, INF, false)
+	return true
 
 
 func _dock(sim: BattleSim, u: Unit, c: Array) -> void:

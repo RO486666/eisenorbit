@@ -91,6 +91,7 @@ var _before := [Vector2.ZERO, 0.6]  ## Ausschnitt vor der Übersicht
 var _slow := 1.0                 ## Zeitlupe, solange der Finger zielt
 var _warm := 1.0                ## nach dem Auftauen läuft die Zeit weich wieder an
 var _pace := 1.0 / 60.0          ## gleitende Bilddauer
+var _native := false             ## Der Rechenkern zeichnet die Schiffe.
 
 class Wreck:
 	var idx := 0
@@ -186,6 +187,8 @@ func _ready() -> void:
 			sim.teams[0].foreman.skip[id] = true
 	elif sim.teams[0].foreman == null:   # Stand von vor 1.0.0.18
 		sim.teams[0].foreman = Foreman.new()
+	sim.teams[0].steady = true
+	_native = _ink()
 	hud = Hud.new()
 	hud.view = self
 	add_child(hud)
@@ -194,6 +197,25 @@ func _ready() -> void:
 	running = true
 	if not frozen.is_empty():
 		_thaw_view()
+
+
+## Gibt dem Rechenkern alles, was er zum Zeichnen braucht. Falsch: Es gibt keinen, das Spiel zeichnet selbst.
+func _ink() -> bool:
+	if not sim._kern_asked:
+		sim._start_kern()
+	if sim.kern == null:
+		return false
+	for b: SpriteBatch in [_glow, _ships, _shots, _bars, _fog_batch]:
+		b.most = 24000
+	for ts in sim.teams:   # auch in einem älteren Stand
+		ts.wide = cfg.get("wide", true)
+	var ratio := PackedFloat32Array()
+	for i in Hulls.RECTS.size():
+		ratio.append(HullBatch.ratio(i))
+	return sim.kern.ink({"ids": _ids, "sizes": SpriteBatch._sizes, "ratio": ratio, "jets": Hulls.JETS, "turrets": Hulls.TURRETS, "turret": HullBatch.TURRET,
+		"shot": Kit.SHOT, "trail": Kit.TRAIL, "warp": Kit.WARP, "bar": Kit.BAR, "gold": Kit.GOLD, "skins": Kit.SKIN, "skin": SpriteBatch.SKIN, "ghost": SpriteBatch.GHOST,
+		"rocket": HullBatch.model("n_rocketshot"), "bolt": Atlas.BOLT, "core": Atlas.CORE, "glow": Atlas.GLOW, "ring": Atlas.RING, "streak": Atlas.TRAIL,
+		"star": Atlas.IC_STAR, "engine": Atlas.IC_ENGINE, "weapon": Atlas.IC_WEAPON, "shield": Atlas.IC_SHIELD})
 
 
 ## Hält alles an und legt das Gefecht auf den Speicher des Handys. parked: Der Spieler geht
@@ -672,6 +694,8 @@ const IN_FOG := [BattleSim.Ev.SHOT, BattleSim.Ev.HIT, BattleSim.Ev.SHIELD_HIT, B
 
 
 func _consume() -> void:
+	if _native:
+		sim.kern.glean(_view_rect.grow(150))
 	var e := sim.events
 	var fx := _rich()
 	var E := BattleSim.Ev
@@ -1411,44 +1435,41 @@ func _draw_modules(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void
 
 
 ## Lanzen: erst sammelt sich Licht am Bug, dann brennt der Strahl. Er ist länger als das Bild, deshalb eigens.
-func _draw_lances(k: float, dt: float) -> void:
-	for u in sim.units:
-		if is_nan(u.aim) or not u.shown():
+func _kern_lance(u: Unit, k: float, dt: float) -> void:
+	for i in u.mod_on.size():
+		var m := u.def.modules[i]
+		var left := u.mod_on[i]
+		if m.kind != ModuleDef.Kind.LANCE or left <= 0.0:
 			continue
-		for i in u.mod_on.size():
-			var m := u.def.modules[i]
-			var left := u.mod_on[i]
-			if m.kind != ModuleDef.Kind.LANCE or left <= 0.0:
-				continue
-			var rot := lerp_angle(u.prev_rot, u.rot, k)
-			var dir := Vector2.from_angle(rot)
-			var from := u.prev_pos.lerp(u.pos, k) + HullBatch.lay(dir) * u.def.length * 0.47
-			var c: Color = Kit.WARP[u.team]
-			var w := m.width
-			var hot := m.time - Modules.CHARGE
-			if left > hot:
-				var t := 1.0 - (left - hot) / Modules.CHARGE
-				_shots.put(Atlas.BEAM, from + dir * m.reach * 0.5, rot, m.reach, 5.0 + w * 0.10 * t, Color(c, 0.18 + 0.4 * t))
-				_shots.sprite(Atlas.GLOW, from, 0, w * (2.0 + 7.0 * t), Color(c, 0.9 * t))
-				_shots.sprite(Atlas.CORE, from, 0, w * (0.6 + 2.6 * t), Color(1, 1, 1, t))
-				if randf() < dt * 40.0:   # Funken fliegen hinein
-					var a := randf() * TAU
-					_sparks.emit(Atlas.BOLT, from + Vector2.from_angle(a) * w * 5.0, a + PI, w * 0.9, c, 0.35, FxPool.Mode.SPARK, w * 12.0)
-				continue
-			var on := clampf(minf(left * 4.0, (hot - left) * 8.0), 0.0, 1.0) * (0.92 + 0.08 * sin(clock * 47.0))
-			var at := from + dir * m.reach * 0.5
-			_shots.put(Atlas.BEAM, at, rot, m.reach * 1.02, w * 5.4 * on, Color(c, 0.45 * on))
-			_shots.put(Atlas.BEAM, at, rot, m.reach, w * 2.6 * on, Color(c, on))
-			_shots.put(Atlas.BEAM, at, rot, m.reach, w * 1.2 * on, Color(1, 1, 1, on))
-			_shots.sprite(Atlas.CORE, from, clock * 3.0, w * 4.6 * on, Color(1, 1, 1, on))
-			_shots.sprite(Atlas.GLOW, from, 0, w * 11.0 * on, Color(c, on))
-			for q in 3:   # Wellen laufen den Strahl hinaus
-				var t := fmod(clock * 1.5 + q / 3.0, 1.0)
-				_glow.put(Atlas.RING, from + dir * m.reach * t, rot, w * 1.4, w * 5.0 * on, Color(c, 0.8 * (1.0 - t)))
-			_shake = maxf(_shake, 0.55 * _loud(from) * (1.0 if w > 50.0 else 0.5))
-			_blasts.append([from + dir * u.def.length * 0.4, w * 14.0, 0.9, 0.05, 0.05])
-			if randf() < dt * 60.0:
-				_sparks.emit(Atlas.BOLT, from + dir * randf() * m.reach, rot + randf_range(-0.6, 0.6), w * 0.8, c, randf_range(0.2, 0.6), FxPool.Mode.SPARK, randf_range(100, 400))
+		var rot := lerp_angle(u.prev_rot, u.rot, k)
+		var dir := Vector2.from_angle(rot)
+		var from := u.prev_pos.lerp(u.pos, k) + HullBatch.lay(dir) * u.def.length * 0.47
+		var c: Color = Kit.WARP[u.team]
+		var w := m.width
+		var hot := m.time - Modules.CHARGE
+		if left > hot:
+			var t := 1.0 - (left - hot) / Modules.CHARGE
+			_shots.put(Atlas.BEAM, from + dir * m.reach * 0.5, rot, m.reach, 5.0 + w * 0.10 * t, Color(c, 0.18 + 0.4 * t))
+			_shots.sprite(Atlas.GLOW, from, 0, w * (2.0 + 7.0 * t), Color(c, 0.9 * t))
+			_shots.sprite(Atlas.CORE, from, 0, w * (0.6 + 2.6 * t), Color(1, 1, 1, t))
+			if randf() < dt * 40.0:   # Funken fliegen hinein
+				var a := randf() * TAU
+				_sparks.emit(Atlas.BOLT, from + Vector2.from_angle(a) * w * 5.0, a + PI, w * 0.9, c, 0.35, FxPool.Mode.SPARK, w * 12.0)
+			continue
+		var on := clampf(minf(left * 4.0, (hot - left) * 8.0), 0.0, 1.0) * (0.92 + 0.08 * sin(clock * 47.0))
+		var at := from + dir * m.reach * 0.5
+		_shots.put(Atlas.BEAM, at, rot, m.reach * 1.02, w * 5.4 * on, Color(c, 0.45 * on))
+		_shots.put(Atlas.BEAM, at, rot, m.reach, w * 2.6 * on, Color(c, on))
+		_shots.put(Atlas.BEAM, at, rot, m.reach, w * 1.2 * on, Color(1, 1, 1, on))
+		_shots.sprite(Atlas.CORE, from, clock * 3.0, w * 4.6 * on, Color(1, 1, 1, on))
+		_shots.sprite(Atlas.GLOW, from, 0, w * 11.0 * on, Color(c, on))
+		for q in 3:   # Wellen laufen den Strahl hinaus
+			var t := fmod(clock * 1.5 + q / 3.0, 1.0)
+			_glow.put(Atlas.RING, from + dir * m.reach * t, rot, w * 1.4, w * 5.0 * on, Color(c, 0.8 * (1.0 - t)))
+		_shake = maxf(_shake, 0.55 * _loud(from) * (1.0 if w > 50.0 else 0.5))
+		_blasts.append([from + dir * u.def.length * 0.4, w * 14.0, 0.9, 0.05, 0.05])
+		if randf() < dt * 60.0:
+			_sparks.emit(Atlas.BOLT, from + dir * randf() * m.reach, rot + randf_range(-0.6, 0.6), w * 0.8, c, randf_range(0.2, 0.6), FxPool.Mode.SPARK, randf_range(100, 400))
 
 
 ## Sonden der eigenen Seite: Anflug, dann ein Radarkreis, der nach und nach erlischt.
@@ -1529,17 +1550,51 @@ func _draw_world(k: float, dt: float) -> void:
 		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
 			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 2450, 2450, Color.WHITE)
 	_draw_probes(vr)
-	_draw_lances(k, dt)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
+	var fx: bool = _rich() and dt > 0.0
+	_ships.least = 5.0 / zoom
+	if _native:
+		sim.kern.paint(self, [_glow, _ships, _shots, _bars, _fog_batch], k, dt, clock, zoom, vr, fx)
+	else:
+		_draw_fleet(vr, k, dt, fx, bar_h)
+		_draw_shots(vr, k)
+	for g: Array in input.ghosts:
+		_draw_ghost(g[0], g[1], g[2], 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
+	if _rich():
+		_draw_flare()
+	for i in range(_streaks.size() - 1, -1, -1):
+		var b: Array = _streaks[i]
+		b[4] -= dt
+		if b[4] <= 0.0:
+			_streaks.remove_at(i)
+			continue
+		var w: float = b[4] / b[5]
+		_glow.put(Atlas.BEAM, b[0], b[1], b[2], b[3] * w, Color(Kit.WARP[b[6]], w))
+		_glow.put(Atlas.BEAM, b[0], b[1], b[2], b[3] * w * 0.3, Color(1, 1, 1, w * w))
+	for i in range(_beams.size() - 1, -1, -1):
+		var b: Array = _beams[i]
+		b[2] -= dt
+		if b[2] <= 0.0:
+			_beams.remove_at(i)
+			continue
+		var q: Vector2 = b[1] - b[0]
+		var w: float = b[2] / 0.6
+		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 60 * w, Color(Kit.SHOT[b[3]], w))
+		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 20 * w, Color(1, 1, 1, w))
+	for b: SpriteBatch in [_ground, _rocks, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
+		b.end()
+
+
+## Alle Schiffe. Mit dem Rechenkern macht das Kern.paint(), siehe tools/kern/paint.cpp: Wer hier etwas ändert, ändert beides.
+func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void:
 	var small_bars := zoom > 0.34
 	var beasts := sim.swarm != null
-	var fx: bool = _rich() and dt > 0.0
-	# Große zuerst: Jäger und Korvetten fliegen sichtbar darüber.
-	for layer in 4:
-		var tier := 3 - layer
+	# Wer taucht, kommt unter alle, dann die Großen: Jäger und Korvetten fliegen sichtbar darüber.
+	for layer in 5:
 		for u in sim.units:
-			if u.def.tier != tier or not u.alive:
+			if not u.alive or layer != (0 if u.deep > 0.4 else 4 - u.def.tier):
 				continue
+			var tier := u.def.tier
 			if u.warp > 0.0:
 				if u.warp_seen:
 					_draw_warp(u, (u.warp + (1.0 - k) * BattleSim.STEP) / BattleSim.WARP, vr)
@@ -1550,6 +1605,8 @@ func _draw_world(k: float, dt: float) -> void:
 				_fog_batch.put(Atlas.GLOW, u.pos, 0, s, s, Color.WHITE)
 			var want := 1.0 if u.shown() else 0.0
 			u.fade = move_toward(u.fade, want, dt * 4.0)
+			if want > 0.0 and not is_nan(u.aim):
+				_kern_lance(u, k, dt)
 			if u.fade <= 0.0:
 				continue
 			var p := u.prev_pos.lerp(u.pos, k)
@@ -1559,65 +1616,38 @@ func _draw_world(k: float, dt: float) -> void:
 			var idx: int = _ids[d] + Kit.SKIN[u.team]
 			var health := u.hull / u.hull_max
 			var harm := clampf(1.0 - health * 1.15, 0.0, 1.0)
+			var beast := beasts and u.team == Swarm.TEAM
 			if d.role == ShipDef.Role.TOWER:
-				_draw_tower(u, p, rot, idx, harm, bar_h)
+				_kern_tower(u, p, rot, idx, harm, bar_h)
 				continue
 			if fx and harm > 0.42 and tier > 0 and randf() < dt * (2.0 + 5.0 * tier) * harm:
-				var at := p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.36, 0.3)
-				if beasts and u.team == Swarm.TEAM:   # Es blutet Säure
-					_sparks.emit(Atlas.CORE, at, 0, randf_range(6, 14), Kit.SHOT[Swarm.TEAM], randf_range(0.6, 1.4), FxPool.Mode.SPARK, randf_range(6, 30))
-				else:
-					_burn(at, d.length)
+				_kern_smolder(u, p, rot)
 			if tier < 3:
 				var go := minf(u.vel.length() / d.speed, 2.2)
-				if go > 0.08 and not (beasts and u.team == Swarm.TEAM):
+				if go > 0.08 and not beast:
 					_draw_jets(u, p, rot, idx, go)
 			else:
-				_glow.sprite(Atlas.GLOW, p, 0, 560.0, Color(Kit.TRAIL[u.team], 0.22))
-				var ward := sim.ward(u.team)
-				if ward > 0.0:
-					_glow.sprite(Atlas.RING, p, sky_time * 0.1, 640.0 + 8.0 * sin(sky_time), Color(Kit.WARP[u.team], 0.55 * ward))
+				_kern_yard(u, p)
 			if u.selected:
 				var ring := d.length * 1.12 + 14.0
 				_glow.put(Atlas.RING, p, 0, ring, ring * HullBatch.FLAT, Color(0.5, 1.0, 0.75, 0.75))
 			var veil := 1.0
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
-			var width := d.length * 1.12
-			if beasts and u.team == Swarm.TEAM and d.id == "pod":   # taumelt wie ein Stein und zieht Staub hinter sich her
-				rot = clock * 0.35 + u.id
-				if fx and randf() < dt * 16.0:
-					_sparks.emit(Atlas.GLOW, p - u.vel.normalized() * 60.0 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf() * TAU, randf_range(30, 90), Color(0.5, 0.62, 0.2, 0.35), randf_range(0.8, 1.8), FxPool.Mode.SPARK, randf_range(5, 30))
-			elif beasts and d.id == "spore":   # treibt, dreht sich und wird immer größer
-				rot = clock * 0.25 + u.id
-				var ripe: float = sim.swarm.grown(u.id) if sim.swarm is Purge else 1.0
-				width *= lerpf(0.65, 1.9, ripe) * (1.0 + 0.05 * sin(clock * (2.0 + 5.0 * ripe) + u.id))
-				_glow.sprite(Atlas.GLOW, p, 0, width * 2.6, Color(0.5, 0.95, 0.1, u.fade * (0.18 + 0.25 * ripe)))
-			elif beasts and u.team == Swarm.TEAM:   # Lebendiges schlängelt sich und atmet
-				var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
-				rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
-				width *= 1.0 + 0.012 * sin(beat * 0.6)
-			_ships.sprite(idx, p, rot, width, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
-			if not u.mod_on.is_empty():
-				_draw_modules(u, p, rot, fx, dt)
-			if u.stun > sim.time and fx:   # vom Ionenstoß gelähmt: Blitze kriechen über den Rumpf
-				_glow.sprite(Atlas.GLOW, p, 0, maxf(90.0, d.length * 1.7), Color(0.45, 0.68, 1.0, 0.75 + 0.25 * sin(clock * 21.0 + u.id)))
-				if randf() < dt * 26.0:
-					_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.45, 0.45), randf() * TAU, randf_range(30, 40 + d.length * 0.3), Color(0.65, 0.85, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(5, 40))
-			if u.covered > 0.0:
-				_glow.sprite(Atlas.SHIELD, p, rot, d.length * 1.35, Color(Kit.WARP[u.team], 0.35 + 0.1 * sin(clock * 7.0 + u.id)))
-			if d.aura > 0.0 and tier < 3:
-				_glow.sprite(Atlas.RING, p, 0, BattleSim.AURA * (1.6 + 0.4 * fmod(clock * 0.6 + u.id * 0.3, 1.0)), Color(0.35, 0.85, 1.0, 0.16 * (1.0 - fmod(clock * 0.6 + u.id * 0.3, 1.0))))
-			if d.role == ShipDef.Role.DRONE:
-				if u.drone_state == Unit.DroneState.MINING and u.rock != null:
-					var q := u.rock.pos - p
-					_shots.put(Atlas.BEAM, p + q * 0.42, q.angle(), q.length() * 0.84, 7, Color(1, 0.6, 0.2, 0.6 + 0.3 * sin(clock * 30 + u.id)))
-				elif u.cargo > 0.0:
-					_glow.sprite(Atlas.GLOW, p, 0, 34, Color(1, 0.55, 0.15, 0.8))
-				continue
-			if u.broke != Unit.Broke.NONE and fx and randf() < dt * 9.0:
-				_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * (randf_range(-0.5, -0.3) if u.broke == Unit.Broke.ENGINE else randf_range(-0.2, 0.35)), randf() * TAU, randf_range(18, 46), Color(0.5, 0.82, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(10, 50))
-			if tier == 3 or u.home != null or (tier == 0 and not small_bars and not u.selected):
+			var lit := 1.0 - 0.45 * u.deep
+			var width := d.length * 1.12 * (1.0 - 0.16 * u.deep)
+			if beasts and (d.id == "pod" or d.id == "spore"):
+				_kern_odd(u, p, idx, veil, harm)
+			else:
+				if beast:   # Lebendiges schlängelt sich und atmet
+					var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
+					rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
+					width *= 1.0 + 0.012 * sin(beat * 0.6)
+				var at := _train(u, p, rot, k, dt, idx)
+				_ships.sprite(idx, p, rot, width, Color(lit, lit, lit, u.fade * veil), u.flash * 0.6, harm, rot + u.gaze, smoothstep(0.0, 1.0, u.trained), at)
+			if not u.mod_on.is_empty() or u.stun > sim.time or u.covered > 0.0 or d.aura > 0.0 or d.role == ShipDef.Role.DRONE or u.broke != Unit.Broke.NONE:
+				_kern_extras(u, p, rot, fx, dt)
+			if d.role == ShipDef.Role.DRONE or tier == 3 or u.home != null or (tier == 0 and not small_bars and not u.selected):
 				continue
 			var bw := clampf(d.length * 0.82, 24.0, 170.0)
 			var bc: Color = Kit.BAR[u.team]
@@ -1630,8 +1660,90 @@ func _draw_world(k: float, dt: float) -> void:
 				_bars.put(Atlas.IC_STAR, top + Vector2((i - (u.stars - 1) * 0.5) * tag, -bar_h - tag * 0.5), 0, tag, tag, Color(Kit.GOLD, u.fade))
 			if u.broke != Unit.Broke.NONE and fmod(clock, 0.7) < 0.5:
 				_bars.put([0, Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD][u.broke], top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, u.fade))
-	for g: Array in input.ghosts:
-		_draw_ghost(g[0], g[1], g[2], 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
+
+
+## Geschütztürme drehen sich zum Ziel und danach langsam wieder in Ruhelage. Ergebnis: wo das Ziel gerade ist.
+func _train(u: Unit, p: Vector2, rot: float, k: float, dt: float, idx: int) -> Vector2:
+	if (Hulls.TURRETS[idx % 1024 % SpriteBatch.SKIN] as PackedFloat32Array).is_empty():
+		return Vector2.INF
+	if u.target != null and u.stun <= sim.time:
+		var at := u.target.prev_pos.lerp(u.target.pos, k)
+		if at.distance_to(p) < u.def.reach() * 1.15:
+			var want := angle_difference(rot, (at - p).angle())
+			if u.trained <= 0.0:
+				u.gaze = want
+			u.gaze = rotate_toward(u.gaze, want, dt * [5.0, 3.0, 2.0, 2.0][u.def.tier])
+			u.trained = minf(1.0, u.trained + dt * 1.4)
+			return at
+	u.trained = maxf(0.0, u.trained - dt * 0.35)
+	return Vector2.INF
+
+
+# Seltenes an einzelnen Schiffen. Diese Funktionen ruft auch der Rechenkern auf, darum _kern_.
+
+func _kern_warp(u: Unit, left: float) -> void:
+	_draw_warp(u, left / BattleSim.WARP, _view_rect.grow(170))
+
+
+func _kern_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: float) -> void:
+	_draw_tower(u, p, rot, idx, harm, bar_h)
+
+
+func _kern_smolder(u: Unit, p: Vector2, rot: float) -> void:
+	var at := p + HullBatch.lay(Vector2.from_angle(rot)) * u.def.length * randf_range(-0.36, 0.3)
+	if sim.swarm != null and u.team == Swarm.TEAM:   # Es blutet Säure
+		_sparks.emit(Atlas.CORE, at, 0, randf_range(6, 14), Kit.SHOT[Swarm.TEAM], randf_range(0.6, 1.4), FxPool.Mode.SPARK, randf_range(6, 30))
+	else:
+		_burn(at, u.def.length)
+
+
+## Werft oder Mutterschiff
+func _kern_yard(u: Unit, p: Vector2) -> void:
+	_glow.sprite(Atlas.GLOW, p, 0, 560.0, Color(Kit.TRAIL[u.team], 0.22))
+	var ward := sim.ward(u.team)
+	if ward > 0.0:
+		_glow.sprite(Atlas.RING, p, sky_time * 0.1, 640.0 + 8.0 * sin(sky_time), Color(Kit.WARP[u.team], 0.55 * ward))
+
+
+## Was der Schwarm ins All wirft: Asteroiden mit Tieren darin und Sporen.
+func _kern_odd(u: Unit, p: Vector2, idx: int, veil: float, harm: float) -> void:
+	var rot := 0.0
+	var width := u.def.length * 1.12
+	if u.def.id == "pod":   # taumelt wie ein Stein und zieht Staub hinter sich her
+		rot = clock * 0.35 + u.id
+		if _rich() and randf() < _pace * 16.0 and running and not halt:
+			_sparks.emit(Atlas.GLOW, p - u.vel.normalized() * 60.0 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf() * TAU, randf_range(30, 90), Color(0.5, 0.62, 0.2, 0.35), randf_range(0.8, 1.8), FxPool.Mode.SPARK, randf_range(5, 30))
+	else:   # treibt, dreht sich und wird immer größer
+		rot = clock * 0.25 + u.id
+		var ripe: float = sim.swarm.grown(u.id) if sim.swarm is Purge else 1.0
+		width *= lerpf(0.65, 1.9, ripe) * (1.0 + 0.05 * sin(clock * (2.0 + 5.0 * ripe) + u.id))
+		_glow.sprite(Atlas.GLOW, p, 0, width * 2.6, Color(0.5, 0.95, 0.1, u.fade * (0.18 + 0.25 * ripe)))
+	_ships.sprite(idx, p, rot, width, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
+
+
+func _kern_extras(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void:
+	var d := u.def
+	if not u.mod_on.is_empty():
+		_draw_modules(u, p, rot, fx, dt)
+	if u.stun > sim.time and fx:   # vom Ionenstoß gelähmt: Blitze kriechen über den Rumpf
+		_glow.sprite(Atlas.GLOW, p, 0, maxf(90.0, d.length * 1.7), Color(0.45, 0.68, 1.0, 0.75 + 0.25 * sin(clock * 21.0 + u.id)))
+		if randf() < dt * 26.0:
+			_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.45, 0.45), randf() * TAU, randf_range(30, 40 + d.length * 0.3), Color(0.65, 0.85, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(5, 40))
+	if u.covered > 0.0:
+		_glow.sprite(Atlas.SHIELD, p, rot, d.length * 1.35, Color(Kit.WARP[u.team], 0.35 + 0.1 * sin(clock * 7.0 + u.id)))
+	if d.aura > 0.0 and d.tier < 3:
+		_glow.sprite(Atlas.RING, p, 0, BattleSim.AURA * (1.6 + 0.4 * fmod(clock * 0.6 + u.id * 0.3, 1.0)), Color(0.35, 0.85, 1.0, 0.16 * (1.0 - fmod(clock * 0.6 + u.id * 0.3, 1.0))))
+	if d.role == ShipDef.Role.DRONE:
+		if u.drone_state == Unit.DroneState.MINING and u.rock != null:
+			var q := u.rock.pos - p
+			_shots.put(Atlas.BEAM, p + q * 0.42, q.angle(), q.length() * 0.84, 7, Color(1, 0.6, 0.2, 0.6 + 0.3 * sin(clock * 30 + u.id)))
+		elif u.cargo > 0.0:
+			_glow.sprite(Atlas.GLOW, p, 0, 34, Color(1, 0.55, 0.15, 0.8))
+	elif u.broke != Unit.Broke.NONE and fx and randf() < dt * 9.0:
+		_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * (randf_range(-0.5, -0.3) if u.broke == Unit.Broke.ENGINE else randf_range(-0.2, 0.35)), randf() * TAU, randf_range(18, 46), Color(0.5, 0.82, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(10, 50))
+
+
+func _draw_shots(vr: Rect2, k: float) -> void:
 	var back := (1.0 - k) * BattleSim.STEP
 	var rocket := HullBatch.model("n_rocketshot")
 	for i in sim.shot_n:
@@ -1657,29 +1769,6 @@ func _draw_world(k: float, dt: float) -> void:
 			WeaponDef.Kind.ROCKET:
 				_ships.sprite(rocket + Kit.SKIN[sim.shot_team[i]], p, a, 26)
 				_glow.put(Atlas.TRAIL, p - v.normalized() * 34, a, 52, 14, Color(1, 0.65, 0.3, 0.9))
-	if _rich():
-		_draw_flare()
-	for i in range(_streaks.size() - 1, -1, -1):
-		var b: Array = _streaks[i]
-		b[4] -= dt
-		if b[4] <= 0.0:
-			_streaks.remove_at(i)
-			continue
-		var w: float = b[4] / b[5]
-		_glow.put(Atlas.BEAM, b[0], b[1], b[2], b[3] * w, Color(Kit.WARP[b[6]], w))
-		_glow.put(Atlas.BEAM, b[0], b[1], b[2], b[3] * w * 0.3, Color(1, 1, 1, w * w))
-	for i in range(_beams.size() - 1, -1, -1):
-		var b: Array = _beams[i]
-		b[2] -= dt
-		if b[2] <= 0.0:
-			_beams.remove_at(i)
-			continue
-		var q: Vector2 = b[1] - b[0]
-		var w: float = b[2] / 0.6
-		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 60 * w, Color(Kit.SHOT[b[3]], w))
-		_shots.put(Atlas.BEAM, b[0] + q * 0.5, q.angle(), q.length(), 20 * w, Color(1, 1, 1, w))
-	for b: SpriteBatch in [_ground, _rocks, _clouds, _glow, _ships, _veil, _shots, _bars, _fog_batch]:
-		b.end()
 
 
 ## Die stärksten Explosionen beleuchten die Schiffe ringsum.

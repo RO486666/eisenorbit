@@ -31,7 +31,7 @@ def bake(name,spp=int(os.environ.get('PROBEN','24'))):
     a=g('Combined')[...,3]; pos=g('Position'); nor=g('Normal'); dif=g('Diffuse Color')[...,:3]; glo=g('Glossy Color')[...,:3]; em=g('Emission')[...,:3]; ao=g('Ambient Occlusion')[...,0]; mi=g('Material Index')
     if mi.ndim==3: mi=mi[...,0]
     z=np.where(a>.5,pos[...,2],zb); h=np.clip((z-zb)/(zt-zb),0,1); h=np.where(a>.5,np.maximum(h,.03),0)
-    np.savez_compressed(OUT+name+'.npz',a=a.astype('f2'),h=h.astype('f4'),n=nor.astype('f2'),c=dif.astype('f2'),g=glo.astype('f2'),e=em.astype('f2'),ao=ao.astype('f2'),m=np.round(mi).astype('u1'),size=np.array([W,H]),scale=scale,zr=zt-zb,eng=np.array(info.get('eng',[]),'f4'),muz=np.array(info.get('muz',[]),'f4'))
+    np.savez_compressed(OUT+name+'.npz',a=a.astype('f2'),h=h.astype('f4'),n=nor.astype('f2'),c=dif.astype('f2'),g=glo.astype('f2'),e=em.astype('f2'),ao=ao.astype('f2'),m=np.round(mi).astype('u1'),size=np.array([W,H]),scale=scale,zr=zt-zb,eng=np.array(info.get('eng',[]),'f4'),muz=np.array(info.get('muz',[]),'f4'),tur=np.array(info.get('tur',[]),'f4'),zb=zb)
     os.remove(OUT+name+'.exr'); print('##',name,W,H,'Höhe %.3f'%(zt-zb),'%.0fs'%(time.time()-t),flush=True)
 if __name__=='__main__':
     for n in sys.argv[1:]: bake(n)

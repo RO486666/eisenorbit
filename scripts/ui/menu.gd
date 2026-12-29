@@ -267,9 +267,9 @@ func _build_start(s: Vector2) -> void:
 	if Desk.on:
 		_btn("Beenden", Rect2(x, s.y - _m.w - 90, 150, 46), get_tree().quit, Kit.LINE)
 	if Updater.state == Updater.State.READY:
-		_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
+		_btn("Update %s ist da" % Updater.new_version if Updater.new_version != Updater.version else "Schnelle Engine ist da", Rect2(x, y + 210, w, 62), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
 	elif Updater.state == Updater.State.NEEDS_APK:
-		_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.open_download_page, Kit.GREEN, false, "Dieses Update braucht eine neue APK").lamp = true
+		_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.open_download_page, Kit.GREEN, false, "Lädt die neue Datei von der Downloadseite" if OS.has_feature("windows") else "Dieses Update braucht eine neue APK").lamp = true
 	var shop := _btn("Shop", Rect2(s.x - _m.z - 24 - 176, (s.y - 372) * 0.5, 176, 372), Callable(), Kit.GOLD)
 	shop.disabled = true
 	shop.painter = _paint_shop

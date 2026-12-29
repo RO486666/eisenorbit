@@ -6,7 +6,7 @@ HULL,DARK,TEAM,GLOW,WIN,LITE,ACC=range(7)
 
 class Build:
     def __init__(s,seed=1):
-        s.bm=bmesh.new(); s.r=random.Random(seed); s.engines=[]; s.muzzles=[]
+        s.bm=bmesh.new(); s.r=random.Random(seed); s.engines=[]; s.muzzles=[]; s.turrets=[]; s.apart=True
     def poly(s,vs,fs,mat):
         v=[s.bm.verts.new(p) for p in vs]
         out=[]
@@ -40,6 +40,8 @@ class Build:
                 vs.append((x+px*math.cos(rot)-py*math.sin(rot),y+px*math.sin(rot)+py*math.cos(rot),z+pz))
         s.poly(vs,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],mat)
     def cyl(s,p,q,r0,r1,mat=HULL,n=16,cap=True):
+        if s.apart and mat==LITE and n==8 and r1<r0 and abs(q[0]-p[0])>r0*6 and abs(q[1]-p[1])<1e-6:   # Vael: Kugel mit schlankem Rohr
+            s.turrets.append((p[0],p[1],p[2],r0*8,1 if q[0]>p[0] else -1,0)); s.muzzles.append((p[0],p[1],p[2],r0*8)); return
         p,q=Vector(p),Vector(q); d=(q-p).normalized(); u=d.orthogonal().normalized(); w=d.cross(u)
         vs=[]
         for c,r in ((p,r0),(q,r1)):
@@ -56,6 +58,7 @@ class Build:
         s.engines.append((x-l*.78,y,z,r))
     def turret(s,x,y,z,k,face=1,barrels=2,mat=HULL):
         s.cyl((x,y,z-.02*k),(x,y,z+.10*k),k*.44,k*.40,DARK,14)
+        if s.apart: s.turrets.append((x,y,z,k,face,barrels)); s.muzzles.append((x,y,z+.25*k,k)); return   # dreht sich im Spiel, darum ein eigenes Bild
         s.box((x-.05*k*face,y,z+.08*k),(k*.78,k*.62,k*.26),mat,0,.80)
         for i in range(barrels):
             o=(i-(barrels-1)/2)*k*.20

@@ -14,7 +14,7 @@ static func _kinds() -> Dictionary:
 		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "siege": Siege, "trade": Trade, "foreman": Foreman, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
-const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}
+const SKIP := {"sim": ["system", "_grid", "events", "fallen", "kern", "_kern_asked"]}
 
 static var _names := {}    ## Bauplan -> Schlüssel
 static var _defs := {}     ## Schlüssel -> Bauplan
