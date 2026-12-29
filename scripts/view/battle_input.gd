@@ -128,6 +128,7 @@ func _begin(p: Vector2) -> void:
 		_start(Aim.BLOCK + view.aiming - BattleView.AIM_MISSION as Aim, p)
 	elif view.placing >= 0:
 		_mode = Mode.TOWER
+		view._overlay.ghost_from = view.to_world(p)
 		_tower_ghost(p)
 	else:
 		_mode = Mode.TAP
@@ -473,6 +474,9 @@ func _tower_ghost(p: Vector2) -> void:
 func _place(p: Vector2) -> void:
 	view._overlay.ghost = -1
 	var w := view.to_world(p)
+	if sim.teams[0].towers[view.placing].duty == ShipDef.Duty.WALL:
+		_wall(view._overlay.ghost_from, w)
+		return
 	var problem := sim.tower_problem(0, view.placing, w)
 	if problem != "":
 		view.hud.toast(problem)
@@ -483,6 +487,30 @@ func _place(p: Vector2) -> void:
 	Sfx.play("built", 0.6, 0.8)
 	Sfx.buzz(20)
 	view.placing = -1
+	view.hud.refresh()
+
+
+## Ein Wall entlang der gezogenen Linie. Danach geht es gleich mit dem nächsten Stück weiter.
+func _wall(a: Vector2, b: Vector2) -> void:
+	var sg: Siege = sim.swarm
+	var spots := sg.wall_spots(sim, a, b)
+	var why := ""
+	for q in spots:
+		if why == "":
+			why = sim.tower_problem(0, view.placing, q)
+	var n := sg.build_wall(sim, a, b)
+	if n == 0:
+		view.hud.toast(why if why != "" else "Hier steht schon ein Pfeiler. Zieh von ihm aus weiter")
+		Sfx.play("deny", 0.7)
+		return
+	if n < spots.size():
+		view.hud.toast("%d von %d Pfeilern gesetzt. %s" % [n, spots.size(), "Mehr Erz ist nicht da" if sim.teams[0].ore < sim.teams[0].towers[view.placing].cost else why], Kit.GOLD, 4.0)
+	for q in spots:
+		view._sparks.emit(Atlas.RING, q, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
+	Sfx.play("built", 0.6, 0.8)
+	Sfx.buzz(20)
+	if sim.teams[0].ore < sim.teams[0].towers[view.placing].cost:
+		view.placing = -1
 	view.hud.refresh()
 
 

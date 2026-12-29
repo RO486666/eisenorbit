@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "mega"
 title = "Megawerft"
-effect = "Für das Megaschiff"
+effect = "Megaschiff"
 icon = "ic_crown"
 costs = PackedInt32Array(3000)
 times = PackedFloat32Array(45)

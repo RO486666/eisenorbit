@@ -207,7 +207,7 @@ func _spend() -> void:
 		if want_up < 0 and want_ship < 0 and want_tower < 0:
 			_plan(ts)
 		if want_tower >= 0:
-			if ts.ore < ts.fleet.towers[want_tower].cost:
+			if ts.ore < ts.towers[want_tower].cost:
 				break
 			_place_tower(want_tower)
 			want_tower = -1
@@ -239,7 +239,7 @@ func _spend() -> void:
 ## Anlagen: Geschütze und Schilde an die Grenze, Bergwerke ins Hinterland, Minen auf den Weg des Gegners.
 func _place_tower(kind: int) -> void:
 	var foe := sim.teams[prey].station.pos
-	var duty := sim.teams[team].fleet.towers[kind].duty
+	var duty := sim.teams[team].towers[kind].duty
 	if duty == ShipDef.Duty.DIG:
 		var free := sim.free_rocks(team)
 		var safe: OreField = null

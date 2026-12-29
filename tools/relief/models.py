@@ -251,6 +251,59 @@ def builder():
     for x,y in ((.62,.49),(.52,-.52)): b.cyl((x,y,.23),(x,y,.10),.035,.055,LITE,12); b.ball((x,y,.09),.030,GLOW,10)
     for sg in (1,-1): b.ball((-.62,sg*.30,.12),.030,GLOW,10); b.ball((.52,sg*.20,.14),.026,GLOW,10)
     return b
+def pylon():
+    """Ionenpfeiler: achteckiger Fuß, vier Klauen halten einen leuchtenden Kern."""
+    b=B2(71); b.cyl((0,0,-.10),(0,0,.04),.62,.54,HULL,8); b.torus((0,0,.05),.50,.045,DARK,'z',40,8); b.cyl((0,0,.04),(0,0,.16),.34,.30,DARK,24); b.torus((0,0,.17),.26,.05,GLOW,'z',36,8)
+    for i in range(4):
+        q=i*math.tau/4+math.tau/8; c,s=math.cos(q),math.sin(q)
+        b.pipe([(c*.52,s*.52,.02),(c*.66,s*.66,.26),(c*.46,s*.46,.52),(c*.20,s*.20,.60)],.070,HULL,8); b.ball((c*.66,s*.66,.26),.095,TEAM,14); b.cyl((c*.20,s*.20,.60),(c*.12,s*.12,.56),.045,.02,LITE,8)
+        b.box((c*.80,s*.80,-.04),(.22,.22,.08),TEAM if i%2 else ACC); b.cyl((c*.80,s*.80,0),(c*.80,s*.80,.05),.07,.05,GLOW,10)
+    b.ball((0,0,.40),.19,GLOW,20); b.cyl((0,0,.16),(0,0,.30),.12,.06,LITE,12)
+    return b
+def dyson():
+    """Segment der Dyson-Sphäre: gewölbter Träger mit Waben aus Sammlern, die Innenseite zeigt nach +X zur Sonne."""
+    b=B2(72); R=3.1; n=9
+    def at(q,r): return (math.cos(q)*r-R+.35,math.sin(q)*r)
+    span=.62; qs=[(-span+2*span*i/n) for i in range(n+1)]
+    for r,h,m in ((R-.42,.05,LITE),(R+.02,.09,HULL),(R+.44,.05,LITE)):
+        for a0,a1 in zip(qs,qs[1:]): p,q=at(a0,r),at(a1,r); b.pipe([(p[0],p[1],0),(q[0],q[1],0)],h,m,8)
+    for i,(a0,a1) in enumerate(zip(qs,qs[1:])):
+        for j,(r0,r1) in enumerate(((R-.38,R-.05),(R+.10,R+.40))):
+            am=(a0+a1)/2; rm=(r0+r1)/2; x,y=at(am,rm); w=(r1-r0); l=(a1-a0)*rm
+            for k in (-.25,.25):
+                xx,yy=at(am+k*(a1-a0),rm); b.cyl((xx,yy,-.03),(xx,yy,.05),min(w,l*.5)*.50,min(w,l*.5)*.46,TEAM if (i+j)%3 else ACC,6); b.cyl((xx,yy,.05),(xx,yy,.065),min(w,l*.5)*.30,min(w,l*.5)*.26,GLOW if (i+j)%2 else LITE,6)
+        p,q=at(a0,R-.46),at(a0,R+.48); b.pipe([(p[0],p[1],.03),(q[0],q[1],.03)],.032,DARK,6)
+    p,q=at(qs[-1],R-.46),at(qs[-1],R+.48); b.pipe([(p[0],p[1],.03),(q[0],q[1],.03)],.032,DARK,6)
+    x,y=at(0,R+.02); b.cyl((x,y,-.05),(x,y,.24),.26,.20,HULL,16); b.torus((x,y,.25),.16,.03,GLOW,'z',26,8); b.cyl((x,y,.24),(x,y,.38),.05,.03,LITE,8)
+    for sg in (1,-1):
+        x,y=at(sg*span,R); b.box((x,y,.02),(.30,.24,.20),HULL,0,.85); b.ball((x,y,.14),.06,GLOW,12)
+    return b
+def outpost():
+    """Vorposten: drei Andockarme um eine Kuppel mit Funkschüssel."""
+    b=B2(73); b.cyl((0,0,-.12),(0,0,.10),.46,.42,HULL,12); b.torus((0,0,.10),.40,.05,DARK,'z',40,8); b.ball((0,0,.10),.27,TEAM,24); b.torus((0,0,.13),.29,.022,GLOW,'z',36,8)
+    for i in range(3):
+        q=i*math.tau/3; c,s=math.cos(q),math.sin(q); X=lambda r,o,z:(c*r-s*o,s*r+c*o,z)
+        for o in (-.09,.09): b.pipe([X(.38,o,.0),X(.98,o,.0)],.045,LITE,8)
+        for r in (.55,.72,.88): b.pipe([X(r,-.09,.0),X(r,.09,.0)],.028,DARK,6)
+        b.cyl(X(1.02,0,-.12),X(1.02,0,.12),.22,.18,HULL,8); b.cyl(X(1.02,0,.12),X(1.02,0,.20),.12,.10,ACC,14); b.cyl(X(1.02,0,.19),X(1.30,0,.19),.032,.026,DARK,8); b.ball(X(1.02,.17,.10),.032,GLOW,10)
+        q+=math.tau/6; c,s=math.cos(q),math.sin(q); b.box((c*.62,s*.62,.0),(.24,.24,.12),TEAM if i%2 else ACC,0,.85); b.pipe([(c*.40,s*.40,0),(c*.60,s*.60,0)],.05,DARK,8); b.ball((c*.62,s*.62,.08),.04,GLOW,10)
+    b.cyl((.05,.05,.34),(.05,.05,.46),.03,.02,LITE,8); b.cyl((.05,.05,.44),(.09,.07,.52),.05,.17,LITE,20)
+    return b
+def freighter():
+    """Frachter: lange Reihe Container unter einem Rückgrat, hohe Brücke am Heck."""
+    b=B2(74); b.box((0,0,.10),(1.9,.10,.10),DARK); R=random.Random(9)
+    for i in range(6):
+        x=-.52+i*.255
+        for sg in (1,-1):
+            for j in (0,1):
+                m=[TEAM,ACC,HULL,LITE][R.randrange(4)]; y=sg*(.155+j*.17); b.box((x,y,-.02+(.07 if (i+j)%3==0 else 0)),(.235,.155,.20),m,0,.97)
+                for k in (-.07,0,.07): b.box((x+k,y,-.02+(.07 if (i+j)%3==0 else 0)),(.010,.160,.205),DARK)
+        b.box((x+.127,0,.12),(.022,.72,.05),LITE)
+    b.loft([(-1.06,.20,-.14,.16),(-.94,.34,-.18,.24),(-.74,.32,-.17,.22),(-.66,.22,-.12,.14)],HULL); b.box((-.84,0,.28),(.16,.44,.09),HULL,0,.80); b.box((-.755,0,.29),(.012,.34,.035),WIN); b.box((-.88,0,.34),(.07,.16,.03),TEAM)
+    b.loft([(1.02,.20,-.10,.10),(1.14,.26,-.12,.14),(1.30,.16,-.08,.10),(1.38,.07,-.04,.05)],HULL); b.box((1.15,0,.15),(.10,.16,.03),TEAM)
+    for y in (-.20,0,.20): b.cyl((-1.02,y,.02),(-1.15,y,.02),.090,.075,DARK,16); b.engine(-1.14,y,.02,.075)
+    for sg in (1,-1): b.ball((1.10,sg*.21,.06),.028,GLOW,10); b.ball((-.72,sg*.30,.16),.028,GLOW,10)
+    return b
 def mine():
     b=B2(63); b.ball((0,0,0),.30,DARK,20); b.torus((0,0,0),.30,.03,TEAM,'z',30,8); b.ball((0,0,.24),.09,GLOW,12)
     for i in range(8): q=i*math.tau/8; b.cyl((math.cos(q)*.28,math.sin(q)*.28,0),(math.cos(q)*.48,math.sin(q)*.48,0),.05,.02,LITE,8)
@@ -263,9 +316,9 @@ def make(name):
         if k in special.SIZE: b=special.build(f,k); px=special.SIZE[k]
         else: b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
     else:
-        b=builder() if k=='builder' else sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'builder':300,'mine':84,'rocketshot':72,'base':230}.get(k,180)
+        b={'builder':builder,'pylon':pylon,'dyson':dyson,'outpost':outpost,'freighter':freighter}[k]() if k in ('builder','pylon','dyson','outpost','freighter') else sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'builder':300,'pylon':170,'dyson':230,'outpost':250,'freighter':330,'mine':84,'rocketshot':72,'base':230}.get(k,180)
     b.bm.verts.ensure_lookup_table(); xs=[v.co.x for v in b.bm.verts]; ys=[v.co.y for v in b.bm.verts]; L=max(xs)-min(xs); c=(max(xs)+min(xs))/2
-    if (f in 'udv' and k!='station') or k=='builder':
+    if (f in 'udv' and k!='station') or k in ('builder','freighter'):
         for v in b.bm.verts: v.co.x-=c
         b.engines=[(x-c,y,z,r) for x,y,z,r in b.engines]
     eng=[list(e) for e in b.engines]; muz=[list(m) for m in b.muzzles]; o,_,_=b.obj(name,mats(f if f in 'udv' else 'n'),bevel=.004*L**.6)

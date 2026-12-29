@@ -4,8 +4,8 @@ extends Resource
 
 enum Tier { SMALL, MID, LARGE, STATION }
 enum Role { WARSHIP, DRONE, STATION, TOWER }
-## Aufgabe einer Anlage: Geschütz, Schildgenerator, Minenfeld oder Bergwerk.
-enum Duty { GUN, SHIELD, MINES, DIG }
+## Aufgabe einer Anlage: Geschütz, Schildgenerator, Minenfeld, Bergwerk, Ionenpfeiler oder Segment der Dyson-Sphäre.
+enum Duty { GUN, SHIELD, MINES, DIG, WALL, DYSON }
 
 @export var id := ""
 @export var title := ""

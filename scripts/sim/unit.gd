@@ -26,6 +26,7 @@ var dodge := Vector2.ZERO ## dieselbe, noch ungeglättet
 var wish := Vector2.ZERO  ## Fahrt, die es ohne die anderen machen würde
 var room := 1.0           ## freie Bahn voraus: 1 volle Fahrt, 0 anhalten
 var moored := false        ## liegt still auf seinem Platz: Wer fährt, muss außen herum
+var asleep := false        ## dazu ohne Berührung mit anderen, siehe BattleSim._separate
 var lane := 0.0            ## Umweg um Liegende, Winkel neben dem geraden Weg
 var jam := 0.0             ## so lange kommt es schon nicht durch
 var slip := 0.0            ## taucht noch so lange unter den Liegenden durch
@@ -67,6 +68,7 @@ var warp_seen := false    ## Ankunft liegt im Sichtfeld des Gegners
 var building := 0.0       ## Türme: Restzeit bis zur Fertigstellung
 var down := false         ## Schildgenerator: überlastet, lädt erst wieder auf
 var group := 0            ## Spieler: Verband 1..6 (Squads), 0 frei. KI: 0 Hauptflotte, ab 1 Stoßtrupps
+var seat := -1               ## Platz eines Segments in der Dyson-Sphäre
 
 var mission: Mission      ## Dauerauftrag: Blockade, Sperrkreis, Begleitschutz oder Patrouille
 var slot := Vector2.ZERO  ## Platz im Begleitschutz, von den Begleiteten aus gesehen

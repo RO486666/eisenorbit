@@ -13,6 +13,8 @@ extends Resource
 @export var wild := false
 ## Für die Säuberung: Die Umlaufbahnen bleiben, dafür liegt alles viel weiter auseinander.
 @export var frontier := false
+## Für die Heimatverteidigung: 1 der Schwarm kommt von einer Seite, 2 von allen. Höchstens drei Planeten.
+@export var lone := 0
 @export var extent := Vector2(6000, 3600)
 ## Planeten je Umlaufbahn von innen nach außen, immer gerade. Außen zählen die Heimatwelten mit.
 @export var rings := PackedInt32Array([2, 6])
@@ -41,6 +43,8 @@ func planets() -> int:
 
 ## Planeten (samt Heimatwelt), die für einen Rang 1..5 nötig sind.
 func need(rank: int) -> int:
+	if lone > 0:   # Hier kommt der Rang mit der Zeit.
+		return 1
 	return roundi(1.0 + [0.0, 0.13, 0.25, 0.36, 0.47][clampi(rank, 1, 5) - 1] * share())
 
 ## Planeten, um die sich je zwei Mannschaften streiten.

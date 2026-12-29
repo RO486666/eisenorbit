@@ -52,6 +52,7 @@ jobs:
           godot --headless --path . -s test/fog.gd
           godot --headless --path . -s test/teams.gd
           godot --headless --path . -s test/swarm.gd -- 0
+          SEK=500 godot --headless --path . -s test/siege.gd -- 1 1 0 1 10 180
           godot --headless --path . -s test/purge.gd -- 0 0 1 0 1
           godot --headless --path . res://test/freeze.tscn
       - name: APK bauen

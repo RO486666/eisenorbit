@@ -97,6 +97,24 @@ func spared(_sim: BattleSim, _u: Unit) -> bool:
 	return false
 
 
+## So viele Tiere passen höchstens aufs Feld.
+func field() -> int:
+	return MANY
+
+
+## Für die Wälle der Heimatverteidigung, siehe Siege.
+func bar(_sim: BattleSim, _u: Unit, _from: Vector2) -> void:
+	pass
+
+
+func cover(_from: Vector2, t: Unit) -> Unit:
+	return t
+
+
+func power() -> float:
+	return 0.0
+
+
 func over() -> bool:
 	return waves > 0 and wave >= waves
 
@@ -140,7 +158,7 @@ func _send_wave(sim: BattleSim) -> void:
 	sim.teams[TEAM].mod_hull = 1.0 + deep * 0.03
 	sim.teams[TEAM].mod_damage = 1.0 + deep * 0.02
 	var ships := sim.teams[TEAM].ships
-	var room: int = MANY - sim.team_units[TEAM].size()
+	var room: int = field() - sim.team_units[TEAM].size()
 	var list := PackedInt32Array()
 	var many := 0
 	for i in (wave / CREST if wave % CREST == 0 else 0):
@@ -182,16 +200,11 @@ func _pour(sim: BattleSim, list: PackedInt32Array) -> void:
 
 ## Asteroidensturm: Die Brut sitzt in Brocken, und jeder fliegt auf einen anderen Planeten zu.
 func _hurl(sim: BattleSim, list: PackedInt32Array) -> void:
-	var aims := sim.points.filter(func(cp: ControlPoint) -> bool: return not cp.dead)
-	aims.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_squared_to(gates[0]) < b.pos.distance_squared_to(gates[0]))
-	var far := aims.filter(func(cp: ControlPoint) -> bool: return cp.pos.distance_to(gates[0]) > 1900.0)
-	if not far.is_empty():   # Der Flug soll lang genug sein, um sie noch abzuschießen.
-		aims = far
+	var aims := _marks(sim)
 	var n := gates.size()
 	for i in n:
 		var u := _born(sim, Kind.POD, gates[i])
-		var cp: ControlPoint = null if aims.is_empty() else aims[i % mini(aims.size(), 7)]
-		u.goal = cp.pos if cp != null else sim.teams[0].station.pos
+		u.goal = sim.teams[0].station.pos if aims.is_empty() else aims[i % mini(aims.size(), 7)]
 		u.rot = (u.goal - u.pos).angle()
 		u.order = Unit.Order.MOVE
 		u.engage = false
@@ -199,6 +212,15 @@ func _hurl(sim: BattleSim, list: PackedInt32Array) -> void:
 		for k in range(i, list.size(), n):
 			brood.append(list[k])
 		eggs[u.id] = [u.pos, u.goal, brood]
+
+
+## Ziele der Brocken, die nächsten zuerst.
+func _marks(sim: BattleSim) -> PackedVector2Array:
+	var aims := PackedVector2Array(sim.points.filter(func(cp: ControlPoint) -> bool: return not cp.dead).map(func(cp: ControlPoint) -> Vector2: return cp.pos))
+	var list := Array(aims)
+	list.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(gates[0]) < b.distance_squared_to(gates[0]))
+	var far := list.filter(func(p: Vector2) -> bool: return p.distance_to(gates[0]) > 1900.0)
+	return PackedVector2Array(list if far.is_empty() else far)   # Der Flug soll lang genug sein, um sie noch abzuschießen.
 
 
 ## Brocken platzen am Ziel auf und lassen alles heraus. Vorher abgeschossen, überlebt nur ein Drittel.
@@ -220,7 +242,7 @@ func _crack(sim: BattleSim) -> void:
 		_next += 1
 		var brood: PackedInt32Array = e[2]
 		for k in brood.size():
-			if (not here and k % 3 != 0 and brood[k] != Kind.MOTHER) or sim.team_units[TEAM].size() >= MANY:
+			if (not here and k % 3 != 0 and brood[k] != Kind.MOTHER) or sim.team_units[TEAM].size() >= field():
 				continue
 			for n in sim.teams[TEAM].ships[brood[k]].count:
 				var a := sim.rng.randf() * TAU
@@ -343,7 +365,7 @@ func _hatch(sim: BattleSim, cp: ControlPoint) -> void:
 	for u: Unit in sim.team_units[TEAM]:
 		if u.group == 0 and u.pos.distance_squared_to(cp.pos) < 600.0 * 600.0:
 			here += 1
-	if here >= GUARDS or sim.team_units[TEAM].size() >= MANY:
+	if here >= GUARDS or sim.team_units[TEAM].size() >= field():
 		return
 	for k in 3:
 		var a := sim.rng.randf() * TAU
@@ -414,23 +436,28 @@ func _prey(sim: BattleSim, g: int, mid: Vector2) -> int:
 	return best
 
 
+## Wohin es bei diesem Ziel geht: [Ort, Abstand von, bis, Schildgenerator, der vorher weg muss]
+func _aim(sim: BattleSim, goal: int) -> Array:
+	if goal < 0:
+		return [sim.teams[0].station.pos, 240.0, 430.0, null]
+	var cp: ControlPoint = sim.cells[goal]
+	return [cp.pos, cp.r * 0.55, cp.ring - 30.0, sim.domes[goal] if cp.owner == 0 else null]
+
+
 ## Kein Verband in Reih und Glied: Jedes Tier sucht sich seinen Platz im Gewimmel.
 func _march(sim: BattleSim, goal: int, crew: Array[Unit], fresh: bool) -> void:
-	var at := sim.teams[0].station.pos
-	var r0 := 240.0
-	var r1 := 430.0
-	var wall: Unit = null
-	if goal >= 0:
-		var cp: ControlPoint = sim.cells[goal]
-		at = cp.pos
-		r0 = cp.r * 0.55
-		r1 = cp.ring - 30.0
-		wall = sim.domes[goal] if cp.owner == 0 else null
+	var way := _aim(sim, goal)
+	var at: Vector2 = way[0]
+	var r0: float = way[1]
+	var r1: float = way[2]
+	var wall: Unit = way[3]
 	var slow := INF
 	for u in crew:
 		if u.def.tier > 0:
 			slow = minf(slow, u.def.speed)
 	for u in crew:
+		if u.forced != null and u.forced.def.duty == ShipDef.Duty.WALL:   # Hier versperrt ein Ionenwall den Weg.
+			continue
 		if wall != null and wall.seen_by(u.side):   # Erst muss der Schild weg.
 			if u.forced != wall:
 				u.order = Unit.Order.ATTACK

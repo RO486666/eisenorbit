@@ -78,11 +78,12 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
-	var best := false if cheated else App.add_result(Menu.purge_key(cfg.purge) if cfg.has("purge") else Menu.siege_key(cfg.get("waves", 10)) if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
+	var best := false if cheated else App.add_result(Menu.purge_key(cfg.purge) if cfg.has("purge") else Menu.siege_key(cfg.waves, cfg.siege) if cfg.has("siege") else "%s~%d" % [Catalog.DEFENSE.id, cfg.get("waves", 10)] if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
 	var teams := battle.sim.teams
 	var top := false   # im endlosen Ansturm zählt, wie weit man kommt
-	if battle.sim.swarm != null and not cfg.has("purge") and battle.sim.swarm.waves == 0 and not cheated and battle.sim.swarm.wave > int(App.settings.siege_top[level]):
-		App.settings.siege_top[level] = battle.sim.swarm.wave
+	var row: int = level + 4 * int(cfg.get("siege", 0))
+	if cfg.has("siege") and battle.sim.swarm.waves == 0 and not cheated and battle.sim.swarm.wave > int(App.settings.home_top[row]):
+		App.settings.home_top[row] = battle.sim.swarm.wave
 		App.save_settings()
 		top = true
 	var who := ["Gegner", "%s, %s" % [teams[1].fleet.faction.title, AiCommander.LEVELS[level].title]]
@@ -96,6 +97,8 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
 	if siege is Purge:
 		rows[-1] = ["Gesäuberte Planeten, noch befallen", "%d, %d" % [siege.cleaned, siege.sick]]
+	elif siege is Siege:
+		rows[-1] = ["Wellen, Heimatwelt", "%s%s, %d %%" % ["%d von %d" % [siege.wave, siege.waves] if siege.waves > 0 else str(siege.wave), "  (Rekord)" if top else "", ceili(siege.life * 100.0)]]
 	elif siege != null:
 		rows[-1] = ["Wellen, gefressene Planeten", ("%d von %d, %d" % [siege.wave, siege.waves, siege.eaten]) if siege.waves > 0 else "%d%s, %d" % [siege.wave, "  (Rekord)" if top else "", siege.eaten]]
 	var layer := CanvasLayer.new()

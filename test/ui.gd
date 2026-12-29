@@ -222,7 +222,7 @@ func _siege() -> void:
 	await tap(btn(menu, "Unendlich"))
 	ok("Unendlich gewählt", App.settings.siege_waves == 3)
 	await tap(btn(menu, "10"))
-	await tap(btn(menu, "3 Minuten"))
+	await tap(btn(menu, "3 Min."))
 	ok("Fraktion und Stufe gewählt", App.settings.faction == 1 and App.settings.siege == 2 and App.settings.siege_waves == 0 and App.settings.siege_prep == 0)
 	await tap(btn(menu, "Zurück"))
 	ok("Zurück zum Singleplayer", menu.page == "single")
@@ -234,19 +234,47 @@ func _siege() -> void:
 	var w := sim.swarm
 	ok("Schwarm greift an, ich bin Dominat", w != null and w.level == 2 and w.wave == 0 and w.gates.size() > 0 and sim.teams[0].fleet.faction == Catalog.FACTIONS[1])
 	ok("Anzeige liegt frei", clean(parts(v.hud)))
+	ok("Eine Heimatwelt, höchstens zwei Planeten dazu", sim.points.size() <= 2 and sim.points.all(func(q: ControlPoint) -> bool: return q.owner == 0))
+	ok("Jedes Schiff zählt 1, Limit 100", sim.teams[0].supply_max == 100 and sim.supply(0) == 14)
+	sim.teams[0].ore = 20000.0
+	await tap(btn(v.hud, "Anlagen"))
+	ok("Acht Anlagen liegen frei", v.hud.tower_cards.size() == 8 and clean(parts(v.hud)))
+	v.zoom = 0.35
+	v.cam_pos = sim.teams[0].station.pos + sim.teams[0].front * 1500.0
+	await wait(0.2)
+	await tap(mid(v.hud.tower_cards[6]))
+	ok("Ionenwall gewählt", v.placing == 6)
+	var c := get_viewport().get_visible_rect().size * 0.5
+	await swipe(c + Vector2(-60, -90), c + Vector2(60, 110))
+	var posts := func() -> int: return sim.team_units[0].filter(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.WALL).size()
+	var had: int = posts.call()
+	ok("Wall gezogen: mehrere Pfeiler, es geht gleich weiter", had >= 2 and v.placing == 6)
+	await tap(mid(v.hud.tower_cards[7]))
+	v.cam_pos = sim.system.suns[0][0]
+	await wait(0.2)
+	await tap(c)
+	ok("Dyson-Segment entsteht an der Sonne", sim.team_units[0].any(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.DYSON and u.seat == 0))
+	await tap(mid(v.hud.tower_cards[0]))
+	v.cam_pos = sim.teams[0].station.pos + sim.teams[0].front * 3000.0 + sim.teams[0].front.orthogonal() * 700.0
+	await wait(0.2)
+	await tap(c)
+	ok("Geschütz steht weit draußen", sim.team_units[0].any(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.GUN and u.pos.distance_to(sim.teams[0].station.pos) > 2500.0))
+	for u: Unit in sim.team_units[0]:
+		if u.def.role == ShipDef.Role.TOWER:
+			u.building = minf(u.building, 0.1)
+			u.shield = u.shield_max
+	await wait(0.8)
+	ok("Der Wall steht", (w as Siege).walls.size() >= had - 1)
+	await tap(btn(v.hud, "Schiffe"))
 	w.wait = 0.5
 	v.speed = 2.0
 	await wait(3.0)
 	ok("Erste Welle ist da", w.wave == 1 and not sim.warships(1).is_empty() and w.wait > 30.0)
-	var cp: ControlPoint = sim.points[0]
-	sim.grant_all(0)
-	cp.owner = Swarm.TEAM
-	cp.eaten = 0.999
-	await wait(1.5)
-	ok("Ein befallener Planet wird gefressen", cp.dead and w.eaten == 1)
-	sim.grant_all(0)
-	await wait(0.4)
-	ok("Tote Planeten gehören niemandem mehr", cp.owner < 0 and w.eaten == 1)
+	(w as Siege).life = 0.5
+	(w as Siege).warnings = 2
+	v.cam_pos = Siege.world(sim)
+	await wait(0.5)
+	ok("Angefressene Heimatwelt wird angezeigt", (w as Siege).life > 0.5 and v._worlds[0].sick)
 	await tap(mid(v.hud.cheat_btn))
 	var n := sim.warships(1).size()
 	await tap(mid(v.hud.cheats.tiles["Gegner rufen"]))
@@ -256,6 +284,7 @@ func _siege() -> void:
 	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
 	await wait(0.2)
 	var at := sim.time
+	var left: float = sim.swarm.life
 	main.queue_free()
 	await wait(0.1)
 	main = load("res://scenes/main.tscn").instantiate()
@@ -263,19 +292,21 @@ func _siege() -> void:
 	await wait(0.4)
 	v = main.battle
 	sim = v.sim
-	ok("Neustart landet in der Verteidigung", sim.swarm != null and sim.swarm.wave == 1 and sim.swarm.eaten == 1 and absf(sim.time - at) < 0.01)
+	ok("Neustart landet in der Verteidigung", sim.swarm is Siege and sim.swarm.wave == 1 and is_equal_approx(sim.swarm.life, left) and absf(sim.time - at) < 0.01)
+	await wait(0.4)
+	ok("Wall und Bauplätze sind noch da", (sim.swarm as Siege).walls.size() >= had - 1 and sim.teams[0].towers.size() == 8)
 	await tap(Vector2(400, 520))
 	await wait(0.4)
 	await tap(mid(v.hud.film_btn))
 	await wait(2.0)
 	ok("Kinomodus läuft auch hier", v.cinema.on)
 	await tap(mid(v.cinema._exit))
-	for q in sim.points:
-		if not q.dead and sim.swarm.eaten + sim.swarm.infested(sim) < Swarm.LOST:
-			q.owner = Swarm.TEAM
-			q.eaten = 0.999
+	sim.domes.fill(null)
+	(sim.swarm as Siege).life = 0.00001
+	for u in sim.warships(1).slice(0, 6):
+		sim._place(u, Siege.world(sim), 0.0)
 	await wait(7.0)
-	ok("Sechs Planeten weg: verloren", v.over and main.battle == null or v.over)
+	ok("Heimatwelt leer gefressen: verloren", v.over)
 	await tap(btn(main.screen, "Neue Wahl"))
 	await wait(0.3)
 	ok("Neue Wahl führt zur Verteidigung", main.screen is Menu and (main.screen as Menu).page == "defense")
@@ -283,11 +314,10 @@ func _siege() -> void:
 	await wait(0.5)
 	sim = main.battle.sim
 	v = main.battle
-	ok("Alle Planeten gehören mir", sim.points.all(func(q: ControlPoint) -> bool: return q.owner == 0) and sim.points.size() == 11)
 	sim.swarm.wave = sim.swarm.waves
 	sim.swarm.wait = 0.1
 	await wait(5.5)
-	ok("Letzte Welle weg: gewonnen", v.over and App.record(Menu.siege_key(10), 2).wins == 1)
+	ok("Letzte Welle weg: gewonnen", v.over and App.record(Menu.siege_key(10, 0), 2).wins == 1)
 	await tap(btn(main.screen, "Nochmal"))
 	await wait(0.4)
 	ok("Nochmal startet die Verteidigung neu", main.battle != null and main.battle.sim.swarm != null)

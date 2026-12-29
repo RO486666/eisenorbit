@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tower_dyson"
+title = "Dyson-Sphäre"
+hint = "Fünf Segmente um die Sonne. Jedes bringt Erz und lädt alle Schilde und Wälle schneller, das fünfte schaltet die Sonnenlanze frei."
+sprite = "n_dyson"
+duty = 5
+cost = 1600
+build_time = 28.0
+hull = 5200.0
+shield = 2400.0
+turn = 0.0
+length = 300.0
+radius = 210.0
+beam = 150.0
+sight = 900.0
+role = 3
+tier = 2
+speed = 0.0
+row = 4
+supply = 0

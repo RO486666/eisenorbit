@@ -67,3 +67,7 @@ v_titan
 s_pod
 s_spore
 n_builder
+n_pylon
+n_dyson
+n_outpost
+n_freighter

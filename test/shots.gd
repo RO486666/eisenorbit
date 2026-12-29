@@ -208,6 +208,42 @@ func _process(_d: float) -> void:
 						if s > best:
 							best = s
 							v.cam_pos = u.pos
+			"home":   # Heimatverteidigung. Zahl: Sekunden * 10 + 0 Wall, 1 Übersicht, 2 Heimatwelt, 3 Dyson-Sphäre, 4 Wall ziehen, 5 Ausbau, 6 Anlagen, 7 angefressen
+				var mode := int(num) % 10
+				main.start_battle(Siege.setting(0, 1, 10, 300.0, false, 3))
+				v = main.battle
+				v.hud._tip_wait = 999.0
+				var sg := v.sim.swarm as Siege
+				var man = preload("res://test/keeper.gd").new(v.sim, 0, 1, 1, 5)
+				v.sim.teams[0].income_factor = 2.0
+				man.prepare()
+				while v.sim.time < int(num) / 10.0 and v.sim.winner < 0:
+					man.step(BattleSim.STEP)
+					v.sim.step()
+					v.sim.events.clear()
+					v.sim.fallen.clear()
+				v._paint_worlds()
+				v.zoom = 0.62
+				v.cam_pos = Siege.world(v.sim) + Vector2.from_angle(sg.side) * 1650.0
+				match mode:
+					1: v.overview()
+					2, 7:
+						v.zoom = 0.45
+						v.cam_pos = Siege.world(v.sim)
+						if mode == 7:
+							sg.life = 0.45
+					3:
+						v.zoom = 0.45
+						v.cam_pos = v.sim.system.suns[0][0]
+					4, 6:
+						v.hud._show_tray(Hud.Tray.TOWERS)
+						v.sim.teams[0].ore = 9000.0
+						if mode == 4:
+							v.hud._tower(6)
+							v._overlay.ghost = 6
+							v._overlay.ghost_from = v.cam_pos + Vector2(-300, 300)
+							v._overlay.ghost_pos = v.cam_pos + Vector2(700, 100)
+					5: v.hud._show_tray(Hud.Tray.UPGRADES)
 			"clean":
 				main.screen.open("purge")
 			"purge":   # Säuberung. Zahl: Sekunden * 10 + 0 Mutterschiff, 1 Übersicht, 2 alte Station, 3 befallener Planet, 4 Brutplanet, 5 Signal, 6 Bauschiff in der Leiste, 7 Spore

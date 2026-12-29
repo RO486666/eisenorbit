@@ -11,7 +11,7 @@ func ok(what: String, yes: bool) -> void:
 
 
 func _ready() -> void:
-	for m in [0, 3, 7, 8, 1, -1, -2]:
+	for m in [0, 3, 7, 8, 1, -1, -2, -3]:
 		var cfg := {"map": Catalog.MAPS[m], "layout": 77 + m, "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
 			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
 		if m == 1:   # vier Mannschaften in zwei Bündnissen
@@ -21,7 +21,7 @@ func _ready() -> void:
 			cfg.fleets = cfg.fleets + cfg.fleets
 			cfg.mods = cfg.mods + cfg.mods
 		if m < 0:   # Verteidigung gegen den Schwarm, mitten in der dritten Welle
-			cfg = Swarm.config(0, 1, 2, 20, 30.0) if m == -1 else Purge.setting(0, 1, 1, 2)
+			cfg = Swarm.config(0, 1, 2, 20, 30.0) if m == -1 else (Purge.setting(0, 1, 1, 2) if m == -2 else Siege.setting(0, 1, 20, 150.0, false, 3))
 		seed(m + 3)   # die Gegner würfeln, der Test soll immer gleich laufen
 		var sim := BattleSim.new()
 		sim.setup(cfg)
@@ -30,12 +30,20 @@ func _ready() -> void:
 			ais.resize(1)
 		for t in range(2, sim.teams.size()):
 			ais.append(AiCommander.new(sim, t, t, 2, t + 1))
+		if m == -3:   # Heimatverteidigung mit Wällen und einem Stück Dyson-Sphäre
+			ais = [preload("res://test/keeper.gd").new(sim, 0, 1, 2, 1)]
+			ais[0].prepare()
+			sim.teams[0].ore = 9000.0
 		while sim.time < 200.0 and sim.winner < 0:
 			for a in ais:
 				a.step(BattleSim.STEP)
 			sim.step()
 			sim.events.clear()
 			sim.fallen.clear()
+			if m == -3 and sim.time > 175.0:   # Der Ersatzspieler gehört nicht zum Spiel, ab hier führt die normale KI.
+				ok("Wälle stehen", sim.swarm.walls.size() > 1)
+				ais = [AiCommander.new(sim, 0, 0, 2, 1)]
+				break
 			if m == -1 and sim.swarm.wave == 3 and sim.swarm.eggs.size() > 0:   # Asteroiden sind unterwegs
 				break
 		if m == -1:

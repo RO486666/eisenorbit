@@ -52,6 +52,9 @@ const SWARM_SHIPS: Array[ShipDef] = [
 ]
 const DRONE: ShipDef = preload("res://data/ships/drone.tres")
 const BUILDER: ShipDef = preload("res://data/ships/builder.tres")
+## Nur in der Heimatverteidigung: Ionenwall und Dyson-Sphäre, dazu ein Kommando, das bis 999 geht.
+const WORKS: Array[ShipDef] = [preload("res://data/ships/tower_wall.tres"), preload("res://data/ships/tower_dyson.tres")]
+const COMMAND_LONG: UpgradeDef = preload("res://data/upgrades/command_long.tres")
 const STATION: ShipDef = preload("res://data/ships/station.tres")
 
 ## Alle Baupläne einer Fraktion mit eingerechneten Vor- und Nachteilen.
@@ -59,6 +62,7 @@ class Fleet:
 	var faction: FactionDef
 	var ships: Array[ShipDef] = []
 	var towers: Array[ShipDef] = []
+	var works: Array[ShipDef] = []   ## Anlagen der Heimatverteidigung
 	var drone: ShipDef
 	var builder: ShipDef       ## Bauschiff, nur in der Säuberung
 	var station: ShipDef
@@ -89,6 +93,8 @@ static func fleet(f: int) -> Fleet:
 			d.wing.modules = [] as Array[ModuleDef]
 	for d in TOWERS:
 		out.towers.append(_tuned(d, fd))
+	for d in WORKS:
+		out.works.append(_tuned(d, fd))
 	out.drone = _tuned(DRONE, fd)
 	out.drone.sprite = fd.id.left(1) + "_drone"
 	out.builder = _tuned(BUILDER, fd)
@@ -165,8 +171,10 @@ const FRONTIER: Array[MapDef] = [
 	preload("res://data/maps/neuland_3.tres"),
 ]
 
+const HOMELAND: Array[MapDef] = [preload("res://data/maps/heimat_0.tres"), preload("res://data/maps/heimat_1.tres")]
+
 static func map(id: String) -> MapDef:
-	for m: MapDef in MAPS + FRONTIER:
+	for m: MapDef in MAPS + FRONTIER + HOMELAND:
 		if m.id == id:
 			return m
 	return DEFENSE if id == DEFENSE.id else MAPS[0]

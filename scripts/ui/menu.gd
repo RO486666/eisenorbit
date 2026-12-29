@@ -10,7 +10,7 @@ const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4,
 ## Zusätzliches Flottenlimit, damit neben der Startflotte noch gebaut werden kann.
 const ROOM := [0, 10, 44, 150]
 const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei eingestellt."],
-	["Verteidigung", "Baue eine Basis und halte das System gegen den Mutanten-Schwarm."],
+	["Verteidigung", "Eine Heimatwelt, eine Festung, und von draußen kommt der Schwarm."],
 	["Säuberung", "Erkunde ein fremdes System und befreie es Welt für Welt vom Schwarm."],
 	["Galaxis", "50 Welten, Handel und Krieg mit den Fraktionen."]]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
@@ -325,16 +325,20 @@ func _build_defense() -> void:
 	var h := f.size.y - 3.0 * row - 34.0
 	_flags(Rect2(x, f.position.y, rw, h))
 	var lines := [["Schwierigkeit", "siege", Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title)],
-		["Wellen", "siege_waves", Swarm.WAVES.map(func(n: int) -> String: return str(n) if n > 0 else "Unendlich")],
-		["Zeit zum Aufrüsten", "siege_prep", Swarm.PREP.map(func(t: float) -> String: return "%d Minuten" % (t / 60.0))]]
+		["Wellen", "siege_waves", Swarm.WAVES.map(func(n: int) -> String: return str(n) if n > 0 else "Unendlich")]]
 	_lines(lines, Rect2(x, f.position.y + h, rw, row))
+	var half := (rw - 14.0) * 0.5   # die letzte Zeile teilen sich zwei
+	_lines([["Angriff", "siege_side", ["Eine Seite", "Alle Seiten"]]], Rect2(x, f.position.y + h + 2.0 * row, half, row))
+	_lines([["Zeit zum Aufrüsten", "siege_prep", Swarm.PREP.map(func(t: float) -> String: return "%d Min." % (t / 60.0))]], Rect2(x + half + 14.0, f.position.y + h + 2.0 * row, half, row))
 	var lv := clampi(App.settings.siege, 0, 3)
+	var side := clampi(App.settings.siege_side, 0, 1)
+	var top_n := int(App.settings.home_top[lv + 4 * side])
 	var many: int = Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)]
 	var say := "Noch nicht gehalten"
 	if many == 0:
-		say = "Rekord: Welle %d" % App.settings.siege_top[lv] if int(App.settings.siege_top[lv]) > 0 else "Noch kein Rekord"
+		say = "Rekord: Welle %d" % top_n if top_n > 0 else "Noch kein Rekord"
 	else:
-		var rec := App.record(siege_key(many), lv)
+		var rec := App.record(siege_key(many, side), lv)
 		if rec.get("wins", 0) > 0:
 			say = "Schon %d Mal gehalten, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)]
 	labels.append([say, Vector2(x + 4, f.end.y + 2)])
@@ -399,12 +403,12 @@ static func again(cfg: Dictionary) -> Dictionary:
 
 
 static func defense_config() -> Dictionary:
-	return Swarm.config(clampi(App.settings.faction, 0, 2), clampi(App.settings.siege, 0, 3), -1, Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)], Swarm.PREP[clampi(App.settings.siege_prep, 0, 2)])
+	return Siege.setting(clampi(App.settings.faction, 0, 2), clampi(App.settings.siege, 0, 3), Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)], Swarm.PREP[clampi(App.settings.siege_prep, 0, 2)], App.settings.siege_side == 1)
 
 
-## Bestzeiten der Verteidigung gelten je Zahl der Wellen.
-static func siege_key(waves: int) -> String:
-	return "%s~%d" % [Catalog.DEFENSE.id, waves]
+## Bestzeiten der Verteidigung gelten je Zahl der Wellen und Richtung.
+static func siege_key(waves: int, side: int) -> String:
+	return "%s~%d" % [Catalog.HOMELAND[side].id, waves]
 
 
 ## Kachel einer Fraktion: ihre Flotte, darunter der Name.
@@ -427,8 +431,8 @@ func _paint_swarm(b: UiButton, r: Rect2, _down: bool) -> void:
 	var inner := r.grow(-3)
 	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.03, 0.06, 0.10), Color(0.16, 0.20, 0.03), Color(0.02, 0.03, 0.01), Color(0.02, 0.03, 0.01), Color(0.01, 0.015, 0.03)]))
 	Kit.icon(b, Atlas.GLOW, Vector2(r.size.x * 0.72, r.size.y * 0.30), r.size.y * 1.1, Color(0.45, 0.75, 0.05, 0.22))
-	Kit.text(b, Catalog.DEFENSE.title.to_upper(), Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
-	Kit.paragraph(b, "Das ganze System gehört dir. Halte es gegen den Schwarm: Er kommt von allen Seiten und frisst Planeten leer. Sind %d weg oder fällt deine Werft, ist es verloren." % Swarm.LOST, Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
+	Kit.text(b, "DEINE HEIMATWELT", Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+	Kit.paragraph(b, "Bau überall, zieh Ionenwälle und leg eine Dyson-Sphäre um die Sonne. Der Schwarm kommt aus der Tiefe des Alls und will deine Welt leer fressen.", Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
 
 
 ## Das Mutterschiff auf Erkundung: ein heller Kreis, ringsum Dunkelheit mit ungewissen Zeichen.

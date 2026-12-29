@@ -9,12 +9,15 @@ class Job:
 
 const QUEUE_MAX := 10
 const SUPPLY_HARD_MAX := 260
+const FLAT_MAX := 999
 
 var side := 0                    ## Bündnis: Wer dieselbe Zahl hat, kämpft zusammen.
 var alive := true                ## Die Werft steht noch.
 var front := Vector2.RIGHT       ## Blickrichtung der Werft
 var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
+var towers: Array[ShipDef] = []  ## Anlagen, die sie bauen kann
+var flat := false                ## Jedes Schiff zählt 1, und das Limit geht bis 999.
 var sectors := 1                 ## mit der Werft verbundene Planeten, samt Heimatwelt
 var held := 1                    ## alle eigenen Planeten
 var rank := 1                    ## höchster je erreichter Rang, bestimmt baubare Schiffe
@@ -78,9 +81,16 @@ func hull_factor() -> float:
 func speed_factor() -> float:
 	return 1.0 + 0.08 * (levels[Catalog.Up.ENGINES] - 1)
 
+## Platz, den ein Bauauftrag im Flottenlimit braucht.
+func room(d: ShipDef) -> int:
+	return mini(1, d.supply) if flat else d.supply
+
+func plan(i: int) -> UpgradeDef:
+	return Catalog.COMMAND_LONG if flat and i == Catalog.Up.COMMAND else Catalog.UPGRADES[i]
+
 ## Was für den nächsten Schritt dieses Ausbaus fehlt. Leer: nichts.
 func upgrade_lock(i: int) -> String:
-	var d := Catalog.UPGRADES[i]
+	var d := plan(i)
 	var n := levels[i] - 1
 	if n < d.ranks.size() and rank < d.ranks[n]:
 		return "Rang %d" % d.ranks[n]
@@ -98,5 +108,5 @@ func drones_max() -> int:
 	return 3 + levels[Catalog.Up.MINING]
 
 func upgrade_cost(i: int) -> int:
-	var d := Catalog.UPGRADES[i]
+	var d := plan(i)
 	return d.costs[levels[i] - 1] if levels[i] < d.max_level() else 0

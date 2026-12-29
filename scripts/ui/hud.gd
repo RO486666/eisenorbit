@@ -100,6 +100,17 @@ const SIEGE_TIPS: Array[String] = [
 	"Jede zehnte Welle führt eine Brutmutter an. Heb dir dafür deine größten Schiffe auf.",
 ]
 
+const HOME_TIPS: Array[String] = [
+	"Das ist deine Heimatwelt. Frisst der Schwarm sie leer oder fällt deine Werft, ist alles verloren.",
+	"Du darfst überall bauen, auch weit draußen. Fang mit Bergwerken an, dann hast du bald genug Erz für eine richtige Festung.",
+	"Ionenwall: unter „Anlagen“ antippen und mit dem Finger eine Linie ziehen. Kein Tier kommt durch, deine Schiffe schon.",
+	"Stell Geschütze hinter die Wälle. Der Schwarm staut sich davor und nagt an den Pfeilern, das ist deine Zeit zum Schießen.",
+	"Um die Sonne kannst du eine Dyson-Sphäre bauen. Jedes Segment bringt Erz und lädt Schilde und Wälle schneller, das fünfte schaltet die Sonnenlanze frei.",
+	"Hier zählt jedes Schiff nur 1, auch das größte. Mit dem Ausbau „Kommando“ geht das Flottenlimit bis 999.",
+	"Jede dritte Welle steckt in Asteroiden, und über einen Wall kommen auch die nicht hinweg.",
+	"Ein Schildgenerator an der Heimatwelt hält die Fresser fern, bis er zerstört ist.",
+]
+
 const PURGE_TIPS: Array[String] = [
 	"Niemand weiß, was in diesem System ist. Schick Korvetten los und such eine alte Station, aber pass auf dein Mutterschiff auf.",
 	"Hast du eine alte Station gefunden, schick deine Bauschiffe hin. Mehrere zusammen sind schneller. Kommt ein Gegner zu nah, warten sie.",
@@ -170,10 +181,10 @@ func _ready() -> void:
 		(specials if extra else cards).append(b)
 		if i == Catalog.SHIPS.size():
 			specials.push_front(specials.pop_back())
-	for i in Catalog.TOWERS.size():
+	for i in view.sim.teams[0].towers.size():
 		var b := _add(UiButton.new("", -1, _tower.bind(i)), _paint_tower.bind(i), false)
 		b.held.connect(func() -> void:
-			info_ship = view.sim.teams[0].fleet.towers[i]
+			info_ship = view.sim.teams[0].towers[i]
 			info_unit = null
 			info_t = 6.0
 			info.queue_redraw())
@@ -388,7 +399,7 @@ func _process(dt: float) -> void:
 	if App.settings.tips and view.running and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
-			var own: Array[String] = PURGE_TIPS if view.sim.swarm is Purge else SIEGE_TIPS
+			var own: Array[String] = PURGE_TIPS if view.sim.swarm is Purge else (HOME_TIPS if view.sim.swarm is Siege else SIEGE_TIPS)
 			if view.sim.swarm != null and _siege < own.size():
 				toast(own[_siege], Kit.TEXT, 7.0)
 				_siege += 1
@@ -581,7 +592,7 @@ func _pick_held(i: int) -> void:
 
 func _tower(i: int) -> void:
 	view.drop_selection()
-	var d := view.sim.teams[0].fleet.towers[i]
+	var d := view.sim.teams[0].towers[i]
 	if view.placing == i:
 		view.placing = -1
 	elif view.sim.teams[0].ore < d.cost:
@@ -590,8 +601,23 @@ func _tower(i: int) -> void:
 	else:
 		view.aim_warp(PackedInt32Array())
 		view.placing = i
-		toast("%s %s" % [d.hint, "Lege sie auf den Weg des Gegners." if d.duty == ShipDef.Duty.MINES else "Tippe in ein grünes Gebiet."], Kit.GREEN, 6.0)
+		toast("%s %s" % [d.hint, "Lege sie auf den Weg des Gegners." if d.duty == ShipDef.Duty.MINES else _place_hint(d)], Kit.GREEN, 6.0)
 	refresh()
+
+
+func _place_hint(d: ShipDef) -> String:
+	if not view.sim.teams[0].flat:
+		return "Tippe in ein grünes Gebiet."
+	match d.duty:
+		ShipDef.Duty.WALL:
+			return ""
+		ShipDef.Duty.DYSON:
+			return "Tippe auf die Sonne."
+		ShipDef.Duty.DIG:
+			return "Tippe auf einen grünen Erzbrocken."
+		ShipDef.Duty.SHIELD:
+			return "Tippe neben einen Planeten."
+	return "Tippe irgendwohin."
 
 
 ## Erklärt, was für den nächsten Rang fehlt.
@@ -606,6 +632,9 @@ func _rank_info() -> void:
 		if d.rank == ts.rank + 1 and d.lab == 0:
 			fresh.append(d.title)
 	var need := sim.map.need(ts.rank + 1)
+	if ts.flat:
+		toast("Rang %d. Neue Schiffe kommen mit der Zeit dazu, eigene Planeten machen es schneller." % ts.rank, Kit.GOLD, 5.0)
+		return
 	var how := "Halte %d verbundene Planeten, du hast %d." % [need, ts.sectors] if ts.sectors < need else "Läuft, halte deine Planeten."
 	toast("Rang %d bringt %s. %s" % [ts.rank + 1, " und ".join(fresh), how], Kit.GOLD, 6.0)
 
@@ -1153,6 +1182,7 @@ func _draw_siege(w: Swarm) -> void:
 			Kit.meter(res, Rect2(BAR_W - 118, r.position.y + 15, 104, 6), job[2], Kit.GOLD)
 		return
 	var hot := w.over() or w.wait < 12.0
+	var home := w as Siege
 	Kit.glass(res, r, Kit.RED if hot else Kit.TEAM[Swarm.TEAM])
 	var y := r.position.y + 24.0
 	var acid: Color = Kit.TEAM[Swarm.TEAM]
@@ -1161,6 +1191,12 @@ func _draw_siege(w: Swarm) -> void:
 	var next := "Letzte Welle, halte durch!" if w.over() else ("%s in %s" % ["Asteroiden" if w.storm and w.warned() else ("der Schwarm kommt" if w.wave == 0 else "nächste"), Kit.clock(ceilf(w.wait))])
 	Kit.text(res, next, Vector2(122, y), 17, Kit.RED if hot and fmod(view.clock, 0.8) < 0.5 else Kit.TEXT)
 	# Ein Planet je erlaubtem Verlust: heil, gerade befallen oder gefressen
+	if home != null:
+		var pain := home.gnawed and fmod(view.clock, 0.6) < 0.3
+		Kit.icon(res, Atlas.IC_PLANET, Vector2(BAR_W - 150, r.position.y + 17), 21, Kit.RED if pain else Kit.ICE)
+		Kit.meter(res, Rect2(BAR_W - 134, r.position.y + 14, 70, 6), home.life, Kit.RED if pain else Kit.health(home.life))
+		Kit.text(res, "%d %%" % ceili(home.life * 100.0), Vector2(BAR_W - 14, y), 17, Kit.RED if pain else Kit.TEXT, 2, Kit.BOLD)
+		return
 	var sick := w.infested(view.sim)
 	for i in Swarm.LOST:
 		var c := Vector2(BAR_W - 20 - (Swarm.LOST - 1 - i) * 23.0, r.position.y + 17.0)
@@ -1261,14 +1297,22 @@ func _paint_special(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 
 func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var ts := view.sim.teams[0]
-	var d := ts.fleet.towers[i]
+	var d := ts.towers[i]
 	var ok := ts.ore >= d.cost
 	var on := view.placing == i
 	Kit.key(b, r, down, on, Kit.AMBER if on else Kit.ICE, not ok)
 	Portraits.draw(b, d.sprite, Vector2(37, 51), 62, 56, Color.WHITE if ok else Color(0.6, 0.67, 0.74, 0.7))
 	Kit.text(b, _short(d.title, r.size.x, 16, 14.0, Kit.BOLD), Vector2(10, 19), 16, Kit.TEXT if ok else Color(Kit.TEXT, 0.7), 0, Kit.BOLD)
-	Kit.text(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten", "Falle", "+4 Erz/s"][i], Vector2(72, 42), 14, Kit.DIM)
+	Kit.text(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten" if not ts.flat else "schirmt ab", "Falle", "+4 Erz/s", "Linie ziehen", "%d von %d" % [_panels(), Siege.PANELS]][i], Vector2(72, 42), 14, Kit.DIM)
 	Kit.price(b, Vector2(r.size.x - 12, r.size.y - 9), d.cost, 18, ok)
+
+
+## Segmente der Dyson-Sphäre, fertig oder im Bau.
+func _panels() -> int:
+	var n := 0
+	for u: Unit in view.sim.team_units[0]:
+		n += 1 if u.def.duty == ShipDef.Duty.DYSON else 0
+	return n
 
 
 ## Eroberte Planeten und Fortschritt zum nächsten Rang.
@@ -1284,12 +1328,19 @@ func _draw_rank() -> void:
 		return
 	var need := sim.map.need(ts.rank + 1)
 	var going := ts.sectors >= need
-	Kit.text(rank_box, "%d/%d" % [ts.sectors, need], Vector2(42, 30), 22, Kit.GREEN if going else Kit.TEXT, 0, Kit.BOLD)
+	Kit.text(rank_box, "%d/%d" % [ts.sectors, need] if not ts.flat else str(ts.sectors), Vector2(42, 30), 22, Kit.GREEN if going else Kit.TEXT, 0, Kit.BOLD)
 	Kit.text(rank_box, "Rang %d" % ts.rank, Vector2(x, 20), 16, Kit.GOLD, 0, Kit.BOLD)
 	var w := rank_box.size.x - x - 16
 	if going:
 		Kit.text(rank_box, "%d s" % ceili((BattleSim.RANK_TIME[ts.rank] - ts.rank_t) / (1.0 + 0.12 * (ts.sectors - need))), Vector2(rank_box.size.x - 16, 20), 14, Kit.GREEN, 2)
 	Kit.meter(rank_box, Rect2(x, 28, w, 5), ts.rank_t / BattleSim.RANK_TIME[ts.rank], Kit.GREEN if going else Kit.GOLD)
+
+
+## Schreibt eine Zeile so klein, dass sie in die Breite passt.
+func _fit(on: CanvasItem, s: String, p: Vector2, fs: int, w: float, col: Color, font := Kit.FONT) -> void:
+	while fs > 11 and Kit.text_w(s, fs, font) > w:
+		fs -= 1
+	Kit.text(on, _short(s, w, fs, 0.0, font), p, fs, col, 0, font)
 
 
 func _short(s: String, w: float, fs := 11, pad := 14.0, font := Kit.FONT) -> String:
@@ -1323,7 +1374,7 @@ func _paint_tab(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 		if view.sim.can_upgrade(0, u):
 			ok += 1
 		if ts.up_left[u] > 0:
-			run = maxf(run, 1.0 - ts.up_left[u] / Catalog.UPGRADES[u].times[ts.levels[u] - 1])
+			run = maxf(run, 1.0 - ts.up_left[u] / ts.plan(u).times[ts.levels[u] - 1])
 	if run > 0.0:
 		Kit.meter(b, Rect2(9, r.size.y - 7, r.size.x - 26, 3), run, Kit.GREEN)
 	if ok > 0:
@@ -1355,17 +1406,20 @@ func _paint_pick(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 
 
 func _paint_upgrade(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var d := Catalog.UPGRADES[i]
 	var ts := view.sim.teams[0]
+	var d := ts.plan(i)
 	var c := ts.upgrade_cost(i)
 	var ok := view.sim.can_upgrade(0, i)
 	var run := ts.up_left[i] > 0.0
 	Kit.key(b, r, down, run, Kit.GREEN if run else Kit.ICE, not ok and not run)
 	Kit.icon(b, Atlas.NAMES[d.icon], Vector2(22, 21), 25, Kit.ICE if ok or run else Kit.DIM)
-	Kit.text(b, d.title, Vector2(41, 20), 17, Kit.TEXT, 0, Kit.BOLD)
-	for n in d.max_level():
-		b.draw_rect(Rect2(41 + n * 13, 27, 10, 4), Kit.ICE if n < ts.levels[i] else Color(1, 1, 1, 0.16))
-	Kit.paragraph(b, d.effect.replace(" %", "\u00a0%"), Rect2(11, 36, r.size.x - 16, 32), 14)
+	_fit(b, d.title, Vector2(41, 20), 17, r.size.x - 49, Kit.TEXT, Kit.BOLD)
+	if d.max_level() > 8:   # zu viele Stufen für einzelne Striche
+		Kit.meter(b, Rect2(41, 27, r.size.x - 55, 4), (ts.levels[i] - 1.0) / (d.max_level() - 1.0), Kit.ICE)
+	else:
+		for n in d.max_level():
+			b.draw_rect(Rect2(41 + n * 13, 27, 10, 4), Kit.ICE if n < ts.levels[i] else Color(1, 1, 1, 0.16))
+	_fit(b, d.effect, Vector2(11, 49), 14, r.size.x - 20, Kit.DIM)
 	if run:
 		Kit.meter(b, Rect2(11, r.size.y - 13, r.size.x - 30, 5), 1.0 - ts.up_left[i] / d.times[ts.levels[i] - 1], Kit.GREEN)
 	elif c > 0 and ts.upgrade_lock(i) != "":
@@ -1522,6 +1576,9 @@ func _draw_mini_map() -> void:
 	for s: Array in sim.system.suns:
 		mini_map.draw_circle(o + s[0] * k, s[1] * k + 3.0, Color(fire[1], 0.35))
 		mini_map.draw_circle(o + s[0] * k, s[1] * k, fire[1] if sim.map.sun != "loch" else Color.BLACK)
+	if sim.map.lone > 0:
+		mini_map.draw_circle(o + Siege.world(sim) * k, 6.0, Color(Kit.TEAM[0], 0.35))
+		mini_map.draw_circle(o + Siege.world(sim) * k, 4.0, Kit.TEAM[0].lightened(0.3))
 	for cp in sim.points:
 		var own := sim.fog.owner(sim, cp.cell)
 		if own == Fog.UNKNOWN:
@@ -1557,6 +1614,9 @@ func _draw_mini() -> void:
 	mini.draw_rect(Rect2(o + v.position * k, v.size * k).intersection(r.grow(-3)), Color(1, 1, 1, 0.7), false, 1.5)
 	if App.settings.fps:
 		Kit.text(mini, "%d FPS" % Engine.get_frames_per_second() + ("" if App.lite == 0 else "  Sparstufe %d" % App.lite), Vector2(8, r.size.y - 7), 13, Kit.DIM)
+	if sim.swarm is Siege:
+		for w: Array in sim.swarm.walls:
+			mini.draw_line(o + w[2] * k, o + w[3] * k, Kit.WARP[0], 1.6, true)
 	if sim.swarm is Purge:
 		for f: Array in sim.swarm.finds:
 			if f[2] == 1:
@@ -1610,7 +1670,7 @@ func _draw_info() -> void:
 		for i in 3:
 			if v[i] >= 1.0:
 				good.append(["kleine", "mittlere", "große"][i])
-	Kit.text(info, "Stark gegen: %s   Reichweite %d%s" % [", ".join(good) if good else "nichts", d.reach(), "   Limit %d" % d.supply if d.supply > 0 else ""], Vector2(18, 140), 16, Kit.DIM)
+	Kit.text(info, "Stark gegen: %s   Reichweite %d%s" % [", ".join(good) if good else "nichts", d.reach(), "   Limit %d" % view.sim.teams[0].room(d) if d.supply > 0 else ""], Vector2(18, 140), 16, Kit.DIM)
 
 
 func _info_icon(on: Control) -> void:

@@ -17,6 +17,8 @@ static func ellipse(axes: Vector2) -> PackedVector2Array:
 
 
 static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bool, cols: Array[Color] = Kit.TEAM) -> void:
+	if sim.map.lone > 0:   # Hier gibt es keine Gebiete, gebaut wird überall.
+		return
 	var sys := sim.system
 	var shapes := sys.shapes
 	on.draw_set_transform(o, 0.0, Vector2(k, k))

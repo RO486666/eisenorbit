@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "heimat_1"
+title = "Heimatwelt, umzingelt"
+size_name = "Riesig"
+about = "Eine Heimatwelt am Rand des bekannten Raums."
+field_seed = 3
+lone = 2
+rings = PackedInt32Array(3)
+extent = Vector2(14600, 11000)
+sun = "gelb"
+sun_size = 400.0
+ore_fields = 16
+ore_amount = 3600
+nebulas = 3
+belts = 3

@@ -33,7 +33,13 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 
 ## Verteidigung
 
-Singleplayer, „Verteidigung“: Dem Spieler gehört das ganze System Kelvara. Nach 3, 5 oder 10 Minuten Vorbereitung bricht der Mutanten-Schwarm herein, in 10, 20, 30 oder endlos vielen Wellen. Er kommt von überall am Rand, angekündigt erst 25 Sekunden vorher. Jede dritte Welle steckt in Asteroiden, die von einer Seite auf die Planeten zufliegen: rechtzeitig abgeschossen, überlebt nur ein Drittel der Brut. Jede zehnte Welle führt eine Brutmutter an. Befallene Planeten frisst der Schwarm leer, sind sechs weg oder fällt die Werft, ist es verloren. Regeln in `scripts/sim/swarm.gd`.
+Singleplayer, „Verteidigung“, das Hauptspiel: ein Heimatplanet auf einer riesigen, leeren Karte mit höchstens drei weiteren Welten, bei jedem Start neu gewürfelt. Nach 3, 5 oder 10 Minuten Vorbereitung kommt der Mutanten-Schwarm in 10, 20, 30 oder endlos vielen Wellen von einer Seite, auf Wunsch von allen Seiten. Seine Welt liegt Lichtjahre entfernt und schießt Asteroiden voller Brut herüber. Verloren ist es, wenn die Heimatwelt aufgefressen ist oder die Werft fällt.
+
+- Anlagen darf man überall bauen. **Ionenwälle** spannen sich zwischen zwei Pfeilern (den Weg mit dem Finger ziehen), halten Tiere auf, verbrennen sie und fangen Schüsse ab, bis der Pfeiler überlastet ist.
+- Die **Dyson-Sphäre** entsteht aus fünf Segmenten um die Sonne. Jedes bringt Erz, das vollständige Bauwerk feuert die Sonnenlanze.
+- Das Flottenlimit gilt nur hier je Schiff und lässt sich bis 999 ausbauen (`TeamState.flat`).
+
+Regeln in `scripts/sim/siege.gd`, Karten `data/maps/heimat_*.tres`. `scripts/sim/swarm.gd` ist die Grundlage (Wellen, Verhalten der Tiere) und trägt noch Spielstände der alten Fassung mit vielen Planeten.
 
 ## Säuberung
 
@@ -166,6 +172,7 @@ godot --headless --path . -s test/modules.gd               # Schiffsmodule
 godot --headless --path . -s test/teams.gd                 # Karten für drei und vier Mannschaften, mit „-- 0,0,1,1 3“ ein Gefecht
 godot --headless --path . -s test/fog.gd                   # Kampfnebel
 godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung
+godot --headless --path . -s test/siege.gd -- 1 1 0 1 10 300   # Heimatverteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung, 1 = alle Seiten
 godot --headless --path . -s test/purge.gd -- 1 1 1 0 1   # Säuberung durchspielen: Stufe, Größe, Können, Fraktion, Startwert
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen

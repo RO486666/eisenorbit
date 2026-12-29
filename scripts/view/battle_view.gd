@@ -13,7 +13,7 @@ const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
 const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
 const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
-const LOOK := 6                ## hochzählen, wenn sich die Nummern der Modelle ändern
+const LOOK := 7                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -61,19 +61,21 @@ var _ground := SpriteBatch.new(900)
 var _rocks := HullBatch.new(900)
 var _clouds := SpriteBatch.new(120)
 var _glow := SpriteBatch.new(1600, true)
-var _ships := HullBatch.new(1000)
+var _ships := HullBatch.new(1500)
 var _veil := SpriteBatch.new(80)
 var _smoke := FxPool.new(420, false)
 var _fire := FxPool.new(260, false, true)
 var _shots := SpriteBatch.new(1100, true)
 var _sparks := FxPool.new(1200)
-var _bars := SpriteBatch.new(640)
+var _bars := SpriteBatch.new(1200)
 var _overlay := WorldOverlay.new()
 var _beams: Array = []          ## [von, nach, Rest, Team]
 var _streaks: Array = []        ## Lichtspuren von Sprüngen [Mitte, Drehung, Länge, Breite, Rest, Dauer, Team]
 var _later: Array = []          ## verzögerte Folgeexplosionen [Zeit, Ort, Größe, Team]
 var look := LOOK                 ## Fassung der Bilder, gehört zum gespeicherten Stand
 var _blasts: Array = []         ## Explosionen, die Licht werfen [Ort, Reichweite, Kraft, Rest, Dauer]
+var _zaps := {}                 ## Wall (Nummern der Pfeiler) -> wann zuletzt ein Tier hineingeflogen ist
+var _lance_t := -1.0
 var _shake := 0.0
 var _ids := {}                  ## Bauplan -> Bildnummer
 var _stones: Array = []         ## Haufen von Asteroiden [Mitte, Umkreis, [[Ort, Drehung, Größe, Bild], ...]]
@@ -115,7 +117,7 @@ func _ready() -> void:
 		ais.assign(frozen.ais)
 	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1)
 	for ts in sim.teams:
-		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder]:
+		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + ts.fleet.works + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder]:
 			if d == null:
 				continue
 			_ids[d] = HullBatch.model(d.sprite)
@@ -169,8 +171,8 @@ func _ready() -> void:
 	add_child(_cam)
 	_cam.make_current()
 	_cam.ignore_rotation = false
-	zoom = 0.62
-	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
+	zoom = 0.62 if sim.map.lone == 0 else 0.40
+	cam_pos = sim.teams[0].station.pos + (Vector2(420, 0) if sim.map.lone == 0 else sim.teams[0].front * 300.0)
 	if frozen.is_empty():
 		sim.teams[0].auto = App.settings.auto_jump
 		for id: String in App.settings.manual:
@@ -255,11 +257,14 @@ func _raise_worlds() -> void:
 			look = sim.teams[t].fleet.faction.home_look
 			var out := -sim.teams[t].front
 			at += out * 350.0 + Vector2(0, 80.0 * signf(out.x))
+			if sim.map.lone > 0:   # die Heimatwelt, um die es geht
+				at = Siege.world(sim)
+				r = Siege.PLANET
 		var g := Globe.planet(look, r, at, sun, kind, c * 7 + sim.layout)
 		_worlds.append(g)
 		_sky.add_child(g)
 		var dome: Dome = null
-		if sim.cells[c] != null:
+		if sim.cells[c] != null or sim.map.lone > 0:
 			dome = Dome.over(at, sim.dome_radius(c))
 			_dome_layer.add_child(dome)
 		_domes.append(dome)
@@ -319,6 +324,7 @@ func _process(dt: float) -> void:
 	if running and _end_wait <= 0.0:
 		_slow = move_toward(_slow, cinema.time_scale if cinema.on else (0.4 if App.settings.slow and input.aiming() else 1.0), dt * 3.5)
 		acc = minf(acc + dt * speed * _warm * _slow, 0.15)
+		var began := Time.get_ticks_usec()
 		while acc >= BattleSim.STEP:
 			acc -= BattleSim.STEP
 			if not sim.teams[0].cheats.has("ruhe"):
@@ -328,6 +334,9 @@ func _process(dt: float) -> void:
 			_consume()
 			if sim.winner >= 0:
 				_station_falls()
+				break
+			if Time.get_ticks_usec() - began > 26000:   # riesige Schlacht: lieber etwas langsamer als ruckelig
+				acc = fmod(acc, BattleSim.STEP)
 				break
 	if _end_wait > 0.0:
 		_end_wait -= dt
@@ -478,6 +487,8 @@ func _aim_camera(vs: Vector2, dt: float, roll := 0.0) -> void:
 		for cp in sim.points:
 			if (cp.eaten > 0.0 or _worlds[cp.cell].sick) and _worlds[cp.cell].visible:
 				_worlds[cp.cell].gnaw(cp.eaten, sky_time)
+		if sim.swarm is Siege and _worlds[0].visible and (sim.swarm.life < 0.995 or _worlds[0].sick):
+			_worlds[0].gnaw((1.0 - sim.swarm.life) * 0.95 if sim.swarm.life < 0.995 else 0.0, sky_time)
 		if sim.swarm is Purge and not sim.swarm.dead_heart and _worlds[sim.swarm.heart].visible:
 			_worlds[sim.swarm.heart].gnaw(0.75, sky_time)
 
@@ -712,7 +723,7 @@ func _consume() -> void:
 				_boom(p, 260, int(a))
 				_sparks.emit(Atlas.CORE, p, 0, 520, Color(1, 0.8, 0.5), 0.7, FxPool.Mode.FLASH)
 				_sparks.emit(Atlas.SHOCK, p, 0, 640, Color(1, 0.55, 0.2), 0.9, FxPool.Mode.WAVE)
-				_beams.append([p + Vector2(260, -1500), p, 0.45, 1])
+				_beams.append([p + Vector2(260, -1500), p, 0.45, 1] if clock > _lance_t else [sim.system.suns[0][0], p, 0.6, 0])
 				for k in 26:
 					_sparks.emit(Atlas.BOLT, p, randf() * TAU, 60, Color(1, 0.6, 0.25), randf_range(0.5, 1.1), FxPool.Mode.SPARK, randf_range(120, 330))
 				_shake = maxf(_shake, clampf(_loud(p) * 1.6, 0.0, 1.0))
@@ -735,7 +746,7 @@ func _consume() -> void:
 					for k in 22:
 						_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(randf() * TAU) * randf_range(60, 420), randf() * TAU, randf_range(30, 80), Color(0.6, 0.88, 1.0), randf_range(0.3, 0.9), FxPool.Mode.SPARK, randf_range(60, 220))
 				Sfx.play("boom_m", _loud(p) * 0.7, 1.3)
-				var name := sim.cell_name(sim.cell_at(p))
+				var name := "der Heimatwelt" if sim.map.lone > 0 and sim.cell_at(p) == 0 else sim.cell_name(sim.cell_at(p))
 				if int(a) == 0:
 					hud.alarm(p, "Der Schild von %s ist zusammengebrochen!" % name)
 				elif on:
@@ -761,6 +772,9 @@ func _consume() -> void:
 					Sfx.play("upgrade", 0.7)
 					_sparks.emit(Atlas.RING, p, 0, 640, Kit.CYAN, 1.0, FxPool.Mode.WAVE)
 					hud.toast("%s Stufe %d fertig" % [Catalog.UPGRADES[int(a)].title, int(c)])
+					if sim.teams[0].flat and int(a) == Catalog.Up.COMMAND:
+						sim._count_supply(0)
+						hud.toast("Kommando Stufe %d: Flottenlimit jetzt %d" % [int(c), sim.teams[0].supply_max])
 			E.BUILT:
 				if int(b) == 0:
 					Sfx.play("built", 0.4)
@@ -769,6 +783,30 @@ func _consume() -> void:
 				_wave(p, int(a), int(b))
 			E.EATEN:
 				_devoured(p, int(a), int(b))
+			E.GNAW:
+				hud.alarm(p, "Der Schwarm frisst deine Heimatwelt! Noch %d %%" % ceili(a * 100.0))
+				Sfx.play("roar", 0.5 + 0.4 * _loud(p), 0.9)
+				Sfx.buzz(120 if a < 0.5 else 60)
+			E.WALL:
+				if on:
+					_sparks.emit(Atlas.RING if b > 0.5 else Atlas.SHOCK, p, 0, 420, Kit.WARP[int(a)], 0.7, FxPool.Mode.WAVE)
+				if b < 0.5:
+					hud.alarm(p, "Ein Ionenpfeiler ist leer, der Wall hat eine Lücke!")
+					Sfx.play("boom_m", _loud(p) * 0.6, 1.5)
+			E.ZAP:
+				_zaps[Vector2i(int(a), int(b))] = clock
+				if on and _rich():
+					_sparks.emit(Atlas.CORE, p, 0, 90, Kit.WARP[0], 0.25, FxPool.Mode.FLASH)
+					for k in 3:
+						_sparks.emit(Atlas.BOLT, p, randf() * TAU, randf_range(26, 60), Color(0.65, 0.9, 1.0), randf_range(0.15, 0.4), FxPool.Mode.SPARK, randf_range(60, 190))
+				if randf() < 0.2:
+					Sfx.play("emp", _loud(p) * 0.10, 1.6)
+			E.LANCE:
+				_lance_t = clock + 2.5
+				_beams.append([sim.system.suns[0][0], p, 0.6, 0])
+				_shake = maxf(_shake, 0.5 * _loud(p))
+				Sfx.play("charge", 0.35 + 0.5 * _loud(p), 0.8)
+				hud.toast("Sonnenlanze!", Kit.AMBER, 2.0)
 			E.HATCH:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, a * 3.0, Kit.WARP[Swarm.TEAM], 0.8, FxPool.Mode.WAVE)
@@ -905,6 +943,55 @@ func _draw_ruins(raid: Purge) -> void:
 			_glow.sprite(Atlas.GLOW, f[0], 0, 200.0 + 60.0 * sin(clock * 3.0), Color(Kit.AMBER, 0.30))
 
 
+## Heimatverteidigung: stehende Ionenwälle und das Licht, das die Dyson-Sphäre einfängt.
+func _draw_works(w: Siege, dt: float) -> void:
+	var tone: Color = Kit.WARP[0]
+	var lines := 5 if App.lite == 0 else 3
+	for wall: Array in w.walls:
+		var a: Vector2 = wall[2]
+		var b: Vector2 = wall[3]
+		if wall[0].down or wall[1].down or not _view_rect.grow(300).intersects(Rect2(a, Vector2.ZERO).expand(b).grow(1.0)):
+			continue
+		var d := b - a
+		var far := d.length()
+		var mid := (a + b) * 0.5
+		var turn := d.angle()
+		var low := minf(wall[0].shield / wall[0].shield_max, wall[1].shield / wall[1].shield_max)
+		var hit := clampf(1.0 - (clock - float(_zaps.get(Vector2i(wall[0].id, wall[1].id), -9.0))) * 3.0, 0.0, 1.0)
+		var col := Color(1.0, 0.45, 0.2).lerp(tone, clampf(low * 2.5, 0.0, 1.0)).lerp(Color.WHITE, hit * 0.5)
+		if low < 0.3 and fmod(clock * 9.0 + wall[0].id, 1.0) < 0.35:   # kurz vor dem Ausfall flackert er
+			col.a = 0.35
+		_glow.put(Atlas.BEAM, mid - Vector2(0, 26), turn, far, 130.0 + 40.0 * hit, Color(col, col.a * (0.20 + 0.25 * hit)))
+		for i in lines:
+			var up := lerpf(2.0, 54.0, i / float(lines - 1))
+			var wave := 0.55 + 0.25 * sin(clock * 5.0 - i * 1.3 + a.x * 0.01)
+			_glow.put(Atlas.BEAM, mid - Vector2(0, up), turn, far, 13.0 if i % (lines - 1) else 20.0, Color(col, col.a * (wave + 0.4 * hit)))
+		for i in 2:   # Funken laufen von Pfeiler zu Pfeiler
+			var t := fmod(clock * (0.55 + 0.2 * i) + wall[0].id * 0.37 + i * 0.5, 1.0)
+			_shots.put(Atlas.GLOW, (a.lerp(b, t) if i == 0 else b.lerp(a, t)) - Vector2(0, 12 + 30 * i), turn, 90, 26, Color(col.lerp(Color.WHITE, 0.5), 0.8 * sin(t * PI)))
+	for id: Vector2i in _zaps.keys():
+		if clock - float(_zaps[id]) > 1.0:
+			_zaps.erase(id)
+	if w.panels == 0:
+		return
+	var sun: Vector2 = sim.system.suns[0][0]
+	var r: float = sim.system.suns[0][1]
+	if not _view_rect.grow(1100).has_point(sun):
+		return
+	for u: Unit in sim.team_units[0]:
+		if u.def.duty != ShipDef.Duty.DYSON or u.building > 0.0 or not u.alive:
+			continue
+		var q := u.pos - sun
+		var from := sun + q.normalized() * r * 0.92
+		var to := u.pos - q.normalized() * 60.0
+		_glow.put(Atlas.BEAM, (from + to) * 0.5, q.angle(), from.distance_to(to), 170.0, Color(1.0, 0.72, 0.30, 0.34 + 0.12 * sin(clock * 3.0 + u.seat * 1.9)))
+		_glow.put(Atlas.BEAM, (from + to) * 0.5, q.angle(), from.distance_to(to), 40.0, Color(1.0, 0.92, 0.7, 0.45 + 0.2 * sin(clock * 7.0 + u.seat)))
+	if w.panels >= Siege.PANELS:   # geschlossener Ring: Die Lanze lädt
+		var full := clampf(1.0 - w.lance / Siege.LANCE, 0.0, 1.0)
+		var wide := Siege.ring(sim) * 2.0
+		_glow.put(Atlas.RING, sun, 0, wide, wide * HullBatch.FLAT, Color(1.0, 0.75, 0.35, 0.15 + 0.5 * full * (0.8 + 0.2 * sin(clock * 6.0))))
+
+
 ## Der Spieler hat einen Planeten oder eine Werft gefunden.
 func _discovered(p: Vector2, c: int, t: int) -> void:
 	_sparks.emit(Atlas.RING, p, 0, 760, Kit.ICE, 1.0, FxPool.Mode.WAVE)
@@ -957,13 +1044,13 @@ func _wave(p: Vector2, n: int, many: int) -> void:
 		Sfx.play("roar", 0.8, 0.85)
 		return
 	var last := sim.swarm.over()
-	var what := "Welle %d ist da" % n if many == 1 else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei", "vier"][clampi(many, 0, 4)]]
+	var what := "Welle %d ist da" % n if many == 1 else ("Welle %d bricht auf breiter Front herein" % n) if sim.swarm is Siege and not sim.swarm.around else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei", "vier", "allen"][clampi(many, 0, 5)]]
 	if many < 0:
 		what = "Asteroidensturm %s! In den Brocken steckt der Schwarm" % where(p)
 	elif n % Swarm.CREST == 0:
 		what = "%s: Die Brutmutter kommt!" % ("Letzte Welle" if last else "Welle %d" % n)
 	elif n % Swarm.CREST == 1 and n > 1:
-		what += ". Brutmutter überstanden: Flotte +%d" % Swarm.BONUS
+		what += ". Brutmutter überstanden" + ("" if sim.swarm is Siege else ": Flotte +%d" % Swarm.BONUS)
 	hud.alarm(p, what)
 	Sfx.play("roar", 1.0, 0.72 if n % Swarm.CREST == 0 else 1.0)
 	Sfx.buzz(120 if n % Swarm.CREST == 0 else 50)
@@ -988,6 +1075,9 @@ func _devoured(p: Vector2, c: int, many: int) -> void:
 	Sfx.play("boom_l", 0.35 + 0.6 * _loud(p), 0.7)
 	Sfx.buzz(140)
 	var left := Swarm.LOST - many
+	if sim.swarm is Siege:
+		hud.alarm(p, "%s ist leer gefressen und für immer verloren" % sim.cell_name(c))
+		return
 	hud.alarm(p, "%s ist leer gefressen. %s" % [sim.cell_name(c), "Noch einer, dann ist das System verloren!" if left == 1 else ("Das System ist verloren" if left <= 0 else "Noch %d, dann ist das System verloren" % left)])
 
 
@@ -1037,7 +1127,7 @@ func _break_up(u: Unit) -> void:
 		return
 	if u.def.role == ShipDef.Role.TOWER:
 		var w := _add_wreck(u, 0.0, 1.0, 16.0)
-		if u.def.duty != ShipDef.Duty.DIG:
+		if u.def.duty != ShipDef.Duty.DIG and u.def.duty < ShipDef.Duty.WALL:
 			w.idx = HullBatch.model("n_base") + Kit.SKIN[u.team]
 		w.width = u.def.length * 1.5
 		w.vel = Vector2.ZERO
@@ -1376,6 +1466,10 @@ func _draw_world(k: float, dt: float) -> void:
 					_glow.sprite(Atlas.GLOW, q, 0, 62.0, Color(1.0, 0.25, 0.18, 0.9))
 	if sim.swarm is Purge:
 		_draw_ruins(sim.swarm)
+	elif sim.swarm is Siege:
+		_draw_works(sim.swarm, dt)
+	if sim.map.lone > 0 and (sim.domes[0] != null or _domes[0].show > 0.0):
+		_domes[0].tick(sim.domes[0], clock, dt)
 	for cp in sim.points:
 		if _domes[cp.cell] == null:   # Der Brutplanet ist erst seit eben einer wie alle anderen.
 			_domes[cp.cell] = Dome.over(cp.pos, sim.dome_radius(cp.cell))
@@ -1682,9 +1776,15 @@ func _draw_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: 
 		var grow := 1.0 if done else lerpf(1.0, 0.35, u.building / d.build_time)
 		_glow.sprite(Atlas.GLOW, p, 0, 330.0 * grow, Color(0.45, 0.85, 0.08, u.fade * (0.22 + 0.10 * sin(clock * 2.0 + u.id))))
 		_ships.sprite(idx, p, u.id * 1.3 + sin(clock * 0.5 + u.id) * 0.05, d.length * 1.12 * grow * (1.0 + 0.02 * sin(clock * 1.8 + u.id)), Color(1, 1, 1, u.fade), u.flash * 0.6, harm)
+	elif d.duty == ShipDef.Duty.WALL:   # steht frei, der Kern leuchtet, solange er Energie hat
+		_ships.sprite(idx, p, rot, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.5, harm if done else 0.0)
+		if done:
+			_glow.sprite(Atlas.GLOW, p - Vector2(0, 26), 0, 120.0 + 14.0 * sin(clock * 4.0 + u.id), Color(Kit.WARP[u.team] if not u.down else Color(1, 0.3, 0.15), 0.8 * u.fade))
+	elif d.duty == ShipDef.Duty.DYSON:
+		_ships.sprite(idx, p, rot, Siege.ring(sim) * 0.545, Color(1, 1, 1, u.fade * (1.0 if done else 0.45)), u.flash * 0.4, harm if done else 0.0)
 	elif d.duty != ShipDef.Duty.DIG:
 		_ships.sprite(HullBatch.model("n_base") + skin, p, 0.0, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.55)), u.flash * 0.5, harm if done else 0.0)
-	if d.id != "hive" and (done or d.duty == ShipDef.Duty.DIG):
+	if d.id != "hive" and d.duty < ShipDef.Duty.WALL and (done or d.duty == ShipDef.Duty.DIG):
 		_ships.sprite(idx, p - Vector2(0, d.length * 0.10), rot, d.length * (1.2 if d.duty == ShipDef.Duty.GUN else 1.35), Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.6)
 	if done:
 		if d.duty == ShipDef.Duty.SHIELD:

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tower_wall"
+title = "Ionenwall"
+hint = "Zieh eine Linie: Zwischen den Pfeilern steht ein Wall, durch den kein Tier und kein Schuss des Schwarms kommt. Deine Schiffe fliegen durch."
+sprite = "n_pylon"
+duty = 4
+cost = 170
+build_time = 8.0
+hull = 1300.0
+shield = 2600.0
+turn = 0.0
+length = 92.0
+radius = 42.0
+beam = 38.0
+sight = 620.0
+role = 3
+tier = 1
+speed = 0.0
+row = 4
+supply = 0

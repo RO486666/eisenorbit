@@ -10,6 +10,7 @@ var box := Rect2()
 var box_on := false
 var ghost := -1            ## Turm, der gerade unter dem Finger liegt
 var ghost_pos := Vector2.ZERO
+var ghost_from := Vector2.ZERO   ## Anfang des Ionenwalls
 var ghost_ok := false
 var _tags := PackedVector2Array([Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF])
 
@@ -87,6 +88,8 @@ func _draw() -> void:
 		_draw_purge(sim, sim.swarm, z, n, big)
 	elif sim.swarm != null:
 		_draw_swarm(sim, z, n, big)
+		if sim.swarm is Siege:
+			_draw_home(sim, sim.swarm, z, n, big)
 	if view.zoom < 0.34:
 		_draw_fleets(sim, big)
 	_draw_tags(big)
@@ -150,6 +153,63 @@ func _draw_swarm(sim: BattleSim, z: float, n: float, big: float) -> void:
 			var q := g + d * (120.0 + i * 130.0) * k
 			var l := 95.0 * k
 			draw_polyline(PackedVector2Array([q - d.rotated(0.75) * l, q, q - d.rotated(-0.75) * l]), Color(acid, a * (0.9 if soon else 0.55)), 16.0 * k, true)
+
+
+## Heimatverteidigung: wie viel von der Heimatwelt übrig ist und wo die Schwarmwelt liegt.
+func _draw_home(sim: BattleSim, w: Siege, z: float, n: float, big: float) -> void:
+	var at := Siege.world(sim)
+	var g := maxf(n, big * 0.5)
+	if w.life < 0.985 and view._view_rect.grow(700).has_point(at):
+		var r := Siege.PLANET + 26.0 + 6.0 * n
+		var hot := w.gnawed and fmod(view.clock, 0.6) < 0.3
+		draw_arc(at, r, 0, TAU, 96, Color(0, 0.02, 0.05, 0.65), 20.0 * n, true)
+		draw_arc(at, r, -PI / 2, -PI / 2 + TAU * w.life, 96, Kit.RED if hot else Kit.health(w.life), 15.0 * n, true)
+		_tag(at + Vector2(0, r + 30.0 + 30.0 * g), "Heimatwelt %d %%" % ceili(w.life * 100.0), Kit.RED if w.gnawed else Kit.TEXT, g)
+	if w.around:
+		return
+	var out := Vector2.from_angle(w.side)
+	var rim := w._rim(sim, w.side)
+	var acid: Color = Kit.TEAM[Swarm.TEAM]
+	_tag(rim - out * 170.0 * big + Vector2(0, -40.0 * big), "Schwarmwelt: %s Lichtjahre" % ("%.1f" % w.far).replace(".", ","), acid.lightened(0.25), big)
+	for i in 3:
+		var q := rim - out * (70.0 + i * 26.0) * big
+		var l := 20.0 * big
+		draw_polyline(PackedVector2Array([q + out.rotated(2.4) * l, q, q + out.rotated(-2.4) * l]), Color(acid, 0.75 - i * 0.2), 4.0 * big, true)
+
+
+## Beim Bauen in der Heimatverteidigung: kein Gebiet, nur was schon steht und wo der Finger ist.
+func _draw_free(sim: BattleSim, w: Siege, z: float) -> void:
+	var duty := sim.teams[0].towers[view.placing].duty
+	var beat := 0.5 + 0.5 * sin(view.clock * 5.0)
+	if duty == ShipDef.Duty.DYSON:
+		var sun: Vector2 = sim.system.suns[0][0]
+		var wide := Siege.ring(sim)
+		draw_set_transform(sun, 0.0, Vector2(1.0, HullBatch.FLAT))
+		draw_arc(Vector2.ZERO, wide, 0, TAU, 96, Color(Kit.GREEN, 0.35 + 0.4 * beat), 6.0 * z, true)
+		draw_set_transform(Vector2.ZERO)
+		var next := w._slot(sim)
+		if next >= 0:
+			draw_arc(Siege.panel_at(sim, next), 150.0 + 12.0 * beat, 0, TAU, 48, Color(Kit.GREEN, 0.9), 4.0 * z, true)
+		return
+	if duty != ShipDef.Duty.WALL:
+		return
+	for u: Unit in sim.team_units[0]:   # Hier lässt sich anschließen.
+		if u.def.duty == ShipDef.Duty.WALL and u.alive:
+			draw_arc(u.pos, 74.0 + 6.0 * beat, 0, TAU, 32, Color(Kit.GREEN, 0.8), 3.0 * z, true)
+	if ghost < 0:
+		return
+	var d := sim.teams[0].towers[ghost]
+	var spots := w.wall_spots(sim, ghost_from, ghost_pos)
+	var ok := sim.teams[0].ore >= d.cost * spots.size()
+	var col := Kit.GREEN if ok else Kit.GOLD
+	draw_line(ghost_from, ghost_pos, Color(col, 0.30), 26.0, true)
+	draw_line(ghost_from, ghost_pos, Color(col, 0.9), 4.0 * z, true)
+	for p in spots:
+		var fits := w.site_problem(sim, ghost, p) == ""
+		Portraits.draw(self, d.sprite, p, d.length * 1.6, d.length * 1.6, Color(1, 1, 1, 0.9))
+		draw_arc(p, 74, 0, TAU, 40, col if fits else Kit.RED, 5, true)
+	var g := maxf(1.0, 1.05 * z)
+	_tag(ghost_pos + Vector2(0, -96.0 - 34.0 * g), "%d Pfeiler, %d Erz" % [spots.size(), spots.size() * d.cost] if spots.size() > 0 else "Hier steht schon einer", col, g)
 
 
 ## Säuberung: Brutstöcke, alte Stationen mit Baufortschritt und geortete Signale.
@@ -301,7 +361,7 @@ func _ring(c: Vector2, r: float, col: Color, w: float) -> void:
 ## Beim Turmbau: erlaubte Gebiete hervorheben, Reichweite des Turms zeigen.
 func _draw_sites(sim: BattleSim, z: float) -> void:
 	var pulse := 0.10 + 0.05 * sin(view.clock * 5.0)
-	var duty := sim.teams[0].fleet.towers[view.placing].duty
+	var duty := sim.teams[0].towers[view.placing].duty
 	var mines := duty == ShipDef.Duty.MINES
 	if duty == ShipDef.Duty.DIG:
 		_draw_rocks(sim, z)
@@ -309,7 +369,11 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 	for f in sim.fields:
 		if f.team == 0:
 			draw_arc(f.pos, MineField.R + 20.0, 0, TAU, 40, Color(Kit.GOLD, 0.6), 2 * z, true)
-	for c in sim.cells.size():
+	if sim.swarm is Siege:
+		_draw_free(sim, sim.swarm, z)
+		if duty >= ShipDef.Duty.WALL:
+			return
+	for c in sim.cells.size() if sim.map.lone == 0 else 0:
 		if not mines and sim.holds(0, c) and sim.towers_in(0, c) < BattleSim.TOWERS_PER_SECTOR:
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.GREEN, pulse))
@@ -320,7 +384,7 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 			draw_arc(u.pos, u.def.reach(), 0, TAU, 64, Color(Kit.CYAN, 0.35), 2 * z, true)
 	if ghost < 0:
 		return
-	var d := sim.teams[0].fleet.towers[ghost]
+	var d := sim.teams[0].towers[ghost]
 	var col := Kit.GREEN if ghost_ok else Kit.RED
 	if d.duty == ShipDef.Duty.MINES:
 		draw_circle(ghost_pos, MineField.R, Color(col, 0.10))
@@ -331,9 +395,9 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 	var r := d.reach()
 	var mid := ghost_pos
 	var c := sim.cell_at(ghost_pos)
-	if d.duty == ShipDef.Duty.SHIELD and sim.cells[c] != null:   # zeigt die Kuppel, die daraus wird
+	if d.duty == ShipDef.Duty.SHIELD and (sim.cells[c] != null or sim.map.lone > 0):   # zeigt die Kuppel, die daraus wird
 		r = sim.dome_radius(c)
-		mid = sim.cells[c].pos
+		mid = sim.dome_center(c)
 	if r > 0.0:
 		draw_circle(mid, r, Color(col, 0.07))
 		draw_arc(mid, r, 0, TAU, 72, Color(col, 0.8), 3 * z, true)
@@ -354,7 +418,7 @@ func _draw_rocks(sim: BattleSim, z: float) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(f.pos.x - 10 * z, y), Vector2(f.pos.x + 10 * z, y), Vector2(f.pos.x, y + 13 * z)]), Kit.GREEN)
 	if ghost < 0:
 		return
-	var d := sim.teams[0].fleet.towers[ghost]
+	var d := sim.teams[0].towers[ghost]
 	var at := pick.pos if pick != null else ghost_pos
 	var col := Kit.GREEN if ghost_ok else Kit.RED
 	Portraits.draw(self, d.sprite, at, d.length * 1.7, d.length * 1.7, Color(1, 1, 1, 0.92 if pick != null else 0.55))

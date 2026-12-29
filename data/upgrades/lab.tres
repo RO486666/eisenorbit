@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "lab"
 title = "Labor"
-effect = "Für Spezialschiffe"
+effect = "Spezialschiffe"
 icon = "ic_energy"
 costs = PackedInt32Array(900, 1900)
 times = PackedFloat32Array(25, 40)

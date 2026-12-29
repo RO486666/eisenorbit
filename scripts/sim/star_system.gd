@@ -22,6 +22,7 @@ var reach: Array[PackedFloat32Array] = [] ## Gebietsgröße je Planet und Richtu
 var shapes: Array[PackedVector2Array] = [] ## dieselben Gebiete als Umriss
 var homes := PackedInt32Array()           ## Plätze der Heimatwelten, reihum im Uhrzeigersinn
 var fold := 2                             ## So oft wiederholt sich das System um die Mitte.
+var front := 0.0                          ## Heimatverteidigung: Von dort kommt der Schwarm.
 var _squash := 1.0                        ## Höhe der Bahnen im Verhältnis zur Breite
 var _tiles := PackedInt32Array()
 var _cols := 0
@@ -31,6 +32,10 @@ var _rows := 0
 func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 	size = m.extent
 	center = size * 0.5
+	if m.lone > 0:
+		_lonely(m, rng)
+		_chart()
+		return
 	fold = maxi(2, m.homes)
 	if m.twin and fold > 2:   # Zwei Sonnen eng beieinander in der Mitte
 		var off := Vector2(m.sun_size * 1.15, 0)
@@ -74,6 +79,10 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 			homes.append(spots.size())
 			for p in half:
 				spots.append(center + _spin(p, k))
+	_chart()
+
+
+func _chart() -> void:
 	_route()
 	_spread()
 	for c in spots.size():
@@ -83,6 +92,38 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 	for y in _rows:
 		for x in _cols:
 			_tiles.append(_nearest(Vector2((x + 0.5) * TILE, (y + 0.5) * TILE)))
+
+
+## Heimatverteidigung: eine Heimatwelt, die Sonne daneben und bis zu zwei weitere Planeten.
+## Zum Schwarm hin bleibt viel leerer Raum.
+func _lonely(m: MapDef, rng: RandomNumberGenerator) -> void:
+	fold = 1
+	front = (0.0 if rng.randf() < 0.5 else PI) + rng.randf_range(-0.22, 0.22)
+	var ahead := Vector2.from_angle(front)
+	var at := center - Vector2(ahead.x, 0.0).normalized() * size.x * (rng.randf_range(0.17, 0.22) if m.lone == 1 else rng.randf_range(0.02, 0.08))
+	at.y += rng.randf_range(-0.1, 0.1) * size.y
+	homes = PackedInt32Array([0, 0])
+	spots = PackedVector2Array([at])
+	var room := Rect2(Vector2(1300, 1300), size - Vector2(2600, 2600))
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var sun := at
+	for attempt in 200:   # schräg hinter der Heimatwelt, damit der Weg des Schwarms frei ist
+		sun = at + Vector2.from_angle(front + side * rng.randf_range(1.5, 2.6)) * rng.randf_range(2500.0, 3300.0)
+		if room.has_point(sun):
+			break
+		if attempt % 20 == 19:
+			side = -side
+	suns = [[sun.clamp(room.position, room.end), m.sun_size]]
+	belt = size * Vector2(0.38, 0.36)
+	for k in rng.randi_range(0, 2):
+		for attempt in 120:
+			var p := at + Vector2.from_angle(front + rng.randf_range(-2.4, 2.4)) * rng.randf_range(2700.0, 4600.0)
+			var ok := room.grow(-200.0).has_point(p) and p.distance_to(suns[0][0]) > m.sun_size + 1600.0
+			for q in spots:
+				ok = ok and p.distance_to(q) > 2500.0
+			if ok:
+				spots.append(p)
+				break
 
 
 ## Dreht einen Ort (von der Mitte aus gesehen) um k Ausschnitte weiter.
