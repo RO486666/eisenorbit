@@ -8,4 +8,10 @@ Menümusik (menu)
   „Background Space Track“ (MyVeryOwnDeadShip) von yd, unverändert
   Fundort und Lizenz: https://opengameart.org/content/background-space-track
 
-Alle anderen Töne und die Musik im Gefecht sind für dieses Spiel erzeugt (tools/build_audio.py).
+Musik im Gefecht (music)
+  „Twisted Sky“ von Trevor Lentz
+  Fundort:   https://opengameart.org/content/twisted-sky
+  Lizenz:    Creative Commons Namensnennung 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+  Geändert:  Stille am Anfang und Ende gekürzt, leiser gemacht, kleiner gepackt
+
+Alle anderen Töne sind für dieses Spiel erzeugt (tools/build_audio.py).

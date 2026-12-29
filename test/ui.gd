@@ -1422,6 +1422,23 @@ func _run() -> void:
 		print("    getarnt %s, Zone %d, Enttarnung %.1f, nächstes Schiff %d entfernt" % [prey.hidden, prey.zone, prey.reveal, sim.warships(0).map(func(u: Unit) -> float: return u.pos.distance_to(prey.pos)).min()])
 		print("    prey %s am Schirm %s sichtbar %s, Verband %s, Befehle %s" % [prey.pos, screen(v, prey.pos), prey.shown(), gang.size(), gang.map(func(u: Unit) -> Array: return [u.order, u.forced.def.title if u.forced != null else "-", u.goal.distance_to(prey.pos)])])
 	ok("Auf einen Gegner gezogen greift er ihn an", gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey))
+	print("Physik")
+	var world: ControlPoint = sim.points[1]
+	var bits: Array[BattleView.Wreck] = []
+	for i in 2:   # eines am Planeten, eines weit draußen neben der Explosion
+		bits.append(v._add_wreck(pilot, 0.0, 0.5, 20.0))
+		bits[i].vel = Vector2.ZERO
+	bits[0].pos = world.pos + Vector2(world.r * 0.6, 0)
+	bits[0].age = 3.0
+	bits[1].pos = home + Vector2(1500, 1200)
+	v._blow(bits[1].pos - Vector2(100, 0), 500.0, 90.0)
+	var stone: Array = v._stones[0][2][0]
+	v._blow(stone[0] - Vector2(60, 0), 500.0, 90.0)
+	var stone_at: Vector2 = stone[0]
+	await wait(0.5)
+	ok("Explosion stößt Trümmer weg", bits[1].vel.x > 20.0 and bits[1].pos.x > home.x + 1510.0)
+	ok("Brocken im Gürtel treiben weg", (stone[0] as Vector2).x > stone_at.x + 5.0)
+	ok("Trümmer stürzen auf den Planeten", bits[0].fall > 0.2 and bits[0].life <= bits[0].age + v.FALL)
 	print("Trefferzonen")
 	prey.parts = PackedFloat32Array([1.0, 1.0, 1.0, 1.0])   # die Startflotte hat kein Großschiff
 	prey.reveal = 60.0

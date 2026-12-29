@@ -618,7 +618,7 @@ func _build_settings(s: Vector2) -> void:
 
 ## Wessen Arbeit im Spiel steckt. Die Lizenz der Waffentöne (CC BY 3.0) verlangt Name, Quelle und den Hinweis auf Änderungen.
 const CREDITS := [["Waffentöne", "Michel Baradari, apollo-music.de"], ["Fundort und Lizenz", "opengameart.org, CC BY 3.0"], ["Änderungen", "Gekürzt, Tonhöhe und Lautstärke angepasst, gemischt"],
-	["Menümusik", "„Background Space Track“ von yd, opengameart.org"],
+	["Musik im Gefecht", "„Twisted Sky“ von Trevor Lentz, CC BY 3.0, gekürzt"], ["Menümusik", "„Background Space Track“ von yd, opengameart.org"],
 	["Lizenztext", "creativecommons.org/licenses/by/3.0"], ["Schrift", "Barlow, SIL Open Font License 1.1"], ["Engine", "Godot Engine, MIT-Lizenz, godotengine.org/license"]]
 
 

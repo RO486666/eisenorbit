@@ -87,6 +87,7 @@ var _lance_t := -1.0
 var _shake := 0.0
 var _ids := {}                  ## Bauplan -> Bildnummer
 var _stones: Array = []         ## Haufen von Asteroiden [Mitte, Umkreis, [[Ort, Drehung, Größe, Bild], ...]]
+var _loose: Array = []          ## Brocken aus _stones, die eine Druckwelle angestoßen hat
 var _wrecks: Array[Wreck] = []
 var _view_rect := Rect2()
 var _end_wait := 0.0
@@ -111,6 +112,7 @@ class Wreck:
 	var width := 100.0
 	var from := 0.0
 	var to := 1.0
+	var fall := 0.0            ## Sekunden im Sturz auf einen Planeten oder in die Sonne
 
 
 func _ready() -> void:
@@ -1330,6 +1332,8 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 	_sparks.emit(Atlas.GLOW, p, 0, size * 5.0, Color(0.62, 0.27, 0.10), 0.7, FxPool.Mode.FLASH)
 	var fx := _rich()
 	var slow := clampf(size / 95.0, 0.7, 2.0)
+	if size > 45.0:
+		_blow(p, size * (7.0 if final else 4.0), size * (0.9 if final else 0.45))
 	if size > 70.0:
 		_shock(p, size * (6.0 if final else 3.6), clampf(size * 0.05, 4.0, 13.0) * (1.5 if final else 1.0), 0.75 * slow)
 	if size > 50.0:   # schräg stehender Lichtring, dünn und schnell
@@ -1428,6 +1432,7 @@ func _colossus(p: Vector2, team: int) -> void:
 	for i in 3:
 		_sparks.emit(Atlas.SHOCK, p, 0, 1500.0 + i * 700.0, c, 1.2 + i * 0.5, FxPool.Mode.WAVE)
 	_shock(p, 1900.0, 22.0, 1.4)
+	_blow(p, 1500.0, 160.0)
 	_sparks.emit(Atlas.CORE, p, 0, 1100, Color.WHITE, 0.6, FxPool.Mode.FLASH)
 	_shake = maxf(_shake, 0.4 + 0.5 * _loud(p))
 	Sfx.play("titan", 0.95)
@@ -1958,10 +1963,73 @@ func _draw_zones(vr: Rect2) -> void:
 		if vr.grow(heap[1]).has_point(heap[0]):
 			for b: Array in heap[2]:
 				if b[2] > least and vr.has_point(b[0]):
-					_rocks.sprite(b[3], b[0], b[1] * clock + b[2], b[2])
+					_rocks.sprite(b[3], b[0], b[1] * clock + b[2] + (b[5] if b.size() > 4 else 0.0), b[2])
 
+
+## Eine Explosion stößt Wrackteile und lose Brocken von sich weg, kleine weiter als große.
+func _blow(p: Vector2, reach: float, force: float) -> void:
+	for w in _wrecks:
+		var d := w.pos.distance_to(p)
+		if d < reach and d > 1.0 and w.wait <= 0.0:
+			var hit := (1.0 - d / reach) * force * clampf(110.0 / w.width, 0.35, 1.6)
+			w.vel += (w.pos - p) / d * hit
+			w.spin = clampf(w.spin + randf_range(-0.012, 0.012) * hit, -1.6, 1.6)
+	for heap: Array in _stones:
+		if p.distance_to(heap[0]) > reach + float(heap[1]):
+			continue
+		for b: Array in heap[2]:
+			var d := p.distance_to(b[0])
+			if d > reach or d < 1.0:
+				continue
+			if b.size() == 4:   # ab jetzt mit Fahrt, Drehung und Drall
+				b.append_array([Vector2.ZERO, 0.0, 0.0])
+			if b[4] == Vector2.ZERO:
+				_loose.append(b)
+			var hit := (1.0 - d / reach) * force * clampf(45.0 / b[2], 0.25, 1.5)
+			b[4] += (b[0] - p) / d * hit
+			b[6] = clampf(b[6] + randf_range(-0.03, 0.03) * hit, -2.5, 2.5)
+
+
+## Angestoßene Brocken treiben aus. Im All bremst sie kaum etwas, aber der Gürtel soll beisammen bleiben.
+func _drift_stones(dt: float) -> void:
+	for i in range(_loose.size() - 1, -1, -1):
+		var b: Array = _loose[i]
+		b[0] += b[4] * dt
+		b[5] += b[6] * dt
+		b[4] *= 1.0 - 0.45 * dt
+		b[6] *= 1.0 - 0.30 * dt
+		if b[4].length_squared() < 4.0:
+			b[4] = Vector2.ZERO
+			_loose.remove_at(i)
+
+
+## Schwerkraft: Planeten und die Sonne ziehen Wrackteile an. Wer hineinfällt, verglüht.
+func _pull(w: Wreck, dt: float) -> void:
+	if w.fall > 0.0:
+		return
+	for s: Array in sim.system.suns:
+		var hole := sim.map.sun == "loch"
+		var r: float = s[1]
+		var d := w.pos.distance_to(s[0])
+		if d < r * (0.45 if hole else 0.9):
+			w.fall = 0.01
+		elif d < r * (6.0 if hole else 3.0):
+			w.vel += (s[0] - w.pos) / d * (90.0 if hole else 30.0) * r * r / (d * d) * dt
+	for cp in sim.points:
+		var d := w.pos.distance_to(cp.pos)
+		if d < cp.r * 0.88:
+			if w.age > 2.5:
+				w.fall = 0.01
+		elif d < cp.r * 2.5:
+			w.vel += (cp.pos - w.pos) / d * 34.0 * cp.r * cp.r / (d * d) * dt
+	if w.fall > 0.0:
+		w.life = w.age + FALL
+
+
+const FALL := 4.5               ## so lange stürzt ein Teil, bis es verglüht ist
 
 func _draw_wrecks(vr: Rect2, dt: float) -> void:
+	_drift_stones(dt)
 	var fx: bool = _rich() and dt > 0.0
 	for i in range(_wrecks.size() - 1, -1, -1):
 		var w := _wrecks[i]
@@ -1978,10 +2046,21 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 		w.vel *= 1.0 - 0.12 * dt
 		if w.wait <= 0.0:
 			w.rot += w.spin * dt
+			_pull(w, dt)
+		if w.fall > 0.0:
+			w.fall += dt
+			w.vel *= 1.0 - 0.5 * dt
 		if not vr.has_point(w.pos):
 			continue
 		var heat := clampf(1.4 - w.age / w.life * 2.2, 0.0, 1.2)
-		_ships.wreck(w.idx, w.pos, w.rot, w.width, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
+		var wide := w.width
+		if w.fall > 0.0:
+			var x := w.fall / FALL
+			heat = maxf(heat, 1.3 * smoothstep(0.1, 0.5, x))
+			wide *= 1.0 - 0.72 * x * x   # wird kleiner, weil es tiefer sinkt
+			if fx and randf() < dt * 16.0:
+				_fire.blaze(w.pos, wide * randf_range(0.3, 0.6), randf_range(0.5, 0.9), 0.1, 0.8, 0.8, randf() * TAU)
+		_ships.wreck(w.idx, w.pos, w.rot, wide, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
 		if fx and heat > 0.25 and randf() < dt * 7.0 * heat and not (sim.swarm != null and w.idx / SpriteBatch.SKIN == Kit.ACID):
 			_burn(w.pos + HullBatch.lay(Vector2.from_angle(w.rot)) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
 
@@ -1999,9 +2078,10 @@ func _draw_hulk(r: OreField, age: float, dt: float) -> void:
 	var heat := clampf(1.3 - age / 22.0, 0.0, 1.2) + 0.10 + 0.05 * sin(clock * 1.7 + r.pos.x)
 	var show_ := clampf(r.ore / maxf(r.ore_max, 1.0) * 4.0, 0.0, 1.0) * clampf((BattleSim.HULK_TIME - age) * 0.1, 0.0, 1.0)
 	var beast := sim._wild(r.team)
+	var mid := r.pos - r.slide * exp(-age * 0.8)   # treibt noch ein Stück in Fahrtrichtung aus
 	for span: Array in [[0.0, cut * 0.55], [cut * 0.55, cut + 0.08], [cut + 0.08, 1.0]]:
 		var along: float = (span[0] + span[1] - 1.0) * 1.4
-		var q := r.pos + (Vector2.from_angle(r.rot) * along * luck.randf_range(0.10, 0.20) + Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(0.02, 0.06)) * wide * away
+		var q := mid + (Vector2.from_angle(r.rot) * along * luck.randf_range(0.10, 0.20) + Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(0.02, 0.06)) * wide * away
 		var turn := r.rot + luck.randf_range(-0.5, 0.5) * away + age * luck.randf_range(-0.003, 0.003)
 		_ships.wreck(idx, q, turn, wide, show_, heat, span[0], span[1])
 		if not beast and dt > 0.0 and age > 1.0 and _rich() and randf() < dt * maxf(0.35, 2.6 - age * 0.12) * show_:

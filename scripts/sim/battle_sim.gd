@@ -51,6 +51,7 @@ const LIFT := 1.3       ## so schnell steigt es, in Höhen je Sekunde
 const SIDLE := 9.0      ## Schub der Steuerdüsen, wenn keine Höhe frei ist
 const FEW := 6          ## um so viele Liegende macht es einen Bogen, bei mehr geht es darüber
 const BEND := 0.17      ## Schritt, in dem es Umwege ausprobiert
+const BLAST := 260.0    ## Stoß einer Druckwelle, siehe _blast()
 const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
 const CRUISE := 3.4
@@ -3022,10 +3023,21 @@ func _kill(t: Unit, by: int) -> void:
 		t.home.wing_n -= 1
 	elif t.def.role == ShipDef.Role.WARSHIP and t.def.tier == ShipDef.Tier.LARGE:
 		_leave_hulk(t)
+		_blast(t.pos, t.def.length)
 	_leave_rock(t)
 	_leave_drill(t)
 	if t == teams[t.team].station and not (swarm != null and swarm.spared(self, t)):
 		_fall(teams[t.team])
+
+
+## Die Druckwelle eines Großschiffs wirft Jäger und Drohnen aus der Bahn. Größere Schiffe halten ihren Kurs.
+func _blast(p: Vector2, size: float) -> void:
+	var reach := size * 1.6
+	for u in units:
+		if u.def.row == 0 and u.def.tier == ShipDef.Tier.SMALL and u.alive and u.warp <= 0.0 and (u.def.role == ShipDef.Role.WARSHIP or u.def.role == ShipDef.Role.DRONE):
+			var d := u.pos.distance_to(p)
+			if d < reach and d > 1.0:
+				u.push += (u.pos - p) / d * (1.0 - d / reach) * BLAST
 
 
 ## Ein Großschiff bleibt als Wrack liegen. Darin steckt noch Erz, und wer das Schlachtfeld hält, holt es.
@@ -3034,7 +3046,8 @@ func _leave_hulk(t: Unit) -> void:
 	r.hulk = t.def
 	r.team = t.team
 	r.rot = t.rot
-	r.pos = (t.pos + t.vel * 0.5).clamp(bounds.position, bounds.end)
+	r.pos = (t.pos + t.vel * 1.25).clamp(bounds.position, bounds.end)
+	r.slide = r.pos - t.pos
 	r.ore = t.def.cost * SALVAGE * (0.4 if _wild(t.team) else 1.0)
 	r.ore_max = r.ore
 	r.size = clampf(t.def.length / 150.0, 0.9, 3.0)

@@ -104,11 +104,20 @@ func _fail() -> void:
 
 ## Ein Dreadnought geht unter. Die Drohnen holen Erz aus dem Wrack, danach ist es weg.
 func _salvage() -> void:
-	var sim := _sim([0, 0, 0, 2, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+	var sim := _sim([2, 0, 0, 2, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
 	var t := _big(sim, 1)
 	var n := sim.rocks.size()
 	t.pos = sim.teams[0].station.pos + Vector2(900, 0)
+	t.vel = Vector2(80, 0)
+	var light: Array[Unit] = sim.warships(0).filter(func(u: Unit) -> bool: return u.def.row == 0)
+	var heavy: Unit = sim.warships(0).filter(func(u: Unit) -> bool: return u.def.row > 0)[0]
+	var jet := light[0] if not light.is_empty() else null
+	heavy.pos = t.pos + Vector2(0, 220)
+	if jet != null:
+		jet.pos = t.pos + Vector2(0, 160)
 	sim._kill(t, 0)
+	_say(heavy.push == Vector2.ZERO and (jet == null or jet.push.y > 40.0), "die Druckwelle wirft nur Jäger aus der Bahn")
+	_say(sim.rocks[-1].slide.x > 60.0 and sim.rocks[-1].pos.x > t.pos.x + 60.0, "das Wrack treibt in Fahrtrichtung aus")
 	_say(sim.rocks.size() == n + 1 and sim.rocks[-1].hulk == t.def, "das Wrack bleibt liegen, %d Erz darin" % sim.rocks[-1].ore)
 	_say(sim.free_rocks(0).all(func(r: OreField) -> bool: return r.hulk == null), "auf Wracks baut niemand ein Bergwerk")
 	var r := sim.rocks[-1]

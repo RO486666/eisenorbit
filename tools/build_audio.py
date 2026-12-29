@@ -8,7 +8,7 @@ from scipy.signal import butter, sosfilt
 SR = 44100
 OUT = pathlib.Path(__file__).resolve().parent.parent / "assets/audio"
 SOUNDS = pathlib.Path(__file__).resolve().parent / "sounds"
-RECORDED = ("laser", "plasma", "flak", "rocket", "beam")   # kommen aus Aufnahmen, siehe build_sounds.py
+RECORDED = ("laser", "plasma", "flak", "rocket", "beam", "music")   # kommen aus Aufnahmen, siehe build_sounds.py und QUELLEN.txt
 OUT.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(7)
 

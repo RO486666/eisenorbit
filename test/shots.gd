@@ -198,8 +198,10 @@ func _process(_d: float) -> void:
 			"settings":
 				App.settings.fps = true
 				main.show_menu()
-				Menu.set_tab = maxi(int(num), 0)
+				Menu.set_tab = clampi(int(num), 0, 2)
 				main.screen.open("set")
+				if num == 9.0:   # Mitwirkende
+					main.screen._credits()
 			"end":
 				_battle(200.0, [[2, 2, 2], [2, 2, 2]], {}, "helion")
 				main.battle._finish(1)
@@ -826,6 +828,21 @@ func _process(_d: float) -> void:
 					v.cam_pos = v.sim.by_id[id].pos
 				v.hud.visible = false
 				v.set_process(true)
+			"wrecks":   # Wrackteile stürzen auf einen Planeten, daneben sprengt etwas den Gürtel. Zahl: Sekunden
+				v = _battle(1.0, [BIG, BIG], RICH, "frost", [0, 2])
+				var cp := v.sim.points[2]
+				v.sim.teams[0].cheats["sicht"] = true
+				var part: Unit = v.sim.warships(1).filter(func(u: Unit) -> bool: return u.def.tier == 1)[0]
+				for i in 12:
+					var w := v._add_wreck(part, 0.0 if i % 2 else 0.5, 0.5 if i % 2 else 1.0, 14.0)
+					w.pos = cp.pos + Vector2.from_angle(i * 0.52) * cp.r * (1.0 + i % 3 * 0.35)
+					w.vel = Vector2.from_angle(i * 0.52 + 1.6) * 40.0
+				var a := v._wrecks[3].pos
+				v.cam_pos = cp.pos
+				v.zoom = 1.0
+				for i in int(num * 60.0):
+					v._draw_wrecks(Rect2(-9e4, -9e4, 2e5, 2e5), 1.0 / 60.0)
+				print("Teile übrig: ", v._wrecks.size(), ", im Sturz: ", v._wrecks.filter(func(w: BattleView.Wreck) -> bool: return w.fall > 0.0).size(), ", bewegt ", a.distance_to(v._wrecks[3].pos) if v._wrecks.size() > 3 else -1.0)
 			"zones":
 				_zones(num)
 			"cross":   # Zwei Flotten fliegen quer durcheinander, Zahl: Sekunden. SCHIFFE= je Flotte

@@ -12,6 +12,7 @@ var miners := PackedInt32Array()   ## Drohnen je Mannschaft
 var hulk: ShipDef                  ## Wrack von diesem Bauplan, sonst null
 var rot := 0.0                     ## Lage des Wracks
 var team := 0                      ## wem es gehört hat
+var slide := Vector2.ZERO          ## so weit ist das Wrack ausgetrieben, bis es hier lag
 var born := 0.0                    ## seit wann es dort liegt
 var hot := 0                       ## Seiten, für deren Drohnen es dort gerade zu gefährlich ist, als Bits
 var drill: Unit                    ## Bergwerk, das hier steht
