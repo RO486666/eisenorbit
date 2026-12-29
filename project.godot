@@ -1,4 +1,11 @@
-; Godot-Projektdatei
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
@@ -25,27 +32,9 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
-[input_devices]
+[filesystem]
 
-pointing/emulate_touch_from_mouse=true
-pointing/emulate_mouse_from_touch=true
-
-[physics]
-
-2d/run_on_separate_thread=false
-common/physics_ticks_per_second=30
-
-[rendering]
-
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
-; Das Spiel nutzt keine Lichter. Kleine Grenzen halten die Shader auch auf
-; Grafikchips mit wenig Uniform-Speicher lauffähig.
-limits/opengl/max_renderable_lights=2
-limits/opengl/max_lights_per_object=2
-textures/canvas_textures/default_texture_filter=2
-textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.012, 0.016, 0.03, 1)
+import/blender/enabled=false
 
 [importer_defaults]
 
@@ -54,3 +43,21 @@ texture={
 "mipmaps/generate": true,
 "process/fix_alpha_border": true
 }
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+
+common/physics_ticks_per_second=30
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=2
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+limits/opengl/max_renderable_lights=2
+limits/opengl/max_lights_per_object=2
+environment/defaults/default_clear_color=Color(0.012, 0.016, 0.03, 1)
