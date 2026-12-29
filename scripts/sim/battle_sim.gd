@@ -6,7 +6,7 @@ extends RefCounted
 const STEP := 1.0 / 30.0
 const MAX_SHOTS := 800
 const MANY_SHOTS := 6000   ## mit Rechenkern
-const KERN := 3            ## diese Fassung von tools/kern gehört zu den Regeln hier
+const KERN := 4            ## diese Fassung von tools/kern gehört zu den Regeln hier
 ## Anteil der Startflotte, der gleich auf dem Feld steht. Der Rest wartet im Hyperraum.
 const FIRST_WAVE := 0.6
 ## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
@@ -1085,7 +1085,7 @@ func _line_up(list: Array[Unit], p: Vector2, dir: Vector2, type: Formation.Type)
 				if n == 0:
 					break
 	for g: Array in plan:
-		g[0].goal = system.off_sun((g[1] + pick).clamp(bounds.position, bounds.end))
+		g[0].goal = system.off_sun((g[1] + pick).clamp(bounds.position, bounds.end), g[0].reach_own)
 		g[0].goal_rot = turn
 
 
@@ -1101,7 +1101,7 @@ func _crammed(plan: Array, off: Vector2, rot: float, taken: Dictionary, most: fl
 		var u: Unit = g[0]
 		if u.def.row == 0:
 			continue
-		var bad: bool = system.off_sun(g[1] + off) != g[1] + off
+		var bad: bool = system.off_sun(g[1] + off, u.reach_own) != g[1] + off
 		if not bad and not taken.is_empty():
 			for q in _keel(u, g[1] + off, rot):
 				var c := Vector2i(q / 160.0)
@@ -1239,7 +1239,7 @@ func join(fresh: Array[Unit], squad: int, type: Formation.Type) -> void:
 		Unit.Order.HOLD:
 			Formation.assign(all, mid - off, dir, type, bounds)
 			for u in all:
-				u.goal = system.off_sun(u.goal)
+				u.goal = system.off_sun(u.goal, u.reach_own)
 				u.order = Unit.Order.HOLD
 		_:
 			order_move(all, mid - off, type, lead.engage, lead.goal_rot)
@@ -1467,7 +1467,7 @@ func arrive(t: int, ship: int) -> bool:
 	for u in _spawn_ship(ship, t, gate):
 		var spot := _rally_spot(u)
 		var rot := (gate - ts.station.pos).angle() if gate.distance_to(ts.station.pos) > 900.0 else _forward(t).angle()
-		_warp_to(u, spot if direct else system.off_sun(gate + (spot - ts.rally).limit_length(320.0)), rot, 0.12 * i)
+		_warp_to(u, spot if direct else system.off_sun(gate + (spot - ts.rally).limit_length(320.0), u.reach_own), rot, 0.12 * i)
 		u.goal = spot
 		u.goal_rot = rot
 		u.order = Unit.Order.MOVE
@@ -1537,7 +1537,7 @@ func warp_plan(t: int, list: PackedInt32Array, p: Vector2, rot: float, type := F
 	var spots := Formation.layout(defs, p, Vector2.from_angle(rot), type)
 	var out := []
 	for i in spots.size():
-		var q := system.off_sun(spots[i].clamp(bounds.position, bounds.end))
+		var q := system.off_sun(spots[i].clamp(bounds.position, bounds.end), defs[i].length * 0.48)
 		for cp in points:
 			var d := q - cp.pos
 			var need := cp.r + defs[i].radius + 20.0
@@ -1658,7 +1658,7 @@ func _rally_spot(u: Unit) -> Vector2:
 		for k in 15:
 			var lane := (k + 1) / 2 * (1 if k % 2 == 0 else -1)
 			var p := ts.rally + Vector2(0, lane * 76.0) + f * (3 - u.def.row - col * 1.1) * 115.0
-			if not bounds.has_point(p) or system.off_sun(p) != p:
+			if not bounds.has_point(p) or system.off_sun(p, u.reach_own) != p:
 				continue
 			var free := true
 			for o: Unit in team_units[u.team]:
@@ -2547,7 +2547,8 @@ func _near_post(u: Unit) -> bool:
 
 ## Fliegt vorwärts auf ein Ziel zu. arrive bremst rechtzeitig ab.
 func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void:
-	var way := system.around(u.pos, dest)
+	u.goal = system.off_sun(u.goal, u.reach_own)
+	var way := system.around(u.pos, dest, u.reach_own)
 	if way != dest:   # Umweg um die Sonne, dort nicht abbremsen
 		dest = way
 		dist = INF
@@ -2607,6 +2608,14 @@ func _advance(u: Unit) -> void:
 	u.push *= 0.72
 	if swarm != null and u.team == Swarm.TEAM:
 		swarm.bar(self, u, from)
+	for s: Array in system.suns:   # Sperrgebiet: Kein Schiff schiebt sich über die Sonne.
+		var out: Vector2 = u.pos - s[0]
+		var near: float = s[1] + StarSystem.HEAT + u.reach_own
+		if out.length_squared() < near * near:
+			var gap := near - out.length()
+			var up := out.normalized() if out != Vector2.ZERO else Vector2.UP
+			u.pos += up * minf(gap, 2.5 + gap * 0.06)
+			u.vel -= up * minf(0.0, u.vel.dot(up))
 	u.pos = u.pos.clamp(bounds.position, bounds.end)
 
 

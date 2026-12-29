@@ -566,6 +566,25 @@ func _process(_d: float) -> void:
 				v = _battle(float(int(num) / 10) if num > 9 else 420.0, [[1, 2, 3], [1, 2, 3]], {}, Catalog.MAPS[int(num) % 10].id if num > 0 else "krone", [2, 1])
 				v.zoom = 0.1
 				v.cam_pos = v.sim.size * 0.5
+			"opts":   # Optionen im Pausenmenü. Zahl: Seite, 9 nur die Pause
+				v = _battle(1.0, [BIG, BIG], RICH, "helion")
+				v.hud.pause()
+				if num < 9:
+					Menu.set_tab = int(num)
+					v.hud._options()
+			"hot":   # Flotte fliegt an der Sonne vorbei. Zahl: Karte * 100 + Sekunden
+				v = _battle(1.0, [[], []], RICH, Catalog.MAPS[int(num) / 100].id)
+				v.set_process(false)
+				v.ais.clear()
+				var sun: Vector2 = v.sim.system.suns[0][0]
+				var far: float = v.sim.system.suns[0][1] + 900.0
+				v.sim.conjure(0, sun + Vector2(-far, 60), PackedInt32Array([0, 4, 5, 3, 3, 2, 1, 1, 1, 1]), 0.0)
+				v.sim.order_move(v.sim.warships(0), sun + Vector2(far, -60), Formation.Type.RANKS, false)
+				for i in 30 * (int(num) % 100):
+					v.sim.step()
+				v.set_process(true)
+				v.cam_pos = sun
+				v.zoom = 0.5
 			"sun", "planet":   # Zahl: Karte * 100 + Planet
 				v = _battle(1.0, [[1, 2, 3], [1, 2, 3]], {}, Catalog.MAPS[int(num) / 100].id)
 				v.cam_pos = v.sim.system.suns[0][0]

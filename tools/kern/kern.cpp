@@ -1248,9 +1248,21 @@ void Kern::_ship(Ent &u) {
 	_weapons(u);
 }
 
-Vector2 Kern::_around_sun(Vector2 p, Vector2 dest) const {
+// Zielpunkt aus der Sonne heraus, siehe StarSystem.off_sun().
+Vector2 Kern::_off_sun(Vector2 p, double pad) const {
 	for (const Sun &s : suns) {
-		double r = s.r + 110.0;
+		double r = s.r + k_edge + 80.0 + pad;
+		Vector2 d = p - s.p;
+		if (d.length() < r) {
+			return s.p + (d != Vector2() ? d.normalized() : Vector2(0, -1)) * r;
+		}
+	}
+	return p;
+}
+
+Vector2 Kern::_around_sun(Vector2 p, Vector2 dest, double pad) const {
+	for (const Sun &s : suns) {
+		double r = s.r + k_edge + 40.0 + pad;
 		Vector2 from = p - s.p;
 		if (from.length_squared() < r * r) {
 			return s.p + (from != Vector2() ? from.normalized() : Vector2(0, -1)) * (r + 160.0) + (dest - p).limit_length(120.0);
@@ -1270,7 +1282,8 @@ Vector2 Kern::_around_sun(Vector2 p, Vector2 dest) const {
 
 void Kern::_fly(Ent &u, Vector2 dest, double cap, double dist, bool arrive) {
 	const Vector2 pos = V2(u, pos);
-	Vector2 way = _around_sun(pos, dest);
+	V2(u, goal) = _off_sun(V2(u, goal), FL(u, reach_own));
+	Vector2 way = _around_sun(pos, dest, FL(u, reach_own));
 	if (way != dest) {
 		dest = way;
 		dist = Math::INF;
@@ -1358,6 +1371,17 @@ void Kern::_advance(Ent &u) {
 		const Variant *args[2] = { &a, &b };
 		Callable::CallError err;
 		sim->callp(s_bar, args, 2, err);
+	}
+	for (const Sun &s : suns) {   // Sperrgebiet: Kein Schiff schiebt sich über die Sonne.
+		Vector2 out = pos - s.p;
+		double near = s.r + k_edge + FL(u, reach_own);
+		if (out.length_squared() < near * near) {
+			double gap = near - out.length();
+			Vector2 up = out != Vector2() ? out.normalized() : Vector2(0, -1);
+			pos += up * MIN(gap, 2.5 + gap * 0.06);
+			Vector2 &vel = V2(u, vel);
+			vel -= up * MIN(0.0, (double)vel.dot(up));
+		}
 	}
 	pos = pos.clamp(bounds.position, bounds.position + bounds.size);
 }

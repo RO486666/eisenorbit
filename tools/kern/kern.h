@@ -16,7 +16,7 @@ class Kern : public RefCounted {
 	GDCLASS(Kern, RefCounted);
 
 public:
-	static const int VERSION = 3;
+	static const int VERSION = 4;
 
 private:
 	struct Weapon {
@@ -225,7 +225,9 @@ private:
 	void _damage(Ent *t, double dmg, int by, Vector2 from, Ent *who);
 	void _learn(Ent *u, double dmg);
 	bool _escaping(const Ent &u) const;
-	Vector2 _around_sun(Vector2 p, Vector2 dest) const;
+	static constexpr double k_edge = 50.0;   // StarSystem.HEAT
+	Vector2 _around_sun(Vector2 p, Vector2 dest, double pad) const;
+	Vector2 _off_sun(Vector2 p, double pad) const;
 
 	void _open();
 	_ALWAYS_INLINE_ void _put(Pen &b, float pic, Vector2 p, double rot, float w, float h, const Color &c, float y = 0, float z = 0, float q = 0);

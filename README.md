@@ -198,6 +198,7 @@ Die Nummern vergibt GitHub: Jede Änderung auf `main` ist einen Schritt weiter, 
 godot --headless --path . -s test/sim.gd -- 6 1 1        # KI gegen KI: Partien, Stufe Rot, Stufe Blau
 godot --headless --path . -s test/balance.gd -- 0 1       # Fraktion 0 gegen 1 auf allen Karten
 godot --headless --path . -s test/escape.gd                # Rückzug aus dem Kampf
+godot --headless --path . -s test/sun.gd                   # Sperrgebiet Sonne: Kein Schiff fliegt über sie, alle kommen trotzdem an
 godot --headless --path . -s test/haul.gd                  # Händler kommen durch jede Flotte: außen herum oder unten durch
 godot --headless --path . -s test/stand.gd                 # Große Schiffe bleiben stehen, nur Jäger jagen
 godot --headless --path . -s test/crowd.gd -- grenze=2    # Schiffe weichen einander aus, ohne sich zu überdecken

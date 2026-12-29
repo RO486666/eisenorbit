@@ -11,6 +11,8 @@ const EDGE := Vector2(1080, 960)   ## Abstand der äußersten Bahn vom Rand
 const GRIP := 860.0
 const GRIP_HOME := 1080.0
 
+const HEAT := 50.0           ## so nah kommt kein Schiff an die Sonne heran, gemessen von Bug oder Heck
+
 var size := Vector2.ZERO
 var center := Vector2.ZERO
 var suns: Array = []                      ## [Ort, Radius]
@@ -346,10 +348,10 @@ func outline(c: int) -> PackedVector2Array:
 
 
 ## Umweg um die Sonne: liefert das Ziel oder einen Punkt seitlich an ihr vorbei.
-func around(p: Vector2, dest: Vector2) -> Vector2:
+func around(p: Vector2, dest: Vector2, pad := 0.0) -> Vector2:
 	for s: Array in suns:
 		var c: Vector2 = s[0]
-		var r: float = s[1] + 110.0
+		var r: float = s[1] + HEAT + 40.0 + pad
 		var from := p - c
 		if from.length_squared() < r * r:
 			return c + (from.normalized() if from != Vector2.ZERO else Vector2.UP) * (r + 160.0) + (dest - p).limit_length(120.0)
@@ -364,10 +366,10 @@ func around(p: Vector2, dest: Vector2) -> Vector2:
 	return dest
 
 
-## Schiebt einen Zielpunkt aus der Sonne heraus.
-func off_sun(p: Vector2) -> Vector2:
+## Schiebt einen Zielpunkt aus der Sonne heraus. pad: halbe Länge des Schiffs, das dort stehen soll.
+func off_sun(p: Vector2, pad := 0.0) -> Vector2:
 	for s: Array in suns:
 		var d: Vector2 = p - s[0]
-		if d.length() < s[1] + 130.0:
-			return s[0] + (d.normalized() if d != Vector2.ZERO else Vector2.UP) * (s[1] + 130.0)
+		if d.length() < s[1] + HEAT + 80.0 + pad:
+			return s[0] + (d.normalized() if d != Vector2.ZERO else Vector2.UP) * (s[1] + HEAT + 80.0 + pad)
 	return p

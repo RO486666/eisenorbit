@@ -67,7 +67,7 @@ static func plan(sim: BattleSim, k: Kind, list: Array[Unit], p: Vector2, face :=
 		Kind.PLANET, Kind.SECTORS, Kind.REACT:
 			_plan_watch(sim, k, list, p, out, held)
 	for s: Array in out.spots:
-		s[1] = sim.system.off_sun(s[1].clamp(sim.bounds.position, sim.bounds.end))
+		s[1] = sim.system.off_sun(s[1].clamp(sim.bounds.position, sim.bounds.end), s[0].reach_own)
 	return out
 
 
@@ -398,7 +398,7 @@ func _step_guard(sim: BattleSim) -> bool:
 		rot = lerp_angle(rot, v.angle(), 1.4 * BattleSim.STEP)
 	for u in crew:
 		if u.alive and u.mission == self:
-			u.goal = sim.system.off_sun((spot + v * 0.8 + u.slot.rotated(rot)).clamp(sim.bounds.position, sim.bounds.end))
+			u.goal = sim.system.off_sun((spot + v * 0.8 + u.slot.rotated(rot)).clamp(sim.bounds.position, sim.bounds.end), u.reach_own)
 			u.goal_rot = rot + u.slot_rot
 	return true
 
@@ -504,7 +504,7 @@ func _go(sim: BattleSim, to: Vector2) -> void:
 	var dir := Vector2.from_angle(rot) if duty < 0 or mid.distance_to(mark) < 60.0 else mark - mid
 	Formation.assign(crew, mark, dir, form, sim.bounds)
 	for u in crew:
-		u.goal = sim.system.off_sun(u.goal)
+		u.goal = sim.system.off_sun(u.goal, u.reach_own)
 		u.order = Unit.Order.MOVE
 		u.engage = true
 		u.pace = slow * 1.25
@@ -516,7 +516,7 @@ func _send(sim: BattleSim) -> void:
 	var dir := to - (b if _back else a)
 	Formation.assign(crew, to, dir, form, sim.bounds)
 	for u in crew:
-		u.goal = sim.system.off_sun(u.goal)
+		u.goal = sim.system.off_sun(u.goal, u.reach_own)
 		u.order = Unit.Order.MOVE
 		u.engage = true
 

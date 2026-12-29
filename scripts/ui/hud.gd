@@ -80,6 +80,7 @@ var pause_btn: UiButton
 var cheat_btn: UiButton       ## nur zum Testen, siehe Cheats
 var cheats: Cheats
 var pause_box: Control
+var options: Menu             ## Einstellungen über dem Pausenfenster
 var ice := false              ## pause_box ist das Eis nach dem Verlassen der App
 var msg := ""
 var msg_t := 0.0
@@ -1124,7 +1125,7 @@ func pause() -> void:
 		var out := ["Aufgeben", Kit.RED, func() -> void:
 			_resume()
 			view.give_up()]
-		var keys := [["Weiter", Kit.AMBER, _resume], ["Ton: an" if App.settings.sound else "Ton: aus", Kit.LINE, _toggle_sound], ["Spiel für alle beenden" if view.link.host else "Verlassen", Kit.LINE, _leave]]
+		var keys := [["Weiter", Kit.AMBER, _resume], ["Optionen", Kit.LINE, _options], ["Spiel für alle beenden" if view.link.host else "Verlassen", Kit.LINE, _leave]]
 		if view.sim.teams[view.sim.me].alive:
 			keys.append(out)
 		pause_box = Dialog.make("Multiplayer", "Das Gefecht läuft weiter, solange dieses Fenster offen ist.", keys)
@@ -1133,7 +1134,7 @@ func pause() -> void:
 	view.running = false
 	pause_box = Dialog.make("Pause", view.cfg.get("title", ""), [
 		["Weiter", Kit.AMBER, _resume],
-		["Ton: an" if App.settings.sound else "Ton: aus", Kit.LINE, _toggle_sound],
+		["Optionen", Kit.LINE, _options],
 		["Zum Menü (Gefecht bleibt eingefroren)", Kit.LINE, _park],
 		["Aufgeben", Kit.RED, func() -> void:
 			_resume()
@@ -1161,6 +1162,7 @@ func freeze() -> void:
 	if pause_box != null:
 		if ice:
 			return
+		_options_done()
 		pause_box.queue_free()
 	ice = true
 	pause_box = Control.new()
@@ -1193,16 +1195,31 @@ func _paint_ice(c: Control) -> void:
 	Kit.text(c, "Tippe, und es geht genau hier weiter", Vector2(s.x * 0.5, r.position.y + 106), 20, Kit.TEXT, 1)
 
 
-func _toggle_sound() -> void:
-	App.settings.sound = not App.settings.sound
-	App.settings.music = App.settings.sound
-	App.save_settings()
-	Sfx.music()
-	_resume()
-	pause()
+## Alle Einstellungen aus dem Hauptmenü, das Pausenfenster wartet dahinter.
+func _options() -> void:
+	if options != null:
+		return
+	pause_box.hide()
+	options = Menu.options(_options_done)
+	add_child(options)
+
+
+func _options_done() -> void:
+	if options == null:
+		return
+	options.queue_free()
+	options = null
+	if pause_box != null:
+		pause_box.show()
+	view.apply_settings()
+	cheat_btn.visible = App.settings.cheats and view.link == null
+	cheats.visible = cheats.visible and cheat_btn.visible
+	_layout()
+	refresh()
 
 
 func _resume() -> void:
+	_options_done()
 	if pause_box != null:
 		pause_box.queue_free()
 		pause_box = null
@@ -1235,6 +1252,8 @@ func _notification(what: int) -> void:
 func _back() -> void:
 	if view.cinema.on:
 		view.cinema.stop()
+	elif options != null:
+		_options_done()
 	elif pause_box != null:
 		_resume()
 	elif view.input.cancel():

@@ -107,6 +107,29 @@ func empty(v: BattleView) -> Vector2:
 	return best
 
 
+## Die Einstellungen über dem Pausenfenster, im Gefecht und auf der Sternkarte.
+func options(where: Node, get_menu: Callable) -> void:
+	await tap(btn(where, "Optionen"))
+	var m: Menu = get_menu.call()
+	ok("Optionen offen", m != null and m.page == "set")
+	for t in ["Grafik", "Ton", "Spiel"]:
+		await tap(btn(m, t))
+		ok("Optionen, Seite %s liegt frei" % t, clean(m.btns + m.sliders))
+	var had: bool = App.settings.cheats
+	await tap(btn(m, "Cheat-Menü"))
+	ok("Schalter wirkt", App.settings.cheats != had)
+	await tap(btn(m, "Zurück"))
+	ok("Zurück zur Pause", get_menu.call() == null)
+	if where is BattleView:
+		ok("Cheat-Taste folgt", where.hud.cheat_btn.visible != had)
+	App.settings.cheats = had
+	Menu.set_tab = 0
+	App.save_settings()
+	if where is BattleView:
+		where.hud.cheat_btn.visible = had
+		where.hud._layout()
+
+
 ## Alles auf dem Bildschirm, nichts übereinander, alles groß genug für einen Daumen?
 func clean(list: Array) -> bool:
 	var rects := []
@@ -757,6 +780,8 @@ func _galaxy() -> void:
 	await tap(btn(v.box, "Weiterspielen"))
 	ok("Weiterspielen geht", v.box == null and v.run)
 	await tap(mid(v.btns[0]))
+	await options(v, func() -> Menu: return v.options)
+	ok("Sternkarte steht weiter", v.box != null and v.box.visible and not v.run)
 	await tap(btn(v.box, "Zum Menü"))
 	await wait(0.3)
 	ok("Zurück im Menü", main.screen is Menu and not App.settings.galaxy_open)
@@ -1523,6 +1548,13 @@ func _run() -> void:
 	ok("Minikarte springt", v.cam_pos.distance_to(cam) > 500)
 	await tap(mid(v.hud.pause_btn))
 	ok("Pause", not v.running and v.hud.pause_box != null)
+	await options(v, func() -> Menu: return v.hud.options)
+	var held := v.sim.time
+	ok("Gefecht steht weiter", not v.running and v.hud.pause_box.visible and v.sim.time == held)
+	await tap(btn(v.hud.pause_box, "Optionen"))
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await wait(0.1)
+	ok("Zurück-Taste führt zur Pause", v.hud.options == null and v.hud.pause_box != null and v.hud.pause_box.visible and not v.running)
 	await tap(btn(v.hud.pause_box, "Weiter"))
 	ok("Weiter", v.running and v.hud.pause_box == null)
 	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)

@@ -35,6 +35,7 @@ var speed := 0
 var rush := false                       ## Zeitraffer aus dem Testmenü
 var take := PackedInt32Array()             ## Schiffe, die mitfliegen sollen
 var box: Dialog
+var options: Menu
 var btns: Array[UiButton] = []
 var cards: Array[UiButton] = []            ## davon die Karten unten
 var k := 1.0
@@ -156,7 +157,9 @@ func _notification(what: int) -> void:
 			if g != null:
 				g.save()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			if box != null and g.clash.is_empty():
+			if options != null:
+				_options_done.call_deferred()
+			elif box != null and g.clash.is_empty():
 				_close.call_deferred()
 			elif page != "":
 				_open.call_deferred("")
@@ -572,7 +575,29 @@ func _pause() -> void:
 		["Weiter", Kit.AMBER, func() -> void:
 			_close()
 			run = true],
+		["Optionen", Kit.LINE, _options],
 		["Zum Menü", Kit.LINE, func() -> void: leave.emit()]])
+
+
+## Alle Einstellungen aus dem Hauptmenü, der Tag steht so lange still.
+func _options() -> void:
+	if options != null:
+		return
+	box.hide()
+	options = Menu.options(_options_done)
+	add_child(options)
+
+
+func _options_done() -> void:
+	if options == null:
+		return
+	options.queue_free()
+	options = null
+	if box != null:
+		box.show()
+	if page == "cheat" and not App.settings.cheats:
+		page = ""
+	_fit()
 
 
 ## Der Spieler ist in eine Schlacht verwickelt: selbst kämpfen, ausrechnen lassen oder ausweichen.

@@ -58,7 +58,8 @@ var _known: ImageTexture   ## siehe known_map()
 var _known_img: Image
 var _known_rev := -1
 var _sectors := SectorLayer.new()
-var _sky := Node2D.new()         ## Sonnen und Planeten
+var _sky := Node2D.new()         ## Planeten
+var _blaze := Node2D.new()       ## Sonnen: über dem Kampfnebel, denn ein Stern leuchtet hindurch, und unter allen Schiffen
 var _worlds: Array[Globe] = []   ## je Platz im System
 var _suns: Array[Globe] = []
 var _domes: Array[Dome] = []     ## Planetenschilde, null bei den Heimatwelten
@@ -182,7 +183,7 @@ func _ready() -> void:
 	_fog.material = fm
 	_sectors.sim = sim
 	_raise_worlds()
-	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _fog, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks]:
+	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _fog, _blaze, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks]:
 		add_child(n)
 	_overlay.view = self   # hängt weiter unten in einer eigenen Ebene
 	add_child(_cam)
@@ -328,7 +329,7 @@ func _raise_worlds() -> void:
 	for s: Array in sim.system.suns:
 		var g := Globe.sun(kind, s[1], s[0])
 		_suns.append(g)
-		_sky.add_child(g)
+		_blaze.add_child(g)
 	for c in sim.cells.size():
 		var at := sim.center_of(c)
 		var sun: Vector2 = sim.system.suns[0][0]
@@ -524,9 +525,16 @@ func _watch_pace(dt: float) -> void:
 func _spare() -> void:
 	_ships.material.set_shader_parameter("detail", 1.0 - App.lite * 0.5)
 	_rocks.material.set_shader_parameter("detail", 0.45 if App.lite == 0 else 0.0)
-	if App.lite >= 2:
-		for g in _worlds:
-			g.mat.set_shader_parameter("clouds", 0.0)
+	for g in _worlds:
+		g.mat.set_shader_parameter("clouds", 0.0 if App.lite >= 2 else g._clouds)
+
+
+## Einstellungen, die mitten im Gefecht geändert wurden. Alles andere fragt App.settings laufend ab.
+func apply_settings() -> void:
+	_pace = 1.0 / 60.0
+	_spare()
+	if sim.teams[sim.me].auto != App.settings.auto_jump:
+		sim.tell(&"option", [sim.me, "auto", App.settings.auto_jump])
 
 
 func _rich() -> bool:
@@ -1986,8 +1994,9 @@ func _draw_flare() -> void:
 			continue
 		var r: float = s[1]
 		var u := 1.0 / zoom
-		_shots.put(Atlas.GLOW, at, 0, r * 9.0 + 900.0 * u, r * 0.10 + 5.0 * u, Color(light.lerp(Color.WHITE, 0.3), 0.75 * k))
-		_shots.put(Atlas.GLOW, at, 0, r * 5.0 + 400.0 * u, r * 0.30 + 26.0 * u, Color(light, 0.20 * k))
+		# Der Strich liegt unter den Schiffen: Die Sonne bleibt immer im Hintergrund.
+		_glow.put(Atlas.GLOW, at, 0, r * 9.0 + 900.0 * u, r * 0.10 + 5.0 * u, Color(light.lerp(Color.WHITE, 0.3), 0.42 * k))
+		_glow.put(Atlas.GLOW, at, 0, r * 5.0 + 400.0 * u, r * 0.30 + 26.0 * u, Color(light, 0.20 * k))
 		var ax := mid - at
 		var fade := k * clampf(ax.length() * zoom / 260.0, 0.0, 1.0)
 		for g: Array in [[0.45, 42.0, 0.10, 0.0], [0.80, 90.0, 0.06, 0.3], [1.25, 30.0, 0.13, 0.55], [1.55, 150.0, 0.05, 0.7], [1.95, 60.0, 0.08, 0.95]]:

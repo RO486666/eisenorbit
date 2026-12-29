@@ -51,11 +51,30 @@ var _field_id := ""
 var _clock := 0.0
 var _sky := Control.new()     ## Sonne und Planeten der Vorschau
 var _globes: Array[Globe] = []
+var _left := Callable()       ## nur die Einstellungen, über einem Gefecht oder der Sternkarte: läuft beim Verlassen
+
+
+## Die Einstellungen als Fenster über dem laufenden Spiel. f läuft beim Zurückgehen.
+static func options(f: Callable) -> Menu:
+	var m := Menu.new()
+	m._left = f
+	m.page = "set"
+	return m
+
 
 
 func _ready() -> void:
 	layer = 5
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if _left.is_valid():
+		layer = 9
+		stage.free()
+		root.mouse_filter = Control.MOUSE_FILTER_STOP
+		root.draw.connect(_paint)
+		add_child(root)
+		get_viewport().size_changed.connect(_build)
+		_build()
+		return
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.draw.connect(_paint)
 	add_child(stage)
@@ -89,7 +108,7 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _left.is_valid():   # sonst entscheidet das Spiel darunter
 		if page == "start":
 			get_tree().quit()
 		else:
@@ -104,6 +123,9 @@ func _above() -> String:
 
 
 func open(p: String) -> void:
+	if _left.is_valid():
+		_left.call()
+		return
 	page = p
 	var net := Lan.me.role
 	if p == "multi":
@@ -363,7 +385,8 @@ func _build() -> void:
 		g.queue_free()
 	_globes.clear()
 	var s := _room()
-	stage.show_fleet(clampi(App.settings.faction, 0, 2), s)
+	if not _left.is_valid():
+		stage.show_fleet(clampi(App.settings.faction, 0, 2), s)
 	match page:
 		"start":
 			_build_start(s)
@@ -1056,11 +1079,11 @@ func _paint() -> void:
 	if page == "start":
 		_paint_start(s)
 		return
-	root.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0, 0.012, 0.025, 0.72 if page == "set" else 0.86))
+	root.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0, 0.012, 0.025, 0.72 if page == "set" and not _left.is_valid() else (0.94 if page == "set" else 0.86)))
 	for r in plates:
 		Kit.glass(root, r, Kit.ICE)
 	if page == "set":
-		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(root, "OPTIONEN" if _left.is_valid() else "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
 	elif page != "setup":
 		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "galaxy": "GALAXIS", "multi": "MULTIPLAYER", "lobby": "MULTIPLAYER"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:

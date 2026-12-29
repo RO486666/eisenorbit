@@ -48,7 +48,7 @@ static func planet(look: String, r: float, at: Vector2, sun: Vector2, kind: Stri
 static func sun(kind: String, r: float, at: Vector2) -> Globe:
 	var g := Globe.new()
 	g.star = true
-	g.span = 3.0
+	g.span = 3.0 if kind == "loch" else 4.4
 	g.mat.shader = preload("res://scripts/view/hole.gdshader") if kind == "loch" else preload("res://scripts/view/star.gdshader")
 	for i in 3:
 		g.mat.set_shader_parameter(["hot", "mid", "cool"][i], FIRE[kind][i])
