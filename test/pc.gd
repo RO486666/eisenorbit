@@ -90,6 +90,17 @@ func _run() -> void:
 	await click(btn(main.screen, "Einstellungen"))
 	ok("Vollbild steht in den Einstellungen", btn(main.screen, "Vollbild").x > 0.0)
 	await photo("einstellungen")
+	await click(btn(main.screen, "Frei"))
+	ok("Bildrate frei", Engine.max_fps == 0)
+	await click(btn(main.screen, "144"))
+	await click(btn(main.screen, "Spiel"))
+	await photo("einstellungen_spiel")
+	var sl: UiSlider = (main.screen as Menu).sliders[0]
+	await click(sl.get_global_transform_with_canvas() * Vector2(sl.track().end.x, sl.track().get_center().y))
+	ok("Kartentempo auf 200", is_equal_approx(App.settings.pan, 2.0))
+	await click(sl.get_global_transform_with_canvas() * sl.track().get_center())
+	ok("und zurück", is_equal_approx(App.settings.pan, 1.0))
+	await click(btn(main.screen, "Grafik"))
 	await click(btn(main.screen, "Tasten"))
 	ok("Tastenliste geht auf", main.screen.find_children("*", "Dialog", true, false).size() == 1)
 	await photo("tasten")
@@ -222,6 +233,30 @@ func _run() -> void:
 	ok("Esc bricht ab", v.placing < 0 and v.hud.pause_box == null)
 	await wait(0.1)
 	ok("Turm ist weg", v._overlay.ghost < 0)
+	var guns := func() -> int: return sim.team_units[0].filter(func(u: Unit) -> bool: return u.def.role == ShipDef.Role.TOWER).size()
+	var had: int = guns.call()
+	v.cam_pos = home + sim.teams[0].front * 650.0
+	await wait(0.2)
+	var free := func(a: Vector2, n: int, step: Vector2) -> bool: return range(n).all(func(i: int) -> bool: return sim.tower_problem(0, 0, a + step * i) == "")
+	var row := Vector2.INF
+	var way := sim.teams[0].front.orthogonal() * 112.0
+	for i in 60:   # ein Platz für fünf in einer Reihe
+		var a := home + sim.teams[0].front * (320.0 + (i % 6) * 60.0) + sim.teams[0].front.orthogonal() * (-700.0 + (i / 6) * 100.0)
+		if free.call(a, 5, way):
+			row = a
+			break
+	ok("Platz für eine Reihe", row != Vector2.INF)
+	v.cam_pos = row + way * 2.0
+	await wait(0.2)
+	await hold(KEY_SHIFT, true)
+	await click(mid(v.hud.tower_cards[0]))
+	await click(screen(v, row))
+	ok("Umschalt: Nach dem ersten Turm hängt gleich der nächste an der Maus", guns.call() == had + 1 and v.placing == 0)
+	await pull(screen(v, row + way), screen(v, row + way * 4.2), MOUSE_BUTTON_LEFT, "reihe")
+	ok("Ziehen setzt eine ganze Reihe (%d)" % (guns.call() - had), guns.call() == had + 5 and v.placing == 0)
+	await hold(KEY_SHIFT, false)
+	await wait(0.2)
+	ok("Umschalt loslassen beendet das Bauen", v.placing < 0)
 	await key(KEY_C)
 	ok("C zeigt die Schiffe", v.hud.tray == Hud.Tray.SHIPS)
 	await click(mid(v.hud.cards[1]), MOUSE_BUTTON_RIGHT)

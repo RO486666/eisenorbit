@@ -9,9 +9,8 @@ var screen: Node
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(true)
 	get_tree().quit_on_go_back = false
-	Engine.max_fps = 60
+	App.set_rate()
 	if Desk.on:
-		Engine.max_fps = 144
 		get_window().content_scale_size = Desk.ROOM
 		get_window().min_size = Vector2i(960, 540)
 		if App.settings.full and not OS.has_environment("EISENORBIT_PC"):
@@ -188,6 +187,7 @@ func _clash_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	if g != null and g.clash.get("world", -1) == tag.world:
 		loot = g.plunder
 		g.report(outcome, left, st.foes)
+		g.cheated = g.cheated or battle.sim.cheated
 		loot = g.plunder - loot
 		g.save()
 	var rows := [["Dauer", Kit.clock(st.time)], ["Schiffe mitgebracht, zurück", "%d, %d" % [Galaxy.count(tag.brought), Galaxy.count(left) if outcome >= 0 else 0]], ["Gegner zerstört", st.kills]]

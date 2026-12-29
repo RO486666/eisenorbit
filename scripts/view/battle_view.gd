@@ -67,10 +67,10 @@ var _clouds := SpriteBatch.new(120)
 var _glow := SpriteBatch.new(1600, true)
 var _ships := HullBatch.new(1500)
 var _veil := SpriteBatch.new(80)
-var _smoke := FxPool.new(420, false)
+var _smoke := FxPool.new(int(420 * maxf(1.0, App.sparks())), false)
 var _fire := FxPool.new(260, false, true)
 var _shots := SpriteBatch.new(1100, true)
-var _sparks := FxPool.new(1200)
+var _sparks := FxPool.new(int(1200 * maxf(1.0, App.sparks())))
 var _bars := SpriteBatch.new(1200)
 var _overlay := WorldOverlay.new()
 var _beams: Array = []          ## [von, nach, Rest, Team]
@@ -394,7 +394,7 @@ func _process(dt: float) -> void:
 ## Unter 42 Bildern pro Sekunde über längere Zeit: Grafik eine Stufe sparsamer.
 func _watch_pace(dt: float) -> void:
 	_pace = lerpf(_pace, minf(dt, 0.1), 0.012)
-	if clock > 4.0 and _pace > 1.0 / 42.0 and App.lite < 2 and running:
+	if clock > 4.0 and _pace > 1.0 / 42.0 and App.lite < 2 and running and App.settings.quality == 0:
 		App.lite += 1
 		_pace = 1.0 / 60.0
 		_spare()
@@ -403,7 +403,7 @@ func _watch_pace(dt: float) -> void:
 ## Auf der kleinsten Stufe fallen die Wolken über den Planeten weg, die Schiffe werfen vorher
 ## schon keine Schatten mehr.
 func _spare() -> void:
-	_ships.material.set_shader_parameter("detail", (1.0 if App.settings.effects else 0.5) - App.lite * 0.5)
+	_ships.material.set_shader_parameter("detail", 1.0 - App.lite * 0.5)
 	_rocks.material.set_shader_parameter("detail", 0.45 if App.lite == 0 else 0.0)
 	if App.lite >= 2:
 		for g in _worlds:
@@ -411,7 +411,7 @@ func _spare() -> void:
 
 
 func _rich() -> bool:
-	return App.settings.effects and App.lite < 2
+	return App.lite < 2
 
 
 ## Werft, deren Fall das Gefecht entschieden hat.
@@ -514,7 +514,7 @@ func _update_camera(dt: float) -> void:
 func _aim_camera(vs: Vector2, dt: float, roll := 0.0) -> void:
 	var half := vs * 0.5 / zoom * (1.0 + absf(roll) * 2.0)
 	_shake = maxf(0.0, _shake - dt * 1.6)
-	var s := _shake * _shake * 16.0 / zoom if App.settings.effects else 0.0
+	var s := _shake * _shake * 16.0 / zoom * float(App.settings.shake)
 	_cam.position = cam_pos + Vector2(randf_range(-s, s), randf_range(-s, s))
 	_cam.zoom = Vector2(zoom, zoom)
 	_cam.rotation = roll
@@ -1260,7 +1260,7 @@ func _splat(p: Vector2, size: float) -> void:
 	_sparks.emit(Atlas.CORE, p, 0, size * 1.2, acid.lerp(Color.WHITE, 0.4), 0.22, FxPool.Mode.FLASH)
 	if not _rich():
 		return
-	var part := 1.0 if App.lite == 0 else 0.5
+	var part := (1.0 if App.lite == 0 else 0.5) * App.sparks()
 	for k in clampi(int(size / 26 * part), 2, 9):
 		_smoke.emit(Atlas.CLOUD0 + k % 2, p + Vector2.from_angle(randf() * TAU) * size * 0.3, randf() * TAU, size * randf_range(0.8, 1.7), Color(0.30, 0.46, 0.06) if k % 3 else Color(0.34, 0.07, 0.15), randf_range(0.7, 1.7), FxPool.Mode.SPARK, size * randf_range(0.1, 0.6))
 	for k in clampi(int(size / 8 * part), 4, 26):   # Tropfen
@@ -1296,13 +1296,13 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 		_sparks.emit(Atlas.GLOW, p, 0, size * 13.0, Color(1.0, 0.72, 0.45), 0.6, FxPool.Mode.FLASH, 0.0, size * 0.16)
 	if not fx:
 		return
-	var part := 1.0 if App.lite == 0 else 0.5
-	for k in clampi(int(size / 6 * part), 5, 34):   # Funkenregen: lange dünne Striche
+	var part := (1.0 if App.lite == 0 else 0.5) * App.sparks()
+	for k in clampi(int(size / 6 * part), 5, int(34 * App.sparks())):   # Funkenregen: lange dünne Striche
 		var l := clampf(size * randf_range(0.18, 0.55), 12, 80)
 		_sparks.emit(Atlas.BOLT, p, randf() * TAU, l, Color(1, 0.60, 0.24), randf_range(0.35, 1.1), FxPool.Mode.SPARK, size * randf_range(0.8, 2.8), clampf(l * 0.09, 2.0, 5.0))
-	for k in clampi(int(size / 14 * part), 2, 14):   # Glut, die noch lange treibt
+	for k in clampi(int(size / 14 * part), 2, int(14 * App.sparks())):   # Glut, die noch lange treibt
 		_sparks.emit(Atlas.CORE, p, randf() * TAU, randf_range(3, 7), Color(1, 0.45, 0.14), randf_range(1.2, 2.8), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
-	for k in clampi(int(size / 22), 1, 8):
+	for k in clampi(int(size / 22 * App.sparks()), 1, int(8 * App.sparks())):
 		_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(size * randf_range(0.08, 0.18), 6, 30), Color(0.42, 0.38, 0.36), randf_range(0.8, 2.0), FxPool.Mode.SPARK, size * randf_range(0.5, 1.9))
 
 
@@ -1584,6 +1584,7 @@ func _draw_world(k: float, dt: float) -> void:
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
 	var fx: bool = _rich() and dt > 0.0
 	_ships.least = 5.0 / zoom
+	_bars.visible = App.settings.bars and not cinema.on
 	if _native:
 		sim.kern.paint(self, [_glow, _ships, _shots, _bars, _fog_batch], k, dt, clock, zoom, vr, fx)
 	else:
@@ -1895,7 +1896,7 @@ func _draw_zones(vr: Rect2) -> void:
 		if z.kind != Zone.Kind.NEBULA or not vr.grow(z.r).has_point(z.pos):
 			continue
 		var tone := Color(0.42, 0.30, 0.72) if z.look % 4 < 2 else Color(0.20, 0.52, 0.58)
-		for k in 9 if App.lite == 0 and App.settings.effects else 5:
+		for k in 9 if App.lite == 0 else 5:
 			var a := k * 2.399 + z.look
 			var far := z.r * 0.78 * sqrt((k + 0.4) / 9.0)
 			var q := z.pos + Vector2.from_angle(a + sin(clock * 0.05 + k) * 0.06) * far

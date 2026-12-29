@@ -7,12 +7,14 @@ extends Node
 signal fight(cfg: Dictionary)
 signal leave
 
+const RUSH := 40.0                      ## Zeitraffer aus dem Testmenü
 const SPEEDS := [1.0, 3.0, 8.0]          ## Tage je Sekunde
 const TABS := [["Ausbau", Atlas.IC_YARD], ["Schiffe", Atlas.IC_SHIP], ["Großschiffe", Atlas.IC_CROWN], ["Flotte", Atlas.IC_ALL]]
 const BUILDS := [["Bergwerk", Atlas.IC_MINING, "mehr Erz"], ["Werft", Atlas.IC_SHIP, "größere Schiffe"], ["Festung", Atlas.IC_SHIELD, "wehrt sich"],
 	["Handelshafen", Atlas.IC_COIN, "Handelswege"], ["Labor", Atlas.IC_ENERGY, "Forschung"]]
 const TECHS := [["Waffentechnik", Atlas.IC_WEAPON, "Schaden", 10], ["Panzerung", Atlas.IC_SHIELD, "Hülle", 10], ["Antriebe", Atlas.IC_ENGINE, "Tempo der Flotten", 15], ["Wirtschaft", Atlas.IC_ORE, "Einnahmen", 8]]
 const PACTS := ["Krieg", "Frieden", "Handelsvertrag"]
+const PACTS_SHORT := ["Krieg", "Frieden", "Handel"]
 ## Tipps für den Anfang: [Tag, Text]
 const HINTS := [[0.0, "Das ist deine Heimat. Bau unten Bergwerke, die bringen Erz"], [9.0, "Tippe ein Nachbarsystem an und dann auf deine Flotte, so greifst du an"],
 	[30.0, "Zwei Handelshäfen verbinden sich zu einem Handelsweg"], [50.0, "Unter Fraktionen schließt du Handel oder erklärst Krieg"], [70.0, "Ein Labor schaltet die Forschung frei"]]
@@ -30,6 +32,7 @@ var tab := 0
 var page := ""                             ## "", "tech" oder "pact"
 var run := true
 var speed := 0
+var rush := false                       ## Zeitraffer aus dem Testmenü
 var take := PackedInt32Array()             ## Schiffe, die mitfliegen sollen
 var box: Dialog
 var btns: Array[UiButton] = []
@@ -319,8 +322,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_SPACE:
 			run = not run
 		KEY_T:
-			speed = (speed + 1) % SPEEDS.size()
-			run = true
+			_next_speed()
 		KEY_H:
 			for w in g.worlds:
 				if w.home == Galaxy.YOU:
@@ -516,6 +518,12 @@ func _mend() -> void:
 	_sig = ""
 
 
+func _next_speed() -> void:
+	speed = 0 if rush else (speed + 1) % SPEEDS.size()
+	rush = false
+	run = true
+
+
 func _open(p: String) -> void:
 	page = p
 	_sig = ""
@@ -587,6 +595,10 @@ func _show_clash() -> void:
 		["Aussicht", _odds(odds)]]
 	var kind := Catalog.SWARM if foe == Galaxy.SWARM else (g.kind_of(w) if attack else g.kinds[foe])
 	Sfx.play("alarm", 0.7)
+	var win := [["Sofort gewinnen", Kit.GOLD, func() -> void:
+		_close()
+		g.win_clash()
+		_after()]] if App.settings.cheats else []
 	_ask(w.title, "Du greifst an." if attack else "%s greift dein System an!" % g.title_of(foe), [
 		["Rückzug", Kit.LINE, func() -> void:
 			_close()
@@ -600,7 +612,7 @@ func _show_clash() -> void:
 		["Selbst kämpfen", Kit.AMBER, func() -> void:
 			_close()
 			g.save()
-			fight.emit(g.battle())]], rows, Kit.ICE if attack else Kit.RED, Stage.FLEETS[kind])
+			fight.emit(g.battle())]] + win, rows, Kit.ICE if attack else Kit.RED, Stage.FLEETS[kind])
 
 
 func _after() -> void:
@@ -627,6 +639,8 @@ func _show_end() -> void:
 	Sfx.play("win" if good else "lose")
 	var free := g.number(Galaxy.SWARM) == 0 and g.number(0) < Galaxy.GOAL
 	var rows := [["Dauer", "%d Tage" % g.day], ["Deine Systeme", str(g.number(0))], ["Beute", Kit.num(g.plunder)]]
+	if g.cheated:
+		rows.append(["Cheats", "benutzt"])
 	var keys := [["Zum Menü", Kit.LINE if good else Kit.AMBER, func() -> void: leave.emit()]]
 	if good:
 		keys.append(["Weiterspielen", Kit.AMBER, func() -> void:
@@ -643,10 +657,13 @@ func _process(dt: float) -> void:
 		var v := Desk.push(get_viewport(), App.settings.edge)
 		if v != Vector2.ZERO:
 			_glide = Vector2.INF
-			cam += v * 900.0 / zoom * dt
+			cam += v * 900.0 * float(App.settings.pan) / zoom * dt
 			_keep()
 	if box == null and page == "" and run and not aim:
-		g.step(minf(dt, 0.1) * float(SPEEDS[speed]))
+		var days := minf(dt, 0.1) * (RUSH if rush else float(SPEEDS[speed]))
+		while days > 0.0:   # in kleinen Schritten, sonst überspringt der Zeitraffer Ankünfte
+			g.step(minf(days, 0.8))
+			days -= 0.8
 	if App.settings.tips and g.hint < HINTS.size() and g.day >= HINTS[g.hint][0] and box == null and page == "":
 		_toast(HINTS[g.hint][1], Kit.ICE)
 		_toasts[-1][3] = 11.0
@@ -930,11 +947,17 @@ func _make() -> void:
 		else:
 			b.draw_colored_polygon(PackedVector2Array([Vector2(20, 14), Vector2(38, 25), Vector2(20, 36)]), Kit.TEXT)
 	_btn("", Rect2(s.x - _m.z - 114, _m.y, 54, 50), func() -> void:
-		speed = (speed + 1) % SPEEDS.size()
-		run = true, Kit.LINE).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
-			Kit.key(b, r, down, false, Kit.LINE)
-			Kit.text(b, "%d×" % SPEEDS[speed], Vector2(27, 32), 20, Kit.TEXT, 1, Kit.BOLD)
+		_next_speed(), Kit.LINE).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
+			Kit.key(b, r, down, rush, Kit.GOLD if rush else Kit.LINE)
+			Kit.text(b, "%d×" % (RUSH if rush else SPEEDS[speed]), Vector2(27, 32), 20, Kit.TEXT, 1, Kit.BOLD)
+	if App.settings.cheats:
+		_btn("", Rect2(s.x - _m.z - 174, _m.y, 54, 50), func() -> void: _open("" if page == "cheat" else "cheat"), Kit.GOLD).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
+			Kit.key(b, r, down, page == "cheat" or not g.cheats.is_empty(), Kit.GOLD)
+			Kit.icon(b, Atlas.IC_STAR, r.get_center(), 24, Kit.GOLD)
 	match page:
+		"cheat":
+			_make_cheats()
+			return
 		"tech":
 			_make_tech()
 			return
@@ -1036,6 +1059,48 @@ func _make_tech() -> void:
 			else:
 				_toast("Dafür brauchst du ein Labor" if g.lab_power(0) <= 0.0 else ("Es läuft schon eine Forschung" if g.study[0] >= 0 else ("Höchste Stufe erreicht" if g.techs[0][i] >= Galaxy.TECH_TOP else "Zu wenig Erz")), Kit.GOLD)
 				Sfx.play("deny", 0.6)).painter = _paint_tech.bind(i)
+
+
+## Testmenü der Sternkarte, das im Gefecht steht in Cheats.
+func _make_cheats() -> void:
+	var p := _panel()
+	_btn("Schließen", Rect2(p.end.x - 146, p.position.y + 12, 130, 46), _open.bind(""), Kit.LINE)
+	var here := world if world != null and world.seen else null
+	var rows := [   # [Text, Wirkung, leuchtet, geht]
+		["Erz ohne Ende", g.cheat.bind("erz"), g.cheats.has("erz"), true],
+		["Sofort fertig", g.cheat.bind("bau"), g.cheats.has("bau"), true],
+		["Alles sehen", g.cheat.bind("sicht"), g.cheats.has("sicht"), true],
+		["Zeitraffer 40×", func() -> void:
+			g.cheated = true
+			rush = not rush
+			run = true, rush, true],
+		["Alles erforscht", g.learn_all, false, true],
+		["%s gehört mir" % (here.title if here != null else "System"), func() -> void: g.grab(here), false, here != null and here.owner != Galaxy.YOU],
+		["Große Flotte hierher", func() -> void: g.gift_fleet(here), false, here != null and here.owner == Galaxy.YOU]]
+	for o in [1, 2]:
+		if g.number(o) > 0:
+			for to in [Galaxy.Pact.TRADE, Galaxy.Pact.PEACE, Galaxy.Pact.WAR]:
+				rows.append(["%s: %s" % [g.title_of(o), PACTS_SHORT[to]], func() -> void:
+					g.cheated = true
+					g.met[o] = 1
+					g.treat(0, o, to), g.pact(0, o) == to, g.pact(0, o) != to])
+	var w := (p.size.x - 32.0 - 24.0) / 4.0
+	var at := 0
+	for e: Array in rows:
+		if at == 7:   # Die Fraktionen beginnen in einer neuen Zeile, je drei nebeneinander.
+			at = 8
+		elif at == 11:
+			at = 12
+		var b := _btn(e[0], Rect2(p.position.x + 16 + (at % 4) * (w + 8), p.position.y + 78 + (at / 4) * 66, w, 58), func() -> void:
+			if not e[3]:
+				Sfx.play("deny", 0.6)
+				return
+			Sfx.buzz(15)
+			(e[1] as Callable).call()
+			_sig = "", Kit.GREEN if at < 4 else Kit.GOLD)
+		b.active = e[2]
+		b.disabled = not e[3]
+		at += 1
 
 
 func _make_pact() -> void:
@@ -1267,10 +1332,12 @@ func _draw_face() -> void:
 		var p := _panel()
 		Kit.plate(on, p, Kit.GLASS)
 		Kit.plate(on, p, Kit.GLASS)
-		Kit.text(on, "Forschung" if page == "tech" else "Fraktionen", p.position + Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(on, {"tech": "Forschung", "pact": "Fraktionen", "cheat": "Cheats"}[page], p.position + Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
 		if page == "tech":
 			var lab := g.lab_power(0)
 			Kit.text(on, "Mehr Labore forschen schneller. Labor auf Stufe 1 bis 3 schaltet auch die Forschungsschiffe frei." if lab > 0.0 else "Bau in einem deiner Systeme ein Labor, dann kann es losgehen.", p.position + Vector2(212, 42), 16, Kit.DIM if lab > 0.0 else Kit.GOLD)
+		elif page == "cheat":
+			Kit.text(on, "Nur zum Testen. %s" % ("Gewählt: %s" % world.title if world != null and world.seen else "Wähl vorher ein System, dann kannst du es dir nehmen."), p.position + Vector2(160, 42), 16, Kit.DIM)
 		else:
 			_draw_pacts()
 		return

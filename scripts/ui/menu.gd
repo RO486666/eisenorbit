@@ -39,6 +39,8 @@ var tab := 0                  ## Gefechtsauswahl: 0 Sonnensystem und Regeln, 1 M
 var k := 1.0                  ## Vergrößerung fürs Handy
 var _m := Vector4.ZERO
 var btns: Array[Control] = []
+static var set_tab := 0       ## Seite der Einstellungen: Grafik, Ton, Spiel
+var sliders: Array[UiSlider] = []
 var labels: Array = []        ## [Text, Ort, Farbe des Mitspielers] vor den Auswahlzeilen
 var plates: Array[Rect2] = [] ## Glasplatten hinter Gruppen
 var tracks: Array[Rect2] = [] ## Rillen, in denen Auswahlzeilen liegen
@@ -226,6 +228,9 @@ func _build() -> void:
 	for b in btns:
 		b.queue_free()
 	btns.clear()
+	for b in sliders:
+		b.queue_free()
+	sliders.clear()
 	labels.clear()
 	plates.clear()
 	tracks.clear()
@@ -562,29 +567,51 @@ static func _cut(r: Rect2) -> PackedVector2Array:
 
 
 func _build_settings(s: Vector2) -> void:
-	var opts := [["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["sound", "Töne", ""], ["music", "Musik", ""], ["haptics", "Vibration", ""],
-		["effects", "Volle Effekte", "Aus spart Akku"], ["slow", "Zeitlupe beim Zielen", "Solange dein Finger zielt"],
-		["auto_jump", "Auto-Sprung", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht", ""], ["fps", "Bildrate zeigen", ""], ["cheats", "Cheat-Menü", "Zum Testen"]]
-	if Desk.on:
-		opts[3] = ["full", "Vollbild", "Auch mit F11"]
-		opts[5] = ["edge", "Karte am Bildrand schieben", "Sonst mit W, A, S, D oder der mittleren Maustaste"]
-		_btn("Tasten", Rect2(s.x - _m.x - _m.z - 124 - (s.x - _m.x - _m.z - minf(s.x - _m.x - _m.z - 24, 1120)) * 0.5 + _m.x, _m.y + 8, 124, 54), _keys, Kit.LINE)
+	# Schalter: Schlüssel, Name, Erklärung. Auswahl: dazu die Möglichkeiten. Regler: dazu der größte Wert.
+	var opts: Array
+	match set_tab:
+		0:
+			opts = [["quality", "Grafik", ["Auto", "Niedrig", "Mittel", "Hoch"]], ["sparks", "Funken und Trümmer", ["Wenig", "Normal", "Viel"]],
+				["rate", "Bilder pro Sekunde", ["60", "144", "Frei"] if Desk.on else ["30", "60"]], ["shake", "Wackeln bei Explosionen", 1.0],
+				["bars", "Lebensbalken", "Über den Schiffen"], ["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["fps", "Bildrate zeigen", ""]]
+			if Desk.on:
+				opts.insert(3, ["full", "Vollbild", "Auch mit F11"])
+		1:
+			opts = [["vol_music", "Musik", 1.0], ["vol_battle", "Gefecht", 1.0], ["vol_ui", "Knöpfe und Meldungen", 1.0]]
+			if not Desk.on:
+				opts.append(["haptics", "Vibration", ""])
+		2:
+			opts = [["auto_jump", "Auto-Sprung", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht", ""], ["cheats", "Cheat-Menü", "Zum Testen"]]
+			if Desk.on:
+				opts.append_array([["edge", "Karte am Bildrand schieben", "Sonst mit W, A, S, D oder der mittleren Maustaste"], ["pan", "Tempo beim Schieben", 2.0], ["wheel", "Tempo beim Zoomen", 2.0]])
+			else:
+				opts.insert(0, ["slow", "Zeitlupe beim Zielen", "Solange dein Finger zielt"])
+				opts.insert(1, ["series", "Mehrfach bauen", "Nach einer Anlage gleich die nächste, Ziehen setzt eine Reihe"])
 	var w := minf(s.x - _m.x - _m.z - 24, 1120)
 	var x := _m.x + (s.x - _m.x - _m.z - w) * 0.5
 	var y := _m.y + 74.0
+	_pick(["Grafik", "Ton", "Spiel"], set_tab, Rect2(x, y, w, 50), func(i: int) -> void:
+		set_tab = i
+		_build())
+	y += 62.0
 	var cw := (w - 16.0) * 0.5
-	var h := minf(84.0, (s.y - y - _m.w - 6.0) / 5.0)
+	var rows := ceili(opts.size() * 0.5)
+	var h := minf(84.0, (s.y - y - _m.w - 6.0) / 4.0)
 	for c in 2:
-		plates.append(Rect2(x + c * (cw + 16), y, cw, h * 5))
+		plates.append(Rect2(x + c * (cw + 16), y, cw, h * rows))
 	for i in opts.size():
 		var o: Array = opts[i]
-		_btn(o[1], Rect2(x + (i / 5) * (cw + 16), y + (i % 5) * h, cw, h), func() -> void:
-			App.settings[o[0]] = not App.settings[o[0]]
-			App.save_settings()
-			Sfx.music()
-			if o[0] == "full":
-				Desk.fullscreen(App.settings.full)
-			_build(), Kit.ICE, App.settings[o[0]], o[2]).painter = _paint_switch
+		var r := Rect2(x + (i / rows) * (cw + 16), y + (i % rows) * h, cw, h)
+		if o[2] is Array:
+			labels.append([o[1], Vector2(r.position.x + 22, r.get_center().y + 7), 21])
+			var pw := minf(cw - 40.0 - Kit.text_w(o[1], 21, Kit.BOLD), 84.0 * o[2].size())
+			_pick(o[2], App.settings[o[0]], Rect2(r.end.x - pw - 14, r.get_center().y - 23, pw, 46), _set_option.bind(o[0]))
+		elif o[2] is float:
+			_slider(o[0], o[1], o[2], r, i % rows > 0)
+		else:
+			_btn(o[1], r, func() -> void: _set_option(not App.settings[o[0]], o[0]), Kit.ICE, App.settings[o[0]], o[2]).painter = _paint_switch.bind(i % rows > 0)
+	if Desk.on:
+		_btn("Tasten", Rect2(x + w - 124, _m.y + 8, 124, 54), _keys, Kit.LINE)
 	_btn("Mitwirkende", Rect2(x + w - (314 if Desk.on else 174), _m.y + 8, 174, 54), _credits, Kit.LINE)
 	_back_btn(Vector2(x, _m.y + 8))
 
@@ -599,6 +626,46 @@ func _credits() -> void:
 	var d := Dialog.make("Mitwirkende", "", [["Gut", Kit.AMBER, Callable()]], CREDITS)
 	d.btns[0].pressed.connect(d.queue_free)
 	add_child(d)
+
+
+func _set_option(v: Variant, key: String) -> void:
+	App.settings[key] = v
+	App.save_settings()
+	match key:
+		"full":
+			Desk.fullscreen(v)
+		"quality":
+			App.set_quality()
+		"rate":
+			App.set_rate()
+	_build()
+
+
+## Die Lautstärken wirken sofort. Aus heißt auch hier aus, und wer hochzieht, schaltet wieder ein.
+func _slider(key: String, title: String, top: float, r: Rect2, line: bool) -> void:
+	var on: String = {"vol_music": "music", "vol_battle": "sound", "vol_ui": "sound"}.get(key, "")
+	var b := UiSlider.new(title, App.settings[key] if on == "" or App.settings[on] else 0.0, top)
+	b.line = line
+	b.position = r.position
+	b.size = r.size
+	b.moved.connect(func(v: float) -> void:
+		App.settings[key] = v if on != "" else maxf(v, 0.0 if key == "shake" else 0.25)
+		if on != "" and v > 0.0 and not App.settings[on]:
+			App.settings[on] = true
+			for o in sliders:   # der Ton war ganz aus: der andere Regler gilt damit auch wieder
+				if o != b and on == "sound" and o.caption != "Musik":
+					o.value = App.settings.vol_ui if key == "vol_battle" else App.settings.vol_battle
+					o.queue_redraw()
+		b.value = App.settings[key]
+		Sfx.music())
+	b.done.connect(func() -> void:
+		App.save_settings()
+		if key == "vol_battle":
+			Sfx.play("beam", 0.6)
+		elif key == "vol_ui":
+			Sfx.play("built", 0.6))
+	sliders.append(b)
+	root.add_child(b)
 
 
 ## Was Maus und Tastatur am PC können.
@@ -616,10 +683,10 @@ func _back_btn(p: Vector2) -> void:
 
 
 ## Schalter in den Einstellungen: Name, Erklärung, rechts ein Schieber. Die Zeilen teilen sich eine Glasplatte.
-func _paint_switch(b: UiButton, r: Rect2, down: bool) -> void:
+func _paint_switch(b: UiButton, r: Rect2, down: bool, line: bool) -> void:
 	if down:
 		b.draw_rect(r.grow_individual(-2, -1, -2, -1), Color(1, 1, 1, 0.07))
-	if b.position.y > _m.y + 80.0:
+	if line:
 		b.draw_rect(Rect2(18, 0, r.size.x - 36, 1), Color(1, 1, 1, 0.12))
 	var y := r.size.y * 0.5 + (7.0 if b.sub == "" else -3.0)
 	Kit.text(b, b.caption, Vector2(22, y), 21, Kit.TEXT, 0, Kit.BOLD)
@@ -859,7 +926,9 @@ func _paint() -> void:
 	for r in tracks:
 		Kit.plate(root, r, Kit.WELL)
 	for l: Array in labels:
-		if l.size() > 2:   # Farbe des Mitspielers davor
+		if l.size() > 2 and l[2] is int:
+			Kit.text(root, l[0], l[1], l[2], Kit.TEXT, 0, Kit.BOLD)
+		elif l.size() > 2:   # Farbe des Mitspielers davor
 			root.draw_rect(Rect2(l[1].x - 14, l[1].y - 23, 5, 34), l[2])
 			Kit.text(root, l[0], l[1], 19, l[2].lightened(0.4), 0, Kit.BOLD)
 		else:

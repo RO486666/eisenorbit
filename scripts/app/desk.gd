@@ -23,7 +23,7 @@ const INSTEAD := {
 const WORDS := [["mit dem Finger", "mit der Maus"], ["antippen", "anklicken"], ["Tippen", "Klicken"], ["tippen", "klicken"], ["Ein Tipp behält", "Ein Klick behält"], ["ein Tipp", "ein Klick"],
 	["langes Drücken", "ein Rechtsklick"], ["Lange drücken", "Ein Rechtsklick"], ["Zieh die Karte aufs Schlachtfeld", "Karte anklicken, dann den Ort"], ["Loslassen: ", "Klick: "], [". Ziehen: losschicken", ""], ["Finger bewegen", "Maus bewegen"]]
 
-const KEYS := [["Linke Maustaste", "Auswählen, Rahmen ziehen"], ["Umschalt dazu", "Zur Auswahl hinzufügen"], ["Rechte Maustaste", "Hinfliegen, angreifen. Ziehen dreht die Front"],
+const KEYS := [["Linke Maustaste", "Auswählen, Rahmen ziehen"], ["Umschalt dazu", "Zur Auswahl hinzufügen"], ["Umschalt beim Bauen", "Zehn Schiffe, mehrere Anlagen. Ziehen setzt eine Reihe"], ["Rechte Maustaste", "Hinfliegen, angreifen. Ziehen dreht die Front"],
 	["Rechts auf eine Karte", "Erklärung, bei Modulen Automatik an und aus"], ["Mausrad, mittlere Taste", "Zoomen, Karte ziehen"], ["W A S D, Pfeile, Bildrand", "Karte bewegen"],
 	["1 bis 6, mit Strg", "Verband wählen, zuweisen"], ["Strg + A", "Alle Schiffe"], ["Q E R F", "Module der Auswahl"], ["C V B N", "Schiffe, Anlagen, Ausbau, Spezial"],
 	["Leertaste, T", "Anhalten, Tempo"], ["H, M, K", "Zur Werft, ganzes System, Kinomodus"], ["Esc, F11", "Zurück und Pause, Vollbild"]]

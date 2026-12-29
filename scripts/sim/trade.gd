@@ -10,7 +10,6 @@ enum Ev { START, PAID, RISE, DROP, OPEN, CLOSED }
 const GAP := 70.0            ## Sekunden zwischen zwei Geleiten auf einem Weg
 const FIRST := 40.0
 const TOP := 5               ## höchste Stufe
-const POSTS := 4             ## mehr Vorposten gibt es nicht
 const DOCK := 300.0          ## so nah an der Werft laden sie aus
 
 var routes := {}             ## Nummer -> {way, level, wait, post, sent, out, lost}

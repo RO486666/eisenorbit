@@ -493,6 +493,10 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 		return
 	var d := sim.teams[0].towers[ghost]
 	var col := Kit.GREEN if ghost_ok else Kit.RED
+	var row := view.input.row_spots(ghost_from, ghost_pos)
+	if row.size() > 1:
+		_draw_row(sim, d, row, z)
+		return
 	if d.duty == ShipDef.Duty.MINES:
 		draw_circle(ghost_pos, MineField.R, Color(col, 0.10))
 		draw_arc(ghost_pos, MineField.R + 20.0, 0, TAU, 56, Color(col, 0.8), 3 * z, true)
@@ -510,6 +514,25 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 		draw_arc(mid, r, 0, TAU, 72, Color(col, 0.8), 3 * z, true)
 	Portraits.draw(self, d.sprite, ghost_pos, d.length * 1.6, d.length * 1.6, Color(1, 1, 1, 0.9))
 	draw_arc(ghost_pos, 74, 0, TAU, 40, col, 5, true)
+
+
+## Gezogene Reihe von Anlagen: grün, was stehen kann und bezahlbar ist.
+func _draw_row(sim: BattleSim, d: ShipDef, row: PackedVector2Array, z: float) -> void:
+	var n := 0
+	var purse := sim.teams[0].ore
+	for p in row:
+		var fits := purse >= d.cost and sim.tower_problem(0, ghost, p) == ""
+		if fits:
+			n += 1
+			purse -= d.cost
+		if d.duty == ShipDef.Duty.MINES:
+			draw_circle(p, MineField.R, Color(Kit.GREEN if fits else Kit.RED, 0.12))
+			draw_arc(p, MineField.R, 0, TAU, 40, Color(Kit.GREEN if fits else Kit.RED, 0.8), 3 * z, true)
+		else:
+			Portraits.draw(self, d.sprite, p, d.length * 1.6, d.length * 1.6, Color(1, 1, 1, 0.9 if fits else 0.4))
+			draw_arc(p, 50, 0, TAU, 32, Kit.GREEN if fits else Kit.RED, 4, true)
+	var g := maxf(1.0, 1.05 * z)
+	_tag(row[-1] + Vector2(0, -80.0 - 34.0 * g), "%d mal %s, %d Erz" % [n, d.title, n * d.cost], Kit.GREEN if n == row.size() else Kit.GOLD, g)
 
 
 ## Beim Bergwerk leuchten die Erzbrocken, auf denen es stehen kann.

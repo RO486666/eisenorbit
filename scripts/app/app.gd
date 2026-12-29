@@ -5,12 +5,13 @@ const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
 var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
-	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "full": true, "edge": true, "slow": true, "cheats": true, "tour": 0, "manual": [], "big": true,
+	"vol_music": 0.8, "vol_battle": 0.8, "vol_ui": 0.8, "quality": 0, "rate": 1, "sparks": 1, "shake": 1.0, "bars": true, "pan": 1.0, "wheel": 1.0,
+	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "full": true, "edge": true, "slow": true, "series": false, "cheats": true, "tour": 0, "manual": [], "big": true,
 	"players": 2, "siege": 1, "siege_waves": 0, "siege_prep": 1, "siege_side": 0, "auto_build": false, "auto_skip": [], "home_top": [0, 0, 0, 0, 0, 0, 0, 0], "purge": 1, "purge_size": 1, "galaxy": 1, "galaxy_open": false, "foe2": 0, "foe3": 0, "level2": 1, "level3": 1, "side1": 1, "side2": 2, "side3": 3}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
 ## Einträge ohne "2.2:" stammen von älteren Karten und zählen nur noch in der Bilanz.
 var records := {}
-## 0 volle Grafik, 1 weniger Partikel und Wolken, 2 nur das Nötigste. Steigt von selbst, wenn das Handy nicht mitkommt.
+## 0 volle Grafik, 1 weniger Partikel und Wolken, 2 nur das Nötigste. Steigt bei „Auto“ von selbst, wenn das Gerät nicht mitkommt.
 var lite := 0
 
 
@@ -21,6 +22,9 @@ func _enter_tree() -> void:
 	for k: String in settings:
 		if s.has(k):
 			settings[k] = type_convert(s[k], typeof(settings[k]))
+	if s.has("effects") and not s.has("quality") and not settings.effects:
+		settings.quality = 1   # hieß früher „Volle Effekte: aus“
+	set_quality()
 	if settings.tour < 4:
 		settings.fleet = 2   # Schlachten sind seit Version 2.2 größer gedacht
 	if settings.tour < 5:   # Version 2.3 hat neue Griffe und Tipps, auch für alte Spieler
@@ -32,6 +36,21 @@ func _enter_tree() -> void:
 	for r: Dictionary in records.values():   # JSON kennt nur Kommazahlen
 		r.wins = int(r.wins)
 		r.losses = int(r.losses)
+
+
+## Grafikstufe aus den Einstellungen: Auto, Niedrig, Mittel, Hoch.
+func set_quality() -> void:
+	lite = [0, 2, 1, 0][clampi(settings.quality, 0, 3)]
+
+
+## Bilder pro Sekunde: am Handy 30 oder 60, am PC 60, 144 oder so viele, wie gehen.
+func set_rate() -> void:
+	Engine.max_fps = [60, 144, 0][clampi(settings.rate, 0, 2)] if Desk.on else [30, 60][clampi(settings.rate, 0, 1)]
+
+
+## Menge der Funken, Rauchfahnen und Trümmer.
+func sparks() -> float:
+	return [0.5, 1.0, 1.8][clampi(settings.sparks, 0, 2)]
 
 
 func save_settings() -> void:

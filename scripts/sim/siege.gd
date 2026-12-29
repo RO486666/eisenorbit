@@ -15,11 +15,11 @@ const LINK := 560.0          ## so weit dürfen zwei Ionenpfeiler auseinander st
 const STEP_WALL := 480.0     ## so weit setzt sie der Finger auseinander
 const SNAP := 150.0          ## Hier beginnt ein Wall am alten Pfeiler.
 const BURN := 0.05           ## Anteil der Hülle, den ein kleines Tier je Sekunde am Wall verliert
+const PHONE_SITES := 400     ## Am PC gibt es keine Obergrenze für Anlagen. Handys rechnen langsamer.
+const PHONE_FIELDS := 100
 const PANELS := 5            ## Segmente der Dyson-Sphäre
 const PANEL_ORE := 9.0       ## Erz je Sekunde und Segment
 const LANCE := 38.0          ## Sekunden zwischen zwei Schlägen der fertigen Sonnenlanze
-const SITES := 160           ## mehr Anlagen gibt es nie
-const FIELDS := 40           ## und mehr Minenfelder
 const POWER: Array[float] = [0.6, 1.5, 2.15, 2.6]   ## Größe der Wellen je Schwierigkeit
 const CARGO := -5            ## Ziel eines Rudels: der nächste Frachter
 const SIGHT := 1900.0        ## so weit sieht die Werft, auch hinter ihren Planeten
@@ -134,16 +134,17 @@ func site_problem(sim: BattleSim, kind: int, p: Vector2) -> String:
 	var d := ts.towers[kind]
 	if not sim.bounds.has_point(p):
 		return "Das liegt außerhalb des Systems"
+	if not ts.wide:
+		if d.duty == ShipDef.Duty.MINES:
+			if sim.fields.size() >= PHONE_FIELDS:
+				return "Mehr als %d Minenfelder schafft das Handy nicht" % PHONE_FIELDS
+		elif sim.team_units[0].size() >= PHONE_SITES and sim.team_units[0].filter(func(u: Unit) -> bool: return u.def.role == ShipDef.Role.TOWER).size() >= PHONE_SITES:
+			return "Mehr als %d Anlagen schafft das Handy nicht" % PHONE_SITES
 	match d.duty:
 		ShipDef.Duty.MINES:
-			var n := 0
 			for f in sim.fields:
-				if f.team == 0:
-					n += 1
-					if f.pos.distance_to(p) < MineField.R * 1.8:
-						return "Hier liegen schon Minen"
-			if n >= FIELDS:
-				return "Mehr als %d Minenfelder gehen nicht" % FIELDS
+				if f.team == 0 and f.pos.distance_to(p) < MineField.R * 1.8:
+					return "Hier liegen schon Minen"
 		ShipDef.Duty.DIG:
 			var rock := sim.rock_near(p)
 			if rock == null:
@@ -154,14 +155,9 @@ func site_problem(sim: BattleSim, kind: int, p: Vector2) -> String:
 				return "Die Dyson-Sphäre entsteht um die Sonne. Tippe auf die Sonne"
 			return "Die Dyson-Sphäre ist fertig" if _slot(sim) < 0 else ""
 		ShipDef.Duty.OUTPOST:
-			var n := 0
 			for u: Unit in sim.team_units[0]:
-				if u.def.duty == ShipDef.Duty.OUTPOST:
-					n += 1
-					if u.pos.distance_to(p) < 1500.0:
-						return "Zu nah am anderen Vorposten"
-			if n >= Trade.POSTS:
-				return "Mehr als %d Vorposten gehen nicht" % Trade.POSTS
+				if u.def.duty == ShipDef.Duty.OUTPOST and u.pos.distance_to(p) < 1500.0:
+					return "Zu nah am anderen Vorposten"
 			if p.distance_to(world(sim)) < 1900.0:
 				return "Ein Vorposten gehört weiter hinaus"
 		ShipDef.Duty.SHIELD:
@@ -184,14 +180,9 @@ func site_problem(sim: BattleSim, kind: int, p: Vector2) -> String:
 	for r in sim.rocks:
 		if r.pos.distance_to(p) < 85.0 * r.size + 45.0:
 			return "Hier liegt ein %s" % ("Asteroid" if r.hulk == null else "Wrack")
-	var many := 0
 	for u: Unit in sim.team_units[0]:
-		if u.def.role == ShipDef.Role.TOWER:
-			many += 1
-			if u.pos.distance_to(p) < 100.0:
-				return "Zu nah an einer anderen Anlage"
-	if many >= SITES:
-		return "Mehr als %d Anlagen gehen nicht" % SITES
+		if u.def.role == ShipDef.Role.TOWER and u.pos.distance_to(p) < 100.0:
+			return "Zu nah an einer anderen Anlage"
 	return sim._foe_close(0, p)
 
 

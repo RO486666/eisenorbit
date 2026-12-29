@@ -9,6 +9,9 @@ const MOST := {"laser": 6, "plasma": 5, "flak": 3, "rocket": 6, "beam": 3}
 ## Kürzester Abstand zwischen zwei gleichen Tönen in ms.
 const GAP := {"laser": 55, "plasma": 60, "flak": 50, "rocket": 90, "boom_s": 60, "boom_m": 90, "boom_l": 250, "jump": 170, "jump_s": 90, "warp_out": 260, "beam": 200, "roar": 900, "charge": 700, "emp": 400, "titan": 1500}
 
+## Töne der Oberfläche haben einen eigenen Regler.
+const UI := ["click", "deny", "built", "upgrade", "point", "alarm", "win", "lose"]
+
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -40,15 +43,27 @@ func _ready() -> void:
 	music()
 
 
-## Schaltet die Musik nach den Einstellungen ein oder aus.
+## Lautstärke eines Liedes in dB nach dem Regler.
+func _level(n: String) -> float:
+	return SONGS[n] + linear_to_db(maxf(float(App.settings.vol_music) / 0.8, 0.001))
+
+
+## Schaltet die Musik nach den Einstellungen ein, aus, lauter oder leiser.
 func music() -> void:
 	for n: String in _songs:
 		var p: AudioStreamPlayer = _songs[n]
+		if n == _song and p.playing:
+			if _fade != null:
+				_fade.kill()
+				for o: String in _songs:   # ein angefangener Übergang ist damit fertig
+					if o != n and _songs[o].playing:
+						_songs[o].stream_paused = true
+			p.volume_db = _level(n)
 		if not App.settings.music:
 			p.stop()
 		elif n == _song and not p.playing:
 			p.stream_paused = false
-			p.volume_db = SONGS[n]
+			p.volume_db = _level(n)
 			p.play()
 
 
@@ -69,12 +84,13 @@ func song(n: String) -> void:
 		now.volume_db = QUIET
 		now.play()
 	_fade = create_tween().set_parallel().set_ignore_time_scale()
-	_fade.tween_property(now, "volume_db", SONGS[n], 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_fade.tween_property(now, "volume_db", _level(n), 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	_fade.tween_property(old, "volume_db", QUIET, 1.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 	_fade.chain().tween_callback(old.set_stream_paused.bind(true))
 
 
 func play(n: String, volume := 1.0, pitch := 1.0) -> void:
+	volume *= float(App.settings.vol_ui if n in UI else App.settings.vol_battle) / 0.8   # 80 % ist die gewohnte Lautstärke
 	if not App.settings.sound or volume < 0.03:
 		return
 	var now := Time.get_ticks_msec()

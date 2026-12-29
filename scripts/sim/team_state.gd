@@ -92,6 +92,12 @@ func speed_factor() -> float:
 func room(d: ShipDef) -> int:
 	return mini(1, d.supply) if flat else d.supply
 
+## So viele Schiffe entstehen gleichzeitig: zwei, ab Werftstufe 3 drei. Am PC sind die Flotten größer, dort bringt jede Stufe einen Platz.
+func slots() -> int:
+	var yard: int = levels[Catalog.Up.YARD]
+	return yard + 1 if wide else (3 if yard >= 3 else 2)
+
+
 func queue_max() -> int:
 	return QUEUE_MAX * 4 if wide else QUEUE_MAX
 

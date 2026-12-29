@@ -102,6 +102,8 @@ var seen_win := false
 var auto_build := false                              ## Der Spieler lässt seine Systeme von selbst ausbauen.
 var hint := 0                                        ## so viele Tipps gab es schon
 var plunder := 0.0                                   ## Beute für die Bilanz
+var cheated := false                                 ## Hier wurde getestet, siehe cheat().
+var cheats := {}                                     ## was gerade gilt: "erz", "bau", "sicht"
 var rng := RandomNumberGenerator.new()
 var _ids := 0
 var _next_ai := PackedFloat64Array([0.0, 3.0, 5.0, 40.0])
@@ -342,6 +344,8 @@ func number(o: int) -> int:
 
 ## Sieht der Spieler gerade, was dort steht?
 func in_view(w: World) -> bool:
+	if cheats.has("sicht"):
+		return true
 	if w.owner == YOU or (w.owner > 0 and w.owner < SWARM and pact(YOU, w.owner) == Pact.TRADE):
 		return true
 	for n in w.lanes:
@@ -939,6 +943,64 @@ func _loot(w: World) -> void:
 	plunder += gain
 
 
+# ------------------------------------------------------------------ Testmenü
+
+const RICHES := 999999.0
+const GIFT := [30, 30, 25, 15, 15, 10, 6, 4, 2, 2]   ## Schiffe, die gift_fleet() schenkt
+
+## Schaltet eine Regel ab oder wieder an.
+func cheat(key: String) -> void:
+	cheated = true
+	if cheats.has(key):
+		cheats.erase(key)
+		if key == "erz":
+			ore[YOU] = minf(ore[YOU], 2500.0)
+		return
+	cheats[key] = true
+	if key == "erz":
+		ore[YOU] = RICHES
+	elif key == "sicht":
+		_look()
+
+
+func learn_all() -> void:
+	cheated = true
+	study[YOU] = -1
+	techs[YOU].fill(TECH_TOP)
+
+
+## Das System gehört ab sofort dem Spieler, wer dort lag, ist weg.
+func grab(w: World) -> bool:
+	if w.owner == YOU:
+		return false
+	cheated = true
+	var was := w.owner
+	w.owner = YOU
+	w.ships = _array([])
+	w.brood = 0.0
+	w.job = -1
+	w.yard.clear()
+	w.state = 1.0
+	_changed(w, was)
+	return true
+
+
+func gift_fleet(w: World) -> bool:
+	if w.owner != YOU:
+		return false
+	cheated = true
+	for i in GIFT.size():
+		w.ships[i] += GIFT[i]
+	return true
+
+
+## Der Spieler gewinnt die offene Schlacht ohne Verluste.
+func win_clash() -> void:
+	cheated = true
+	var t := trip(clash.trip)
+	report(1, (t.ships if t.owner == YOU else worlds[clash.world].ships).duplicate(), PackedInt32Array())
+
+
 ## Der Spieler lässt die Schlacht ausrechnen.
 func auto() -> bool:
 	var t := trip(clash.trip)
@@ -1108,6 +1170,10 @@ func step(dt: float) -> void:
 	if not clash.is_empty() or won < 0:
 		return
 	day += dt
+	if cheats.has("erz"):
+		ore[YOU] = maxf(ore[YOU], RICHES)
+	if cheats.has("bau"):
+		study_left[YOU] = 0.0
 	for o in 3:
 		if number(o) > 0:
 			ore[o] = maxf(0.0, ore[o] + net(o) * dt) if ore[o] + net(o) * dt > 0.0 else 0.0
@@ -1177,8 +1243,9 @@ func _grow(w: World, dt: float) -> void:
 		w.state = minf(1.0, w.state + HEAL * dt)
 	if w.owner == FREE:
 		return
+	var now := w.owner == YOU and cheats.has("bau")
 	if w.job >= 0:
-		w.job_left -= dt
+		w.job_left = 0.0 if now else w.job_left - dt
 		if w.job_left <= 0.0:
 			w.levels[w.job] += 1
 			if w.owner == YOU:
@@ -1188,7 +1255,7 @@ func _grow(w: World, dt: float) -> void:
 			if was == Build.PORT:
 				_stale = true
 	if not w.yard.is_empty() and w.levels[Build.YARD] > 0:
-		w.yard_left -= dt
+		w.yard_left = -INF if now else w.yard_left - dt
 		while w.yard_left <= 0.0 and not w.yard.is_empty():
 			w.ships[w.yard[0]] += 1
 			w.yard.remove_at(0)

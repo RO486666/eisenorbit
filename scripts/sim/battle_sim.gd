@@ -1385,9 +1385,8 @@ func _economy(t: int) -> void:
 				break
 	if ts.queue.is_empty():
 		return
-	# Zwei Aufträge laufen gleichzeitig, ab Werftstufe 3 drei.
 	var yard := ts.levels[Catalog.Up.YARD]
-	var slots := 3 if yard >= 3 else 2
+	var slots := ts.slots()
 	var speed := (1.0 + 0.18 * (yard - 1)) * (0.4 if ts.station.lost >> Unit.Part.HANGAR & 1 else 1.0)
 	var i := 0
 	while i < mini(slots, ts.queue.size()):

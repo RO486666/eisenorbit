@@ -54,6 +54,7 @@ jobs:
           godot --headless --path . -s test/travel.gd -- reise n=50 grenze=2
           godot --headless --path . -s test/travel.gd -- durch n=50 grenze=2
           godot --headless --path . -s test/modules.gd
+          godot --headless --path . -s test/fort.gd -- 500 120 5
           godot --headless --path . -s test/fog.gd
           godot --headless --path . -s test/teams.gd
           godot --headless --path . -s test/swarm.gd -- 0

@@ -90,7 +90,7 @@ In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne
 | „Aufträge“ (rechts unten, sobald etwas ausgewählt ist) | klappt Blockade, Sperrkreis, Begleiten und Patrouille auf: antippen und dann auf die Karte tippen, oder die Taste gleich dorthin ziehen |
 | Formation (daneben) | klappt die fünf Formationen auf |
 | Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
-| Cheats (Stern unter der Karte) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`) |
+| Cheats (Stern unter der Karte) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`). Auf der Sternkarte gibt es ein eigenes, oben rechts (`GalaxyView._make_cheats`, `Galaxy.cheat`) |
 | Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
 | Freie Fläche doppelt antippen, Taste mit vier Ecken unter der Karte | Ort heranholen, ganzes System zeigen und zurück |
 | Tempoknopf | 1×, 2×, ½×. Beim Zielen läuft die Zeit langsamer (abschaltbar) |
@@ -199,6 +199,7 @@ godot --headless --path . -s test/fog.gd                   # Kampfnebel
 godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung
 godot --headless --path . -s test/siege.gd -- 1 1 0 1 10 300   # Heimatverteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung, 1 = alle Seiten
 godot --headless --path . -s test/purge.gd -- 1 1 1 0 1   # Säuberung durchspielen: Stufe, Größe, Können, Fraktion, Startwert
+godot --headless --path . -s test/fort.gd -- 1000 150 40   # Riesenfestung: keine Obergrenze, Rechenzeit
 godot --headless --path . -s test/galaxy.gd -- 1,3,600,1  # Galaxis durchspielen: Stufe, Wurf, Tage, Können
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --headless --path . res://test/sound.tscn           # Waffentöne: Dateien da, Explosionen gehen nicht unter

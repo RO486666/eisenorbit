@@ -56,6 +56,7 @@ var _aim_at := 0
 var _still_at := Vector2.ZERO
 var _lock_at := Vector2.ZERO
 var _face := NAN               ## vom Spieler gedrehte Front
+var _serial := false            ## Es wurde schon eine Anlage gesetzt, die nächste ist dran.
 var _edge_ok := false          ## erst scrollen, wenn der Finger einmal weg vom Rand war
 var _tap_at := 0
 var _tap_unit: Unit
@@ -93,9 +94,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
-			view.zoom_at(e.position, 1.12)
+			view.zoom_at(e.position, pow(1.12, App.settings.wheel))
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			view.zoom_at(e.position, 1 / 1.12)
+			view.zoom_at(e.position, pow(1.12, -App.settings.wheel))
 	elif e is InputEventScreenTouch:
 		if e.pressed:
 			if view.hud.covers(e.position):
@@ -391,12 +392,17 @@ func step(dt: float) -> void:
 			_mode = Mode.BOX
 			Sfx.buzz(15)
 			_drag_box(_press)
+	if _serial and Desk.on and not series() and _mode != Mode.TOWER:   # Umschalt losgelassen: fertig gebaut
+		_serial = false
+		view.placing = -1
+		view._overlay.ghost = -1
+		view.hud.refresh()
 	if Desk.on and view.running and not view.over and not view.cinema.on:
 		_hover()
 		var v := Desk.push(view.get_viewport(), App.settings.edge and not _drag)
 		if v != Vector2.ZERO:
 			view.stop_glide()
-			view.cam_pos += v * 1300.0 / view.zoom * dt
+			view.cam_pos += v * 1300.0 * float(App.settings.pan) / view.zoom * dt
 	_aim(dt)
 
 
@@ -687,9 +693,58 @@ func _tower_ghost(p: Vector2) -> void:
 		o.ghost_ok = sim.tower_problem(0, view.placing, o.ghost_pos) == ""
 
 
+## Bleibt die Anlage nach dem Setzen gewählt? Am PC mit gedrückter Umschalttaste, am Handy über die Einstellungen.
+func series() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT) if Desk.on else App.settings.series
+
+
+const ROW := 24             ## so viele Anlagen höchstens in einer gezogenen Reihe
+
+## Plätze einer gezogenen Reihe, so dicht wie erlaubt. Leer: nur ein einzelner Platz.
+func row_spots(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var duty := sim.teams[0].towers[view.placing].duty
+	if not series() or a.distance_to(b) * view.zoom < slop * 2.0 or duty in [ShipDef.Duty.WALL, ShipDef.Duty.DIG, ShipDef.Duty.SHIELD, ShipDef.Duty.DYSON]:
+		return out
+	var gap := MineField.R * 1.85 if duty == ShipDef.Duty.MINES else 1510.0 if duty == ShipDef.Duty.OUTPOST else 112.0
+	for i in mini(int(a.distance_to(b) / gap) + 1, ROW):
+		out.append(a + a.direction_to(b) * gap * i)
+	return out
+
+
+func _place_row(spots: PackedVector2Array) -> void:
+	var n := 0
+	var why := ""
+	for q in spots:
+		var problem := sim.tower_problem(0, view.placing, q)
+		if problem != "":
+			why = problem
+			continue
+		sim.build_tower(0, view.placing, q)
+		view._sparks.emit(Atlas.RING, q, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
+		n += 1
+	if n < spots.size():
+		view.hud.toast("%d von %d gesetzt. %s" % [n, spots.size(), why] if n > 0 else why, Kit.GOLD, 4.0)
+	Sfx.play("built" if n > 0 else "deny", 0.6, 0.8)
+	_next_site(n > 0)
+
+
+## Nach dem Setzen: Schluss, oder gleich die nächste, solange das Erz reicht.
+func _next_site(built: bool) -> void:
+	var on := series()
+	if built and (not on or sim.teams[0].ore < sim.teams[0].towers[view.placing].cost):
+		view.placing = -1
+	_serial = view.placing >= 0 and on
+	view.hud.refresh()
+
+
 func _place(p: Vector2) -> void:
 	view._overlay.ghost = -1
 	var w := view.to_world(p)
+	var row := row_spots(view._overlay.ghost_from, w)
+	if row.size() > 1:
+		_place_row(row)
+		return
 	if sim.teams[0].towers[view.placing].duty == ShipDef.Duty.WALL:
 		_wall(view._overlay.ghost_from, w)
 		return
@@ -702,8 +757,7 @@ func _place(p: Vector2) -> void:
 	view._sparks.emit(Atlas.RING, w, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
 	Sfx.play("built", 0.6, 0.8)
 	Sfx.buzz(20)
-	view.placing = -1
-	view.hud.refresh()
+	_next_site(true)
 
 
 ## Ein Wall entlang der gezogenen Linie. Danach geht es gleich mit dem nächsten Stück weiter.

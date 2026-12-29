@@ -55,6 +55,9 @@ func _galaxy(days: int, mode: int) -> void:
 	main.show_galaxy(g)
 	var v := main.screen as GalaxyView
 	v.run = false
+	if OS.get_environment("CHEAT") != "":
+		v._open("cheat")
+		return
 	match mode:
 		1, 2, 3:
 			v.tab = mode
@@ -195,6 +198,7 @@ func _process(_d: float) -> void:
 			"settings":
 				App.settings.fps = true
 				main.show_menu()
+				Menu.set_tab = maxi(int(num), 0)
 				main.screen.open("set")
 			"end":
 				_battle(200.0, [[2, 2, 2], [2, 2, 2]], {}, "helion")
