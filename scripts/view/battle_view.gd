@@ -149,13 +149,14 @@ func _ready() -> void:
 	fog_root.add_child(_fog_batch)
 	_fog_view.add_child(fog_root)
 	add_child(_fog_view)
-	_fog.position = Vector2(-1500, -1500)
-	_fog.size = sim.size + Vector2(3000, 3000)
+	_fog.position = Vector2(-9000, -9000)
+	_fog.size = sim.size + Vector2(18000, 18000)
 	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fm := ShaderMaterial.new()
 	fm.shader = preload("res://scripts/view/fog.gdshader")
 	fm.set_shader_parameter("sight", _fog_view.get_texture())
 	fm.set_shader_parameter("field", sim.size)
+	fm.set_shader_parameter("border", Vector2(9000, 9000))
 	_fog.material = fm
 	add_child(_fog)
 	_sectors.sim = sim
@@ -435,10 +436,13 @@ func _update_camera(dt: float) -> void:
 			_glide_zoom = 0.0
 	zoom = clampf(zoom, _zoom_min(), 1.7)
 	var half := vs * 0.5 / zoom
-	var low := Vector2(-160, -160) + half - Vector2(0, 40 / zoom)
-	var high := sim.size + Vector2(160, 160) - half + Vector2(0, 90 / zoom)
-	cam_pos.x = clampf(cam_pos.x, low.x, high.x) if low.x < high.x else sim.size.x * 0.5
-	cam_pos.y = clampf(cam_pos.y, low.y, high.y) if low.y < high.y else sim.size.y * 0.5
+	# Am Rand darf die Karte unter den Leisten hervorkommen.
+	var edge := _frame()
+	var low := Vector2(-160, -160) + half - edge.position / zoom
+	var high := sim.size + Vector2(160, 160) - half + edge.size / zoom
+	var mid := sim.size * 0.5 + (edge.size - edge.position) * 0.5 / zoom
+	cam_pos.x = clampf(cam_pos.x, low.x, high.x) if low.x < high.x else mid.x
+	cam_pos.y = clampf(cam_pos.y, low.y, high.y) if low.y < high.y else mid.y
 	_shake = maxf(0.0, _shake - dt * 1.6)
 	var s := _shake * _shake * 16.0 / zoom if App.settings.effects else 0.0
 	_cam.position = cam_pos + Vector2(randf_range(-s, s), randf_range(-s, s))
@@ -472,10 +476,21 @@ func _watch_action(dt: float) -> void:
 	cam_pos = cam_pos.lerp(aim, 1.0 - exp(-dt * 0.55))
 
 
-## So weit heraus, dass das ganze System aufs Bild passt.
+## Platz, den die Anzeige links und oben (position), rechts und unten (size) verdeckt.
+func _frame() -> Rect2:
+	if hud == null:
+		return Rect2()
+	return Rect2(Vector2(84, 80) * hud.k, Vector2(20, Hud.CARD_H + 14.0) * hud.k)
+
+
+## So weit heraus, dass das ganze System zwischen die Leisten passt.
 func _zoom_min() -> float:
 	var vs := get_viewport_rect().size
-	return minf(maxf(vs.y / (sim.size.y + 500), vs.x / (sim.size.x + 500)), 0.4)
+	if hud == null:
+		return minf(maxf(vs.y / (sim.size.y + 500), vs.x / (sim.size.x + 500)), 0.4)
+	var edge := _frame()
+	vs -= edge.position + edge.size
+	return minf(minf(vs.y / (sim.size.y - 300), vs.x / (sim.size.x - 300)), 0.4)
 
 
 ## Kamera gleitet zu einem Ort, bis ein Finger auf die Karte kommt.
@@ -493,7 +508,8 @@ func stop_glide() -> void:
 func overview() -> void:
 	if zoom > _zoom_min() * 1.15:
 		_before = [cam_pos, zoom]
-		glide(sim.size * 0.5, _zoom_min())
+		var edge := _frame()
+		glide(sim.size * 0.5 + (edge.size - edge.position) * 0.5 / _zoom_min(), _zoom_min())
 		return
 	var to: Vector2 = _before[0]
 	var sel := selected()

@@ -5,7 +5,7 @@ const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
 var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
-	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "slow": true, "cheats": true, "tour": 0, "manual": [],
+	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "slow": true, "cheats": true, "tour": 0, "manual": [], "big": true,
 	"players": 2, "foe2": 0, "foe3": 0, "level2": 1, "level3": 1, "side1": 1, "side2": 2, "side3": 3}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
 ## Einträge ohne "2.2:" stammen von älteren Karten und zählen nur noch in der Bilanz.
@@ -83,6 +83,15 @@ func px_per_mm() -> float:
 	if not OS.has_feature("mobile") or win.y <= 0:
 		return 10.0
 	return clampf(get_viewport().get_visible_rect().size.y / win.y * DisplayServer.screen_get_dpi() / 25.4, 6.0, 14.0)
+
+
+## Vergrößerung der Anzeige: Auf dem Handy sollen Knöpfe mindestens 7 mm messen, auf dem Tablet
+## reicht die normale Größe. least: So viel Platz braucht die Oberfläche.
+func hud_scale(least := Vector2(1240, 590)) -> float:
+	if not settings.big:
+		return 1.0
+	var s := get_viewport().get_visible_rect().size
+	return maxf(1.0, minf(clampf(px_per_mm() * 0.118, 1.0, 1.35), minf(s.x / least.x, s.y / least.y)))
 
 
 ## Ränder links, oben, rechts, unten in Oberflächen-Einheiten.

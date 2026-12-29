@@ -55,13 +55,13 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and e.index == _finger and pull.is_valid():
 		if _pulling or not Rect2(Vector2.ZERO, size).grow(10).has_point(e.position):
 			_pulling = true
-			pull.call(get_global_transform() * e.position, Pull.MOVE)
+			pull.call(get_global_transform_with_canvas() * e.position, Pull.MOVE)
 
 
 func _lift(e: InputEventScreenTouch) -> void:
 	_finger = -1
 	if _pulling:
-		pull.call(get_global_transform() * e.position, Pull.STOP if e.canceled else Pull.DROP)
+		pull.call(get_global_transform_with_canvas() * e.position, Pull.STOP if e.canceled else Pull.DROP)
 	elif _held and late and not e.canceled and Rect2(Vector2.ZERO, size).has_point(e.position):
 		held.emit()
 

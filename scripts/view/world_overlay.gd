@@ -34,6 +34,7 @@ func _draw() -> void:
 		return
 	var z := 1.0 / view.zoom
 	var n := clampf(0.62 * z, 0.75, 2.4)
+	var big := z * (view.hud.k if view.hud != null else 1.0)   # so groß wie die Schrift der Anzeige
 	for t in sim.teams.size():
 		var ts := sim.teams[t]
 		var st := ts.station
@@ -42,7 +43,7 @@ func _draw() -> void:
 		var good := ts.side == 0
 		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else (Color("ff7a2a") if sim.teams.size() == 2 else Kit.TEAM[t]), 13)
 		_arc(st.pos, 282, st.shield / st.shield_max, Color("7fe3ff") if good else Color("ffc09a"), 6)
-		var g := maxf(1.0, n * 0.8)
+		var g := maxf(1.0, big * 0.34)
 		draw_set_transform(st.pos + Vector2(0, -278), 0.0, Vector2(g, g))
 		_badge(sim, t)
 		draw_set_transform(Vector2.ZERO)
@@ -64,23 +65,24 @@ func _draw() -> void:
 		if cp.contested and fmod(sim.time, 0.6) < 0.3:
 			draw_arc(cp.pos, bar + 16.0 * n, 0, TAU, 56, Kit.GOLD, 5.0 * n, true)
 		# Schild mit Zeichen und Name, bleibt beim Herauszoomen lesbar
-		var at := cp.pos + Vector2(0, -cp.r - 52.0 * n)
-		var wide := Kit.BOLD.get_string_size(cp.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x * n
-		var left := at.x - (wide + 50.0 * n) * 0.5
-		draw_rect(Rect2(left - 8.0 * n, at.y - 21.0 * n, wide + 66.0 * n, 42.0 * n), Color(0.01, 0.04, 0.08, 0.72))
-		draw_rect(Rect2(left - 8.0 * n, at.y + 19.0 * n, wide + 66.0 * n, 3.0 * n), Color(col, 0.9))
-		Kit.icon(self, KIND_ICONS[cp.kind], Vector2(left + 16.0 * n, at.y), 34.0 * n, Color.WHITE if cp.kind == 0 else col.lightened(0.4))
-		draw_set_transform(Vector2(left + 42.0 * n, at.y + 9.0 * n), 0.0, Vector2(n, n))
+		var g := maxf(n, big * 0.5)
+		var at := cp.pos + Vector2(0, -cp.r - 14.0 * n - 38.0 * g)
+		var wide := Kit.BOLD.get_string_size(cp.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x * g
+		var left := at.x - (wide + 50.0 * g) * 0.5
+		draw_rect(Rect2(left - 8.0 * g, at.y - 21.0 * g, wide + 66.0 * g, 42.0 * g), Color(0.01, 0.04, 0.08, 0.72))
+		draw_rect(Rect2(left - 8.0 * g, at.y + 19.0 * g, wide + 66.0 * g, 3.0 * g), Color(col, 0.9))
+		Kit.icon(self, KIND_ICONS[cp.kind], Vector2(left + 16.0 * g, at.y), 34.0 * g, Color.WHITE if cp.kind == 0 else col.lightened(0.4))
+		draw_set_transform(Vector2(left + 42.0 * g, at.y + 9.0 * g), 0.0, Vector2(g, g))
 		Kit.text(self, cp.name, Vector2.ZERO, 24, col.lightened(0.55), 0, Kit.BOLD)
 		draw_set_transform(Vector2.ZERO)
 		if cp.dome:
-			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * n, at.y), 36.0 * n, Kit.WARP[cp.owner].lightened(0.35))
+			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * g, at.y), 36.0 * g, Kit.WARP[cp.owner].lightened(0.35))
 		if cp.owner >= 0 and not cp.linked:
-			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * n, at.y), 38.0 * n, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
+			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
 	if view.zoom < 0.34 and not view.demo:
-		_draw_fleets(sim, z)
+		_draw_fleets(sim, big)
 	if not view.demo:
-		_draw_tags(z)
+		_draw_tags(big)
 	if not view.demo:
 		_draw_orders(z)
 	_draw_missions(z, n)
@@ -153,10 +155,17 @@ func _draw_fleets(sim: BattleSim, z: float) -> void:
 		g[2] = maxi(g[2], u.def.tier)
 		g[3] = g[3] or u.selected
 		groups[k] = g
+	var spots: Array[Vector2] = []
 	for k: int in groups:
 		var g: Array = groups[k]
 		var col: Color = Color("9dffce") if g[3] else Kit.TEAM[k % 8]
-		draw_set_transform(g[0] / g[1] + Vector2(0, 34.0 * z), 0.0, Vector2(z, z))
+		var at: Vector2 = g[0] / g[1] + Vector2(0, 34.0 * z)
+		for i in spots.size():   # Marken von Freund und Feind rücken nebeneinander
+			for p in spots:
+				if absf(p.x - at.x) < 60.0 * z and absf(p.y - at.y) < 30.0 * z:
+					at.x = p.x + 61.0 * z
+		spots.append(at)
+		draw_set_transform(at, 0.0, Vector2(z, z))
 		draw_rect(Rect2(-29, -14, 58, 28), Color(0.01, 0.04, 0.08, 0.82))
 		draw_rect(Rect2(-29, -14, 58, 28), Color(col, 0.9), false, 2.0)
 		draw_texture_rect_region(Atlas.TEX, Rect2(-26, -11, 22, 22), Atlas.RECTS[[Atlas.IC_SMALL, Atlas.IC_MID, Atlas.IC_LARGE][g[2]]], col)

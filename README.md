@@ -40,7 +40,8 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Verband von der Leiste oder „Angriff“ auf die Karte ziehen | Verband fliegt dorthin, beziehungsweise dorthin und bekämpft alles auf dem Weg |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
-| Abwählen | hebt die Auswahl auf |
+| Reiter Schiffe / Anlagen / Ausbau (links unten) | wechselt, was die untere Leiste zeigt, und hebt die Auswahl auf |
+| Leiste unten, solange Schiffe ausgewählt sind | zeigt die gewählten Sorten: antippen behält nur diese, lange drücken nimmt sie heraus, „Abwählen“ am Ende hebt alles auf |
 | „+ Verband“ (oben links, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
 | Verband antippen (oben links, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
@@ -58,7 +59,7 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Baukarte lange drücken | letzten Auftrag abbrechen, sonst Schiffsdaten zeigen |
 | Schiff aus der Leiste „Im Hyperraum“ ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
 | Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
-| Anlagen (links unten) | Anlage wählen, dann den Platz antippen |
+| Karte im Reiter Anlagen | Anlage wählen, dann den Platz antippen |
 | Auto-Sprung | Schalter: An, dann Ort antippen, und neue Schiffe springen dort von selbst ein. Aus, und jedes wartet auf dich |
 | Module (links, sobald etwas ausgewählt ist) | antippen: alle bereiten Schiffe setzen es ein. Mit Ziel: danach auf die Karte tippen oder gleich dorthin ziehen. Lange drücken: Erklärung, Automatik an oder aus |
 | Rangfeld oben | zeigt, was für den nächsten Rang fehlt |
@@ -109,6 +110,7 @@ Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie d
 
 ## Leistung
 
+- Die Anzeige wächst mit der Pixeldichte (`App.hud_scale`): `Hud` und `Menu` sind Ebenen mit `scale = k` und rechnen in eigenen Maßen (`room()`), mindestens 1240 x 590. Berührungen kommen in Bildschirmmaßen an, dafür `get_global_transform_with_canvas()` nehmen.
 - Logik läuft mit festen 30 Schritten pro Sekunde, die Anzeige interpoliert auf 60 Bilder.
 - Geschosse liegen in einem festen Feld mit 800 Plätzen, ohne Neuanlage im Gefecht.
 - Alle Schiffe, Schüsse und Balken laufen über wenige `MultiMesh`-Aufrufe mit einem gemeinsamen Atlas.

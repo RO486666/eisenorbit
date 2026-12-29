@@ -80,6 +80,11 @@ static func panel(ci: CanvasItem, r: Rect2, fill := PANEL, line := LINE, cut := 
 	p.append(p[0])
 	ci.draw_polyline(p, line, width, true)
 
+## Platz für die Oberfläche: der Schirm, geteilt durch die Vergrößerung ihrer Ebene.
+static func room(c: CanvasItem) -> Vector2:
+	var l := c.get_canvas_layer_node()
+	return c.get_viewport().get_visible_rect().size / (l.scale if l != null else Vector2.ONE)
+
 static func icon(ci: CanvasItem, idx: int, c: Vector2, size: float, col := Color.WHITE, rot := 0.0) -> void:
 	var s := Atlas.RECTS[idx].size
 	var k := size / maxf(s.x, s.y)

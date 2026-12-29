@@ -33,7 +33,7 @@ func _ready() -> void:
 	_layout()
 
 func _layout() -> void:
-	var s := get_viewport().get_visible_rect().size
+	var s := Kit.room(self)
 	var side := btns.size() <= 2 or not lines.is_empty()
 	var th := Kit.FONT.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, 500, 16).y if body != "" else 0.0
 	var h := 84 + th + 14 + lines.size() * 28 + (70 if side else btns.size() * 62) + 16

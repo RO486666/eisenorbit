@@ -75,11 +75,15 @@ func _process(_d: float) -> void:
 				for i in range(1, App.settings.players):
 					App.settings["side%d" % i] = Menu.SHAPES[App.settings.players][c % 10][1][i]
 				main.show_setup()
+				main.screen.tab = 1
+				main.screen._build()
 			"four":   # Zahl: Sekunden * 10 + 0 alle gegen alle, 1 zwei gegen zwei, 2 einer gegen drei. "out": einer ist raus
 				var ally: Array = Menu.SHAPES[4][int(num) % 10][1]
 				v = _battle(int(num) / 10, [BIG, BIG, BIG, BIG], RICH, "helion", [0, 2, 1, 0], {"sides": ally, "names": ["Du", "Ilyra", "Drakon", "Brandt"], "domination": int(num) % 10 == 0})
-				v.zoom = 0.1 if int(num) % 10 < 2 else 0.5
-				v.cam_pos = v.sim.size * 0.5 if int(num) % 10 < 2 else v.sim.teams[0].station.pos
+				v.zoom = 0.5
+				v.cam_pos = v.sim.teams[0].station.pos
+				if int(num) % 10 < 2:
+					v.overview()
 			"start":
 				v = _battle(0.5, [[1, 2, 3], [1, 2, 3]], {}, "helion", [int(num) if num >= 0 else 0, 1])
 			"lines", "upgrades", "info":

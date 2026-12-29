@@ -25,6 +25,7 @@ func _notification(what: int) -> void:
 func _clear() -> void:
 	for n: Node in [battle, screen]:
 		if n != null:
+			n.set("visible", false)   # Sonst malt es noch ein Bild lang mit den Farben des nächsten.
 			n.queue_free()
 	battle = null
 	screen = null
@@ -95,6 +96,7 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
 	var layer := CanvasLayer.new()
 	layer.layer = 8
+	layer.scale = Vector2.ONE * App.hud_scale()
 	var won := outcome > 0
 	layer.add_child(Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
 		["Menü", Kit.LINE, show_menu],
