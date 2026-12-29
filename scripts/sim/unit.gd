@@ -25,6 +25,10 @@ var steer := Vector2.ZERO ## Kurskorrektur, um anderen Schiffen auszuweichen
 var dodge := Vector2.ZERO ## dieselbe, noch ungeglättet
 var wish := Vector2.ZERO  ## Fahrt, die es ohne die anderen machen würde
 var room := 1.0           ## freie Bahn voraus: 1 volle Fahrt, 0 anhalten
+var moored := false        ## liegt still auf seinem Platz: Wer fährt, muss außen herum
+var lane := 0.0            ## Umweg um Liegende, Winkel neben dem geraden Weg
+var jam := 0.0             ## so lange kommt es schon nicht durch
+var slip := 0.0            ## taucht noch so lange unter den Liegenden durch
 
 var hull := 1.0
 var hull_max := 1.0

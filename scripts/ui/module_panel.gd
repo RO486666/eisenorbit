@@ -1,15 +1,16 @@
 class_name ModulePanel
 extends Control
-## Kleine Tasten über den gewählten Schiffen: welche Module sie haben. Passt es, steht der Name dabei.
+## Tasten rechts unten unter dem Daumen: welche Module die gewählten Schiffe haben, das wichtigste ganz außen.
 ##
 ## Tippen setzt ein Modul bei allen gewählten Schiffen ein, die es bereit haben. Module mit Ziel
 ## warten danach auf einen Tipp auf die Karte oder werden gleich dorthin gezogen. Lange drücken
 ## schaltet die Automatik für dieses Modul ab und wieder an.
 
 const MAX := 12
-const SLOT := 56.0         ## Breite nur mit Symbol
-const NAMED := 146.0       ## Breite mit Namen, bis zu dritt
-const GAP := 4.0
+const SLOT := 62.0         ## schmalste Taste, darunter wird es in zwei Reihen geteilt
+const NAMED := 84.0        ## ab hier steht der Name dabei
+const WIDE := 96.0
+const GAP := 5.0
 
 class Row:
 	var m: ModuleDef
@@ -44,9 +45,9 @@ func shown_controls() -> Array:
 	return tiles if visible else []
 
 
-## Liest die Auswahl neu ein und ordnet die Tasten in einer Reihe. nice: Platz, wenn daneben noch alles
-## andere hinpasst, most: Platz im Notfall. Liefert die Breite, die sie brauchen.
-func arrange(nice: float, most: float) -> float:
+## Liest die Auswahl neu ein und ordnet die Tasten rechtsbündig. full: ganze Breite, keep: Platz, den die
+## gewählten Schiffe links brauchen. Liefert die Breite, die sie brauchen.
+func arrange(full: float, keep: float) -> float:
 	var sel := hud.view.selected()
 	visible = not sel.is_empty()
 	_scan(sel)
@@ -55,17 +56,19 @@ func arrange(nice: float, most: float) -> float:
 		view.aiming = -1
 	if not visible or rows.is_empty():
 		return 0.0
-	var room := nice if nice >= rows.size() * (SLOT + GAP) else most
-	var w := (room + GAP) / rows.size() - GAP
-	w = NAMED if w >= NAMED and rows.size() < 4 else minf(w, SLOT)
+	var n := rows.size()
+	var lines := 1 if (full - keep + GAP) / n - GAP >= SLOT else 2
+	var cols := ceili(float(n) / lines)
+	var w := clampf((full - keep + GAP) / cols - GAP, 48.0, WIDE)
+	var h := (Hud.CARD_H - (lines - 1) * 4.0) / lines
 	for i in MAX:
 		var b := tiles[i]
 		b.visible = i < rows.size()
 		if b.visible:
-			b.position = Vector2(i * (w + GAP), 0)
-			b.size = Vector2(w, Hud.SLIM)
+			b.position = Vector2(full - (i % cols + 1) * (w + GAP) + GAP, (i / cols) * (h + 4.0))
+			b.size = Vector2(w, h)
 			b.queue_redraw()
-	return rows.size() * (w + GAP) - GAP
+	return cols * (w + GAP) - GAP
 
 
 func _scan(sel: Array[Unit]) -> void:
@@ -205,23 +208,25 @@ func _paint(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var busy := row.on > 0 or row.out > 0
 	var tone := Kit.AMBER if aim else (Kit.GREEN if busy else Kit.ICE)
 	Kit.key(b, r, down, aim or busy, tone, not ok and not busy)
-	var c := Vector2(25.0 if r.size.x >= NAMED else r.size.x * 0.5 - 4.0, r.size.y * 0.5)
-	Kit.module(b, m.kind, c, 31.0, tone if ok or busy or aim else Color(0.5, 0.57, 0.63))
+	var tall := r.size.y > 60.0
+	var named := tall and r.size.x >= NAMED
+	var c := Vector2(r.size.x * 0.5, 33.0 if named else r.size.y * (0.42 if tall else 0.5))
+	Kit.module(b, m.kind, c, 42.0 if tall else 29.0, tone if ok or busy or aim else Color(0.5, 0.57, 0.63))
 	var n := row.units.size()
-	if r.size.x >= NAMED:   # genug Platz: Name und Zustand stehen daneben
+	if named:   # genug Platz: Name und Zustand stehen darunter
 		var say := ""
 		if hangar:
 			say = "%d draußen" % row.out if row.out > 0 else ("%d startklar" % row.bay if row.bay > 0 else "wird betankt")
 		elif aim:
 			say = "Ort antippen"
 		elif row.on > 0:
-			say = "läuft" if n == 1 else "läuft bei %d" % row.on
+			say = "läuft" if n == 1 else "%d× läuft" % row.on
 		elif ok:
-			say = "bereit" if n == 1 else "%d von %d bereit" % [row.ready, n]
+			say = "bereit" if n == 1 else "%d/%d bereit" % [row.ready, n]
 		else:
 			say = "lädt %d s" % ceili(row.wait)
-		Kit.text(b, hud._short(m.title, r.size.x - 46, 15, 6.0, Kit.BOLD), Vector2(45, 19), 15, Kit.TEXT if ok or busy else Kit.DIM, 0, Kit.BOLD)
-		Kit.text(b, say, Vector2(45, 35), 14, tone if ok or busy or aim else Kit.DIM)
+		Kit.text(b, hud._short(m.title, r.size.x, 14, 8.0, Kit.BOLD), Vector2(r.size.x * 0.5, 64), 14, Kit.TEXT if ok or busy else Kit.DIM, 1, Kit.BOLD)
+		Kit.text(b, say, Vector2(r.size.x * 0.5, 78), 13, tone if ok or busy or aim else Kit.DIM, 1)
 	elif not ok and not busy and row.wait < INF:
 		Kit.text(b, str(ceili(row.wait)), c + Vector2(0, 7), 20, Color.WHITE, 1, Kit.BOLD)
 	elif hangar and row.out + row.bay > 0:

@@ -344,7 +344,7 @@ func _draw_aim(z: float) -> void:
 	var at := aim.spot
 	var warp := aim.aim == BattleInput.Aim.WARP
 	var good := aim.why == ""
-	var tone := Color(0.85, 0.95, 1.0) if warp else (Color("ff8a78") if aim.aim == BattleInput.Aim.ATTACK else Color("8fe6ff"))
+	var tone := Color(0.85, 0.95, 1.0) if warp else Color("8fe6ff")
 	if not good:
 		tone = Kit.RED if warp else Kit.DIM
 	if not warp and not aim._units.is_empty():
@@ -390,7 +390,7 @@ func _draw_aim(z: float) -> void:
 		elif warp:
 			say = "Loslassen: %s hier ein%s" % ["Schiff springt" if view.warping.size() == 1 else "Schiffe springen", ", Verband %d" % view.enlist if view.enlist > 0 else ""]
 		else:
-			say = "Loslassen: hierher %s" % ("und alles angreifen" if aim.aim == BattleInput.Aim.ATTACK else "fliegen")
+			say = "Loslassen: hierher fliegen"
 	_say(at, r, say, Kit.GOLD if aim.locked and good else tone, z)
 
 

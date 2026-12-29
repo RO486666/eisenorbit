@@ -40,6 +40,8 @@ const WISH := 0.4
 const HELM := 3.0      ## so rasch folgt das Ruder, höchstens mit def.turn
 const AROUND := 1.4    ## Bogen um ein stehendes Schiff
 const ASIDE := 0.75    ## kleiner Schlenker vor einem, das selbst fährt
+const PILOT := 900.0    ## so weit voraus sucht ein Schiff seinen Weg um Liegende
+const BEND := 0.17      ## Schritt, in dem es Umwege ausprobiert
 const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
 const CRUISE := 3.4
@@ -1607,13 +1609,18 @@ func zone_at(p: Vector2) -> int:
 # ------------------------------------------------------------------ Bewegung
 
 ## Schiffe machen einen Bogen umeinander und halten Abstand. Jäger fliegen über alles hinweg.
+var _moored: Array[Unit] = []   ## alle, die still auf ihrem Platz liegen
+
 func _separate() -> void:
 	if tick % 3 != 0:
 		return
 	_grid.clear()
+	_moored.clear()
 	for u in units:
 		if u.def.role == ShipDef.Role.DRONE or u.warp > 0.0:
 			continue
+		if u.moored and u.def.row != 0:
+			_moored.append(u)
 		u.dodge = Vector2.ZERO
 		u.room = minf(1.0, u.room + 0.08)
 		var tiny := u.def.row == 0
@@ -1663,6 +1670,11 @@ func _meet(a: Unit, b: Unit) -> void:
 	var fixed_b := b.def.speed <= 0.0
 	# Anteil, mit dem a nachgibt. Wer steht, bleibt eher stehen.
 	var give := 0.0 if fixed_a else (1.0 if fixed_b else wb / (wa + wb))
+	var lies := a.moored != b.moored and not fixed_a and not fixed_b and a.def.row != 0
+	if lies:   # Einer liegt, einer fährt: Der Liegende rührt sich nicht.
+		if (b if a.moored else a).slip > 0.0:
+			return
+		give = 0.0 if a.moored else 1.0
 	if p.length_squared() < reach * reach:
 		var n := _between(p, ha, hb)
 		var l := n.length()
@@ -1672,7 +1684,7 @@ func _meet(a: Unit, b: Unit) -> void:
 			f = minf(f, SPACE) * 1.2 + maxf(0.0, f - SPACE) * 3.0   # nah: sanft, überdeckt: kräftig
 			a.push += n * f * give
 			b.push -= n * f * (1.0 - give)
-	if t < 0.05:
+	if t < 0.05 or lies:   # um Liegende führt _pilot herum
 		return
 	var m := _between(q, ha, hb)
 	var gap := m.length() - wide
@@ -1701,6 +1713,87 @@ func _dodge(u: Unit, o: Unit, to: Vector2, off: Vector2, k: float, t: float) -> 
 	u.dodge += right * side * k * (AROUND if still else ASIDE)
 	if still and ahead:
 		u.room = minf(u.room, clampf(t / 1.5, 0.35, 1.0))
+
+
+## Sucht den kleinsten Umweg um alles, was still liegt. Das Ergebnis steht in lane.
+func _pilot(u: Unit, dest: Vector2, dist: float) -> void:
+	var near: Array[Unit] = []
+	var far := minf(PILOT, dist)
+	for o in _moored:
+		if o != u and o != u.target and o.moored and o.pos.distance_squared_to(u.pos) < (far + 260.0) * (far + 260.0):
+			near.append(o)
+	if near.is_empty():
+		u.lane = 0.0
+		u.jam = 0.0
+		return
+	if dist < u.def.length * 1.5 + 200.0 and u.order == Unit.Order.MOVE and u.mission == null:
+		dest = _berth(u, near)
+		far = minf(PILOT, u.pos.distance_to(dest))
+	var way := (dest - u.pos).angle()
+	var need := PackedFloat32Array()
+	for o in near:   # Wer schon dicht dran steht, darf nur nicht noch näher kommen.
+		var now := _between(o.pos - u.pos, Vector2.ZERO, Vector2.from_angle(o.rot) * o.spine).length()
+		need.append(minf(u.def.beam + o.def.beam + SPACE * 0.75, now - 1.0))
+	var side := 1.0 if u.lane >= 0.0 else -1.0
+	var best := -1.0
+	var pick := 0.0
+	for i in 15:   # Die bisherige Seite hat Vorrang, sonst pendelt es.
+		for other: bool in [false, true]:
+			if other and i < 3:
+				continue
+			var bend := ((2 - i) if other else i) * BEND * side
+			var free := _run_free(u, near, need, Vector2.from_angle(way + bend), far)
+			if free >= far:
+				u.lane = bend
+				u.jam = maxf(0.0, u.jam - STEP * 6.0)
+				return
+			if free > best + 40.0:
+				best = free
+				pick = bend
+	u.lane = pick
+	u.room = minf(u.room, clampf(best / (u.def.length * 1.5), 0.35, 1.0))
+	if u.vel.length_squared() < 400.0 or best < u.def.length * 0.3:
+		u.jam += STEP * 6.0
+		if u.jam > 2.5:   # Kein Weg außen herum: unten durchtauchen statt schieben.
+			u.jam = 0.0
+			u.slip = 6.0
+			u.lane = 0.0
+
+
+## So weit kommt u in Richtung dir, bevor ein Liegender im Weg ist.
+func _run_free(u: Unit, near: Array[Unit], need: PackedFloat32Array, dir: Vector2, far: float) -> float:
+	var free := far
+	for i in near.size():
+		var o := near[i]
+		var p := o.pos - u.pos
+		var along := p.dot(dir)
+		if along < -o.spine - need[i] or along > free + o.spine + need[i] or absf(p.cross(dir)) > o.spine + need[i]:
+			continue
+		var h := Vector2.from_angle(o.rot) * o.spine
+		var c := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, dir * far, p - h, p + h)
+		if c[0].distance_squared_to(c[1]) < need[i] * need[i]:
+			free = minf(free, maxf(0.0, c[0].length() - need[i]))
+	return free
+
+
+## Liegt auf dem Zielplatz schon einer, nimmt u den nächsten freien daneben.
+func _berth(u: Unit, near: Array[Unit]) -> Vector2:
+	var h := Vector2.from_angle(u.goal_rot) * u.spine
+	for ring in 9:
+		var n := 1 if ring == 0 else 6 + ring * 2
+		for i in n:
+			var p := u.goal + Vector2.from_angle(u.goal_rot + TAU * i / n) * ring * (u.def.beam * 0.8 + 24.0)
+			var ok := true
+			for o in near:
+				if o.pos.distance_squared_to(o.goal) > 1600.0:   # will selbst noch weg
+					continue
+				if _between(o.pos - p, h, Vector2.from_angle(o.rot) * o.spine).length() < u.def.beam + o.def.beam + 4.0:
+					ok = false
+					break
+			if ok:
+				u.goal = p
+				return p
+	return u.goal
 
 
 ## Kürzeste Strecke vom Kiel hb (Mitte bei p) zum Kiel ha (Mitte im Ursprung).
@@ -1880,7 +1973,14 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 	if way != dest:   # Umweg um die Sonne, dort nicht abbremsen
 		dest = way
 		dist = INF
-	var d := dest - u.pos
+	u.moored = false
+	if u.def.row != 0 and u.def.speed > 0.0:
+		u.slip = maxf(0.0, u.slip - STEP)
+		if u.slip <= 0.0 and (tick + u.id) % 6 == 0:
+			_pilot(u, dest, minf(dist, dest.distance_to(u.pos)))
+	else:
+		u.lane = 0.0
+	var d := (dest - u.pos).rotated(u.lane)
 	var way_on := d
 	u.wish = d.normalized() * u.vel.length()
 	if u.steer != Vector2.ZERO:
@@ -1889,13 +1989,17 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 			cap *= u.room
 		else:   # wer flieht, bremst für niemanden
 			way_on = d.normalized() + u.steer.limit_length(0.35)
+	elif u.lane != 0.0 and u.engage and u.order != Unit.Order.RETREAT:
+		cap *= u.room
 	var diff := wrapf(way_on.angle() - u.rot, -PI, PI)
+	var before := u.rot
 	u.rot += clampf(diff * HELM, -u.def.turn, u.def.turn) * STEP
 	var v := cap * clampf(1.15 - absf(diff) * 0.75, 0.0 if u.def.tier > 0 else 0.55, 1.0)
 	if arrive:
 		v = minf(v, dist * 1.3 + 4.0)
 		if dist < u.def.length * 1.2 and absf(diff) > 0.5:
-			# Kurze Korrekturen seitlich treiben statt Kreise fliegen.
+			# Kurze Korrekturen seitlich treiben statt Kreise fliegen, der Bug dreht schon in die Endrichtung.
+			u.rot = before + clampf(wrapf(u.goal_rot - before, -PI, PI) * HELM, -u.def.turn, u.def.turn) * STEP
 			u.vel = u.vel.lerp(d / dist * minf(cap * 0.45, dist * 1.5), 4.0 * STEP)
 			_advance(u)
 			return
@@ -1908,6 +2012,10 @@ func _brake(u: Unit, face: float) -> void:
 	var diff := wrapf(face - u.rot, -PI, PI)
 	u.rot += clampf(diff, -u.def.turn * STEP, u.def.turn * STEP)
 	u.vel *= 1.0 - 2.2 * STEP
+	u.moored = u.vel.length_squared() < 20.0 * 20.0
+	u.lane = 0.0
+	u.jam = 0.0
+	u.slip = 0.0
 	_advance(u)
 
 

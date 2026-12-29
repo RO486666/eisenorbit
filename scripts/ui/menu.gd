@@ -9,6 +9,9 @@ const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4,
 	["Groß", [3, 4, 6, 2, 4, 2, 1, 1, 0, 0]], ["Riesig", [5, 5, 9, 3, 6, 5, 2, 2, 2, 1]]]
 ## Zusätzliches Flottenlimit, damit neben der Startflotte noch gebaut werden kann.
 const ROOM := [0, 10, 44, 150]
+const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei eingestellt."],
+	["Verteidigung", "Baue eine Basis und halte das System gegen den Mutanten-Schwarm."],
+	["Galaxis", "50 Welten, Handel und Krieg mit den Fraktionen."]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
 	"Wer weniger Planeten hält, verliert Punkte. Bei null ist Schluss."]
@@ -85,7 +88,12 @@ func _notification(what: int) -> void:
 		if page == "start":
 			get_tree().quit()
 		else:
-			open("start")
+			open(_above())
+
+
+## Eine Seite zurück: Die Gefechtsauswahl gehört zum Singleplayer.
+func _above() -> String:
+	return "single" if page == "setup" else "start"
 
 
 func open(p: String) -> void:
@@ -228,6 +236,8 @@ func _build() -> void:
 	match page:
 		"start":
 			_build_start(s)
+		"single":
+			_build_single()
 		"setup":
 			_build_setup()
 		"set":
@@ -238,19 +248,109 @@ func _build() -> void:
 func _build_start(s: Vector2) -> void:
 	var x := _m.x + 44
 	var w := 372.0
-	var y := s.y * 0.5 - 70.0
+	var y := _start_y(s)
 	var ice := Snapshot.peek()
-	var c := make_config()
-	_btn("Gefecht gegen KI", Rect2(x, y, w, 72), open.bind("setup"), Kit.AMBER if ice.is_empty() else Kit.ICE, false, "", true).lamp = ice.is_empty()
-	if ice.is_empty():
-		_btn("Sofort starten", Rect2(x, y + 82, w, 72), func() -> void: play.emit(make_config()), Kit.ICE, false, c.title, true)
-	else:
-		_btn("Gefecht fortsetzen", Rect2(x, y + 82, w, 72), func() -> void: resume.emit(), Kit.AMBER, false, "%s, %s" % [ice.title, Kit.clock(ice.time)], true).lamp = true
-	_btn("Einstellungen", Rect2(x, y + 164, w, 54), open.bind("set"), Kit.LINE)
+	if not ice.is_empty():
+		_btn("Gefecht fortsetzen", Rect2(x, y, w, 66), func() -> void: resume.emit(), Kit.AMBER, false, "%s, %s" % [ice.title, Kit.clock(ice.time)], true).lamp = true
+		y += 74
+	_btn("Singleplayer", Rect2(x, y, w, 66), open.bind("single"), Kit.AMBER if ice.is_empty() else Kit.ICE, false, "", true).lamp = ice.is_empty()
+	var multi := _btn("Multiplayer", Rect2(x, y + 74, w, 66), Callable(), Kit.LINE, false, "In Arbeit", true)
+	multi.disabled = true
+	_btn("Einstellungen", Rect2(x, y + 148, w, 54), open.bind("set"), Kit.LINE)
 	if Updater.state == Updater.State.READY:
-		_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 228, w, 66), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
+		_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
 	elif Updater.state == Updater.State.NEEDS_APK:
-		_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 228, w, 66), Updater.open_download_page, Kit.GREEN, false, "Dieses Update braucht eine neue APK").lamp = true
+		_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.open_download_page, Kit.GREEN, false, "Dieses Update braucht eine neue APK").lamp = true
+	var shop := _btn("Shop", Rect2(s.x - _m.z - 24 - 176, (s.y - 372) * 0.5, 176, 372), Callable(), Kit.GOLD)
+	shop.disabled = true
+	shop.painter = _paint_shop
+
+
+## Oberkante der ersten Taste. Mit eingefrorenem Gefecht steht eine mehr da.
+func _start_y(s: Vector2) -> float:
+	return s.y * 0.5 - (70.0 if Snapshot.peek().is_empty() else 96.0)
+
+
+## Platzhalter: Regal mit drei leeren Fächern, bis es den Shop gibt.
+func _paint_shop(b: UiButton, r: Rect2, _down: bool) -> void:
+	Kit.glass(b, r, Kit.GOLD)
+	Kit.icon(b, Atlas.IC_COIN, Vector2(32, 34), 30, Kit.GOLD)
+	Kit.text(b, "SHOP", Vector2(56, 45), 32, Kit.TEXT, 0, Kit.TITLE)
+	for i in 3:
+		var slot := Rect2(14, 64 + i * 88, r.size.x - 28, 80)
+		Kit.plate(b, slot, Kit.WELL)
+		Kit.icon(b, Atlas.IC_LOCK, slot.get_center(), 30, Color(Kit.DIM, 0.45))
+	Kit.text(b, "Kommt später", Vector2(r.size.x * 0.5, r.size.y - 18), 18, Kit.GOLD, 1, Kit.BOLD)
+
+
+## Womit man allein spielt: Gefecht, Verteidigung und später die Galaxis.
+func _build_single() -> void:
+	var f := _frame()
+	_back_btn(Vector2(f.position.x, f.position.y - 66))
+	var c := make_config()
+	_btn("Sofort starten", Rect2(f.end.x - 330, f.position.y - 66, 330, 54), func() -> void: play.emit(make_config()), Kit.ICE, false, c.title)
+	var w := (f.size.x - 32.0) / 3.0
+	for i in MODES_SOLO.size():
+		var m: Array = MODES_SOLO[i]
+		var b := _btn(m[0], Rect2(f.position.x + i * (w + 16), f.position.y, w, f.size.y), open.bind("setup") if i == 0 else Callable(), Kit.AMBER, i == 0, m[1])
+		b.disabled = i > 0
+		b.painter = _paint_solo.bind(i)
+	# Der bedrohte Planet auf der zweiten Karte dreht sich wirklich.
+	var at := f.position + Vector2(w * 1.5 + 16, f.size.y * 0.40)
+	_globes.append(Globe.planet(Catalog.FACTIONS[0].home_look, minf(w, f.size.y) * 0.17, at, at + Vector2(-300, -200), "gelb", 3))
+	_sky.add_child(_globes[-1])
+
+
+func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var on := not b.disabled
+	var inner := r.grow(-3)
+	var tone: Color = [Color("2c5f96"), Color("7a2a6c"), Color("4a4a9a")][i]
+	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.01, 0.02, 0.035), Color(tone, 0.95 if on else 0.55), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
+	var mid := Vector2(r.size.x * 0.5, r.size.y * 0.40)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 + i
+	match i:
+		0:
+			var tex := Stage.FLEETS[clampi(App.settings.faction, 0, 2)]
+			var h := minf(inner.size.y * 0.78, inner.size.x * 0.95)
+			var part := h * 1.0 / inner.size.x
+			b.draw_texture_rect_region(tex, Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(1440 - 810 / part, 0, 810 / part, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
+		1:   # ein Planet und der Schwarm, der auf ihn zukommt
+			var rad := minf(r.size.x, r.size.y) * 0.17
+			Kit.icon(b, Atlas.GLOW, mid, rad * 4.2, Color(0.35, 0.65, 1.0, 0.30))
+			b.draw_arc(mid, rad * 1.5, 0, TAU, 48, Color(Kit.ICE, 0.35), 2.0, true)
+			for n in 90:
+				var a := rng.randf_range(-0.9, 1.1)
+				var far := rad * (1.75 + 2.2 * sqrt(rng.randf()))
+				var p := mid + Vector2.from_angle(a) * far
+				if inner.grow(-8).has_point(p):
+					b.draw_circle(p, rng.randf_range(1.2, 3.6), Color(0.85, 0.25, 0.62, rng.randf_range(0.35, 0.9)))
+		2:   # Sterne mit Handelsrouten
+			var stars: Array[Vector2] = []
+			for n in 50:
+				var a := n * 0.42
+				stars.append(mid + Vector2.from_angle(a + (n % 2) * PI) * Vector2(1.0, 0.62) * (6.0 + n * r.size.x * 0.0085) + Vector2(rng.randf_range(-7, 7), rng.randf_range(-7, 7)))
+			for n in range(2, 50, 3):
+				b.draw_line(stars[n], stars[n - 2], Color(Kit.ICE, 0.30), 1.2, true)
+			for n in 50:
+				var col: Color = [Kit.ICE, Kit.TEXT, Kit.RED, Kit.GREEN][n / 5 % 4]
+				Kit.icon(b, Atlas.GLOW, stars[n], 20, Color(col, 0.5))
+				b.draw_circle(stars[n], 2.4, col)
+	Kit.icon(b, [Atlas.IC_SWORDS, Atlas.IC_SHIELD, Atlas.IC_PLANET][i], Vector2(36, r.size.y - 92), 36, Kit.ICE if on else Kit.DIM)
+	Kit.text(b, b.caption, Vector2(62, r.size.y - 80), 34, Kit.TEXT if on else Color(Kit.TEXT, 0.7), 0, Kit.TITLE, r.size.x - 70)
+	Kit.paragraph(b, b.sub, Rect2(18, r.size.y - 66, r.size.x - 34, 44), 17, Kit.DIM)
+	if on:
+		Kit.plate(b, r, Kit.RIM, Kit.ICE)
+	else:
+		var tag := Kit.text_w("Kommt bald", 16, Kit.BOLD) + 22
+		b.draw_rect(Rect2(r.size.x - tag - 14, 14, tag, 28), Color(0, 0.01, 0.02, 0.75))
+		Kit.text(b, "Kommt bald", Vector2(r.size.x - tag * 0.5 - 14, 34), 16, Kit.AMBER, 1, Kit.BOLD)
+
+
+## Umriss mit der abgeschnittenen Ecke unten rechts.
+static func _cut(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end - Vector2(0, 11), r.end - Vector2(11, 0), Vector2(r.position.x, r.end.y)])
 
 
 func _build_settings(s: Vector2) -> void:
@@ -275,7 +375,7 @@ func _build_settings(s: Vector2) -> void:
 
 
 func _back_btn(p: Vector2) -> void:
-	_btn("Zurück", Rect2(p, Vector2(124, 54)), open.bind("start"), Kit.LINE).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
+	_btn("Zurück", Rect2(p, Vector2(124, 54)), open.bind(_above()), Kit.LINE).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
 		Kit.key(b, r, down, false, Kit.LINE)
 		b.draw_polyline(PackedVector2Array([Vector2(28, 18), Vector2(19, 27), Vector2(28, 36)]), Kit.ICE, 3.0, true)
 		Kit.text(b, b.caption, Vector2(42, 33), 19, Kit.TEXT, 0, Kit.BOLD)
@@ -426,7 +526,7 @@ func _paint_poster(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.plate(b, r, Kit.WELL)
 	var inner := r.grow(-3)
 	var glow: Color = [Color("2c5f96"), Color("8a2208"), Color("0f6b70")][i]
-	b.draw_polygon(PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end - Vector2(0, 11), inner.end - Vector2(11, 0), Vector2(inner.position.x, inner.end.y)]),
+	b.draw_polygon(_cut(inner),
 		PackedColorArray([Color(0.01, 0.02, 0.035), Color(glow, 0.95 if on else 0.45), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
 	var tex := Stage.FLEETS[i]
 	var src := Rect2(70, 34, 1240, 1240.0 * inner.size.y / inner.size.x)
@@ -518,6 +618,8 @@ func _paint() -> void:
 		Kit.glass(root, r, Kit.ICE)
 	if page == "set":
 		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
+	elif page == "single":
+		Kit.text(root, "SINGLEPLAYER", _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
 	for r in tracks:
@@ -535,7 +637,7 @@ func _paint_start(s: Vector2) -> void:
 	root.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(s.x * 0.62, 0), Vector2(s.x * 0.46, s.y), Vector2(0, s.y)]),
 		PackedColorArray([Color(0, 0.01, 0.02, 0.86), Color(0, 0.01, 0.02, 0.0), Color(0, 0.01, 0.02, 0.0), Color(0, 0.01, 0.02, 0.90)]))
 	var x := _m.x + 44
-	var y := s.y * 0.5 - 70.0
+	var y := _start_y(s)
 	var logo := preload("res://assets/logo.webp")
 	var w := 440.0
 	root.draw_texture_rect(logo, Rect2(x - 8, y - 148, w, w * logo.get_height() / logo.get_width()), false)

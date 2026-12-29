@@ -4,6 +4,7 @@ extends Node
 
 var main: Main
 var bad := 0
+var parts_open := 0   ## Ein Skriptfehler bricht einen Teil ab, dann bleibt er offen und zählt als Fehler
 
 func _ready() -> void:
 	App.records = {}
@@ -11,6 +12,7 @@ func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _run()
+	bad += parts_open
 	print("ERGEBNIS: ", "alles in Ordnung" if bad == 0 else "%d Fehler" % bad)
 	get_tree().quit(bad)
 
@@ -76,6 +78,24 @@ func mid(c: Control) -> Vector2:
 func screen(v: BattleView, w: Vector2) -> Vector2:
 	return (w - v.cam_pos) * v.zoom + get_viewport().get_visible_rect().size * 0.5
 
+## Ein Ort im Bild, an dem weder ein Schiff noch eine Leiste liegt.
+func empty(v: BattleView) -> Vector2:
+	var best := v.cam_pos
+	var far := -1.0
+	for x in range(300, int(v.get_viewport_rect().size.x) - 300, 40):
+		for y in range(140, int(v.get_viewport_rect().size.y) - 180, 40):
+			if v.hud.covers(Vector2(x, y)):
+				continue
+			var w := v.to_world(Vector2(x, y))
+			var near := INF
+			for u in v.sim.units:
+				near = minf(near, u.pos.distance_to(w) - u.def.radius)
+			if near > far:
+				far = near
+				best = w
+	return best
+
+
 ## Alles auf dem Bildschirm, nichts übereinander, alles groß genug für einen Daumen?
 func clean(list: Array) -> bool:
 	var rects := []
@@ -94,12 +114,14 @@ func clean(list: Array) -> bool:
 ## Alle Bedienelemente des Gefechts, die gleichzeitig zu sehen sind.
 func parts(h: Hud) -> Array:
 	return [h.res, h.rank_box, h.ship_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn] \
-		+ h.cards + h.tower_cards + h.up_tiles + h.picks + h.chips + h.squads + h.cmd + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
+		+ h.cards + h.tower_cards + h.up_tiles + h.picks + h.chips + h.squads + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
 
 ## Mehrere Mannschaften: Auswahl, Rangliste, Ausscheiden, Einfrieren
 func _teams() -> void:
+	parts_open += 1
 	print("Mannschaften")
-	await tap(btn(main.screen, "Gefecht gegen KI"))
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Gefecht"))
 	await tap(btn(main.screen, "Mannschaften"))
 	await tap(btn(main.screen, "3"))
 	ok("Drei Spieler, alle gegen alle", Menu.sides() == [0, 1, 2] and (main.screen as Menu)._field.home.size() == 3)
@@ -151,10 +173,12 @@ func _teams() -> void:
 	sim.destroy(sim.teams[3].station, 1)
 	await wait(6.0)
 	ok("Gemeinsam gewonnen", v.over and sim.winner == 0 and App.total("wins") == 1)
+	parts_open -= 1
 
 
 ## Testmenü, in einem frischen Gefecht
 func _cheats() -> void:
+	parts_open += 1
 	print("Cheats")
 	var v := main.battle
 	var sim := v.sim
@@ -180,10 +204,12 @@ func _cheats() -> void:
 	await tap(mid(v.hud.cheats.tiles["Sofort gewinnen"]))
 	await wait(5.5)
 	ok("Gewonnen, zählt aber nicht", v.over and App.total("wins") == won)
+	parts_open -= 1
 
 
 ## Module über den gewählten Schiffen, in einem frischen Gefecht
 func _modules() -> void:
+	parts_open += 1
 	print("Module")
 	var v := main.battle
 	var sim := v.sim
@@ -272,21 +298,26 @@ func _modules() -> void:
 	ts.manual.clear()
 	await tap(mid(v.hud.drop_sel))
 	ok("Abwählen räumt die Leiste weg", not pan.visible)
+	parts_open -= 1
 
 
 func _run() -> void:
+	parts_open += 1
 	await wait(0.6)
 	if OS.get_cmdline_user_args().has("modules"):
 		main.start_battle(Menu.make_config())
 		await wait(4.0)
 		await _modules()
+		parts_open -= 1
 		return
 	if OS.get_cmdline_user_args().has("cheats"):   # nur dieser Teil
 		main.start_battle(Menu.make_config())
 		await _cheats()
+		parts_open -= 1
 		return
 	if OS.get_cmdline_user_args().has("teams"):
 		await _teams()
+		parts_open -= 1
 		return
 	print("Menü")
 	await tap(btn(main.screen, "Einstellungen"))
@@ -296,7 +327,8 @@ func _run() -> void:
 	ok("Große Anzeige aus: kleinere Knöpfe", not App.settings.big and (App.hud_scale() == 1.0 and rect((main.screen as Menu).btns[0]).size.y <= tall))
 	await tap(btn(main.screen, "Große Anzeige"))
 	await tap(btn(main.screen, "Zurück"))
-	await tap(btn(main.screen, "Gefecht gegen KI"))
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Gefecht"))
 	ok("Knöpfe der Systemwahl liegen frei", clean((main.screen as Menu).btns))
 	await tap(btn(main.screen, "Mannschaften"))
 	for k in ["Normal", "Schwer", "Extrem"]:   # schaltet reihum
@@ -380,21 +412,20 @@ func _run() -> void:
 	var ore := sim.teams[0].ore
 	await tap(mid(v.hud.chips[0]))
 	ok("Alles gewählt", v.selected().size() == sim.warships(0).size())
-	ok("Mit Auswahl überdeckt sich nichts", clean(parts(v.hud)) and not v.hud.cards[1].visible and v.hud.cmd[0].is_visible_in_tree())
+	ok("Mit Auswahl überdeckt sich nichts", clean(parts(v.hud)) and not v.hud.cards[1].visible and v.hud.job_btn.is_visible_in_tree())
 	await tap(mid(v.hud.form_btn))
 	ok("Formationen klappen auf", v.hud.form_box.visible and clean(parts(v.hud)))
 	await tap(mid(v.hud.job_btn))
 	ok("Aufträge auch, die Formationen gehen dabei zu", v.hud.job_box.visible and not v.hud.form_box.visible and clean(parts(v.hud)) and clean(v.hud.missions))
 	await tap(mid(v.hud.drop_sel))
-	ok("Das Kreuz holt die Bauliste zurück", v.selected().is_empty() and not v.hud.job_box.visible and v.hud.cards[1].is_visible_in_tree() and not v.hud.cmd[0].visible)
+	ok("Das Kreuz holt die Bauliste zurück", v.selected().is_empty() and not v.hud.job_box.visible and v.hud.cards[1].is_visible_in_tree() and not v.hud.job_btn.visible)
 	ok("Ohne Auswahl überdeckt sich nichts", clean(parts(v.hud)))
 	v.select(sim.warships(0))
 	v.hud._card(1)
 	await wait(0.15)
 	ok("Korvette in Auftrag", sim.teams[0].queue.size() == 1 and sim.teams[0].ore < ore)
 	ok("Bauen hebt die Auswahl auf", v.selected().is_empty())
-	v.hud._order(0)
-	ok("Ohne Auswahl greift niemand an", v.hud.msg.contains("Wähle erst") and sim.warships(0).all(func(u: Unit) -> bool: return u.goal.x < home.x + 2000))
+	ok("Ohne Auswahl fliegt niemand los", sim.warships(0).all(func(u: Unit) -> bool: return u.goal.x < home.x + 2000))
 	touch(mid(v.hud.cards[1]), true)
 	await wait(0.6)
 	touch(mid(v.hud.cards[1]), false)
@@ -503,12 +534,6 @@ func _run() -> void:
 	touch(Vector2(990, 400), false, 1)
 	await wait(0.1)
 	ok("Zwei Finger zoomen", v.zoom > z * 1.15)
-	await tap(mid(v.hud.cmd[0]))
-	ok("Angriff", v.selected()[0].order == Unit.Order.MOVE and v.selected()[0].goal.x > 900)
-	await tap(mid(v.hud.cmd[1]))
-	ok("Halten", v.selected()[0].order == Unit.Order.HOLD)
-	await tap(mid(v.hud.cmd[2]))
-	ok("Rückzug", v.selected()[0].order == Unit.Order.RETREAT)
 	await tap(mid(v.hud.form_btn))
 	ok("Formationen offen", v.hud.form_box.is_visible_in_tree())
 	await tap(mid(v.hud.forms[Formation.Type.WEDGE]))
@@ -604,10 +629,7 @@ func _run() -> void:
 	await wait(0.2)
 	await tap(mid(v.hud.job_btn))
 	await tap(mid(v.hud.missions[2]))
-	var bare := v.cam_pos + Vector2(0, 300)   # ein Platz, an dem kein eigenes Schiff steht
-	for k in 24:
-		if not v.input.ward_at(bare).is_empty():
-			bare = v.cam_pos + Vector2(0, 300).rotated(k * TAU / 24.0)
+	var bare := empty(v)
 	await tap(screen(v, bare))
 	ok("Begleiten braucht ein eigenes Schiff", v.aiming == BattleView.AIM_MISSION + 2 and guards[0].mission == null and v.hud.msg.contains("eigenes Schiff"))
 	await tap(screen(v, crew[0].pos))
@@ -623,9 +645,9 @@ func _run() -> void:
 	await wait(0.1)
 	await tap(screen(v, guards[0].pos + Vector2(1050, 120)))
 	ok("Patrouille", guards[0].mission != null and guards[0].mission.kind == Mission.Kind.PATROL and guards[0].order == Unit.Order.MOVE and sim.missions.size() <= 2)
-	await tap(mid(v.hud.cmd[1]))
+	await tap(screen(v, empty(v)))
 	await wait(0.5)
-	ok("Halten beendet den Auftrag", guards.all(func(u: Unit) -> bool: return u.mission == null) and sim.missions.is_empty())
+	ok("Ein neues Ziel beendet den Auftrag", guards.all(func(u: Unit) -> bool: return u.mission == null) and sim.missions.is_empty())
 	for u in sim.warships(0):   # zurück, damit der Rest des Tests alle beieinander findet
 		sim._place(u, home + Vector2(800, 0) + (u.pos - home).limit_length(420.0), 0.0)
 	print("Verstärkung in den Verband")
@@ -663,13 +685,10 @@ func _run() -> void:
 	var mean := Vector2.ZERO
 	for u in gang:
 		mean += u.goal / gang.size()
-	ok("Verband aus der Leiste auf die Karte gezogen (%d daneben)" % mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))), v.selected().size() == gang.size() and gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE and not u.engage) and mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))) < 220.0)
+	ok("Verband aus der Leiste auf die Karte gezogen (%d daneben)" % mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))), v.selected().size() == gang.size() and gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE and not u.engage or u.order == Unit.Order.IDLE and u.pos.distance_to(u.goal) < 30.0) and mean.distance_to(v.to_world(to - Vector2(0, v.input.lift))) < 220.0)
 	sim.order_hold(gang)
 	await swipe(mid(v.hud.squads[1]), mid(v.hud.picks[0]))
 	ok("Auf eine Leiste gezogen: nichts passiert", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.HOLD) and not v.input.aiming())
-	await swipe(mid(v.hud.cmd[0]), to)
-	# Wer schon auf seinem Platz steht, ist gleich wieder ohne Befehl.
-	ok("Angriff auf die Karte gezogen", gang.all(func(u: Unit) -> bool: return u.order != Unit.Order.HOLD and u.engage) and gang.any(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE))
 	sim.order_hold(sim.warships(0))
 	v.select([] as Array[Unit])
 	var pilot := others[1]
@@ -870,7 +889,10 @@ func _run() -> void:
 	await wait(0.2)
 	ok("Zurück zur Auswahl", main.screen is Menu and main.screen.page == "setup")
 	await tap(btn(main.screen, "Zurück"))
-	ok("Startbild", main.screen.page == "start")
+	ok("Singleplayer", main.screen.page == "single")
+	await tap(btn(main.screen, "Zurück"))
+	ok("Startbild", main.screen.page == "start" and (main.screen as Menu).btns.filter(func(b: UiButton) -> bool: return b.disabled).map(func(b: UiButton) -> String: return b.caption) == ["Multiplayer", "Shop"])
+	await tap(btn(main.screen, "Singleplayer"))
 	await tap(btn(main.screen, "Sofort starten"))
 	await wait(0.2)
 	ok("Sofort starten", main.battle != null)
@@ -887,3 +909,4 @@ func _run() -> void:
 	await wait(0.3)
 	var o1 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	ok("Kein Speicherleck (%d -> %d Objekte)" % [o0, o1], o1 < o0 + 400)
+	parts_open -= 1

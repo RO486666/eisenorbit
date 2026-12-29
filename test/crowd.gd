@@ -12,6 +12,7 @@ var over := 0.0      ## Schiffssekunden überdeckt
 var total := 0.0
 var deep := 0.0      ## tiefste Überdeckung, gemessen an der halben Breite des kleineren
 var pairs := {}
+var shoved_far := 0.0   ## so weit wurde ein parkendes Schiff höchstens weggedrückt
 var dice := 0        ## Wurf, siehe wurf=N
 var shove := 0.0     ## Schiffssekunden, in denen ein Schiff spürbar geschoben wird
 var wag := 0         ## so oft schlägt ein Ruder um
@@ -32,7 +33,7 @@ func _init() -> void:
 		if s.begins_with("wurf="):
 			dice = int(s.trim_prefix("wurf="))
 	var bad := 0
-	for job: String in ["aufstellen", "wenden", "kreuzen", "begegnen", "kolonne", "kampf", "partie"]:
+	for job: String in ["aufstellen", "wenden", "kreuzen", "begegnen", "kolonne", "parken", "kampf", "partie"]:
 		if only != "" and job != only:
 			continue
 		over = 0.0
@@ -48,7 +49,7 @@ func _init() -> void:
 		rudder = {}
 		var note: String = call("_" + job)
 		var share := 100.0 * over / maxf(1.0, total)
-		if share > limit:
+		if share > limit or (limit < 100.0 and job == "parken" and shoved_far > 6.0):
 			bad += 1
 		print("%-11s überdeckt %5.2f %% der Schiffszeit, am tiefsten %.2f, geschoben %4.1f %%, Ruder %4.1f je Minute, Kurs %4.1f Grad daneben  %.2f ms je Schritt  %s" % [job, share, deep, 100.0 * shove / maxf(1.0, total), 60.0 * wag / maxf(1.0, total), rad_to_deg(yaw / maxf(1.0, sails)), cost / maxi(1, steps) / 1000.0, note])
 		var keys := pairs.keys()
@@ -223,6 +224,35 @@ func _kolonne() -> String:
 		sim.order_move(list, c + p, Formation.Type.COLUMN)
 		var t := _run(40.0, Callable(), _there.bind(list))
 		said += "%.0f s (%.0f daneben)  " % [t, _off(list)]
+	return said
+
+
+## Ein Dreadnought fliegt quer durch parkende Große. Die dürfen sich dabei nicht vom Fleck rühren.
+func _parken() -> String:
+	var said := ""
+	var worst := 0.0
+	for way: Array in [[Vector2(-700, 0), Vector2(700, 0)], [Vector2(0, -700), Vector2(0, 700)], [Vector2(700, 60), Vector2(-700, -60)], [Vector2(-600, 500), Vector2(600, -400)], [Vector2(-700, 0), Vector2(-60, 20)]]:
+		var list := _new([0, 2, 2, 0, 2, 0, 0, 4, 2, 3])
+		var c := _mid(list) + Vector2(900, 0)
+		var lone: Unit = list.filter(func(u: Unit) -> bool: return u.def.id == "dreadnought")[0]
+		var rest: Array[Unit] = []
+		rest.assign(list.filter(func(u: Unit) -> bool: return u != lone))
+		_put(rest, c, Vector2.RIGHT)
+		_put([lone] as Array[Unit], c + way[0], way[1] - way[0])
+		_run(3.0)
+		var at := {}
+		for u in rest:
+			at[u] = [u.pos, u.rot]
+		sim.order_move([lone] as Array[Unit], c + way[1], Formation.Type.RANKS)
+		var far := [0.0, 0.0]
+		var t := _run(60.0, Callable(), func() -> bool:
+			for u in rest:
+				far[0] = maxf(far[0], u.pos.distance_to(at[u][0]))
+				far[1] = maxf(far[1], absf(angle_difference(u.rot, at[u][1])))
+			return _there([lone] as Array[Unit]))
+		worst = maxf(worst, far[0])
+		said += "%.0f s, geschubst %.0f, gedreht %.0f Grad | " % [t, far[0], rad_to_deg(far[1])]
+	shoved_far = worst
 	return said
 
 

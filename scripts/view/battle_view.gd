@@ -561,47 +561,6 @@ func drop_selection() -> void:
 		select([] as Array[Unit])
 
 
-## Befehlsknöpfe gelten nur für ausgewählte Schiffe.
-func command_group() -> Array[Unit]:
-	return selected()
-
-
-func command_attack() -> void:
-	var g := command_group()
-	if g.is_empty():
-		return
-	var c := Vector2.ZERO
-	for u in g:
-		c += u.pos
-	c /= g.size()
-	# Nächstes lohnendes Ziel: freier oder feindlicher Punkt, sonst die Station.
-	var st := sim.rival(0, c).station
-	var goal := st.pos
-	var bs := c.distance_to(goal) * 0.8
-	for cp in sim.points:
-		if sim.friendly(0, cp.owner):
-			continue
-		var d := cp.pos.distance_to(c)
-		if not Array(sim.neighbours(cp.cell)).any(func(n: int) -> bool: return sim.holds(0, n)):
-			d += 900.0   # ohne Verbindung lohnt er sich nicht
-		if d < bs:
-			bs = d
-			goal = cp.pos
-	if goal == st.pos and c.distance_to(st.pos) < 900:
-		sim.order_attack(g, st)
-	else:
-		sim.order_move(g, goal, form_of(g))
-	mark(goal, Kit.RED)
-
-
-func command_hold() -> void:
-	sim.order_hold(command_group())
-
-
-func command_retreat() -> void:
-	sim.order_retreat(command_group(), form_of(command_group()))
-
-
 func form_of(list: Array[Unit]) -> Formation.Type:
 	return forms[_only_squad(list)] as Formation.Type
 

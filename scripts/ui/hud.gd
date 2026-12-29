@@ -68,7 +68,6 @@ var drop_sel: UiButton        ## Auswahl aufheben
 var pause_btn: UiButton
 var cheat_btn: UiButton       ## nur zum Testen, siehe Cheats
 var cheats: Cheats
-var cmd: Array[UiButton] = []
 var pause_box: Control
 var ice := false              ## pause_box ist das Eis nach dem Verlassen der App
 var msg := ""
@@ -113,7 +112,7 @@ const TIPS := [
 	"Schwere Schiffe laufen auf Minen. Korvetten räumen sie gefahrlos.",
 	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
 	"Auf freier Fläche halten und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
-	"Zieh einen Verband von oben links auf die Karte, um ihn loszuschicken. Zieh „Angriff“ auf die Karte, um dort alles zu bekämpfen.",
+	"Zieh einen Verband von oben links auf die Karte, um ihn loszuschicken. Lass ihn auf einem Gegner los, und er greift ihn an.",
 	"Zweimal auf freie Fläche tippen holt den Ort heran. Die Taste mit den vier Ecken unter der Karte zeigt das ganze System.",
 	"Greif von hinten an: Treffer ins Heck richten 40 % mehr Schaden an und legen oft den Antrieb lahm.",
 	"Schiffe mit goldenen Sternen treffen besser und halten mehr aus. Bring sie zum Reparieren zurück.",
@@ -180,10 +179,6 @@ func _ready() -> void:
 		b.pull = _squad_pull.bind(i)
 		squads.append(b)
 	squad_new = _add(UiButton.new("", -1, _squad_new), _paint_squad_new, false)
-	for i in 3:
-		cmd.append(_add(UiButton.new(["Angriff", "Halten", "Rückzug"][i], [Atlas.IC_ATTACK, Atlas.IC_HOLD, Atlas.IC_RETREAT][i], _order.bind(i)), _paint_cmd))
-		cmd[i].accent = [Kit.RED, Kit.ICE, Kit.GOLD][i]
-	cmd[0].pull = _attack_pull
 	drop_sel = _add(UiButton.new("", -1, func() -> void: view.select([] as Array[Unit])), _paint_drop_sel)
 	form_btn = _add(UiButton.new("", -1, _fold.bind(form_box)), _paint_form_btn)
 	job_btn = _add(UiButton.new("", -1, _fold.bind(job_box)), _paint_job_btn)
@@ -299,10 +294,7 @@ func _layout() -> void:
 		_place([ship_btn, tower_btn, up_btn][i], Rect2(l + i * (TAB_W + 5.0), up, TAB_W, SLIM))
 	_place(rally_btn, Rect2(r - 158, up, 158, SLIM))
 	_place(drop_sel, Rect2(l, up, 50, SLIM))
-	var cw := 84.0
-	for i in 3:
-		_place(cmd[i], Rect2(r - (3 - i) * (cw + 5) + 5, b - CARD_H, cw, CARD_H))
-	var fw := (cw * 3 + 5) * 0.5
+	var fw := 128.5
 	_place(form_btn, Rect2(r - fw * 2 - 5, up, fw, SLIM))
 	_place(job_btn, Rect2(r - fw, up, fw, SLIM))
 	for box: Control in [form_box, job_box]:
@@ -339,7 +331,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + cmd + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -378,7 +370,7 @@ func refresh() -> void:
 	for c: Control in [res, rank_box, note, mini, board, box_btn, ship_btn, tower_btn, up_btn] + chips:
 		c.queue_redraw()
 	_arrange_squads()
-	for b: UiButton in cmd + [form_btn, job_btn, drop_sel]:
+	for b: UiButton in [form_btn, job_btn, drop_sel]:
 		b.visible = picked
 		b.queue_redraw()
 	for b: UiButton in [ship_btn, tower_btn, up_btn, rally_btn]:
@@ -478,16 +470,16 @@ func _arrange_tray() -> void:
 		picks[i].visible = i < pick_defs.size()
 		if picks[i].visible:
 			shown.append(picks[i])
-	_row(shown, 118.0, cmd[0].position.x - 8.0)
-	# Die schmale Reihe: Module, daneben Schiffe, die im Hyperraum warten.
+	# Rechts unter dem Daumen liegen die Module, links daneben die gewählten Schiffe.
+	var right := room().x - _m.z
+	modules.position = Vector2(_m.x, room().y - _m.w - CARD_H)
+	var used := modules.arrange(right - _m.x, shown.size() * 78.0 + 12.0)
+	_row(shown, 118.0, right - used - (12.0 if used > 0.0 else 0.0))
+	# Die schmale Reihe: Schiffe, die im Hyperraum warten.
 	var from := (drop_sel if picked else up_btn).position.x + (drop_sel if picked else up_btn).size.x + 7.0
 	var to := (form_btn if picked else rally_btn).position.x - 9.0
 	var y := drop_sel.position.y
-	var kinds := Array(view.sim.teams[0].pool).filter(func(n: int) -> bool: return n > 0).size()
-	var wait := GATE_LEAD + (kinds + (1 if view.sim.teams[0].waiting() > 1 else 0)) * 56.0 if kinds > 0 else 0.0
-	modules.position = Vector2(from, y)
-	var used := modules.arrange(to - from - wait, to - from - (GATE_LEAD + 58.0 if kinds > 0 else 0.0))
-	_arrange_gates(from + (used + 10.0 if used > 0.0 else 0.0), to, y)
+	_arrange_gates(from, to, y)
 
 
 ## Fasst die Auswahl nach Bauplan zusammen, teure Schiffe zuerst.
@@ -652,15 +644,6 @@ func _gate_pull(p: Vector2, phase: UiButton.Pull, i: int) -> void:
 ## Verband auf die Karte ziehen: Dorthin fliegt er.
 func _squad_pull(p: Vector2, phase: UiButton.Pull, i: int) -> void:
 	_pull(phase, p, func() -> void: view.input.pull_order(Squads.members(view.sim, i), BattleInput.Aim.MOVE, p))
-
-
-## „Angriff“ auf die Karte ziehen: Dorthin fliegen und unterwegs alles bekämpfen.
-func _attack_pull(p: Vector2, phase: UiButton.Pull) -> void:
-	if view.command_group().is_empty():
-		if phase == UiButton.Pull.DROP:
-			_nobody()
-		return
-	_pull(phase, p, func() -> void: view.input.pull_order(view.command_group().duplicate(), BattleInput.Aim.ATTACK, p))
 
 
 func _pull(phase: UiButton.Pull, p: Vector2, move: Callable) -> void:
@@ -852,34 +835,6 @@ func _chip_held(i: int) -> void:
 	var list: Array[Unit] = view.sim.warships(0).filter(func(u: Unit) -> bool: return (i == 0 or u.def.tier == i - 1) and seen.has_point(u.pos))
 	view.select(list)
 	toast("%d %s im Bild ausgewählt" % [list.size(), "Schiff" if list.size() == 1 else "Schiffe"], Kit.GREEN, 2.0)
-
-
-func _order(i: int) -> void:
-	if view.command_group().is_empty():
-		_nobody()
-		return
-	var who := "Auswahl"
-	if view.selected().size() == view.sim.warships(0).size():
-		who = "Ganze Flotte"
-	var squad := Squads.exactly(view.sim, view.selected())
-	if squad >= 0:
-		who = "Verband %d" % (squad + 1)
-	match i:
-		0:
-			view.command_attack()
-			toast(who + " greift an", Kit.RED, 1.5)
-		1:
-			view.command_hold()
-			toast(who + " hält Position", Kit.TEXT, 1.5)
-		2:
-			view.command_retreat()
-			toast(who + " zieht sich zur Werft zurück", Kit.GOLD, 1.5)
-	Sfx.buzz(15)
-
-
-func _nobody() -> void:
-	toast("Wähle erst Schiffe oder einen Verband aus. „Alle“ links nimmt die ganze Flotte", Kit.GOLD, 3.5)
-	Sfx.play("deny", 0.5)
 
 
 ## Auswahl der Formation über den Knöpfen rechts unten.
@@ -1311,12 +1266,6 @@ func _cell(b: UiButton, r: Rect2, down: bool, on: bool, lead: Color, i: int) -> 
 func _paint_box(b: UiButton, r: Rect2, down: bool) -> void:
 	_cell(b, r, down, view.box_mode, Kit.AMBER, 4)
 	Kit.icon(b, b.icon_idx, r.size * 0.5, 27, Kit.AMBER if view.box_mode else Color.WHITE)
-
-
-func _paint_cmd(b: UiButton, r: Rect2, down: bool) -> void:
-	Kit.key(b, r, down, false, b.accent)
-	Kit.icon(b, b.icon_idx, Vector2(r.size.x * 0.5, r.size.y * 0.42), 38, b.accent.lightened(0.25))
-	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, r.size.y - 11), 16, Kit.TEXT, 1, Kit.BOLD)
 
 
 func _paint_drop_sel(b: UiButton, r: Rect2, down: bool) -> void:

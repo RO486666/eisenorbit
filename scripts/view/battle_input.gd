@@ -4,14 +4,14 @@ extends Node
 ##
 ## Ein Finger: tippen wählt aus oder schickt los, wischen schiebt die Karte, auf freier Fläche halten
 ## zieht einen Rahmen auf. Auf einem eigenen Schiff halten und dann ziehen gibt ihm ein Ziel.
-## Zwei Finger zoomen. Aus den Leisten gezogene Ziele (Hyperraum, Verbände, Angriff, Aufträge) kommen
+## Zwei Finger zoomen. Aus den Leisten gezogene Ziele (Hyperraum, Verbände, Module, Aufträge) kommen
 ## über pull_warp(), pull_order() und drop().
 ##
 ## Beim Zielen gilt überall dasselbe: Geisterschiffe schweben über dem Finger. Hält er still, rastet
 ## der Platz ein und der Finger dreht die Front. Loslassen auf einem Knopf bricht ab.
 
 enum Mode { NONE, TAP, PAN, BOX, ZOOM, AFTER_ZOOM, TOWER, AIM }
-enum Aim { NONE, WARP, MOVE, ATTACK, BLOCK, RING, GUARD, PATROL, MODULE }   ## BLOCK bis PATROL wie Mission.Kind
+enum Aim { NONE, WARP, MOVE, BLOCK, RING, GUARD, PATROL, MODULE }   ## BLOCK bis PATROL wie Mission.Kind
 
 const GRAB_AFTER := 200    ## ms auf einem eigenen Schiff, dann zieht der Finger sein Ziel
 const BOX_AFTER := 330     ## ms auf freier Fläche, dann zieht er einen Rahmen
@@ -249,7 +249,7 @@ func pull_warp(list: PackedInt32Array, p: Vector2) -> void:
 	finger = p
 
 
-## Ziel für Schiffe, aus der Verbandsleiste oder vom Knopf „Angriff“ gezogen.
+## Ziel für Schiffe, aus der Verbandsleiste gezogen.
 func pull_order(list: Array[Unit], kind: Aim, p: Vector2) -> void:
 	if not _pulled:
 		if list.is_empty() or aiming():
@@ -393,8 +393,8 @@ func drop(p: Vector2) -> void:
 		sim.order_attack(units, target)
 		view.mark(target.pos, Kit.RED)
 	else:
-		sim.order_move(units, at, view.form_of(units), kind == Aim.ATTACK, face)
-		view.mark(at, Kit.RED if kind == Aim.ATTACK else Kit.CYAN)
+		sim.order_move(units, at, view.form_of(units), false, face)
+		view.mark(at, Kit.CYAN)
 	Sfx.play("click", 0.6, 0.8 if target != null else 1.0)
 	Sfx.buzz(20)
 

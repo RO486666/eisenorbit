@@ -196,8 +196,9 @@ func cover() -> void:
 	ok("Schutzkuppel hält fast die Hälfte ab (%d)" % (full - o.hull - o.shield), full - o.hull - o.shield < 58.0)
 	run(sim, 7.0)
 	full = o.hull + o.shield
+	o.rot = -PI * 0.25   # Treffer in die Flanke, der Bug hält mehr aus
 	sim._damage(o, 100.0, 1, Vector2.INF)
-	ok("Schutzkuppel endet", full - o.hull - o.shield > 95.0)
+	ok("Schutzkuppel endet (%d)" % (full - o.hull - o.shield), full - o.hull - o.shield > 95.0)
 
 
 func mend() -> void:

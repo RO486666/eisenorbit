@@ -65,6 +65,35 @@ func _crowd(secs: float, cross: bool) -> void:
 	v.zoom = 0.78
 	v.hud.visible = false
 
+
+func _through(secs: float) -> void:
+	var v := _battle(3.0, [[0, 0, 0, 0, 2, 0, 0, 4, 2, 4], [0, 1]], {}, "helion", [0, 1], {"seed": 500, "layout": 5})
+	v.ais.clear()
+	v.sim.teams[0].auto = false
+	var all: Array[Unit] = v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.row > 0)
+	var lone: Array[Unit] = [all.filter(func(u: Unit) -> bool: return u.def.id == "dreadnought")[0]]
+	all.erase(lone[0])
+	var mid := v.sim.teams[0].station.pos + Vector2(1600, 0)
+	Formation.assign(all, mid, Vector2.RIGHT, Formation.Type.RANKS, v.sim.bounds)
+	Formation.assign(lone, mid + Vector2(650, 60), Vector2.LEFT, Formation.Type.RANKS, v.sim.bounds)
+	for u: Unit in all + lone:
+		u.pos = u.goal
+		u.prev_pos = u.pos
+		u.rot = u.goal_rot
+		u.prev_rot = u.rot
+		u.vel = Vector2.ZERO
+	for i in 60:
+		v.sim.step()
+	v.sim.order_move(lone, mid + Vector2(-650, -40), Formation.Type.RANKS)
+	v.select(lone)
+	for i in int(secs / BattleSim.STEP):
+		v.sim.step()
+		v.sim.events.clear()
+	v.cam_pos = mid
+	v.zoom = 0.7
+	v.hud.visible = false
+
+
 func _process(_d: float) -> void:
 	n += 1
 	var v: BattleView
@@ -73,6 +102,10 @@ func _process(_d: float) -> void:
 			"menu":   # Zahl: Fraktion
 				App.settings.faction = maxi(int(num), 0)
 				main.show_menu()
+			"single":
+				App.settings.faction = maxi(int(num), 0)
+				main.show_menu()
+				main.screen.open("single")
 			"settings":
 				App.settings.fps = true
 				main.show_menu()
@@ -97,6 +130,8 @@ func _process(_d: float) -> void:
 				main.screen._build()
 			"crowd":   # zwei Verbände fliegen durcheinander hindurch. Zahl: Sekunden * 10 + 1 für über Kreuz
 				_crowd(int(num) / 10, int(num) % 10 == 1)
+			"through":   # ein Dreadnought fliegt durch parkende Große. Zahl: Sekunden
+				_through(num)
 			"four":   # Zahl: Sekunden * 10 + 0 alle gegen alle, 1 zwei gegen zwei, 2 einer gegen drei. "out": einer ist raus
 				var ally: Array = Menu.SHAPES[4][int(num) % 10][1]
 				v = _battle(int(num) / 10, [BIG, BIG, BIG, BIG], RICH, "helion", [0, 2, 1, 0], {"sides": ally, "names": ["Du", "Ilyra", "Drakon", "Brandt"], "domination": int(num) % 10 == 0})

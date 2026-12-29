@@ -37,7 +37,7 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Schiff antippen, doppelt antippen | auswählen, alle sichtbaren desselben Typs auswählen |
 | Eigenes Schiff kurz halten, dann ziehen | graue Geisterschiffe zeigen den Platz, loslassen schickt es hin, auf einem Gegner greift es an |
 | Beim Ziehen stillhalten | der Platz rastet ein, der Finger dreht die Front |
-| Verband von der Leiste oder „Angriff“ auf die Karte ziehen | Verband fliegt dorthin, beziehungsweise dorthin und bekämpft alles auf dem Weg |
+| Verband von der Leiste auf die Karte ziehen | Verband fliegt dorthin, auf einem Gegner losgelassen greift er ihn an |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
 | Reiter Schiffe / Anlagen / Ausbau (links unten, solange nichts ausgewählt ist) | wechselt, was die Karten darunter zeigen |
@@ -47,7 +47,6 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
-| Angriff / Halten / Rückzug | gilt für die Auswahl |
 | „Aufträge“ (rechts unten, sobald etwas ausgewählt ist) | klappt Blockade, Sperrkreis, Begleiten und Patrouille auf: antippen und dann auf die Karte tippen, oder die Taste gleich dorthin ziehen |
 | Formation (daneben) | klappt die fünf Formationen auf |
 | Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
