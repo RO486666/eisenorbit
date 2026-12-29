@@ -215,8 +215,19 @@ func setup(cfg: Dictionary) -> void:
 				u.warp = WARP + 0.4 + 2.4 * i / list.size()
 				u.warp_seen = u.side == 0
 		_count_supply(t)
+	var held: Array = cfg.get("held", [])   # Galaxis: Der Verteidiger besitzt schon einen Teil des Systems.
+	for t in held.size():
+		var near := points.duplicate()
+		near.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_squared_to(teams[t].station.pos) < b.pos.distance_squared_to(teams[t].station.pos))
+		for i in roundi(near.size() * float(held[t])):
+			near[i].owner = t
+			near[i].by = t
+			near[i].progress = 1.0
 	if swarm != null:
 		swarm.setup(self, cfg.swarm, cfg.get("purge", cfg.get("waves", 10)), cfg.get("prep", 300.0))
+	if cfg.has("galaxy") and swarm is Purge:   # Die Flotte wartet im Hyperraum, bis das Mutterschiff einen Platz hat.
+		for i in fleets[0].size():
+			teams[0].pool[i] = int(fleets[0][i])
 	_link()
 	_update_sight()
 	fog.setup(self)

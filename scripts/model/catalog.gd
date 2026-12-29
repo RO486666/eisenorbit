@@ -19,6 +19,8 @@ const SHIPS: Array[ShipDef] = [
 	preload("res://data/ships/siege.tres"),
 	preload("res://data/ships/titan.tres"),
 ]
+## So heißen die Admirale der KI, je Fraktion.
+const CHIEFS := [["Brandt", "Harlan", "Reyes", "Novak", "Lindner"], ["Drakon", "Morvath", "Szar", "Vargo", "Kahn"], ["Ilyra", "Senna", "Aelis", "Nuvai", "Thalis"]]
 const PLAIN := 10            ## so viele gewöhnliche Schiffe, dahinter die Forschungsschiffe
 const TOWERS: Array[ShipDef] = [
 	preload("res://data/ships/tower_flak.tres"),

@@ -41,6 +41,45 @@ func _battle(secs: float, fleets: Array, mods: Dictionary, map := "frost", fa :=
 	v._sectors.queue_redraw()
 	return v
 
+func _galaxy(days: int, mode: int) -> void:
+	var g := Galaxy.make(int(OS.get_environment("FRAK")), 1, 3)
+	var think := 0.0
+	while g.day < days or (mode == 9 and g.clash.is_empty()):
+		g.step(0.2)
+		if g.day > think:
+			think = g.day + 3.0
+			g._think(0)
+		while g.day < days and not g.clash.is_empty():
+			g.auto()
+	g.news.clear()
+	main.show_galaxy(g)
+	var v := main.screen as GalaxyView
+	v.run = false
+	match mode:
+		1, 2, 3:
+			v.tab = mode
+			for i in 3:
+				v._order(i)
+		4:
+			v.tab = 3
+			for w in g.worlds:
+				if w.owner == 0 and Galaxy.count(w.ships) > Galaxy.count(v.world.ships):
+					v.select(w)
+			v._aim()
+		5:
+			for w in g.worlds:
+				if w.owner in [-1, 3] and g.in_view(w):
+					v.select(w)
+					v.go(w.pos)
+		6:
+			v._open("tech")
+		7:
+			v._open("pact")
+		8:
+			v.zoom = 0.1
+			v._keep()
+
+
 func _crowd(secs: float, cross: bool) -> void:
 	var v := _battle(3.0, [[0, 6, 8, 2, 4, 4, 2, 2, 2], [0, 1]], {}, "helion", [0, 1], {"seed": 500, "layout": 5})
 	v.ais.clear()
@@ -333,6 +372,14 @@ func _process(_d: float) -> void:
 				main.start_battle(Menu.defense_config())
 				main.battle.sim.swarm.eaten = Swarm.LOST
 				main.battle._finish(-1) if main.battle.has_method("_finish") else main.battle.sim.surrender(0)
+			"galaxymenu":
+				if num > 0:
+					Galaxy.make(0, 1, 3).save()
+				else:
+					Galaxy.clear()
+				main.screen.open("galaxy")
+			"galaxy":   # Zahl: Tag * 10 + Ansicht (0 Heimat, 1 Schiffe, 2 Großschiffe, 3 Flotte, 4 Ziel, 5 fremdes System, 6 Forschung, 7 Fraktionen, 8 Übersicht, 9 Schlacht)
+				_galaxy(int(num) / 10, int(num) % 10)
 			"defense":
 				main.screen.open("defense")
 			"start":

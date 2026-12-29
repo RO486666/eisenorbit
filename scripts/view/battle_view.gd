@@ -210,7 +210,7 @@ func freeze(parked := false) -> void:
 	for k: String in KEEP:
 		part[k] = get(k)
 	Snapshot.save({"sim": sim, "ais": ais, "cfg": cfg, "view": part, "tip": hud._tip},
-		{"title": cfg.get("title", ""), "time": sim.time, "parked": parked})
+		{"title": cfg.get("title", ""), "time": sim.time, "parked": parked, "galaxy": cfg.has("galaxy")})
 
 
 func _thaw_view() -> void:
@@ -416,6 +416,20 @@ func _station_falls() -> void:
 	cam_pos = cam_pos.lerp(st.pos, 0.6)
 
 
+## Schiffe je Art, die eine Mannschaft noch hat, samt denen im Hyperraum.
+func _survivors(t: int) -> PackedInt32Array:
+	var part := PackedInt32Array()
+	part.resize(Catalog.SHIPS.size())
+	var left := part.duplicate()
+	for u in sim.warships(t):
+		var i := Catalog.ship_index(u.def.id)
+		if i >= 0:
+			part[i] += 1
+	for i in left.size():
+		left[i] = ceili(part[i] / float(Catalog.SHIPS[i].count)) + (sim.teams[t].pool[i] if i < sim.teams[t].pool.size() else 0)
+	return left
+
+
 ## outcome: 1 Sieg, 0 Rückzug, -1 Niederlage
 func _finish(outcome: int) -> void:
 	if over:
@@ -424,17 +438,12 @@ func _finish(outcome: int) -> void:
 	over = true
 	running = false
 	Snapshot.clear()
-	var left := PackedInt32Array()
-	left.resize(Catalog.SHIPS.size())
-	var part := left.duplicate()
-	for u in sim.warships(0):
-		part[Catalog.ship_index(u.def.id)] += 1
-	for i in left.size():
-		left[i] = ceili(part[i] / float(Catalog.SHIPS[i].count))
-	for i in left.size():
-		left[i] += sim.teams[0].pool[i]
+	var left := _survivors(0)
 	var a := sim.teams[0]
-	ended.emit(outcome, left, {"time": sim.time, "built": a.built, "lost": a.lost, "kills": a.kills, "mined": a.mined, "damage": a.damage})
+	var foes := PackedInt32Array()   # was dem Gegner blieb, für die Galaxis
+	if sim.swarm == null and cfg.has("galaxy"):
+		foes = _survivors(1)
+	ended.emit(outcome, left, {"foes": foes, "time": sim.time, "built": a.built, "lost": a.lost, "kills": a.kills, "mined": a.mined, "damage": a.damage})
 
 
 func thaw() -> void:

@@ -4,15 +4,26 @@ extends Node
 
 var main: Main
 var bad := 0
+var slips := Slips.new()
 var parts_open := 0   ## Ein Skriptfehler bricht einen Teil ab, dann bleibt er offen und zählt als Fehler
 
+
+## Zählt Skriptfehler mit. Sonst rutschen Fehler durch, die nur ein Bild lang auftreten.
+class Slips extends Logger:
+	var n := 0
+	func _log_error(_f: String, _file: String, _line: int, _code: String, _why: String, _note: bool, kind: int, _traces: Array[ScriptBacktrace]) -> void:
+		n += 1 if kind == ERROR_TYPE_SCRIPT else 0
+
+
 func _ready() -> void:
+	OS.add_logger(slips)
 	App.records = {}
 	App.settings.tips = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _run()
 	bad += parts_open
+	ok("Keine Skriptfehler (%d)" % slips.n, slips.n == 0)
 	print("ERGEBNIS: ", "alles in Ordnung" if bad == 0 else "%d Fehler" % bad)
 	get_tree().quit(bad)
 
@@ -500,6 +511,248 @@ func _purge() -> void:
 	parts_open -= 1
 
 
+func _until_clash(g: Galaxy) -> void:
+	for i in 5000:
+		if not g.clash.is_empty():
+			return
+		g.step(0.2)
+	ok("Schlacht kommt zustande", false)
+
+
+## Galaxis: Sternkarte, Ausbau, Flotten, Schlachten, Fraktionen
+func _galaxy() -> void:
+	parts_open += 1
+	print("Galaxis")
+	Galaxy.clear()
+	main.show_menu()
+	await wait(0.4)
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Galaxis"))
+	var menu := main.screen as Menu
+	ok("Seite Galaxis liegt frei", menu.page == "galaxy" and clean(menu.btns))
+	await tap(btn(menu, "Dominat"))
+	await tap(btn(menu, "Leicht"))
+	await tap(btn(menu, "Galaxis starten"))
+	await wait(0.6)
+	var v := main.screen as GalaxyView
+	ok("Neue Galaxis mit meiner Fraktion und Stufe", v != null and v.g.kinds[0] == 1 and v.g.level == 0 and FileAccess.file_exists(Galaxy.FILE))
+	main.show_galaxy(Galaxy.make(0, 1, 3))   # ab hier immer dieselbe
+	await wait(0.6)
+	v = main.screen as GalaxyView
+	var g := v.g
+	var home := v.world
+	ok("Meine Heimat ist gewählt", home != null and home.home == 0)
+	ok("Sternkarte liegt frei", clean(v.btns))
+	var day := g.day
+	await wait(0.5)
+	ok("Die Zeit läuft", g.day > day)
+	await tap(mid(v.btns[3]))
+	day = g.day
+	await wait(0.3)
+	ok("Pause hält sie an", not v.run and g.day == day)
+	g.ore[0] = 60000.0
+	await tap(mid(v.cards[3]))
+	ok("Handelshafen im Bau", home.job == Galaxy.Build.PORT)
+	await tap(mid(v.cards[4]))
+	ok("Zwei Anlagen zugleich gehen nicht", home.job == Galaxy.Build.PORT and home.levels[4] == 0)
+	await tap(btn(v, "Schiffe"))
+	ok("Schiffskarten liegen frei", v.cards.size() == 7 and clean(v.btns))
+	await tap(mid(v.cards[2]))
+	await tap(mid(v.cards[2]))
+	ok("Zwei Fregatten bestellt", home.yard.count(2) == 2)
+	touch(mid(v.cards[2]), true)
+	await wait(0.6)
+	touch(mid(v.cards[2]), false)
+	await wait(0.1)
+	ok("Langer Druck nimmt eine zurück", home.yard.count(2) == 1)
+	await tap(mid(v.cards[6]))
+	ok("Bastion braucht eine größere Werft", home.yard.count(6) == 0)
+	await tap(btn(v, "Großschiffe"))
+	ok("Großschiffe liegen frei", v.cards.size() == 6 and clean(v.btns))
+	await tap(btn(v, "Flotte"))
+	var had := home.ships[0]
+	await tap(mid(v.cards[0]))
+	ok("Ein Schiff bleibt hier", v.take[0] == had - 1)
+	await tap(btn(v, "Flotte schicken"))
+	ok("Ziel wird gesucht", v.aim)
+	var near: Galaxy.World = g.worlds.filter(func(w: Galaxy.World) -> bool: return w.owner == 0 and w != home)[0]
+	v.cam = near.pos + Vector2(0, 60)
+	v._keep()
+	await tap(v.to_screen(near.pos))
+	ok("Flotte unterwegs, einer blieb da", g.trips.any(func(t: Galaxy.Trip) -> bool: return t.owner == 0 and t.path[-1] == near.id) and home.ships[0] == 1 and not v.aim)
+	await tap(mid(v.btns[4]))
+	ok("Schneller, und die Zeit läuft wieder", v.speed == 1 and v.run)
+	await wait(1.2)
+	await tap(mid(v.btns[3]))
+	var trip: Galaxy.Trip = g.trips.filter(func(t: Galaxy.Trip) -> bool: return t.owner == 0)[0]
+	v.cam = g.spot(trip) + Vector2(0, 60)
+	v._keep()
+	await tap(v.to_screen(g.spot(trip)))
+	ok("Flotte auf der Karte gewählt", v.trip == trip and clean(v.btns))
+	await tap(btn(v, "Umkehren"))
+	ok("Sie kehrt um", trip.path[-1] == home.id)
+	var cam := v.cam
+	await swipe(Vector2(900, 330), Vector2(700, 300))
+	ok("Schieben verschiebt die Karte", v.cam.x > cam.x + 50.0)
+	var z := v.zoom
+	touch(Vector2(700, 300), true, 0)
+	touch(Vector2(800, 300), true, 1)
+	await wait(0.05)
+	for i in 6:
+		drag(Vector2(700 - i * 15, 300), Vector2(685 - i * 15, 300), 0)
+		drag(Vector2(800 + i * 15, 300), Vector2(815 + i * 15, 300), 1)
+		await wait(0.03)
+	touch(Vector2(610, 300), false, 0)
+	touch(Vector2(890, 300), false, 1)
+	await wait(0.1)
+	ok("Zwei Finger vergrößern", v.zoom > z * 1.2)
+	v.zoom = 0.7
+	for i in 300:
+		if g.trips.any(func(t: Galaxy.Trip) -> bool: return t.owner == 0):
+			g.step(0.5)
+	var prey: Galaxy.World = g.worlds.filter(func(w: Galaxy.World) -> bool: return w.owner == Galaxy.FREE and not v.near_fleets(w).is_empty())[0]
+	home.ships = Galaxy._array([6, 6, 8, 2, 4])
+	v.go(prey.pos)
+	await wait(1.6)
+	await tap(v.to_screen(prey.pos))
+	ok("Fremdes System zeigt, wer angreifen kann", v.world == prey and v.cards.size() > 0 and clean(v.btns))
+	var pick := v.near_fleets(prey).find_custom(func(e: Array) -> bool: return e[0] == home)
+	await tap(mid(v.cards[maxi(0, pick)]))
+	ok("Angriff läuft", g.trips.any(func(t: Galaxy.Trip) -> bool: return t.owner == 0 and t.path[-1] == prey.id))
+	_until_clash(g)
+	await wait(0.4)
+	ok("Schlacht wird gemeldet", v.box != null and clean(v.box.btns))
+	await tap(btn(v.box, "Ausrechnen"))
+	await wait(0.3)
+	ok("Ausgerechnet: Das System gehört mir", prey.owner == 0 and v.box == null and g.clash.is_empty())
+	# Jetzt selbst kämpfen
+	prey = g.worlds.filter(func(w: Galaxy.World) -> bool: return w.owner == Galaxy.FREE and not v.near_fleets(w).is_empty())[0]
+	home.ships = Galaxy._array([4, 5, 6, 1, 2])
+	var t2 := g.send(home, home.ships.duplicate(), prey.id)
+	if t2 == null:
+		var via: Galaxy.World = v.near_fleets(prey)[0][0]
+		via.ships = home.ships.duplicate()
+		t2 = g.send(via, via.ships.duplicate(), prey.id)
+	_until_clash(g)
+	await wait(0.4)
+	await tap(btn(v.box, "Selbst kämpfen"))
+	await wait(1.0)
+	var b := main.battle
+	ok("Gefecht mit meiner Flotte", b != null and b.cfg.has("galaxy") and b.sim.warships(0).size() + b.sim.teams[0].waiting() > 10)
+	await wait(3.5)
+	await tap(mid(b.hud.pause_btn))
+	await tap(btn(b.hud.pause_box, "Zum Menü"))
+	await wait(0.3)
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Galaxis"))
+	await tap(btn(main.screen, "Fortsetzen"))
+	await wait(0.5)
+	b = main.battle
+	ok("Fortsetzen führt zurück in die Schlacht", b != null and b.cfg.has("galaxy") and b.sim.time > 2.0)
+	await tap(Vector2(400, 520))
+	b.sim.destroy(b.sim.teams[1].station, 0)
+	await wait(7.0)
+	ok("Sieg, zurück zur Sternkarte", main.screen is CanvasLayer)
+	await tap(btn(main.screen, "Zur Sternkarte"))
+	await wait(0.5)
+	v = main.screen as GalaxyView
+	g = v.g
+	prey = g.worlds[prey.id]
+	ok("Das System gehört mir, die Flotte steht dort", prey.owner == 0 and Galaxy.count(prey.ships) > 5 and g.clash.is_empty())
+	# Seiten
+	await tap(btn(v, "Forschung"))
+	ok("Forschung liegt frei", v.page == "tech" and clean(v.btns))
+	home = g.worlds[home.id]
+	home.levels[4] = 1
+	g.ore[0] = 9000.0
+	await tap(mid(v.btns[-4]))
+	ok("Waffentechnik wird erforscht", g.study[0] == 0)
+	await tap(btn(v, "Schließen"))
+	g.met = PackedInt32Array([1, 1, 1, 1])
+	g.likes[1] = 30.0
+	g.offers = [[2, Galaxy.Pact.TRADE, g.day + 20.0, 0.0]]
+	await tap(btn(v, "Fraktionen"))
+	ok("Fraktionen liegen frei", v.page == "pact" and clean(v.btns))
+	await tap(btn(v, "Handelsvertrag annehmen"))
+	ok("Angebot angenommen", g.pact(0, 2) == Galaxy.Pact.TRADE)
+	await tap(btn(v, "Handel"))
+	ok("Handel mit der ersten Fraktion", g.pact(0, 1) == Galaxy.Pact.TRADE)
+	await tap(btn(v, "Krieg"))
+	await wait(0.1)
+	await tap(btn(v.box, "Krieg erklären"))
+	ok("Krieg erklärt", g.pact(0, 1) == Galaxy.Pact.WAR and v.box == null)
+	await tap(btn(v, "Schließen"))
+	# App weg: Es geht auf der Sternkarte weiter.
+	var at := g.day
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await wait(0.1)
+	main.queue_free()
+	await wait(0.1)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await wait(0.4)
+	v = main.screen as GalaxyView
+	ok("Neustart landet auf der Sternkarte", v != null and v.g.day >= at and v.g.pact(0, 1) == Galaxy.Pact.WAR)
+	# Der Schwarm greift an, ich verteidige selbst.
+	g = v.g
+	v.run = false
+	home = g.worlds.filter(func(w: Galaxy.World) -> bool: return w.home == 0)[0]
+	var nest: Galaxy.World = g.worlds[home.lanes[0]]
+	nest.owner = Galaxy.SWARM
+	nest.brood = 6000.0
+	g._map.clear()
+	g.send(nest, PackedInt32Array(), home.id, 5000.0)
+	_until_clash(g)
+	await wait(0.4)
+	await tap(btn(v.box, "Selbst kämpfen"))
+	await wait(1.0)
+	b = main.battle
+	ok("Verteidigung der Heimatwelt gegen den Schwarm", b.sim.swarm is Siege and b.sim.swarm.waves < 9)
+	await tap(mid(b.hud.pause_btn))
+	await tap(btn(b.hud.pause_box, "Aufgeben"))
+	await wait(0.4)
+	await tap(btn(main.screen, "Zur Sternkarte"))
+	await wait(0.4)
+	v = main.screen as GalaxyView
+	g = v.g
+	ok("Aufgegeben: Die Heimat ist verloren", g.worlds[home.id].owner == Galaxy.SWARM)
+	# Säuberung
+	nest = g.worlds[home.id]
+	var base: Galaxy.World = g.worlds.filter(func(w: Galaxy.World) -> bool: return w.owner == 0 and not g.way(0, w.id, nest.id).is_empty())[0]
+	base.ships = Galaxy._array([4, 4, 4])
+	g.trips.clear()   # sonst kommt der Schwarm mir zuvor
+	for w in g.worlds:
+		w.brood = minf(w.brood, 200.0)
+	g.send(base, base.ships.duplicate(), nest.id)
+	_until_clash(g)
+	await wait(0.4)
+	await tap(btn(v.box, "Selbst kämpfen"))
+	await wait(1.0)
+	b = main.battle
+	ok("Säuberung mit Mutterschiff und Flotte im Hyperraum", b.sim.swarm is Purge and b.sim.teams[0].waiting() >= 12)
+	b._finish(1)
+	await wait(0.4)
+	await tap(btn(main.screen, "Zur Sternkarte"))
+	await wait(0.4)
+	v = main.screen as GalaxyView
+	g = v.g
+	ok("Heimat zurück", g.worlds[home.id].owner == 0 and Galaxy.count(g.worlds[home.id].ships) >= 12)
+	for w in g.worlds.slice(0, 40):
+		if w.owner != 0:
+			w.owner = 0
+	g._judge()
+	await wait(0.3)
+	ok("Dreißig Systeme: gewonnen", v.box != null and g.won == 1)
+	await tap(btn(v.box, "Weiterspielen"))
+	ok("Weiterspielen geht", v.box == null and v.run)
+	await tap(mid(v.btns[0]))
+	await tap(btn(v.box, "Zum Menü"))
+	await wait(0.3)
+	ok("Zurück im Menü", main.screen is Menu and not App.settings.galaxy_open)
+	App.settings.faction = 0
+	parts_open -= 1
+
+
 ## Module über den gewählten Schiffen, in einem frischen Gefecht
 func _modules() -> void:
 	parts_open += 1
@@ -610,6 +863,10 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("purge"):
 		await _purge()
+		parts_open -= 1
+		return
+	if OS.get_cmdline_user_args().has("galaxy"):
+		await _galaxy()
 		parts_open -= 1
 		return
 	if OS.get_cmdline_user_args().has("siege"):
@@ -1247,6 +1504,7 @@ func _run() -> void:
 	await _cheats()
 	await _siege()
 	await _purge()
+	await _galaxy()
 	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for k in 6:
 		main.show_menu()

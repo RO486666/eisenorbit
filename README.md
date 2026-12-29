@@ -48,6 +48,15 @@ Regeln in `scripts/sim/siege.gd`, Karten `data/maps/heimat_*.tres`. `scripts/sim
 
 Singleplayer, „Säuberung“: Man kommt nur mit dem Mutterschiff, ein paar Begleitern und zwei Bauschiffen in ein unbekanntes System mit 8 bis 24 Welten. Zuerst muss eine alte Station gefunden und von Bauschiffen zur Werft ausgebaut werden, vorher gibt es keine Ausbauten. Befallene Planeten setzen Sporen aus, die im All reifen, sich vermehren und zu Rudeln werden, die weitere Planeten befallen. Ein Planet ist sauber, wenn seine Brutstöcke zerstört sind und jemand seinen Ring hält. Der Brutplanet ist durch seine Brutstöcke geschützt. In Nebeln und Asteroidenfeldern lauern Rudel, Signale bergen Erz, Schiffe, Sternkarten oder Fallen. Verloren ist es, wenn Mutterschiff und Werft weg sind. Regeln in `scripts/sim/purge.gd`.
 
+## Galaxis
+
+Singleplayer, „Galaxis“: ein Sternenhimmel mit 50 Systemen, drei Fraktionen und dem Schwarm. Die Zeit läuft in Tagen und lässt sich anhalten oder beschleunigen. Gewonnen ist mit 30 eigenen Systemen oder wenn alle Gegner besiegt oder Handelspartner sind, verloren ohne eigenes System.
+
+- Jedes System hat Bauplätze für Bergwerk, Werft, Festung, Handelshafen und Labor, alles in drei Stufen. Schäden aus Schlachten werden mit der Zeit oder gegen Erz behoben. **Auto-Bau** übernimmt das auf Wunsch.
+- Flotten fliegen auf Sternenrouten. Trifft eine auf Gegner, spielt man die Schlacht selbst im System, lässt sie berechnen oder zieht sich zurück. Was dort überlebt, fliegt auf der Karte weiter.
+- Mit jeder Fraktion herrscht Krieg, Frieden oder Handel. Handelshäfen verbinden sich zu **Handelsrouten**, Frachter fliegen sichtbar, Kriege und Feindgebiet unterbrechen sie.
+- Regeln in `scripts/galaxy/galaxy.gd` (ohne Grafik, eigener Spielstand `user://galaxis.bin`), Sternkarte in `scripts/galaxy/galaxy_view.gd`.
+
 ## Kampfnebel
 
 In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne. Planeten und Gegner erscheinen, sobald jemand hinschaut, danach gilt der letzte bekannte Stand. `scripts/sim/fog.gd` führt die Karte in Feldern von 100 Einheiten, `scripts/view/fog.gdshader` malt den Rauch. Die KI kennt die Karte, sieht Schiffe aber auch nur mit ihren Sensoren.
@@ -97,6 +106,7 @@ data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
   maps/          9 Sonnensysteme
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog
+  galaxy/        Galaxis: Regeln und Sternkarte
   sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, Modules, AiCommander
   view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, HullBatch (Schiffe mit Höhe und Schatten), Portraits (Bilder für Knöpfe), SpriteBatch, FxPool, Shader
   ui/            Kit (Farben, Schriften, Platten), Hud, ModulePanel, Menu, Stage (Flottenbild dahinter), Dialog, Cheats
@@ -177,6 +187,7 @@ godot --headless --path . -s test/fog.gd                   # Kampfnebel
 godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung
 godot --headless --path . -s test/siege.gd -- 1 1 0 1 10 300   # Heimatverteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung, 1 = alle Seiten
 godot --headless --path . -s test/purge.gd -- 1 1 1 0 1   # Säuberung durchspielen: Stufe, Größe, Können, Fraktion, Startwert
+godot --headless --path . -s test/galaxy.gd -- 1,3,600,1  # Galaxis durchspielen: Stufe, Wurf, Tage, Können
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

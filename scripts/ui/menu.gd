@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal play(cfg: Dictionary)
 signal resume
+signal travel(fresh: Galaxy)   ## zur Sternkarte, null heißt: zur gespeicherten
 
 const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4, 1, 1, 0, 0, 0, 0, 0]],
 	["Groß", [3, 4, 6, 2, 4, 2, 1, 1, 0, 0]], ["Riesig", [5, 5, 9, 3, 6, 5, 2, 2, 2, 1]]]
@@ -12,7 +13,7 @@ const ROOM := [0, 10, 44, 150]
 const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei eingestellt."],
 	["Verteidigung", "Eine Heimatwelt, eine Festung, und von draußen kommt der Schwarm."],
 	["Säuberung", "Erkunde ein fremdes System und befreie es Welt für Welt vom Schwarm."],
-	["Galaxis", "50 Welten, Handel und Krieg mit den Fraktionen."]]
+	["Galaxis", "50 Systeme ausbauen, Handel treiben und Krieg führen."]]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
@@ -29,9 +30,6 @@ const SHAPES := {
 	4: [["Alle gegen alle", [0, 1, 2, 3]], ["2 gegen 2", [0, 0, 1, 1]], ["Du gegen 3", [0, 1, 1, 1]]],
 }
 const SIDE_NAMES := ["Mit dir", "Gegner A", "Gegner B", "Gegner C"]
-## So heißen die Admirale der KI, je Fraktion.
-const CHIEFS := [["Brandt", "Harlan", "Reyes", "Novak", "Lindner"], ["Drakon", "Morvath", "Szar", "Vargo", "Kahn"], ["Ilyra", "Senna", "Aelis", "Nuvai", "Thalis"]]
-
 ## Startwert für das Sonnensystem des nächsten Gefechts. Die Vorschau zeigt genau dieses.
 static var dice := randi() % 1000000
 
@@ -96,7 +94,7 @@ func _notification(what: int) -> void:
 
 ## Eine Seite zurück: Die Gefechtsauswahl gehört zum Singleplayer.
 func _above() -> String:
-	return "single" if page in ["setup", "defense", "purge"] else "start"
+	return "single" if page in ["setup", "defense", "purge", "galaxy"] else "start"
 
 
 func open(p: String) -> void:
@@ -141,7 +139,7 @@ static func make_config() -> Dictionary:
 			var foe: int = s[_key("foe", t)]
 			facs.append(randi() % 3 if foe == 0 else foe - 1)
 			levels.append(clampi(s[_key("level", t)], 0, AiCommander.LEVELS.size() - 1))
-			var crew: Array = CHIEFS[facs[t]]
+			var crew: Array = Catalog.CHIEFS[facs[t]]
 			names.append(crew[(dice + t) % crew.size()])
 		fleets.append(BattleSim.reinforced(ally, t, f))
 		mods.append(BattleSim.helped(ally, t, {"ore": ore, "supply": ROOM[size]}))
@@ -247,6 +245,8 @@ func _build() -> void:
 			_build_defense()
 		"purge":
 			_build_purge()
+		"galaxy":
+			_build_galaxy()
 		"set":
 			_build_settings(s)
 	root.queue_redraw()
@@ -290,7 +290,7 @@ func _paint_shop(b: UiButton, r: Rect2, _down: bool) -> void:
 	Kit.text(b, "Kommt später", Vector2(r.size.x * 0.5, r.size.y - 18), 18, Kit.GOLD, 1, Kit.BOLD)
 
 
-## Womit man allein spielt: Gefecht, Verteidigung und später die Galaxis.
+## Womit man allein spielt: Gefecht, Verteidigung, Säuberung und Galaxis.
 func _build_single() -> void:
 	var f := _frame()
 	_back_btn(Vector2(f.position.x, f.position.y - 66))
@@ -300,8 +300,7 @@ func _build_single() -> void:
 	var w := (f.size.x - 12.0 * (n - 1)) / n
 	for i in MODES_SOLO.size():
 		var m: Array = MODES_SOLO[i]
-		var b := _btn(m[0], Rect2(f.position.x + i * (w + 12), f.position.y, w, f.size.y), open.bind(["setup", "defense", "purge", ""][i]), Kit.AMBER, false, m[1])
-		b.disabled = i > 2
+		var b := _btn(m[0], Rect2(f.position.x + i * (w + 12), f.position.y, w, f.size.y), open.bind(["setup", "defense", "purge", "galaxy"][i]), Kit.AMBER, false, m[1])
 		b.painter = _paint_solo.bind(i)
 
 
@@ -386,6 +385,49 @@ func _build_purge() -> void:
 		["Schwierigkeit", "purge", Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title)]], Rect2(x, f.position.y + h, rw, row))
 	var rec := App.record(purge_key(clampi(App.settings.purge_size, 0, 3)), clampi(App.settings.purge, 0, 3))
 	labels.append(["Schon %d Mal gesäubert, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)] if rec.get("wins", 0) > 0 else "Noch nicht gesäubert", Vector2(x + 4, f.end.y + 2)])
+
+
+## Galaxis: links die Spirale mit dem gespeicherten Stand, rechts Fraktion und Schwierigkeit für eine neue.
+func _build_galaxy() -> void:
+	var f := _frame()
+	var top := f.position.y - 66
+	_back_btn(Vector2(f.position.x, top))
+	var old := Galaxy.load_saved()
+	if old != null and old.won < 0:
+		old = null
+	var fresh := func() -> void: travel.emit(Galaxy.make(clampi(App.settings.faction, 0, 2), clampi(App.settings.galaxy, 0, 3)))
+	if old != null:
+		_btn("Fortsetzen", Rect2(f.end.x - 280, top, 280, 54), func() -> void: travel.emit(null), Kit.AMBER, false, "Tag %d, %d Systeme" % [old.day, old.number(0)]).lamp = true
+		_btn("Neue Galaxis", Rect2(f.end.x - 480, top, 190, 54), func() -> void:
+			var box := Dialog.make("Neu anfangen?", "Deine jetzige Galaxis an Tag %d mit %d Systemen geht dabei verloren." % [old.day, old.number(0)], [["Doch nicht", Kit.LINE, _build], ["Neu anfangen", Kit.RED, fresh]], [], Kit.RED)
+			btns.append(box)
+			root.add_child(box), Kit.LINE)
+	else:
+		_btn("Galaxis starten", Rect2(f.end.x - 300, top, 300, 54), fresh, Kit.AMBER, false, "", true).lamp = true
+	var w := f.size.x * 0.52
+	var show := _btn("", Rect2(f.position, Vector2(w, f.size.y)), Callable(), Kit.LINE)
+	show.disabled = true
+	show.painter = _paint_spiral
+	var x := f.position.x + w + 18
+	var rw := f.end.x - x
+	var row := 84.0 if f.size.y > 520.0 else 78.0
+	var h := f.size.y - row - 34.0
+	_flags(Rect2(x, f.position.y, rw, h))
+	_lines([["Schwierigkeit", "galaxy", Galaxy.LEVELS.map(func(l: Dictionary) -> String: return l.title)]], Rect2(x, f.position.y + h, rw, row))
+	labels.append(["Fraktion und Schwierigkeit gelten für eine neue Galaxis" if old != null else "Ziel: 30 Systeme oder eine Galaxis ohne Schwarm und ohne Feinde", Vector2(x + 4, f.end.y + 2)])
+
+
+func _paint_spiral(b: UiButton, r: Rect2, _down: bool) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	var tex := preload("res://assets/galaxy.webp")
+	var part := inner.size.x / inner.size.y
+	var h := minf(904.0, 1536.0 / part)
+	b.draw_texture_rect_region(tex, inner, Rect2(768.0 - h * part * 0.5, 452.0 - h * 0.5, h * part, h))
+	b.draw_rect(Rect2(inner.position.x, inner.end.y - 74, inner.size.x, 74), Color(0, 0.01, 0.02, 0.66))
+	b.draw_rect(Rect2(inner.position, Vector2(inner.size.x, 60)), Color(0, 0.01, 0.02, 0.45))
+	Kit.text(b, "DIE GALAXIS", Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+	Kit.paragraph(b, "Bau deine Systeme aus, schick Flotten auf die Reise und schlag ihre Schlachten selbst. Mit den Fraktionen kannst du handeln oder Krieg führen, der Schwarm breitet sich aus.", Rect2(20, r.size.y - 68, r.size.x - 40, 60), 17, Kit.TEXT)
 
 
 static func purge_config() -> Dictionary:
@@ -494,17 +536,10 @@ func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 			b.draw_texture_rect_region(Stage.FLEETS[Catalog.SWARM], Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(710 - wide * 0.5, 0, wide, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
 		2:
 			_paint_scout(b, inner, false)
-		3:   # Sterne mit Handelsrouten
-			var stars: Array[Vector2] = []
-			for n in 50:
-				var a := n * 0.42
-				stars.append(mid + Vector2.from_angle(a + (n % 2) * PI) * Vector2(1.0, 0.62) * (6.0 + n * r.size.x * 0.0085) + Vector2(rng.randf_range(-7, 7), rng.randf_range(-7, 7)))
-			for n in range(2, 50, 3):
-				b.draw_line(stars[n], stars[n - 2], Color(Kit.ICE, 0.30), 1.2, true)
-			for n in 50:
-				var col: Color = [Kit.ICE, Kit.TEXT, Kit.RED, Kit.GREEN][n / 5 % 4]
-				Kit.icon(b, Atlas.GLOW, stars[n], 20, Color(col, 0.5))
-				b.draw_circle(stars[n], 2.4, col)
+		3:
+			var h := inner.size.y - 108.0
+			var wide := minf(1536.0, 904.0 * inner.size.x / h)
+			b.draw_texture_rect_region(preload("res://assets/galaxy.webp"), Rect2(inner.position, Vector2(inner.size.x, h)), Rect2(768.0 - wide * 0.5, 0, wide, 904), Color(1.25, 1.25, 1.25) if down else Color.WHITE)
 	if i == 2:
 		Kit.module(b, ModuleDef.Kind.PROBE, Vector2(36, r.size.y - 92), 30, Kit.ICE)
 	else:
@@ -790,7 +825,7 @@ func _paint() -> void:
 	if page == "set":
 		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
 	elif page != "setup":
-		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "galaxy": "GALAXIS"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
 	for r in tracks:

@@ -1,6 +1,6 @@
 class_name Main
 extends Node
-## Wechselt zwischen Startbild und Gefecht.
+## Wechselt zwischen Startbild, Gefecht und Sternkarte.
 
 var battle: BattleView
 var screen: Node
@@ -14,7 +14,8 @@ func _ready() -> void:
 	add_child(Portraits.new())
 	var ice := Snapshot.peek()
 	if ice.is_empty() or ice.get("parked", false) or not resume_battle():
-		show_menu()
+		if not (App.settings.galaxy_open and show_galaxy()):   # Dort war der Spieler zuletzt.
+			show_menu()
 
 
 func _notification(what: int) -> void:
@@ -26,6 +27,9 @@ func _clear() -> void:
 	for n: Node in [battle, screen]:
 		if n != null:
 			n.set("visible", false)   # Sonst malt es noch ein Bild lang mit den Farben des nächsten.
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			for layer: CanvasLayer in n.find_children("*", "CanvasLayer", true, false):
+				layer.visible = false
 			n.queue_free()
 	battle = null
 	screen = null
@@ -33,13 +37,43 @@ func _clear() -> void:
 
 func show_menu() -> void:
 	_clear()
+	_stay(false)
 	var m := Menu.new()
 	m.play.connect(start_battle)
+	m.travel.connect(func(fresh: Galaxy) -> void: show_galaxy(fresh))
 	m.resume.connect(func() -> void:
 		if not resume_battle():
 			show_menu())
 	screen = m
 	add_child(m)
+
+
+## Merkt sich, ob das Spiel beim nächsten Start auf der Sternkarte weitergeht.
+func _stay(there: bool) -> void:
+	if App.settings.galaxy_open != there:
+		App.settings.galaxy_open = there
+		App.save_settings()
+
+
+## Öffnet die Sternkarte, eine neue oder die gespeicherte. Liefert false, wenn es keine gibt.
+func show_galaxy(fresh: Galaxy = null) -> bool:
+	var g := fresh if fresh != null else Galaxy.load_saved()
+	if g == null:
+		return false
+	if not g.clash.is_empty() and Snapshot.peek().get("galaxy", false) and resume_battle():
+		return true   # Die Schlacht liegt noch eingefroren bereit.
+	_clear()
+	_stay(true)
+	if fresh != null:
+		g.save()
+	var v := GalaxyView.new(g)
+	v.fight.connect(start_battle)
+	v.leave.connect(func() -> void:
+		g.save()
+		show_menu())
+	screen = v
+	add_child(v)
+	return true
 
 
 func start_battle(cfg: Dictionary, frozen := {}) -> void:
@@ -74,8 +108,11 @@ func _again(cfg: Dictionary) -> void:
 	(screen as Menu).open("purge" if cfg.has("purge") else "defense" if cfg.has("swarm") else "setup")
 
 
-func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void:
+func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	var cfg := battle.cfg
+	if cfg.has("galaxy"):
+		_clash_over(outcome, left, st)
+		return
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
 	var best := false if cheated else App.add_result(Menu.purge_key(cfg.purge) if cfg.has("purge") else Menu.siege_key(cfg.waves, cfg.siege) if cfg.has("siege") else "%s~%d" % [Catalog.DEFENSE.id, cfg.get("waves", 10)] if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
@@ -113,6 +150,33 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	# Oben im Fenster fliegt die Flotte des Siegers.
 	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int
 	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 3)]
+	layer.add_child(box)
+	screen = layer
+	add_child(layer)
+	Sfx.play("win" if won else "lose")
+
+
+## Eine Schlacht der Galaxis ist geschlagen: Das Ergebnis kommt auf die Sternkarte.
+func _clash_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
+	var tag: Dictionary = battle.cfg.galaxy
+	var g := Galaxy.load_saved()
+	var won := outcome > 0
+	var loot := 0.0
+	if g != null and g.clash.get("world", -1) == tag.world:
+		loot = g.plunder
+		g.report(outcome, left, st.foes)
+		loot = g.plunder - loot
+		g.save()
+	var rows := [["Dauer", Kit.clock(st.time)], ["Schiffe mitgebracht, zurück", "%d, %d" % [Galaxy.count(tag.brought), Galaxy.count(left) if outcome >= 0 else 0]], ["Gegner zerstört", st.kills]]
+	if loot > 0.0:
+		rows.append(["Beute", "%s Erz" % Kit.num(loot)])
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	layer.scale = Vector2.ONE * App.hud_scale()
+	var box := Dialog.make("SIEG" if won else ("RÜCKZUG" if outcome == 0 else "NIEDERLAGE"), "", [["Zur Sternkarte", Kit.AMBER, func() -> void:
+		if not show_galaxy():
+			show_menu()]], rows, Kit.GREEN if won else Kit.RED)
+	box.banner = Stage.FLEETS[clampi(battle.cfg.factions[0 if won else 1], 0, 3)]
 	layer.add_child(box)
 	screen = layer
 	add_child(layer)
