@@ -56,6 +56,7 @@ bool Kern::start(Object *p_sim) {
 		double *at;
 	} want[] = { { "SPACE", &k_space }, { "LOOK", &k_look }, { "EASE_IN", &k_ease_in }, { "EASE_OUT", &k_ease_out }, { "WISH", &k_wish }, { "HELM", &k_helm }, { "AROUND", &k_around },
 		{ "ASIDE", &k_aside }, { "PILOT", &k_pilot }, { "BEND", &k_bend }, { "FAR", &k_far }, { "CLEAR", &k_clear }, { "LIFT", &k_lift }, { "SIDLE", &k_sidle }, { "DECKS", &k_decks }, { "FEW", &k_few }, { "DRIFT", &k_drift }, { "CRUISE", &k_cruise }, { "AURA", &k_aura }, { "REAR", &k_rear }, { "BOW", &k_bow },
+		{ "MEND", &k_mend }, { "PICKED", &k_picked }, { "SPARED", &k_spared }, { "ADRIFT", &k_adrift }, { "LAST_GUNS", &k_last_guns },
 		{ "HIDE_SIGHT", &k_hide }, { "CELL", &k_cell }, { "PLANET_SIGHT", &k_sight }, { "STEP", &step } };
 	for (auto &w : want) {
 		if (!c.has(w.name)) {
@@ -69,6 +70,14 @@ bool Kern::start(Object *p_sim) {
 	}
 	for (int i = 0; i < 3; i++) {
 		k_stars[i] = st[i];
+	}
+	Array part_at = c["PART_AT"], part_hp = c["PART_HP"];
+	if (part_at.size() != 4 || part_hp.size() != 4) {
+		return false;
+	}
+	for (int i = 0; i < 4; i++) {
+		k_part_at[i] = part_at[i];
+		k_part_hp[i] = part_hp[i];
 	}
 	Dictionary ev = c["Ev"];
 	e_shot = ev["SHOT"];
@@ -873,7 +882,7 @@ void Kern::_step(Ent &u) {
 	if (shield_max > 0.0) {
 		if (FL(u, shield_wait) > 0.0) {
 			FL(u, shield_wait) -= step;
-		} else if (FL(u, shield) < shield_max && IN(u, broke) != SHIELD) {
+		} else if (FL(u, shield) < shield_max && IN(u, broke) != SHIELD && !_gone(u, P_SHIELD)) {
 			FL(u, shield) = MIN(shield_max, FL(u, shield) + shield_max * 0.05 * *VI::get_float(&teams[u.team].m[TF.charge]) * step);
 		}
 	}
@@ -881,6 +890,20 @@ void Kern::_step(Ent &u) {
 		FL(u, broke_t) -= step;
 		if (FL(u, broke_t) <= 0.0) {
 			IN(u, broke) = INTACT;
+		}
+	}
+	if (IN(u, lost) != 0) {
+		FL(u, mend_t) -= step;
+		if (FL(u, mend_t) <= 0.0) {
+			FL(u, mend_t) = k_mend;
+			for (int z = 0; z < 4; z++) {
+				if (_gone(u, z)) {
+					IN(u, lost) &= ~(1 << z);
+					F32(u, parts).ptrw()[z] = 0.6f;
+					_ev(e_break, _part(u, z), u.d->length, u.team, 20 + z);
+					break;
+				}
+			}
 		}
 	}
 	static const StringName s_drone("_step_drone"), s_station("_step_station"), s_tower("_step_tower"), s_freight("_kern_freight");
@@ -957,7 +980,7 @@ bool Kern::_modules(Ent &u) {
 				sim->callp(s_act, args, 2, err);
 			}
 		}
-		if (m.kind == M_HANGAR) {
+		if (m.kind == M_HANGAR && !_gone(u, P_HANGAR)) {
 			double left = FL(u, wing_t) - step;
 			if (IN(u, launching) > 0 && left <= 0.0) {
 				_script(s_hangar, Variant(u.o));
@@ -1111,7 +1134,7 @@ void Kern::_ship(Ent &u) {
 	Vector2 dest = V2(u, goal);
 	double face = FL(u, goal_rot);
 	double tempo = teams[u.team].tempo;
-	double cap = d.speed * tempo * (IN(u, broke) == ENGINE ? 0.45 : 1.0) * FL(u, swift) * (FL(u, held) > 0.0 || FL(u, stun) > now ? 0.1 : 1.0);
+	double cap = d.speed * tempo * _limp(u) * FL(u, swift) * (FL(u, held) > 0.0 || FL(u, stun) > now ? 0.1 : 1.0);
 	bool fighting = false;
 	bool beast = swarm && u.team == SWARM_TEAM;
 	bool flees = _escaping(u);
@@ -1206,7 +1229,7 @@ void Kern::_ship(Ent &u) {
 			}
 		} else {
 			// Freie Strecke: Reiseantrieb, bis Gegner oder Ziel nahe sind.
-			bool calm = (dist > 420.0 || (mis && *VI::get_bool(&mis[MF.hurry]))) && !t && FL(u, shield_wait) <= 0.0 && !home && d.tempo && !rocks;
+			bool calm = (dist > 420.0 || (mis && *VI::get_bool(&mis[MF.hurry]))) && !t && FL(u, shield_wait) <= 0.0 && !home && d.tempo && !_gone(u, P_ENGINE) && !rocks;
 			for (uint32_t i = 0; calm && i < nets.size(); i++) {
 				if (nets[i].side != u.side) {
 					Vector2 q = Geometry2D::get_closest_point_to_segment(pos, nets[i].a, nets[i].b);
@@ -1353,7 +1376,7 @@ bool Kern::_march(Ent &u, Vector2 dest, double tempo) {
 	const Vector2 d = dest - bear * march - pos;   // hier wäre jetzt sein Platz
 	const double behind = d.dot(bear), far = 260.0 + speed;
 	const Vector2 side = d - bear * behind;
-	const double cap = MIN(u.d->speed * rush, speed * CLAMP(gait + behind / 350.0, 0.2, 1.9)) * (IN(u, broke) == ENGINE ? 0.45 : 1.0) * (FL(u, held) > 0.0 || FL(u, stun) > now ? 0.1 : 1.0);
+	const double cap = MIN(u.d->speed * rush, speed * CLAMP(gait + behind / 350.0, 0.2, 1.9)) * _limp(u) * (FL(u, held) > 0.0 || FL(u, stun) > now ? 0.1 : 1.0);
 	_fly(u, pos + bear * far + side.limit_length(far * 1.2), cap, Math::INF, false);
 	return true;
 }
@@ -1617,7 +1640,7 @@ void Kern::_weapons(Ent &u) {
 	bool beast = swarm && u.team == SWARM_TEAM;
 	float *cds = F32(u, cds).ptrw();
 	int n = MIN((int)ws.size(), (int)F32(u, cds).size());
-	double rate = step * (IN(u, broke) == WEAPONS ? 0.55 : 1.0) * FL(u, rapid);
+	double rate = step * (IN(u, broke) == WEAPONS ? 0.55 : 1.0) * (_gone(u, P_GUNS) ? k_last_guns : 1.0) * FL(u, rapid);
 	Ent *t1 = nullptr, *t2 = nullptr;
 	bool read = false;
 	for (int i = 0; i < n; i++) {
@@ -1661,7 +1684,8 @@ void Kern::_weapons(Ent &u) {
 		Vector2 m = w.mounts[mount % w.mounts.size()] * u.d->length;
 		mount++;
 		Vector2 from = pos + m.rotated(rot);
-		_shoot(from + (V2(*t, pos) - from).limit_length(w.tube), t, w, u.team, teams[u.team].damage * (1.0 + 0.09 * IN(u, stars)), &u);
+		int zone = _aimed(&u, *t);
+		_shoot(from + ((zone < 0 ? V2(*t, pos) : _part(*t, zone)) - from).limit_length(w.tube), t, w, u.team, teams[u.team].damage * (1.0 + 0.09 * IN(u, stars)), &u);
 		FL(u, reveal) = 2.5;
 		int32_t *bursts = VI::get_int32_array(&u.m[UF.bursts])->ptrw();
 		bursts[i]++;
@@ -1682,8 +1706,10 @@ void Kern::_shoot(Vector2 from, Ent *t, const Weapon &w, int team, double factor
 		}
 	}
 	double dmg = w.damage * factor * w.versus[MIN(t->d->tier, 3)];
+	const int zone = _aimed(by, *t);
+	const Vector2 spot = zone < 0 ? V2(*t, pos) : _part(*t, zone);
 	if (w.kind == BEAM) {
-		_ev(e_beam, from, V2(*t, pos).x, V2(*t, pos).y, team);
+		_ev(e_beam, from, spot.x, spot.y, team);
 		_damage(t, dmg, team, from, by);
 		return;
 	}
@@ -1695,7 +1721,7 @@ void Kern::_shoot(Vector2 from, Ent *t, const Weapon &w, int team, double factor
 	}
 	int i = n++;
 	bool small = t->d->tier == SMALL;
-	Vector2 aim = V2(*t, pos) + V2(*t, vel) * (from.distance_to(V2(*t, pos)) / w.shot_speed);
+	Vector2 aim = spot + V2(*t, vel) * (from.distance_to(V2(*t, pos)) / w.shot_speed);
 	Vector2 dir = (aim - from).normalized();
 	double dodge = t->d->evasion + (small && (FL(*t, swift) > 1.0 || _escaping(*t)) ? 0.2 : 0.0);
 	if (FL(*t, held) > 0.0) {
@@ -1750,10 +1776,12 @@ void Kern::shots() {
 				target[i] = Variant();
 				ttl[i] = MIN(ttl[i], 0.25f);
 			} else {
-				Vector2 d = V2(*t, pos) - p;
+				Ent *who = _ent(_obj(by[i]));
+				const int zone = _aimed(who, *t);
+				Vector2 d = (zone < 0 ? V2(*t, pos) : _part(*t, zone)) - p;
 				double l = d.length(), sp = v.length();
-				if (l < t->d->radius * 0.55 + sp * step) {
-					_damage(t, dmg[i], team[i], p, _ent(_obj(by[i])));
+				if (l < (zone < 0 ? t->d->radius * 0.55 : t->d->beam * 0.5) + sp * step) {
+					_damage(t, dmg[i], team[i], zone < 0 ? p : V2(*t, pos) - v.normalized() * t->d->radius, who);
 					gone = true;
 				} else if (kind[i] == ROCKET) {
 					v = v.rotated(CLAMP((double)v.angle_to(d), -4.2 * step, 4.2 * step));
@@ -1781,6 +1809,52 @@ void Kern::shots() {
 		vs[i] = v;
 		i++;
 	}
+}
+
+bool Kern::_gone(const Ent &u, int part) const {
+	return IN(u, lost) >> part & 1;
+}
+
+double Kern::_limp(const Ent &u) const {
+	return _gone(u, P_ENGINE) ? k_adrift : (IN(u, broke) == ENGINE ? 0.45 : 1.0);
+}
+
+// Auf welche Zone von t dieses Schiff zielt, -1: aufs ganze Schiff. Jäger zielen wie ihr Träger.
+int Kern::_aimed(Ent *u, const Ent &t) {
+	if (!u || F32(t, parts).is_empty()) {
+		return -1;
+	}
+	if (Object *home = OB(*u, home)) {
+		u = _ent(home);
+	}
+	int64_t z = OB(*u, forced) == t.o ? IN(*u, pick) : *VI::get_int(&teams[u->team].m[TF.focus]);
+	return z >= 0 && F32(t, parts)[z] > 0.0f ? z : -1;
+}
+
+Vector2 Kern::_part(const Ent &t, int part) const {
+	return V2(t, pos) + dir_of(FL(t, rot)) * t.d->length * k_part_at[part];
+}
+
+double Kern::_wound(Ent &t, double dmg, int zone, bool rear) {
+	FL(t, mend_t) = k_mend;
+	int z = zone;
+	if (z < 0) {   // ungezielt: von hinten den Antrieb, sonst irgendetwas
+		z = rear ? P_ENGINE : 1 + rng->randi() % 3;
+		if (F32(t, parts)[z] <= 0.0f) {
+			return dmg;
+		}
+	}
+	float *parts = F32(t, parts).ptrw();
+	parts[z] -= dmg * (zone >= 0 ? k_picked : 1.0) / (FL(t, hull_max) * k_part_hp[z]);
+	if (parts[z] <= 0.0f) {
+		parts[z] = 0.0f;
+		IN(t, lost) |= 1 << z;
+		if (z == P_SHIELD) {
+			FL(t, shield) = 0.0;
+		}
+		_ev(e_break, _part(t, z), t.d->length, t.team, 10 + z);
+	}
+	return dmg * (zone >= 0 ? k_spared : 1.0);
 }
 
 void Kern::_damage(Ent *t, double dmg, int by, Vector2 from, Ent *who) {
@@ -1819,10 +1893,14 @@ void Kern::_damage(Ent *t, double dmg, int by, Vector2 from, Ent *who) {
 		_ev(e_shield, pos, t->d->radius * 1.35, dir, t->team);
 	}
 	if (dmg > 0.0) {
+		const int zone = _aimed(who, *t);
+		_ev(e_hit, zone < 0 ? pos + dir_of(dir) * (t->d->radius * 0.5) : _part(*t, zone), dmg, t->team, rear ? 1.0 : 0.0);
+		if (!F32(*t, parts).is_empty()) {
+			dmg = _wound(*t, dmg, zone, rear);
+		}
 		hull -= dmg;
 		FL(*t, flash) = 1.0;
-		_ev(e_hit, pos + dir_of(dir) * (t->d->radius * 0.5), dmg, t->team, rear ? 1.0 : 0.0);
-		if (t->d->tier != SMALL && IN(*t, broke) == INTACT && hull < hull_max * 0.7 && hull > 0.0 && rng->randf() < dmg / hull_max * (rear ? 2.4 : 0.9)) {
+		if (t->d->tier == MID && IN(*t, broke) == INTACT && hull < hull_max * 0.7 && hull > 0.0 && rng->randf() < dmg / hull_max * (rear ? 2.4 : 0.9)) {
 			// Volltreffer: Von hinten trifft es meist den Antrieb.
 			int what = rng->randf() < (rear ? 0.7 : 0.25) ? ENGINE : (rng->randf() < 0.5 ? WEAPONS : SHIELD);
 			IN(*t, broke) = what;

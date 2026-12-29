@@ -235,6 +235,36 @@ func _run() -> void:
 	await wait(0.2)
 	await click(screen(v, enemy.pos), MOUSE_BUTTON_RIGHT)
 	ok("Rechtsklick auf einen Gegner greift an", v.selected().all(func(u: Unit) -> bool: return u.target == enemy or u.order == Unit.Order.ATTACK))
+	enemy.seen = -1
+	await wait(0.2)
+	ok("Unter der Maus stehen die Teile der Werft", v.input.host() == enemy and v.input.part_keys(enemy).size() == 3)
+	await photo("teile")
+	var spot: Array = v.input.part_keys(enemy)[0]
+	await click(screen(v, spot[1]), MOUSE_BUTTON_RIGHT)
+	ok("Klick darauf zielt genau dorthin", v.input.picked(enemy) == spot[0])
+	print("Flottenlimit")
+	var ts := sim.teams[0]
+	var box: Cheats = v.hud.cheats
+	ts.wide = true   # hier fehlt der Rechenkern
+	v.halt = true
+	sim._count_supply(0)
+	ok("Am PC feste Sperre (%d)" % ts.supply_max, ts.supply_max == TeamState.WIDE_MAX)
+	var before := sim.units.size()
+	for i in 12:
+		box._call_fleet(0)
+	ok("Herbeirufen hält die Sperre ein (%d)" % sim.supply(0), sim.supply(0) <= TeamState.WIDE_MAX and sim.supply(0) > TeamState.WIDE_MAX - 5)
+	await photo("limit")
+	box._rule("limit")
+	sim._count_supply(0)
+	box._call_fleet(0)
+	ok("Ohne Limit per Cheat geht mehr (%d)" % sim.supply(0), sim.supply(0) > TeamState.WIDE_MAX)
+	box._rule("limit")
+	for u: Unit in sim.units.slice(before):
+		u.alive = false
+	sim._sweep()
+	ts.wide = BattleSim.has_kern()
+	sim._count_supply(0)
+	v.halt = false
 	await key(KEY_H)
 	await wait(1.0)
 	ok("H springt zur Werft", v.cam_pos.distance_to(home) < 700.0)

@@ -105,6 +105,53 @@ func _crowd(secs: float, cross: bool) -> void:
 	v.hud.visible = false
 
 
+## Trefferzonen und Wracks. ZIEL=Zone, WEG=Bits der zerstörten Zonen, FRAK=Fraktion des Gegners, NAH=Zoom
+func _zones(secs: float) -> void:
+	var foe := int(OS.get_environment("FRAK")) if OS.get_environment("FRAK") != "" else 1
+	var v := _battle(3.0, [[0, 0, 6, 4, 3, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 2, 2]], {}, "helion", [0, foe], {"seed": 500, "layout": 5})
+	v.ais.clear()
+	v.sim.teams[0].auto = false
+	var mid := v.sim.teams[0].station.pos + Vector2(1500, 0)
+	var big: Array[Unit] = v.sim.warships(1).filter(func(u: Unit) -> bool: return not u.parts.is_empty())
+	var gone := int(OS.get_environment("WEG"))
+	var spots := [Vector2(80, -250), Vector2(120, 0), Vector2(520, 240), Vector2(-20, 330), Vector2(500, -200)]
+	for i in big.size():
+		var u := big[i]
+		u.pos = mid + spots[i]
+		u.goal = u.pos
+		u.rot = [PI, PI, 2.6, 0.4, PI][i]
+		u.goal_rot = u.rot
+		u.hull_max *= 40.0
+		u.hull = u.hull_max * 0.8
+		u.cds.fill(1e9)
+		if i < 3:
+			for z in 4:
+				if (gone >> z & 1 or i == 2) and u.parts[z] > 0.0:
+					u.parts[z] = 0.0
+					u.lost |= 1 << z
+					u.mend_t = 1e6
+			if i == 1:
+				u.parts[Unit.Part.GUNS] = minf(u.parts[Unit.Part.GUNS], 0.55)
+	var mine := v.sim.warships(0)
+	for i in mine.size():
+		mine[i].pos = mid + Vector2(-420 - 110 * (i % 3), (i - mine.size() * 0.5) * 60)
+		mine[i].goal = mine[i].pos
+	for u: Unit in mine + big:
+		u.prev_pos = u.pos
+		u.prev_rot = u.rot
+		u.vel = Vector2.ZERO
+	for i in range(3, big.size()):
+		v.sim._kill(big[i], 0)
+	v.sim.order_attack(mine, big[1], int(OS.get_environment("ZIEL")) if OS.get_environment("ZIEL") != "" else 1)
+	v.select(mine)
+	for i in int(secs / BattleSim.STEP):
+		v.sim.step()
+		v.sim.events.clear()
+		v.sim.fallen.clear()
+	v.cam_pos = mid + Vector2(120, 40)
+	v.zoom = float(OS.get_environment("NAH")) if OS.get_environment("NAH") != "" else 0.9
+
+
 func _through(secs: float) -> void:
 	var v := _battle(3.0, [[0, 0, 0, 0, 2, 0, 0, 4, 2, 4], [0, 1]], {}, "helion", [0, 1], {"seed": 500, "layout": 5})
 	v.ais.clear()
@@ -775,6 +822,8 @@ func _process(_d: float) -> void:
 					v.cam_pos = v.sim.by_id[id].pos
 				v.hud.visible = false
 				v.set_process(true)
+			"zones":
+				_zones(num)
 			"cross":   # Zwei Flotten fliegen quer durcheinander, Zahl: Sekunden. SCHIFFE= je Flotte
 				v = _battle(1.0, [[], []], RICH, "frost")
 				v.set_process(false)

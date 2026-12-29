@@ -724,7 +724,12 @@ func _galaxy() -> void:
 	for w in g.worlds:
 		w.brood = minf(w.brood, 200.0)
 	g.send(base, base.ships.duplicate(), nest.id)
-	_until_clash(g)
+	for i in 5000:   # Solange hält der Rest der Galaxis still.
+		if not g.clash.is_empty():
+			break
+		for t in g.trips.filter(func(t: Galaxy.Trip) -> bool: return t.owner != 0):
+			g.trips.erase(t)
+		g.step(0.2)
 	await wait(0.4)
 	await tap(btn(v.box, "Selbst kämpfen"))
 	await wait(1.0)
@@ -1320,6 +1325,20 @@ func _run() -> void:
 		print("    getarnt %s, Zone %d, Enttarnung %.1f, nächstes Schiff %d entfernt" % [prey.hidden, prey.zone, prey.reveal, sim.warships(0).map(func(u: Unit) -> float: return u.pos.distance_to(prey.pos)).min()])
 		print("    prey %s am Schirm %s sichtbar %s, Verband %s, Befehle %s" % [prey.pos, screen(v, prey.pos), prey.shown(), gang.size(), gang.map(func(u: Unit) -> Array: return [u.order, u.forced.def.title if u.forced != null else "-", u.goal.distance_to(prey.pos)])])
 	ok("Auf einen Gegner gezogen greift er ihn an", gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey))
+	print("Trefferzonen")
+	prey.parts = PackedFloat32Array([1.0, 1.0, 1.0, 1.0])   # die Startflotte hat kein Großschiff
+	prey.reveal = 60.0
+	v.cam_pos = prey.pos
+	await wait(0.3)
+	ok("Tasten der Teile sind da", v.input.host() == prey and v.input.part_keys(prey).size() == 4)
+	var touchable: bool = v.input._key_size() * v.zoom >= 44.0
+	ok("groß genug für den Finger (%.0f)" % (v.input._key_size() * v.zoom), touchable)
+	for e: Array in v.input.part_keys(prey).slice(1, 3):
+		await tap(screen(v, _key_of(v, prey, e[0])))
+		ok("Tipp zielt auf %s" % v.part_name(1, e[0]), v.input.picked(prey) == e[0] and v.selected().all(func(u: Unit) -> bool: return u.forced == prey and u.pick == e[0]))
+	await tap(screen(v, _key_of(v, prey, v.input.picked(prey))))
+	ok("Nochmal: wieder das ganze Schiff", v.input.picked(prey) == -1 and v.selected()[0].forced == prey)
+	prey.parts = PackedFloat32Array()
 	prey.hull = 500.0
 	prey.hull_max = 500.0
 	prey.pos = sim.teams[1].station.pos
@@ -1516,3 +1535,11 @@ func _run() -> void:
 	var o1 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	ok("Kein Speicherleck (%d -> %d Objekte)" % [o0, o1], o1 < o0 + 400)
 	parts_open -= 1
+
+
+## Wo die Taste einer Trefferzone gerade ist, das Schiff kann treiben.
+func _key_of(v: BattleView, u: Unit, z: int) -> Vector2:
+	for e: Array in v.input.part_keys(u):
+		if e[0] == z:
+			return e[1]
+	return Vector2.ZERO

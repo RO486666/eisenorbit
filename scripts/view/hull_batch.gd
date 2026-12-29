@@ -43,9 +43,10 @@ func shine(suns: Array, light: Color) -> void:
 	material.set_shader_parameter("sunlight", Vector3(light.r, light.g, light.b) * 1.62)
 
 
-## gaze: wohin die Türme zeigen, trained: wie weit sie sich dorthin gedreht haben, at: das Ziel selbst.
-func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0, gaze := 0.0, trained := 0.0, at := Vector2.INF) -> void:
-	put(idx, p, rot, w, w * ratio(idx), c, flash, damage)
+## gaze: wohin die Türme zeigen, trained: wie weit sie sich dorthin gedreht haben, at: das Ziel selbst,
+## lost: abgeschossene Trefferzonen.
+func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash := 0.0, damage := 0.0, gaze := 0.0, trained := 0.0, at := Vector2.INF, lost := 0) -> void:
+	put(idx, p, rot, w, w * ratio(idx), c, flash, damage, lost)
 	var no := idx % 1024 % SKIN
 	var list: PackedFloat32Array = Hulls.TURRETS[no]
 	if list.is_empty():
@@ -54,7 +55,7 @@ func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash 
 	var side := fore.orthogonal() * -1.0
 	for i in range(0, list.size(), 6):
 		var big := list[i + 3] * w
-		if big < least:
+		if big < least or lost != 0 and torn_off(list[i], lost):
 			continue
 		var off := fore * (list[i] * w) + side * (list[i + 1] * w)
 		var turn := rot + (0.0 if list[i + 4] > 0.0 else PI)
@@ -62,6 +63,14 @@ func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash 
 			turn = lerp_angle(turn, gaze if at == Vector2.INF else gaze + angle_difference((at - p).angle(), (at - p - off).angle()), trained)
 		var pic := TURRET + int(list[i + 5])
 		put(pic + idx - no, p + lay(off) - Vector2(0, list[i + 2] * w * HIGH), turn, big, big * ratio(pic), c, flash, damage)
+
+
+## Sitzt dieser Turm auf einer abgeschossenen Zone? x: Platz vom Heck (-0,5) zum Bug (0,5).
+static func torn_off(x: float, lost: int) -> bool:
+	for z in 4:
+		if lost >> z & 1 and absf(x - Unit.PART_AT[z] / 1.12) < 0.085:
+			return true
+	return false
 
 
 func wreck(idx: int, p: Vector2, rot: float, w: float, alpha: float, heat: float, a: float, b: float) -> void:

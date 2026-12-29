@@ -8,6 +8,7 @@ signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 
 ## Was von der Anzeige mit eingefroren wird.
 const RISE := 11.0                  ## so viel höher auf dem Schirm steht ein Schiff je Flughöhe
+const PART_ICONS := [Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD, Atlas.IC_SMALL]   ## Zeichen der Trefferzonen, Reihenfolge wie Unit.Part
 const SHADOW := Vector2(16, 24)     ## so weit daneben fällt sein Schatten auf den darunter
 const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
@@ -217,7 +218,7 @@ func _ink() -> bool:
 	return sim.kern.ink({"ids": _ids, "sizes": SpriteBatch._sizes, "ratio": ratio, "jets": Hulls.JETS, "turrets": Hulls.TURRETS, "turret": HullBatch.TURRET,
 		"shot": Kit.SHOT, "trail": Kit.TRAIL, "warp": Kit.WARP, "bar": Kit.BAR, "gold": Kit.GOLD, "skins": Kit.SKIN, "skin": SpriteBatch.SKIN, "ghost": SpriteBatch.GHOST,
 		"rocket": HullBatch.model("n_rocketshot"), "bolt": Atlas.BOLT, "core": Atlas.CORE, "glow": Atlas.GLOW, "ring": Atlas.RING, "streak": Atlas.TRAIL,
-		"star": Atlas.IC_STAR, "engine": Atlas.IC_ENGINE, "weapon": Atlas.IC_WEAPON, "shield": Atlas.IC_SHIELD})
+		"star": Atlas.IC_STAR, "engine": Atlas.IC_ENGINE, "weapon": Atlas.IC_WEAPON, "shield": Atlas.IC_SHIELD, "wing": Atlas.IC_SMALL})
 
 
 ## Hält alles an und legt das Gefecht auf den Speicher des Handys. parked: Der Spieler geht
@@ -925,6 +926,8 @@ func _consume() -> void:
 					for k in 7:
 						_sparks.emit(Atlas.IC_STAR, p, 0, clampf(a * 0.16, 14, 34), Kit.GOLD, randf_range(0.6, 1.0), FxPool.Mode.SPARK, randf_range(50, 130))
 					Sfx.play("point", _loud(p) * 0.45, 1.4)
+			E.BREAK when c >= 10.0:
+				_part_gone(p, a, int(b), int(c) % 10, c >= 20.0)
 			E.BREAK:
 				if on:
 					_sparks.emit(Atlas.SHOCK, p, 0, a * 1.5, Color(0.5, 0.85, 1.0), 0.4, FxPool.Mode.WAVE)
@@ -949,6 +952,31 @@ func _consume() -> void:
 	for u in sim.fallen:
 		_break_up(u)
 	sim.fallen.clear()
+
+
+## Eine Trefferzone ist zerschossen (oder wieder geflickt).
+func _part_gone(p: Vector2, length: float, team: int, z: int, mended: bool) -> void:
+	var on := _view_rect.grow(300).has_point(p) and sim.fog.clear(p)
+	var mine := sim.teams[team].side == 0
+	var what: String = part_name(team, z)
+	if mended:
+		if on and mine:
+			_sparks.emit(Atlas.RING, p, 0, length * 0.7, Kit.GREEN, 0.6, FxPool.Mode.WAVE)
+			_paid.append([p, "%s repariert" % what, clock, Kit.GREEN])
+		return
+	if on:
+		_boom(p, clampf(length * 0.22, 40.0, 110.0), team)
+		for k in 6 if _rich() else 2:
+			_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(length * randf_range(0.05, 0.12), 10, 40), Color(0.5, 0.46, 0.44), randf_range(1.0, 2.4), FxPool.Mode.SPARK, length * randf_range(0.2, 0.7))
+		_paid.append([p, "%s zerstört" % what, clock, Kit.RED if mine else Kit.AMBER])
+		Sfx.play("boom_m", _loud(p) * 0.8, 1.1)
+	if team == 0:
+		hud.alarm(p, "%s eines Großschiffs zerstört!" % what if not is_equal_approx(length, sim.teams[0].fleet.station.length) else "%s deiner Werft zerstört!" % what)
+
+
+## Wie eine Trefferzone heißt. Tiere haben keine Triebwerke.
+func part_name(team: int, z: int) -> String:
+	return (["Flossen", "Stacheln", "Panzerdrüse", "Brutsack"] if sim._wild(team) else ["Antrieb", "Geschütze", "Schild", "Hangar"])[z]
 
 
 ## Säuberung: ein Signal geortet (unter null) oder geborgen, was dort lag.
@@ -1191,7 +1219,7 @@ func _net(p: Vector2, team: int, kind: Mission.Kind, cut: int) -> void:
 
 ## Zerstörte Schiffe zerbrechen in brennende Teile, große erst nach einer Kette von Explosionen.
 func _break_up(u: Unit) -> void:
-	if u.def.tier == ShipDef.Tier.SMALL or u.def.role == ShipDef.Role.STATION or not _ids.has(u.def) or not u.shown():
+	if u.def.tier == ShipDef.Tier.SMALL or u.def.role == ShipDef.Role.STATION or u.def.role == ShipDef.Role.WARSHIP and u.def.tier == ShipDef.Tier.LARGE or not _ids.has(u.def) or not u.shown():
 		return
 	if u.def.role == ShipDef.Role.TOWER:
 		var w := _add_wreck(u, 0.0, 1.0, 16.0)
@@ -1200,15 +1228,13 @@ func _break_up(u: Unit) -> void:
 		w.width = u.def.length * 1.5
 		w.vel = Vector2.ZERO
 		return
-	var large := u.def.tier == ShipDef.Tier.LARGE
 	var cut := randf_range(0.36, 0.62)
-	var parts := [[0.0, cut * 0.55], [cut * 0.55, cut + 0.1], [cut + 0.1, 1.0]] if large else [[0.0, cut], [cut, 1.0]]
+	var parts := [[0.0, cut], [cut, 1.0]]   # Großschiffe bleiben liegen, siehe _draw_hulk().
 	for i in parts.size():
-		var w := _add_wreck(u, parts[i][0], parts[i][1], (26.0 if large else 12.0) * randf_range(0.8, 1.2))
-		w.wait = 1.15 if large else 0.0
+		var w := _add_wreck(u, parts[i][0], parts[i][1], 12.0 * randf_range(0.8, 1.2))
 		var along: float = (parts[i][0] + parts[i][1] - 1.0) * 1.4
 		w.kick = Vector2.from_angle(u.rot) * along * randf_range(20, 44) + Vector2.from_angle(randf() * TAU) * randf_range(4, 16)
-		w.spin = randf_range(-0.35, 0.35) / (1.6 if large else 1.0)
+		w.spin = randf_range(-0.35, 0.35)
 
 
 func _add_wreck(u: Unit, from: float, to: float, life: float) -> Wreck:
@@ -1513,6 +1539,9 @@ func _draw_world(k: float, dt: float) -> void:
 	for r in sim.rocks:
 		if not vr.has_point(r.pos):
 			continue
+		if r.hulk != null:
+			_draw_hulk(r, sim.time - (1.0 - k) * BattleSim.STEP - r.born, dt)
+			continue
 		var f := r.ore / r.ore_max
 		var rot := r.spin * clock
 		var dim := 0.45 + 0.55 * f
@@ -1631,7 +1660,7 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 				_kern_smolder(u, p, rot)
 			if tier < 3:
 				var go := minf(u.vel.length() / d.speed, 2.2)
-				if go > 0.08 and not beast:
+				if go > 0.08 and not beast and u.lost & 1 == 0:
 					_draw_jets(u, p, rot, idx, go)
 			else:
 				_kern_yard(u, p)
@@ -1653,8 +1682,8 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 				if u.over & ((1 << (roundi(u.lift) + BattleSim.DECKS)) - 1) != 0:   # Unter ihm ist einer: Auf den fällt sein Schatten.
 					_ships.put(idx, p + SHADOW, rot, width, width * HullBatch.ratio(idx), Color(0, 0, 0, 0.36 * u.fade * veil))
 				var at := _train(u, p, rot, k, dt, idx)
-				_ships.sprite(idx, p, rot, width, Color(lit, lit, lit, u.fade * veil), u.flash * 0.6, harm, rot + u.gaze, smoothstep(0.0, 1.0, u.trained), at)
-			if not u.mod_on.is_empty() or u.stun > sim.time or u.covered > 0.0 or d.aura > 0.0 or d.role == ShipDef.Role.DRONE or u.broke != Unit.Broke.NONE:
+				_ships.sprite(idx, p, rot, width, Color(lit, lit, lit, u.fade * veil), u.flash * 0.6, harm, rot + u.gaze, smoothstep(0.0, 1.0, u.trained), at, u.lost)
+			if not u.mod_on.is_empty() or u.stun > sim.time or u.covered > 0.0 or d.aura > 0.0 or d.role == ShipDef.Role.DRONE or u.broke != Unit.Broke.NONE or u.lost != 0:
 				_kern_extras(u, p, rot, fx, dt)
 			if d.role == ShipDef.Role.DRONE or tier == 3 or u.home != null or (tier == 0 and not small_bars and not u.selected):
 				continue
@@ -1669,6 +1698,12 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 				_bars.put(Atlas.IC_STAR, top + Vector2((i - (u.stars - 1) * 0.5) * tag, -bar_h - tag * 0.5), 0, tag, tag, Color(Kit.GOLD, u.fade))
 			if u.broke != Unit.Broke.NONE and fmod(clock, 0.7) < 0.5:
 				_bars.put([0, Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD][u.broke], top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, u.fade))
+			if u.lost != 0:
+				var at := top + Vector2(bw * 0.5 + tag, 0)
+				for z in 4:
+					if u.lost >> z & 1:
+						_bars.put(PART_ICONS[z], at, 0, tag * 1.35, tag * 1.35, Color(1.0, 0.45, 0.25, u.fade))
+						at.x += tag * 1.4
 
 
 ## Geschütztürme drehen sich zum Ziel und danach langsam wieder in Ruhelage. Ergebnis: wo das Ziel gerade ist.
@@ -1732,6 +1767,14 @@ func _kern_odd(u: Unit, p: Vector2, idx: int, veil: float, harm: float) -> void:
 
 func _kern_extras(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void:
 	var d := u.def
+	if u.lost != 0 and fx:   # Wo ein Teil weggeschossen ist, brennt es.
+		for z in 4:
+			if u.lost >> z & 1 and randf() < dt * 3.5:
+				var at: Vector2 = p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * (Unit.PART_AT[z] + randf_range(-0.05, 0.05))
+				if sim.swarm != null and u.team == Swarm.TEAM:
+					_sparks.emit(Atlas.CORE, at, 0, randf_range(8, 18), Kit.SHOT[Swarm.TEAM], randf_range(0.6, 1.4), FxPool.Mode.SPARK, randf_range(6, 30))
+				else:
+					_burn(at, minf(d.length * 0.4, 130.0))
 	if not u.mod_on.is_empty():
 		_draw_modules(u, p, rot, fx, dt)
 	if u.stun > sim.time and fx:   # vom Ionenstoß gelähmt: Blitze kriechen über den Rumpf
@@ -1890,6 +1933,28 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 		_ships.wreck(w.idx, w.pos, w.rot, w.width, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
 		if fx and heat > 0.25 and randf() < dt * 7.0 * heat and not (sim.swarm != null and w.idx / SpriteBatch.SKIN == Kit.ACID):
 			_burn(w.pos + HullBatch.lay(Vector2.from_angle(w.rot)) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
+
+
+## Das Wrack eines Großschiffs: bricht nach der letzten Explosion auseinander, glüht aus und liegt dann da, bis es leer ist.
+func _draw_hulk(r: OreField, age: float, dt: float) -> void:
+	if not sim.fog.clear(r.pos) or not _ids.has(r.hulk):
+		return
+	var idx: int = _ids[r.hulk] + Kit.SKIN[r.team]
+	var wide := r.hulk.length * 1.12
+	var luck := RandomNumberGenerator.new()   # jedes Wrack bricht anders, aber in jedem Bild gleich
+	luck.seed = int(r.pos.x * 7.0 + r.pos.y * 13.0)
+	var cut := luck.randf_range(0.36, 0.62)
+	var away := 1.0 - exp(-maxf(0.0, age - 1.15) * 0.22)
+	var heat := clampf(1.3 - age / 22.0, 0.0, 1.2) + 0.10 + 0.05 * sin(clock * 1.7 + r.pos.x)
+	var show_ := clampf(r.ore / maxf(r.ore_max, 1.0) * 4.0, 0.0, 1.0) * clampf((BattleSim.HULK_TIME - age) * 0.1, 0.0, 1.0)
+	var beast := sim._wild(r.team)
+	for span: Array in [[0.0, cut * 0.55], [cut * 0.55, cut + 0.08], [cut + 0.08, 1.0]]:
+		var along: float = (span[0] + span[1] - 1.0) * 1.4
+		var q := r.pos + (Vector2.from_angle(r.rot) * along * luck.randf_range(0.10, 0.20) + Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(0.02, 0.06)) * wide * away
+		var turn := r.rot + luck.randf_range(-0.5, 0.5) * away + age * luck.randf_range(-0.003, 0.003)
+		_ships.wreck(idx, q, turn, wide, show_, heat, span[0], span[1])
+		if not beast and dt > 0.0 and age > 1.0 and _rich() and randf() < dt * maxf(0.35, 2.6 - age * 0.12) * show_:
+			_burn(q + HullBatch.lay(Vector2.from_angle(turn)) * wide * ((span[0] + span[1]) * 0.5 - 0.5 + randf_range(-0.08, 0.08)), minf(wide, 260.0) * (0.75 if age < 8.0 else 0.5))
 
 
 ## Kleine Flamme mit Rauchfahne auf beschädigten Schiffen und Wracks.

@@ -268,6 +268,8 @@ static func _burn(sim: BattleSim, u: Unit, m: ModuleDef) -> void:
 
 ## Startet Jäger in Dreiergruppen, tankt gelandete auf und baut verlorene nach.
 static func _hangar(sim: BattleSim, u: Unit) -> void:
+	if u.lost >> Unit.Part.HANGAR & 1:   # zerschossen: Es startet und landet nichts mehr nach
+		return
 	u.wing_t -= BattleSim.STEP
 	if u.launching > 0:
 		if u.wing_t > 0.0:

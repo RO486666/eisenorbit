@@ -3,7 +3,7 @@ shader_type canvas_item;
 // werden sichtbar, und die Sonne beleuchtet jede Drehung richtig. Ein Aufruf für alle.
 // TEXTURE = Farbe + Höhe, shape = Normale xy + Lichter + Teamfläche
 // INSTANCE_CUSTOM wie in batch.gdshader: x = Bildnummer, +100 je Mannschaftsfarbe, +1024 Geisterbild (alles unter 2048, sonst reicht die Genauigkeit nicht)
-//   Modell: y = Aufblitzen 0..1, z = Schaden 0..1        Wrack: y = -(Glut + 0.01), z..w = sichtbarer Abschnitt
+//   Modell: y = Aufblitzen 0..1, z = Schaden 0..1, w = abgeschossene Trefferzonen als Bits        Wrack: y = -(Glut + 0.01), z..w = sichtbarer Abschnitt
 uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rough : filter_linear_mipmap, repeat_enable;
 uniform vec4 rects[80];      // im Atlas, 0..1
@@ -84,11 +84,32 @@ float torn(sampler2D n, vec2 g) {
 	return min(val.y > 0.0 ? x - val.y : 1.0, val.z < 1.0 ? val.z - x : 1.0);
 }
 
+// Abgeschossene Trefferzonen: Dort klafft ein Loch, am Rand fehlt ein Stück vom Rumpf. 0 = heil, darüber immer tiefer.
+const vec4 HOLES[4] = vec4[4](vec4(0.12, 0.38, 0.15, 0.42), vec4(0.74, 0.70, 0.12, 0.40), vec4(0.55, 0.30, 0.10, 0.36), vec4(0.35, 0.72, 0.13, 0.36));
+float bite(sampler2D n, vec2 g) {
+	vec2 p = g / size + 0.5;
+	int gone = int(val.z + 0.5);
+	float k = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if ((gone >> i & 1) == 1) {
+			vec2 d = (p - HOLES[i].xy) / HOLES[i].zw;
+			k = max(k, 1.0 - dot(d, d));
+		}
+	}
+	return k <= 0.0 ? 0.0 : max(0.0, k * 1.05 + (textureLod(n, p * vec2(1.9, 0.8) + rect.xy * 5.0, 0.0).r - 0.55) * 1.3);
+}
+
 float tall(sampler2D t, sampler2D n, vec2 g, float lod) {
 	vec2 e = abs(g) / size;
 	if (max(e.x, e.y) > 0.5) return 0.0;
 	if (mode.y == 1.0 && torn(n, g) < 0.0) return 0.0;
-	return textureLod(t, rect.xy + (g / size + 0.5) * rect.zw, lod).a * mode.x;
+	float H = textureLod(t, rect.xy + (g / size + 0.5) * rect.zw, lod).a * mode.x;
+	if (mode.y == 0.0 && val.z > 0.5) {
+		float b = bite(n, g);
+		if (b > 0.78) return 0.0;
+		H *= 1.0 - 0.72 * smoothstep(0.22, 0.42, b);
+	}
+	return H;
 }
 
 void fragment() {
@@ -203,6 +224,11 @@ void fragment() {
 			glow *= 1.0 - step(0.5, burn);
 			if (fract(TIME * 1.7 + rect.x * 9.0) < val.y * 0.35) glow *= 0.25;   // Licht flackert
 		}
+		float maw = mode.y == 0.0 && val.z > 0.5 ? bite(rough, g) : 0.0;
+		if (maw > 0.0) {   // im Loch ist alles verkohlt
+			alb *= 1.0 - 0.88 * smoothstep(0.02, 0.30, maw);
+			glow *= 1.0 - smoothstep(0.02, 0.15, maw);
+		}
 		if (mode.y == 1.0) {
 			alb *= 0.35;
 			glow *= 0.0;
@@ -221,6 +247,10 @@ void fragment() {
 		}
 		col += lamp * glow * (ore ? 0.62 : (alive ? 1.25 : 2.2));
 		col += vec3(1.0, 0.22, 0.03) * burn * (1.0 - burn) * 5.0 * max(val.y, 0.0);
+		if (maw > 0.0) {   // seine Ränder glühen, und tief drin brennt es
+			float r = textureLod(rough, g / size.x * 3.1 + TIME * 0.03, 0.0).r;
+			col += (alive ? vec3(0.30, 0.95, 0.05) : vec3(1.0, 0.25, 0.04)) * (exp(-abs(maw - 0.30) * 18.0) * r * 2.0 + smoothstep(0.45, 0.75, maw) * smoothstep(0.45, 0.8, r) * 1.6);
+		}
 		if (mode.y == 1.0) {   // die Bruchkante glüht aus
 			float d = max(torn(rough, g), 0.0);
 			vec2 r = textureLod(rough, g / size.x * 2.6, 0.0).rg;

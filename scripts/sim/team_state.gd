@@ -10,7 +10,8 @@ class Job:
 const QUEUE_MAX := 10
 const SUPPLY_HARD_MAX := 260
 const FLAT_MAX := 999
-const WIDE_MAX := 2500          ## am PC mit Rechenkern, dort steht das Limit nicht im Weg
+const WIDE_MAX := 2500          ## am PC mit Rechenkern: feste Sperre, mehr geht nur mit dem Cheat „Kein Flottenlimit“
+const NO_LIMIT := 99999
 
 var side := 0                    ## Bündnis: Wer dieselbe Zahl hat, kämpft zusammen.
 var alive := true                ## Die Werft steht noch.
@@ -19,6 +20,7 @@ var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
 var towers: Array[ShipDef] = []  ## Anlagen, die sie bauen kann
 var flat := false                ## Jedes Schiff zählt 1, und das Limit geht bis 999.
+var focus := -1                 ## KI: Auf diese Trefferzone zielen ihre Schiffe, siehe Unit.Part
 var steady := false              ## Mensch: Alles außer Jägern bleibt ohne Befehl stehen und fliegt niemandem entgegen, siehe BattleSim._rigid.
 var wide := false                ## PC: Das Limit liegt von Anfang an bei WIDE_MAX, der Ausbau „Kommando“ fällt weg.
 var sectors := 1                 ## mit der Werft verbundene Planeten, samt Heimatwelt

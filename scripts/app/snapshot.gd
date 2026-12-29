@@ -232,6 +232,8 @@ static func take() -> Dictionary:
 			ts.towers = ts.fleet.towers
 		elif ts.flat:   # Stand von 1.0.0.17: Vorposten und Handel fehlen
 			ts.towers = ts.fleet.towers + ts.fleet.works
+	for u: Unit in out.sim.units:   # Stand von vor 1.0.0.23: Trefferzonen fehlen
+		u.fit_parts()
 	(out.sim as BattleSim).rebuild()
 	if (out.sim as BattleSim).fog.cols == 0:   # Stand von vor 1.0.0.15: Da kannte man die ganze Karte.
 		out.sim.fog = Fog.new()

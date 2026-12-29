@@ -137,6 +137,8 @@ const TIPS := [
 	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
 	"Halte ein eigenes Schiff kurz und zieh es: Du siehst grau, wo es hinfliegt. Auf einen Gegner gezogen greift es ihn an.",
 	"Bleib beim Ziehen kurz stehen: Der Platz rastet ein, und dein Finger dreht die Front. Bug zum Gegner hält mehr aus.",
+	"Greif ein Großschiff oder die Werft an: Darunter stehen ihre Teile. Tippe auf eines, und alle schießen genau darauf. Ohne Antrieb treibt es nur noch.",
+	"Zerstörte Großschiffe bleiben als Wrack liegen. Deine Drohnen holen Erz heraus, sobald kein Gegner mehr daneben steht.",
 	"Tippe unten auf ein Schiff, um es zu bauen. Danach wartet es im Hyperraum auf dich. Hast du Schiffe gewählt, holt das Kreuz links unten die Bauliste zurück.",
 	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin. Beim Bauen hebt sich die Auswahl von selbst auf.",
 	"Der Reiter „Ausbau“ macht die Werft besser. Bergbau lohnt sich zuerst.",
@@ -1258,7 +1260,11 @@ func _draw_res() -> void:
 	Kit.text(res, "+%d/s" % roundi(ts.income), Vector2(167, 30), 17, Kit.GREEN, 2, Kit.BOLD)
 	Kit.icon(res, Atlas.IC_CAP, Vector2(203, 22), 24, Kit.ICE)
 	var used := view.sim.supply(0)
-	Kit.text(res, "%d/%d" % [used, ts.supply_max] if not ts.wide else str(used), Vector2(220, 30), 22, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
+	var full := "%d/%d" % [used, ts.supply_max] if ts.supply_max < TeamState.NO_LIMIT else str(used)
+	var big := 22
+	while big > 14 and Kit.text_w(full, big, Kit.BOLD) > 74.0:   # „2500/2500“ ist breiter als „46/82“
+		big -= 1
+	Kit.text(res, full, Vector2(220, 30), big, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
 	for x: float in [180.0, 298.0]:
 		res.draw_rect(Rect2(x, 10, 1, 24), Color(1, 1, 1, 0.16))
 	if view.sim.swarm != null:

@@ -61,6 +61,7 @@ var _tap_at := 0
 var _tap_unit: Unit
 var _tap_spot := Vector2.INF
 var _right := false            ## rechte Maustaste gibt gerade einen Befehl
+var _told := false             ## Der Hinweis auf die Trefferzonen kommt einmal je Gefecht.
 var _drag := false             ## mittlere Maustaste schiebt die Karte
 
 
@@ -159,7 +160,7 @@ func _order(p: Vector2) -> void:
 		view.box_mode = false
 		view.select(sel)
 		return
-	if view.selected().is_empty() or view.hud.covers(p):
+	if view.selected().is_empty() or view.hud.covers(p) or _tap_part(p):
 		return
 	_right = true
 	_units = view.selected().duplicate()
@@ -238,6 +239,89 @@ func _begin(p: Vector2) -> void:
 		_mode = Mode.TAP
 		if view.aiming < 0 and not view.box_mode and not Desk.on:
 			_grab = _grab_at(p)
+
+
+# ------------------------------------------------------------------ Trefferzonen
+
+const PART_KEY := 46.0   ## Kantenlänge der Tasten für die Trefferzonen, in Punkten der Anzeige
+var _host: Unit          ## PC: das Großschiff unter dem Mauszeiger
+
+
+## Das gegnerische Großschiff, dessen Trefferzonen gerade zur Wahl stehen: worauf die Auswahl schießt, am PC auch das unter der Maus.
+func host() -> Unit:
+	var sel := view.selected()
+	if sel.is_empty() or aiming() or view.placing >= 0 or view.aiming >= 0 or view.box_mode or view.cinema.on:
+		_host = null
+		return null
+	if Desk.on:
+		var w := view.to_world(view.get_viewport().get_mouse_position())
+		var u := foe_at(w, 0.0)
+		if u != null and not u.parts.is_empty():
+			_host = u
+		elif _host != null and not (_host.alive and _host.shown() and _near_keys(_host, w)):
+			_host = null
+		if _host != null:
+			return _host
+	for u in sel:
+		if u.forced != null:
+			return u.forced if u.forced.alive and u.forced.shown() and not u.forced.parts.is_empty() else null
+	return null
+
+
+## Worauf die Auswahl bei diesem Schiff zielt, -1: auf das ganze.
+func picked(u: Unit) -> int:
+	for o in view.selected():
+		if o.forced == u:
+			return o.pick
+	return -1
+
+
+func _key_size() -> float:
+	return PART_KEY * (0.82 if Desk.on else 1.0) * view.hud.k / view.zoom
+
+
+## Tasten unter dem Schiff: [Zone, Mitte in der Welt], von links nach rechts wie die Zonen am Schiff.
+func part_keys(u: Unit) -> Array:
+	var zs: Array[int] = []
+	for z in u.parts.size():
+		if u.parts[z] >= 0.0:
+			zs.append(z)
+	var flip := cos(u.rot) < 0.0
+	zs.sort_custom(func(a: int, b: int) -> bool: return (Unit.PART_AT[a] < Unit.PART_AT[b]) != flip)
+	var s := _key_size()
+	var gap := s * (1.34 if Desk.on else 1.28)
+	var mid := u.pos + Vector2(0, u.def.radius * 0.8 + s * 1.1 - u.lift * BattleView.RISE)
+	var out := []
+	for i in zs.size():
+		out.append([zs[i], mid + Vector2((i - (zs.size() - 1) * 0.5) * gap, 0)])
+	return out
+
+
+func _near_keys(u: Unit, w: Vector2) -> bool:
+	var keys := part_keys(u)
+	var r := Rect2(u.pos, Vector2.ZERO).expand(keys[0][1]).expand(keys[-1][1])
+	return r.grow(_key_size() * 0.8).has_point(w)
+
+
+## Taste einer Trefferzone unter dem Finger: gezielt darauf schießen, nochmal: wieder auf das ganze Schiff.
+func _tap_part(p: Vector2) -> bool:
+	var u := host()
+	if u == null:
+		return false
+	var w := view.to_world(p)
+	for e: Array in part_keys(u):
+		if Rect2(e[1], Vector2.ZERO).grow(_key_size() * 0.62).has_point(w):
+			var z: int = e[0]
+			if u.parts[z] <= 0.0:
+				Sfx.play("deny", 0.6)
+				return true
+			var again := picked(u) == z
+			sim.order_attack(view.selected(), u, -1 if again else z)
+			view.mark(u.part_spot(z) if not again else u.pos, Kit.RED)
+			Sfx.play("click", 0.6, 0.8 if again else 1.3)
+			Sfx.buzz(20)
+			return true
+	return false
 
 
 ## Zweiter Finger oder Abbruch: Was der erste angefangen hat, gilt nicht.
@@ -762,6 +846,8 @@ func _tap(p: Vector2) -> void:
 		view.aiming = -1
 		view.hud.refresh()
 		return
+	if _tap_part(p):
+		return
 	var sel := view.selected()
 	var tag := _tag_at(p)
 	if tag >= 0:
@@ -784,6 +870,9 @@ func _tap(p: Vector2) -> void:
 			view.hud.show_unit(enemy)
 			return
 		sim.order_attack(sel, enemy)
+		if not enemy.parts.is_empty() and not _told:
+			_told = true
+			view.hud.toast("Tippe unten auf ein Teil: Dann schießen alle genau darauf", Kit.ICE, 4.0)
 		if enemy.def.duty == ShipDef.Duty.SHIELD:
 			view.hud.toast("Feuer auf den Schildgenerator!", Kit.RED, 2.0)
 		view.mark(enemy.pos, Kit.RED)

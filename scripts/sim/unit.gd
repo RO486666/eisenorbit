@@ -4,7 +4,12 @@ extends RefCounted
 
 enum Order { IDLE, MOVE, ATTACK, HOLD, RETREAT }
 enum Broke { NONE, ENGINE, WEAPONS, SHIELD }
+## Trefferzonen großer Schiffe und der Werft.
+enum Part { ENGINE, GUNS, SHIELD, HANGAR }
 enum DroneState { TO_ROCK, MINING, RETURN }
+
+const PART_AT := [-0.42, 0.27, 0.06, -0.17]   ## Lage der Zonen, vom Bug zum Heck in Schiffslängen von der Mitte
+const PART_HP := [0.28, 0.36, 0.25, 0.28]     ## so viel halten sie aus, gemessen an der ganzen Hülle
 
 var id := 0
 var nr := -1                ## Platz im Rechenkern, siehe BattleSim.kern
@@ -118,6 +123,10 @@ var xp := 0.0             ## ausgeteilter Schaden, gemessen an der eigenen Stär
 var stars := 0            ## Erfahrung 0..3: mehr Schaden, zäher
 var broke := Broke.NONE   ## ausgefallenes System
 var broke_t := 0.0        ## Sekunden, bis die Mannschaft es geflickt hat
+var parts := PackedFloat32Array()   ## je Trefferzone, was von ihr übrig ist: 1 heil, 0 zerschossen, -1 gibt es hier nicht. Leer: keine Zonen
+var lost := 0             ## zerschossene Zonen als Bits
+var mend_t := 0.0         ## Sekunden ohne Treffer, bis die Mannschaft die nächste Zone wieder flott hat
+var pick := -1            ## auf diese Zone von forced wird gezielt, -1: aufs ganze Schiff
 
 func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	def = d
@@ -138,8 +147,18 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	mod_cd.resize(d.modules.size())
 	mod_on.resize(d.modules.size())
 	bay = d.wing_max
+	fit_parts()
 	for i in d.weapons.size():
 		cds[i] = randf() * d.weapons[i].cooldown
+
+func fit_parts() -> void:
+	if parts.is_empty() and (def.role == ShipDef.Role.STATION or def.role == ShipDef.Role.WARSHIP and def.tier == ShipDef.Tier.LARGE):
+		parts = PackedFloat32Array([1.0 if def.speed > 0.0 else -1.0, 1.0 if not def.weapons.is_empty() else -1.0, 1.0 if def.shield > 0.0 else -1.0,
+			1.0 if def.wing_max > 0 or def.role == ShipDef.Role.STATION else -1.0])
+
+## Wo diese Zone gerade im Raum ist.
+func part_spot(z: int) -> Vector2:
+	return pos + Vector2.from_angle(rot) * def.length * PART_AT[z]
 
 func seen_by(s: int) -> bool:
 	return seen >> s & 1 == 1

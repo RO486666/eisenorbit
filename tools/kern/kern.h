@@ -16,7 +16,7 @@ class Kern : public RefCounted {
 	GDCLASS(Kern, RefCounted);
 
 public:
-	static const int VERSION = 2;
+	static const int VERSION = 3;
 
 private:
 	struct Weapon {
@@ -160,7 +160,7 @@ private:
 	LocalVector<float> _need;
 
 	double k_space, k_look, k_ease_in, k_ease_out, k_wish, k_helm, k_around, k_aside, k_pilot, k_bend, k_far, k_clear, k_lift, k_sidle, k_decks, k_few, k_drift, k_cruise, k_aura, k_rear, k_bow, k_hide, k_cell, k_sight;
-	double k_stars[3];
+	double k_stars[3], k_part_at[4], k_part_hp[4], k_mend, k_picked, k_spared, k_adrift, k_last_guns;
 	int e_shot, e_hit, e_shield, e_beam, e_jump, e_star, e_break;
 
 	// Zum Zeichnen, siehe paint.cpp
@@ -169,7 +169,7 @@ private:
 	LocalVector<Color> c_shot, c_trail, c_warp, c_bar;
 	LocalVector<int> skins;
 	Color c_gold;
-	int a_bolt = 0, a_core = 0, a_glow = 0, a_ring = 0, a_trail = 0, a_star = 0, a_engine = 0, a_weapon = 0, a_shield = 0, rocket = 0, ghost = 1024, skin = 100;
+	int a_bolt = 0, a_core = 0, a_glow = 0, a_ring = 0, a_trail = 0, a_star = 0, a_engine = 0, a_weapon = 0, a_shield = 0, a_wing = 0, rocket = 0, ghost = 1024, skin = 100;
 	Pen pen[PENS];
 	static constexpr int LAYERS = 29;   // sieben Höhen mit je vier Größen, darüber die Jäger
 	LocalVector<Object *> layer[LAYERS];
@@ -217,6 +217,11 @@ private:
 	bool _homeward(Ent &u);
 	void _weapons(Ent &u);
 	void _shoot(Vector2 from, Ent *t, const Weapon &w, int team, double factor, Ent *by);
+	bool _gone(const Ent &u, int part) const;
+	double _limp(const Ent &u) const;
+	int _aimed(Ent *u, const Ent &t);
+	Vector2 _part(const Ent &t, int part) const;
+	double _wound(Ent &t, double dmg, int zone, bool rear);
 	void _damage(Ent *t, double dmg, int by, Vector2 from, Ent *who);
 	void _learn(Ent *u, double dmg);
 	bool _escaping(const Ent &u) const;
@@ -225,7 +230,7 @@ private:
 	void _open();
 	_ALWAYS_INLINE_ void _put(Pen &b, float pic, Vector2 p, double rot, float w, float h, const Color &c, float y = 0, float z = 0, float q = 0);
 	_ALWAYS_INLINE_ void _sprite(Pen &b, int pic, Vector2 p, double rot, float w, const Color &c);
-	void _hull(int pic, Vector2 p, double rot, float w, const Color &c, float flash, float harm, double gaze, double trained, const Vector2 *at, float least);
+	void _hull(int pic, Vector2 p, double rot, float w, const Color &c, float flash, float harm, double gaze, double trained, const Vector2 *at, float least, int lost);
 	void _jets(const Ent &u, Vector2 p, double rot, int pic, double go, double fade, double clock, double zoom);
 	void _call(Object *view, const StringName &name, const Variant *a, const Variant *b = nullptr, const Variant *c = nullptr, const Variant *d = nullptr, const Variant *e = nullptr, const Variant *f = nullptr);
 	bool _clear(const Variant *fog, Vector2 p) const;

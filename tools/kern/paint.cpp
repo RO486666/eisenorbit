@@ -57,6 +57,7 @@ bool Kern::ink(const Dictionary &look) {
 	a_engine = look["engine"];
 	a_weapon = look["weapon"];
 	a_shield = look["shield"];
+	a_wing = look["wing"];
 	rocket = look["rocket"];
 	ghost = look["ghost"];
 	skin = look["skin"];
@@ -129,10 +130,10 @@ _ALWAYS_INLINE_ void Kern::_sprite(Pen &b, int pic, Vector2 p, double rot, float
 }
 
 // Rumpf und seine Drehtürme, wie HullBatch.sprite(). at: Ziel, damit nah am Gegner jeder Turm einzeln zielt.
-void Kern::_hull(int pic, Vector2 p, double rot, float w, const Color &c, float flash, float harm, double gaze, double trained, const Vector2 *at, float least) {
+void Kern::_hull(int pic, Vector2 p, double rot, float w, const Color &c, float flash, float harm, double gaze, double trained, const Vector2 *at, float least, int lost) {
 	const int no = pic % ghost % skin;
 	const Model &m = models[no];
-	_put(pen[SHIPS], pic, p, rot, w, w * m.ratio, c, flash, harm);
+	_put(pen[SHIPS], pic, p, rot, w, w * m.ratio, c, flash, harm, lost);
 	if (m.turrets.is_empty()) {
 		return;
 	}
@@ -142,6 +143,13 @@ void Kern::_hull(int pic, Vector2 p, double rot, float w, const Color &c, float 
 	for (const Turret &t : m.turrets) {
 		const float size = t.size * w;
 		if (size < least) {
+			continue;
+		}
+		bool torn = false;   // sitzt auf einer abgeschossenen Zone
+		for (int z = 0; lost && z < 4; z++) {
+			torn = torn || ((lost >> z & 1) && Math::abs(t.x - k_part_at[z] / 1.12) < 0.085);
+		}
+		if (torn) {
 			continue;
 		}
 		const Vector2 off = fore * (t.x * w) + side * (t.y * w);
@@ -301,7 +309,7 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 			const double speed = V2(u, vel).length();
 			if (tier < 3) {
 				double go = MIN(speed / d.speed, 2.2);
-				if (go > 0.08 && !beast) {
+				if (go > 0.08 && !beast && !_gone(u, P_ENGINE)) {
 					_jets(u, p, rot, pic, go, fade, clock, zoom);
 				}
 			} else {
@@ -356,9 +364,9 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 						trained = MAX(0.0, trained - dt * 0.35);
 					}
 				}
-				_hull(pic, p, rot, width, Color(lit, lit, lit, fade * veil), FL(u, flash) * 0.6, harm, rot + gaze, trained * trained * (3.0 - 2.0 * trained), on ? &at : nullptr, least);
+				_hull(pic, p, rot, width, Color(lit, lit, lit, fade * veil), FL(u, flash) * 0.6, harm, rot + gaze, trained * trained * (3.0 - 2.0 * trained), on ? &at : nullptr, least, IN(u, lost));
 			}
-			bool extra = FL(u, stun) > time || FL(u, covered) > 0.0 || d.aura > 0.0 || d.role == DRONE || IN(u, broke) != INTACT;
+			bool extra = FL(u, stun) > time || FL(u, covered) > 0.0 || d.aura > 0.0 || d.role == DRONE || IN(u, broke) != INTACT || IN(u, lost) != 0;
 			const PackedFloat32Array &mod_on = F32(u, mod_on);
 			for (int i = 0; i < mod_on.size() && !extra; i++) {
 				extra = mod_on[i] > 0.0f;
@@ -386,6 +394,16 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 			const int broke = IN(u, broke);
 			if (broke != INTACT && Math::fmod(clock, 0.7) < 0.5) {
 				_put(pen[BARS], broke == ENGINE ? a_engine : (broke == WEAPONS ? a_weapon : a_shield), top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, fade));
+			}
+			if (IN(u, lost) != 0) {
+				Vector2 spot = top + Vector2(bw * 0.5 + tag, 0);
+				const int icon[4] = { a_engine, a_weapon, a_shield, a_wing };
+				for (int z = 0; z < 4; z++) {
+					if (_gone(u, z)) {
+						_put(pen[BARS], icon[z], spot, 0, tag * 1.35, tag * 1.35, Color(1.0, 0.45, 0.25, fade));
+						spot.x += tag * 1.4;
+					}
+				}
 			}
 		}
 	}

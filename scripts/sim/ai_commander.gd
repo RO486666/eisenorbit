@@ -112,6 +112,8 @@ func step(dt: float) -> void:
 ## Gegen wen es als Nächstes geht: gern nah und gern schwach. Wechselt nicht bei jeder Kleinigkeit.
 func _choose() -> void:
 	prey_t = rng.randf_range(100.0, 170.0)
+	if level >= 2:   # Gute Gegner schießen gezielt: mal auf den Schild, mal auf Geschütze oder Antrieb.
+		sim.teams[team].focus = [-1, Unit.Part.SHIELD, Unit.Part.GUNS, Unit.Part.ENGINE][rng.randi() % 4 if level == 2 else 1 + rng.randi() % 3]
 	var bs := INF
 	var old := prey
 	for t in sim.teams.size():

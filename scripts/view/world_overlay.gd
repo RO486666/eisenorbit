@@ -93,6 +93,9 @@ func _draw() -> void:
 	if view.zoom < 0.34:
 		_draw_fleets(sim, big)
 	_draw_tags(big)
+	_draw_hulks(sim, z, big)
+	_draw_calls(z)
+	_draw_parts(big)
 	_draw_orders(z)
 	_draw_missions(z, n)
 	if view.input.aiming() and view.input.spot != Vector2.INF:
@@ -195,6 +198,10 @@ func _draw_trade(w: Siege, z: float, big: float) -> void:
 				draw_line(p, p + dir * gap * 0.42, Color(Kit.AMBER, 0.55 if busy else 0.22), 3.0 * z, true)
 				x += gap
 		_tag(way[0].lerp(way[1], 0.4) if r.post < 0 else way[0] + Vector2(0, 190.0 + 20.0 * big), "Handel Stufe %d" % (r.level + 1), Kit.AMBER, big * 0.8)
+
+
+## Kleine Meldungen, die über einem Ort aufsteigen: Gutschriften und zerschossene Trefferzonen.
+func _draw_calls(z: float) -> void:
 	for i in range(view._paid.size() - 1, -1, -1):
 		var e: Array = view._paid[i]
 		var t: float = view.clock - e[2]
@@ -203,7 +210,57 @@ func _draw_trade(w: Siege, z: float, big: float) -> void:
 			continue
 		draw_set_transform(e[0] - Vector2(0, (60.0 + 60.0 * t) * z), 0.0, Vector2(z, z) * 1.2)
 		Kit.text(self, e[1], Vector2(2, 2), 26, Color(0, 0, 0, 0.7 * minf(1.0, 2.2 - t)), 1, Kit.BOLD)
-		Kit.text(self, e[1], Vector2.ZERO, 26, Color(Kit.AMBER, minf(1.0, 2.2 - t)), 1, Kit.BOLD)
+		Kit.text(self, e[1], Vector2.ZERO, 26, Color(e[3] if e.size() > 3 else Kit.AMBER, minf(1.0, 2.2 - t)), 1, Kit.BOLD)
+		draw_set_transform(Vector2.ZERO)
+
+
+## Was in den Wracks noch steckt. Weit herausgezoomt nur ein Erzzeichen.
+func _draw_hulks(sim: BattleSim, z: float, big: float) -> void:
+	for r in sim.rocks:
+		if r.hulk == null or r.ore < 20.0 or sim.time - r.born < 3.0 or not view._view_rect.grow(100).has_point(r.pos) or not sim.fog.clear(r.pos):
+			continue
+		var at := r.pos + Vector2(0, r.hulk.radius * 0.5 + 18.0 * big)
+		if view.zoom < 0.3:
+			Kit.icon(self, Atlas.IC_ORE, r.pos, 20.0 * big, Color(1, 1, 1, 0.8))
+			continue
+		draw_set_transform(at, 0.0, Vector2(big, big))
+		var s := Kit.num(r.ore)
+		var w := Kit.text_w(s, 14, Kit.BOLD)
+		Kit.icon(self, Atlas.IC_ORE, Vector2(-w * 0.5 - 3, 0), 18.0)
+		Kit.text(self, s, Vector2(9.0 - w * 0.5, 5), 14, Kit.AMBER, 0, Kit.BOLD)
+		draw_set_transform(Vector2.ZERO)
+
+
+## Tasten für die Trefferzonen des Großschiffs, das gerade im Visier ist. Immer gleich groß, wie weit man auch weg ist.
+func _draw_parts(big: float) -> void:
+	var u := view.input.host()
+	if u == null:
+		return
+	var side := BattleInput.PART_KEY * (0.82 if Desk.on else 1.0)
+	var pick := view.input.picked(u)
+	for e: Array in view.input.part_keys(u):
+		var z: int = e[0]
+		var c: Vector2 = e[1]
+		var left := u.parts[z]
+		var gone := left <= 0.0
+		var on := pick == z and not gone
+		var at := u.part_spot(z) - Vector2(0, u.lift * BattleView.RISE)
+		at = u.pos + HullBatch.lay(at - u.pos)
+		var tone := Kit.ICE if on else Color(0.75, 0.82, 0.9, 0.55)
+		draw_line(c - Vector2(0, side * 0.5 * big), at, Color(0, 0.02, 0.05, 0.6), 4.0 * big, true)
+		draw_line(c - Vector2(0, side * 0.5 * big), at, tone, 1.8 * big, true)
+		draw_arc(at, (9.0 + (2.0 * sin(view.clock * 6.0) if on else 0.0)) * big, 0, TAU, 24, Kit.RED if gone else tone, 2.4 * big, true)
+		draw_set_transform(c, 0.0, Vector2(big, big))
+		var r := Rect2(-side * 0.5, -side * 0.5, side, side)
+		Kit.key(self, r, false, on, Kit.ICE, gone)
+		Kit.icon(self, BattleView.PART_ICONS[z], Vector2(0, -2), side * 0.56, Color(1.0, 0.45, 0.35, 0.55) if gone else (Color.WHITE if on else Color(0.88, 0.92, 0.97)))
+		if gone:
+			draw_line(Vector2(-side, -side) * 0.24, Vector2(side, side) * 0.24, Kit.RED, 3.0, true)
+		else:
+			Kit.meter(self, Rect2(-side * 0.36, side * 0.5 - 8.0, side * 0.72, 4.0), left, Kit.health(left))
+		var s := view.part_name(u.team, z)
+		Kit.text(self, s, Vector2(1, side * 0.5 + 14), 12, Color(0, 0, 0, 0.8), 1, Kit.BOLD)
+		Kit.text(self, s, Vector2(0, side * 0.5 + 13), 12, Kit.ICE if on else (Kit.DIM if gone else Kit.TEXT), 1, Kit.BOLD)
 		draw_set_transform(Vector2.ZERO)
 
 

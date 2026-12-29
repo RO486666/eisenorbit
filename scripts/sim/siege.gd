@@ -183,7 +183,7 @@ func site_problem(sim: BattleSim, kind: int, p: Vector2) -> String:
 		return sim._foe_close(0, p)
 	for r in sim.rocks:
 		if r.pos.distance_to(p) < 85.0 * r.size + 45.0:
-			return "Hier liegt ein Asteroid"
+			return "Hier liegt ein %s" % ("Asteroid" if r.hulk == null else "Wrack")
 	var many := 0
 	for u: Unit in sim.team_units[0]:
 		if u.def.role == ShipDef.Role.TOWER:

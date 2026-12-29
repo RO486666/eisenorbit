@@ -109,7 +109,14 @@ func _call_fleet(t: int) -> void:
 			v.sim.swarm._born(v.sim, [1, 2, 4, 3, 0, 5, 6][i % 7], v.cam_pos + Vector2(620, 0) + Vector2.from_angle(i * 2.4) * sqrt(i) * 90.0)
 		return
 	var at := v.cam_pos + Vector2(-620.0 if t == 0 else 620.0, 0)
-	v.sim.conjure(team, at.clamp(v.sim.bounds.position, v.sim.bounds.end), PackedInt32Array(FLEET.map(func(n: int) -> int: return n * (10 if v.sim.teams[0].wide else 1))), 0.0 if t == 0 else PI)
+	var list := PackedInt32Array(FLEET.map(func(n: int) -> int: return n * (10 if v.sim.teams[0].wide else 1)))
+	if v.sim.teams[0].wide and not v.sim.teams[0].cheats.has("limit"):   # Die feste Sperre gilt auch hier.
+		list = v.sim.fitting(team, list, TeamState.WIDE_MAX - v.sim.supply(team))
+		if Array(list).max() == 0:
+			hud.toast("Bei %d ist Schluss. „Kein Flottenlimit“ hebt die Sperre auf" % TeamState.WIDE_MAX, Kit.GOLD, 3.5)
+			Sfx.play("deny", 0.7)
+			return
+	v.sim.conjure(team, at.clamp(v.sim.bounds.position, v.sim.bounds.end), list, 0.0 if t == 0 else PI)
 	Sfx.play("ability", 0.6, 1.2)
 
 
