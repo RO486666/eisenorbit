@@ -90,6 +90,7 @@ In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne
 | „Aufträge“ (rechts unten, sobald etwas ausgewählt ist) | klappt Blockade, Sperrkreis, Begleiten und Patrouille auf: antippen und dann auf die Karte tippen, oder die Taste gleich dorthin ziehen |
 | Formation (daneben) | klappt die fünf Formationen auf |
 | Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
+| Leuchten und Druckwellen | Nachbearbeitung über dem Gefecht (`scripts/view/glare.gdshader`, `BattleView._shock`), am PC an, am Handy mit Grafik „Hoch“ (`App.glare`) |
 | Cheats (Stern unter der Karte) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`). Auf der Sternkarte gibt es ein eigenes, oben rechts (`GalaxyView._make_cheats`, `Galaxy.cheat`) |
 | Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
 | Freie Fläche doppelt antippen, Taste mit vier Ecken unter der Karte | Ort heranholen, ganzes System zeigen und zurück |

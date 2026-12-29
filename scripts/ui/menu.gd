@@ -573,7 +573,7 @@ func _build_settings(s: Vector2) -> void:
 		0:
 			opts = [["quality", "Grafik", ["Auto", "Niedrig", "Mittel", "Hoch"]], ["sparks", "Funken und Trümmer", ["Wenig", "Normal", "Viel"]],
 				["rate", "Bilder pro Sekunde", ["60", "144", "Frei"] if Desk.on else ["30", "60"]], ["shake", "Wackeln bei Explosionen", 1.0],
-				["bars", "Lebensbalken", "Über den Schiffen"], ["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["fps", "Bildrate zeigen", ""]]
+				["glare", "Leuchten und Druckwellen", "Kinobild im Gefecht" if Desk.on else "Nur bei Grafik Hoch"], ["bars", "Lebensbalken", "Über den Schiffen"], ["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["fps", "Bildrate zeigen", ""]]
 			if Desk.on:
 				opts.insert(3, ["full", "Vollbild", "Auch mit F11"])
 		1:
@@ -596,7 +596,7 @@ func _build_settings(s: Vector2) -> void:
 	y += 62.0
 	var cw := (w - 16.0) * 0.5
 	var rows := ceili(opts.size() * 0.5)
-	var h := minf(84.0, (s.y - y - _m.w - 6.0) / 4.0)
+	var h := minf(84.0, (s.y - y - _m.w - 6.0) / maxi(4, rows))
 	for c in 2:
 		plates.append(Rect2(x + c * (cw + 16), y, cw, h * rows))
 	for i in opts.size():

@@ -5,7 +5,7 @@ const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
 var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
-	"vol_music": 0.8, "vol_battle": 0.8, "vol_ui": 0.8, "quality": 0, "rate": 1, "sparks": 1, "shake": 1.0, "bars": true, "pan": 1.0, "wheel": 1.0,
+	"vol_music": 0.8, "vol_battle": 0.8, "vol_ui": 0.8, "quality": 0, "rate": 1, "sparks": 1, "glare": true, "shake": 1.0, "bars": true, "pan": 1.0, "wheel": 1.0,
 	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "full": true, "edge": true, "slow": true, "series": false, "cheats": true, "tour": 0, "manual": [], "big": true,
 	"players": 2, "siege": 1, "siege_waves": 0, "siege_prep": 1, "siege_side": 0, "auto_build": false, "auto_skip": [], "home_top": [0, 0, 0, 0, 0, 0, 0, 0], "purge": 1, "purge_size": 1, "galaxy": 1, "galaxy_open": false, "foe2": 0, "foe3": 0, "level2": 1, "level3": 1, "side1": 1, "side2": 2, "side3": 3}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
@@ -41,6 +41,11 @@ func _enter_tree() -> void:
 ## Grafikstufe aus den Einstellungen: Auto, Niedrig, Mittel, Hoch.
 func set_quality() -> void:
 	lite = [0, 2, 1, 0][clampi(settings.quality, 0, 3)]
+
+
+## Leuchten und Druckwellen: am PC solange die Bildrate reicht, am Handy nur auf Grafik Hoch.
+func glare() -> bool:
+	return settings.glare and lite == 0 and (Desk.on or settings.quality == 3)
 
 
 ## Bilder pro Sekunde: am Handy 30 oder 60, am PC 60, 144 oder so viele, wie gehen.

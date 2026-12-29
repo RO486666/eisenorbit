@@ -78,6 +78,8 @@ var _streaks: Array = []        ## Lichtspuren von Sprüngen [Mitte, Drehung, L�
 var _later: Array = []          ## verzögerte Folgeexplosionen [Zeit, Ort, Größe, Team]
 var look := LOOK                 ## Fassung der Bilder, gehört zum gespeicherten Stand
 var _blasts: Array = []         ## Explosionen, die Licht werfen [Ort, Reichweite, Kraft, Rest, Dauer]
+var _glare := ColorRect.new()     ## Leuchten, Druckwellen und Farbstimmung, siehe glare.gdshader
+var _shocks: Array = []         ## Druckwellen [Ort, Reichweite, Kraft, Alter, Dauer]
 var _zaps := {}                 ## Wall (Nummern der Pfeiler) -> wann zuletzt ein Tier hineingeflogen ist
 var _traded := false             ## Die ersten Händler sind angekündigt.
 var _paid: Array = []            ## Gutschriften über der Werft: [Ort, Text, Uhr]
@@ -172,9 +174,9 @@ func _ready() -> void:
 	_fog.material = fm
 	_sectors.sim = sim
 	_raise_worlds()
-	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _fog, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks, _bars, _overlay]:
+	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _fog, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks]:
 		add_child(n)
-	_overlay.view = self
+	_overlay.view = self   # hängt weiter unten in einer eigenen Ebene
 	add_child(_cam)
 	_cam.make_current()
 	_cam.ignore_rotation = false
@@ -192,6 +194,19 @@ func _ready() -> void:
 		sim.teams[0].foreman = Foreman.new()
 	sim.teams[0].steady = true
 	_native = _ink()
+	var lens := CanvasLayer.new()   # gleiche Ebene wie die Anzeige, aber davor eingehängt und darum darunter
+	_glare.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gm := ShaderMaterial.new()
+	gm.shader = preload("res://scripts/view/glare.gdshader")
+	_glare.material = gm
+	lens.add_child(_glare)
+	add_child(lens)
+	var marks := CanvasLayer.new()   # Balken und Markierungen bleiben scharf und wackeln nicht mit
+	marks.follow_viewport_enabled = true
+	marks.add_child(_bars)
+	marks.add_child(_overlay)
+	add_child(marks)
 	hud = Hud.new()
 	hud.view = self
 	add_child(hud)
@@ -388,7 +403,39 @@ func _process(dt: float) -> void:
 	squads.scan(sim)
 	_draw_world(clampf(acc / BattleSim.STEP, 0, 1), fx_dt)
 	_overlay.tick(dt)
+	_run_glare(fx_dt)
 
+
+
+## Eine Druckwelle läuft von p aus bis reach und verzerrt, was dahinter liegt.
+func _shock(p: Vector2, reach: float, force: float, time: float) -> void:
+	if _glare.visible and _view_rect.grow(reach).has_point(p):
+		_shocks.append([p, reach, force, 0.0, time])
+		if _shocks.size() > 8:   # die schwächste fällt weg
+			var least: Array = _shocks.reduce(func(a: Array, b: Array) -> Array: return a if a[1] < b[1] else b)
+			_shocks.erase(least)
+
+
+func _run_glare(dt: float) -> void:
+	_glare.visible = App.glare()
+	if not _glare.visible:
+		_shocks.clear()
+		return
+	var m: ShaderMaterial = _glare.material
+	var vs := get_viewport_rect().size
+	var see := get_viewport().get_canvas_transform()
+	var list := PackedVector4Array()
+	for s: Array in _shocks:
+		s[3] += dt
+		var x: float = s[3] / s[4]
+		var p: Vector2 = see * (s[0] as Vector2)
+		var out := 1.0 - (1.0 - x) * (1.0 - x)
+		list.append(Vector4(p.x, p.y, s[1] * out * zoom, s[2] * (1.0 - x) * (1.0 - x) * minf(1.0, x * 8.0) * clampf(zoom * 1.6, 0.35, 1.5)))
+	_shocks = _shocks.filter(func(s: Array) -> bool: return s[3] < s[4])
+	m.set_shader_parameter("count", list.size())
+	list.resize(8)
+	m.set_shader_parameter("waves", list)
+	m.set_shader_parameter("view", vs)
 
 
 ## Unter 42 Bildern pro Sekunde über längere Zeit: Grafik eine Stufe sparsamer.
@@ -1283,6 +1330,8 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 	_sparks.emit(Atlas.GLOW, p, 0, size * 5.0, Color(0.62, 0.27, 0.10), 0.7, FxPool.Mode.FLASH)
 	var fx := _rich()
 	var slow := clampf(size / 95.0, 0.7, 2.0)
+	if size > 70.0:
+		_shock(p, size * (6.0 if final else 3.6), clampf(size * 0.05, 4.0, 13.0) * (1.5 if final else 1.0), 0.75 * slow)
 	if size > 50.0:   # schräg stehender Lichtring, dünn und schnell
 		var lean := randf_range(-0.6, 0.6)
 		_sparks.emit(Atlas.RING, p, lean, size * 4.6, warm, 0.7 * slow, FxPool.Mode.WAVE, 0.0, size * 4.6 * randf_range(0.42, 0.7))
@@ -1378,6 +1427,7 @@ func _colossus(p: Vector2, team: int) -> void:
 	var c: Color = Kit.WARP[team]
 	for i in 3:
 		_sparks.emit(Atlas.SHOCK, p, 0, 1500.0 + i * 700.0, c, 1.2 + i * 0.5, FxPool.Mode.WAVE)
+	_shock(p, 1900.0, 22.0, 1.4)
 	_sparks.emit(Atlas.CORE, p, 0, 1100, Color.WHITE, 0.6, FxPool.Mode.FLASH)
 	_shake = maxf(_shake, 0.4 + 0.5 * _loud(p))
 	Sfx.play("titan", 0.95)
