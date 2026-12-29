@@ -48,7 +48,7 @@ func _init() -> void:
 		worst = maxf(worst, slow)
 		wins[sim.winner if sim.winner >= 0 else 2] += 1
 		lens.append(sim.time / 60.0)
-		print("%-12s %s/%s gg %s/%s  Sieger %2d%s %5.1f min  max %3d Einheiten %3d Schüsse  %.2f ms (max %.1f)  gebaut %d/%d verloren %d/%d Türme %d/%d Quadranten %d/%d Punkte %d/%d" % [map.title, ai[0].p.title, Catalog.FACTIONS[fa[0]].title, ai[1].p.title, Catalog.FACTIONS[fa[1]].title, sim.winner, " V" if sim.domination else "", sim.time / 60.0, peak, shots, ms, slow, sim.teams[0].built, sim.teams[1].built, sim.teams[0].lost, sim.teams[1].lost, towers[0], towers[1], sim.teams[0].sectors, sim.teams[1].sectors, sim.tickets[0], sim.tickets[1]])
+		print("%-12s %s/%s gg %s/%s  Sieger %2d%s %5.1f min  max %3d Einheiten %3d Schüsse  %.2f ms (max %.1f)  gebaut %d/%d verloren %d/%d Türme %d/%d Planeten %d/%d Punkte %d/%d" % [map.title, ai[0].p.title, Catalog.FACTIONS[fa[0]].title, ai[1].p.title, Catalog.FACTIONS[fa[1]].title, sim.winner, " V" if sim.domination else "", sim.time / 60.0, peak, shots, ms, slow, sim.teams[0].built, sim.teams[1].built, sim.teams[0].lost, sim.teams[1].lost, towers[0], towers[1], sim.teams[0].sectors, sim.teams[1].sectors, sim.tickets[0], sim.tickets[1]])
 		print("   Ränge ", ranks, " Erz %d/%d Stufen %s %s " % [sim.teams[0].mined, sim.teams[1].mined, sim.teams[0].levels, sim.teams[1].levels], kinds)
 		sim.dispose()
 	print("Blau/Rot/Zeit abgelaufen: ", wins, "  längster Schritt %.1f ms" % worst)

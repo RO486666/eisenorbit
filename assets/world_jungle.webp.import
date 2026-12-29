@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://q5kaf6q7gd02"
-path="res://.godot/imported/planet_gas.webp-50e67d97ac2246ed350519163c93bd39.ctex"
+uid="uid://dp14cuv4qlnm2"
+path="res://.godot/imported/world_jungle.webp-742632b8c3490a088fd5a2574f1526ca.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/planet_gas.webp"
-dest_files=["res://.godot/imported/planet_gas.webp-50e67d97ac2246ed350519163c93bd39.ctex"]
+source_file="res://assets/world_jungle.webp"
+dest_files=["res://.godot/imported/world_jungle.webp-742632b8c3490a088fd5a2574f1526ca.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.86
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

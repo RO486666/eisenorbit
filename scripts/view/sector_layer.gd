@@ -1,37 +1,66 @@
 class_name SectorLayer
 extends Node2D
-## Raster der Quadranten: Besitzerfarbe, Frontlinien und Namen. Zeichnet nur bei Änderungen neu.
+## Sternkarte unter den Schiffen: Umlaufbahnen, Hyperraumrouten und Einflussgebiete.
+## Zeichnet nur neu, wenn ein Planet den Besitzer wechselt. k verkleinert für Vorschau und Minikarte.
 
 var sim: BattleSim
 
 func _draw() -> void:
-	if sim == null:
-		return
-	var cell := sim.map.cell
+	paint(self, sim, 1.0, Vector2.ZERO, true)
+
+
+static func ellipse(axes: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in 121:
+		out.append(Vector2.from_angle(k * TAU / 120.0) * axes)
+	return out
+
+
+static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bool) -> void:
+	var sys := sim.system
+	var shapes := sys.shapes
+	on.draw_set_transform(o, 0.0, Vector2(k, k))
+	var thin := 3.0 if full else 1.2 / k
+	for a in sys.orbits:
+		var line := ellipse(a)
+		for i in line.size():
+			line[i] += sys.center
+		on.draw_polyline(line, Color(0.55, 0.75, 0.95, 0.11 if full else 0.16), thin, full)
 	for c in sim.cells.size():
-		var o := sim.cell_owner(c)
-		var r := Rect2(Vector2(c % sim.map.cols, c / sim.map.cols) * cell, cell)
-		var col := Kit.team_color(o)
-		var linked := o >= 0 and sim.holds(o, c)
-		if o >= 0:
-			draw_rect(r.grow(-9), Color(col, 0.055 if linked else 0.02))
-			if not linked:   # abgeschnitten: schraffiert
-				for k in range(1, 12):
-					var x := cell.x * k / 6.0
-					var a := Vector2(minf(x, cell.x), maxf(0.0, x - cell.x) / cell.x * cell.y)
-					var b := Vector2(maxf(0.0, x - cell.x), minf(x, cell.x) / cell.x * cell.y)
-					draw_line(r.position + a, r.position + b, Color(col, 0.10), 5)
-		var q := r.grow(-9)
-		var corner := [q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)]
-		var next := {0: -sim.map.cols, 1: 1, 2: sim.map.cols, 3: -1}
-		for side in 4:
-			var inside := (side == 0 and c >= sim.map.cols) or (side == 2 and c + sim.map.cols < sim.cells.size()) \
-				or (side == 1 and c % sim.map.cols < sim.map.cols - 1) or (side == 3 and c % sim.map.cols > 0)
-			var front: bool = inside and o >= 0 and sim.cell_owner(c + next[side]) != o
-			var a: Vector2 = corner[side]
-			var b: Vector2 = corner[(side + 1) % 4]
-			draw_line(a, b, Color(col, 0.55 if front else 0.10), 7.0 if front else 2.5)
-			var d := (b - a).normalized() * 70.0
-			draw_line(a, a + d, Color(col, 0.5 if o >= 0 else 0.3), 6)
-			draw_line(b, b - d, Color(col, 0.5 if o >= 0 else 0.3), 6)
-		Kit.text(self, sim.cell_name(c), q.position + Vector2(26, 66), 54, Color(col, 0.30), 0, Kit.TITLE)
+		var own := sim.cell_owner(c)
+		if own < 0:
+			continue
+		var col: Color = Kit.TEAM[own]
+		var linked := sim.holds(own, c)
+		on.draw_colored_polygon(shapes[c], Color(col, (0.085 if full else 0.20) if linked else 0.03))
+		var rim := shapes[c].duplicate()
+		rim.append(rim[0])
+		if linked:
+			if full:
+				on.draw_polyline(rim, Color(col, 0.10), 26.0, true)
+			on.draw_polyline(rim, Color(col, 0.55), thin * 1.6, full)
+		else:   # abgeschnitten: gestrichelter Rand
+			for i in range(0, rim.size() - 2, 3):
+				on.draw_line(rim[i], rim[i + 1], Color(col, 0.55), thin * 1.6)
+	# Routen: gestrichelt, zwischen eigenen Planeten durchgezogen
+	for a in sim.cells.size():
+		for b in sys.lanes[a]:
+			if b < a:
+				continue
+			var own := sim.cell_owner(a)
+			var ours := own >= 0 and own == sim.cell_owner(b)
+			var col := Color(Kit.TEAM[own], 0.42) if ours else Color(0.6, 0.8, 1.0, 0.17)
+			var p := sys.spots[a]
+			var q := sys.spots[b]
+			var u := (q - p).normalized()
+			p += u * _pad(sim, a)
+			q -= u * _pad(sim, b)
+			if ours or not full:
+				on.draw_line(p, q, col, thin * (1.6 if ours else 1.0), full)
+			else:
+				on.draw_dashed_line(p, q, col, thin * 1.3, 34.0)
+	on.draw_set_transform(Vector2.ZERO)
+
+
+static func _pad(sim: BattleSim, c: int) -> float:
+	return 360.0 if sim.cells[c] == null else sim.cells[c].r + 40.0

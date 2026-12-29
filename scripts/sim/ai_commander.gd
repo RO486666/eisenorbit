@@ -5,7 +5,7 @@ extends RefCounted
 ## Schleife pro Denkschritt:
 ##   1. Lage: eigene Stärke, gesichtete Feinde, Bedrohung eigener Anlagen
 ##   2. Wirtschaft: Ausbau, Schiffe oder Türme, je nach Sparziel
-##   3. Stoßtrupps: kleine Schiffe nehmen Quadranten und jagen Drohnen
+##   3. Stoßtrupps: kleine Schiffe nehmen Planeten und jagen Drohnen
 ##   4. Hauptflotte: Sammeln an der Front -> Angriff -> Rückzug, dazwischen Verteidigung
 ##   5. Fähigkeiten, wenn sie sich lohnen
 
@@ -16,7 +16,7 @@ class Profile:
 	var aggression := 0.5   ## früher und mit weniger Übermacht angreifen
 	var greed := 0.5        ## Ausbau vor Schiffen
 	var likes := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
-	func _init(t: String, a: float, g: float, l: Array) -> void:
+	func _init(t := "", a := 0.5, g := 0.5, l := []) -> void:
 		title = t
 		aggression = a
 		greed = g
@@ -58,14 +58,16 @@ var raid_cell := PackedInt32Array([-1, -1, -1, -1])
 var state_t := 0.0
 
 
-func _init(s: BattleSim, t: int, profile: int, difficulty: int, seed_value := 1) -> void:
+func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_value := 1) -> void:
+	if s == null:   # wird gerade aufgetaut
+		return
 	sim = s
 	team = t
 	p = profiles()[profile % 3]
 	level = clampi(difficulty, 0, LEVELS.size() - 1)
 	rng.seed = seed_value * 31 + t
 	sim.teams[t].income_factor = LEVELS[level].income
-	squads = clampi(sim.cells.size() / 9, 1, 3)
+	squads = clampi(sim.cells.size() / 6, 1, 3)
 
 
 func step(dt: float) -> void:
@@ -105,7 +107,7 @@ func _foes_near(at: Vector2, r: float) -> Array[Unit]:
 	return out
 
 
-## Vorderster eigener Quadrant, sonst der Platz vor der Werft.
+## Vorderster eigener Planet, sonst der Platz vor der Werft.
 func _front() -> Vector2:
 	var st := sim.teams[team].station.pos
 	var foe := sim.teams[1 - team].station.pos
@@ -116,7 +118,7 @@ func _front() -> Vector2:
 			var d := cp.pos.distance_to(foe) + cp.pos.distance_to(st) * 0.45
 			if d < bd:
 				bd = d
-				best = cp.pos + (st - cp.pos).normalized() * 160.0
+				best = cp.pos + (st - cp.pos).normalized() * (cp.r + 90.0)
 	return best
 
 
@@ -179,7 +181,7 @@ func _spend() -> void:
 		want_up = -1
 
 
-## Türme stehen an der Grenze, vor der Relaisstation und zum Gegner hin.
+## Türme stehen an der Grenze, neben dem Planeten und zum Gegner hin.
 func _place_tower(kind: int) -> void:
 	var foe := sim.teams[1 - team].station.pos
 	var best := -1
@@ -194,7 +196,7 @@ func _place_tower(kind: int) -> void:
 			best = cp.cell
 	var at: Vector2 = sim.cells[best].pos if best >= 0 else sim.teams[team].station.pos
 	for i in 10:
-		var p := at + (foe - at).normalized().rotated(rng.randf_range(-1.3, 1.3)) * (rng.randf_range(150, 270) if best >= 0 else rng.randf_range(320, 440))
+		var p: Vector2 = at + (foe - at).normalized().rotated(rng.randf_range(-1.3, 1.3)) * (rng.randf_range(60, 260) + sim.cells[best].r if best >= 0 else rng.randf_range(320, 440))
 		if sim.build_tower(team, kind, p):
 			return
 
@@ -320,7 +322,7 @@ func _squad(g: int, all: Array[Unit]) -> void:
 				sim.order_attack(raid, u)
 				return
 		return
-	if best.cell == raid_cell[g] and c.distance_to(best.pos) < 260.0:
+	if best.cell == raid_cell[g] and c.distance_to(best.pos) < best.ring:
 		return   # nimmt gerade ein
 	raid_cell[g] = best.cell
 	sim.order_move(raid, best.pos, Formation.Type.LINE)
@@ -334,6 +336,9 @@ func _command() -> void:
 		_enter(State.GATHER)
 		return
 	var ts := sim.teams[team]
+	var gate := _front()
+	if gate.distance_squared_to(ts.rally) > 90000.0:
+		sim.set_rally(team, gate)   # Verstärkung springt an der Front ein
 	var own := _power(main)
 	var c := Vector2.ZERO
 	for u in main:
@@ -349,8 +354,8 @@ func _command() -> void:
 		threat = at_home[0].pos
 	else:
 		for cp in sim.points:
-			if cp.owner == team and cp.pos.distance_to(c) < 2400.0:
-				var near := _foes_near(cp.pos, 480.0)
+			if cp.owner == team and cp.pos.distance_to(c) < 3000.0:
+				var near := _foes_near(cp.pos, 640.0)
 				if _power(near) > tp:
 					tp = _power(near)
 					threat = cp.pos
@@ -422,9 +427,9 @@ func _go(list: Array[Unit], at: Vector2, wait: float) -> void:
 	order_t = wait
 
 
-## Freier Quadrant an der eigenen Grenze, den kein Stoßtrupp nimmt.
+## Freier Planet an der eigenen Grenze, den kein Stoßtrupp nimmt.
 func _next_free(c: Vector2, otherwise: Vector2) -> Vector2:
-	var bs := 2300.0
+	var bs := 3000.0
 	var out := otherwise
 	for cp in sim.points:
 		if cp.owner == -1 and raid_cell.find(cp.cell) < 0 and _borders(cp.cell, team) > 0:

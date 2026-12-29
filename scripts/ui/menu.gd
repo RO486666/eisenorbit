@@ -3,11 +3,12 @@ extends CanvasLayer
 ## Startbild und Gefechtsauswahl. Dahinter läuft ein Gefecht KI gegen KI.
 
 signal play(cfg: Dictionary)
+signal resume
 
 const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]], ["Groß", [2, 3, 5, 1, 2, 1, 0, 0, 0, 0]]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
-	"Wer weniger Quadranten hält, verliert Punkte. Bei null ist Schluss."]
+	"Wer weniger Planeten hält, verliert Punkte. Bei null ist Schluss."]
 const ORES := [["Knapp", 500.0], ["Normal", 900.0], ["Reich", 2500.0]]
 const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und nutzt keine Fähigkeiten.",
 	"Etwa gleich starke Wirtschaft, der Gegner nutzt Fähigkeiten.",
@@ -19,10 +20,13 @@ var root := Control.new()
 var page := "start"
 var btns: Array[Control] = []
 var labels: Array = []        ## [Text, Ort] über den Auswahlzeilen
+var marks := Control.new()    ## Zeichen über den Planeten der Vorschau
 var red := Control.new()      ## Schicht für rote Schiffsbilder
 var _field: BattleSim         ## nur für die Kartenvorschau
 var _field_id := ""
-var _planet: Texture2D
+var _clock := 0.0
+var _sky := Control.new()     ## Sonne und Planeten der Vorschau
+var _globes: Array[Globe] = []
 
 
 func _ready() -> void:
@@ -31,6 +35,12 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.draw.connect(_paint)
 	add_child(root)
+	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_sky)
+	marks.set_anchors_preset(Control.PRESET_FULL_RECT)
+	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marks.draw.connect(_paint_marks)
+	add_child(marks)
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
 	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	red.material = ShaderMaterial.new()
@@ -42,7 +52,10 @@ func _ready() -> void:
 	_build()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_clock += dt
+	for g in _globes:
+		g.turn(_clock * (1.0 if g.star else 3.0))
 	if Updater.state == Updater.State.LOADING:
 		root.queue_redraw()
 
@@ -71,7 +84,7 @@ static func make_config() -> Dictionary:
 	var f := PackedInt32Array(FLEETS[clampi(s.fleet, 0, 2)][1])
 	var ore: float = ORES[clampi(s.ore, 0, 2)][1]
 	var foe: int = randi() % 3 if s.foe == 0 else s.foe - 1
-	return {"map": Catalog.map(s.map), "seed": randi() % 9999, "fleets": [f, f.duplicate()],
+	return {"map": Catalog.map(s.map), "seed": randi() % 9999, "warp_in": true, "fleets": [f, f.duplicate()],
 		"mods": [{"ore": ore}, {"ore": ore}], "level": clampi(s.level, 0, AiCommander.LEVELS.size() - 1),
 		"factions": [clampi(s.faction, 0, 2), foe], "domination": s.mode == 1, "profile": randi() % 3,
 		"title": "%s, %s" % [Catalog.map(s.map).title, AiCommander.LEVELS[clampi(s.level, 0, 3)].title]}
@@ -118,18 +131,26 @@ func _map_rect() -> Rect2:
 
 
 func _build() -> void:
+	marks.queue_redraw()
 	for b in btns:
 		b.queue_free()
 	btns.clear()
 	labels.clear()
+	for g in _globes:
+		g.queue_free()
+	_globes.clear()
 	var x := App.margins().x + 60
 	var y := 262.0
 	var w := 380.0
 	match page:
 		"start":
+			var ice := Snapshot.peek()
 			_btn("Gefecht gegen KI", Rect2(x, y, w, 72), open.bind("setup"), Kit.GREEN, true, "", true)
 			var c := make_config()
-			_btn("Sofort starten", Rect2(x, y + 86, w, 72), func() -> void: play.emit(make_config()), Kit.CYAN, false, c.title, true)
+			if ice.is_empty():
+				_btn("Sofort starten", Rect2(x, y + 86, w, 72), func() -> void: play.emit(make_config()), Kit.CYAN, false, c.title, true)
+			else:
+				_btn("Gefecht fortsetzen", Rect2(x, y + 86, w, 72), func() -> void: resume.emit(), Kit.CYAN, true, "%s, %s" % [ice.title, Kit.clock(ice.time)], true)
 			_btn("Einstellungen", Rect2(x, y + 172, w, 54), open.bind("set"), Kit.LINE)
 			if Updater.state == Updater.State.READY:
 				_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 300, w, 72), Updater.restart, Kit.GOLD, true, "Tippen zum Neustart", true)
@@ -183,7 +204,7 @@ func _build_setup() -> void:
 		_field = BattleSim.new()
 		_field.setup({"map": Catalog.map(App.settings.map)})
 		_field_id = App.settings.map
-		_planet = load("res://assets/planet_%s.webp" % _field.map.planet)
+	_raise_globes()
 
 
 func _paint() -> void:
@@ -241,36 +262,57 @@ func _map_fit(r: Rect2) -> Array:
 
 
 func _paint_map(r: Rect2) -> void:
-	Kit.panel(root, r, Color(0.01, 0.035, 0.07, 0.95), Kit.LINE, 14, 2)
+	Kit.panel(root, r, Color(0.005, 0.02, 0.045, 0.96), Kit.LINE, 14, 2)
 	var fit := _map_fit(r)
 	var o: Vector2 = fit[0]
 	var k: float = fit[1]
-	var m := _field.map
-	var ps := minf(r.size.y * 0.9, 300.0)
-	var at := (o + m.planet_at.clampf(0.2, 0.8) * _field.size * k).clamp(r.position + Vector2(ps, ps) * 0.5, r.end - Vector2(ps, ps) * 0.5)
-	root.draw_texture_rect(_planet, Rect2(at - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, Color(1, 1, 1, 0.45))
 	for z in _field.zones:
-		root.draw_circle(o + z.pos * k, z.r * k, Color(0.5, 0.36, 0.85, 0.28) if z.kind == Zone.Kind.NEBULA else Color(0.6, 0.6, 0.65, 0.16))
-	for c in _field.cells.size():
-		var own := _field.cell_owner(c)
-		var q := Rect2(o + Vector2(c % m.cols, c / m.cols) * m.cell * k, m.cell * k).grow(-1.5)
-		if own >= 0:
-			root.draw_rect(q, Color(Kit.TEAM[own], 0.22))
-		root.draw_rect(q, Color(Kit.team_color(own), 0.45), false, 1.5)
+		root.draw_circle(o + z.pos * k, z.r * k, Color(0.5, 0.36, 0.85, 0.24) if z.kind == Zone.Kind.NEBULA else Color(0.6, 0.6, 0.65, 0.13))
+	SectorLayer.paint(root, _field, k, o, false)
 	for a in _field.rocks:
-		root.draw_circle(o + a.pos * k, 2.5 * a.size + 1.0, Color(Kit.ORE, 0.75))
+		root.draw_circle(o + a.pos * k, 1.6 * a.size + 0.8, Color(Kit.ORE, 0.75))
+
+
+## Kleine drehende Himmelskörper in der Vorschau, etwas größer als maßstäblich.
+func _raise_globes() -> void:
+	var fit := _map_fit(_map_rect())
+	var o: Vector2 = fit[0]
+	var k: float = fit[1]
+	var kind := _field.map.sun
+	for s: Array in _field.system.suns:
+		_globes.append(Globe.sun(kind, s[1] * k, o + s[0] * k))
+	for c in _field.cells.size():
+		var cp: ControlPoint = _field.cells[c]
+		var at := o + _field.center_of(c) * k
+		var look := ""
+		var r := 0.0
+		if cp != null:
+			look = cp.look
+			r = cp.r * k * 1.35
+		else:
+			var side := 0 if c == 0 else 1
+			look = Catalog.FACTIONS[clampi(App.settings.faction if side == 0 else App.settings.foe - 1, 0, 2)].home_look
+			r = 330.0 * k
+		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.map.field_seed))
+	for g in _globes:
+		_sky.add_child(g)
+
+
+func _paint_marks() -> void:
+	if page != "setup" or _field == null:
+		return
+	var fit := _map_fit(_map_rect())
 	for cp in _field.points:
-		var p := o + cp.pos * k
-		root.draw_circle(p, 13, Color(0.02, 0.06, 0.1, 0.8))
-		Kit.icon(root, POINT_ICONS[cp.kind], p, 20)
-	_station(root, 0)
+		var p: Vector2 = fit[0] + cp.pos * float(fit[1]) + Vector2(0, cp.r * float(fit[1]) * 1.35 + 9.0)
+		marks.draw_circle(p, 9.5, Color(0.01, 0.05, 0.09, 0.85))
+		Kit.icon(marks, POINT_ICONS[cp.kind], p, 14)
+	_station(marks, 0)
 
 
 func _station(on: Control, t: int) -> void:
 	var fit := _map_fit(_map_rect())
 	var d: ShipDef = Catalog.fleet(App.settings.faction if t == 0 else maxi(0, App.settings.foe - 1)).station
-	var s := clampf(_field.map.cell.y * float(fit[1]) * 0.8, 26, 58)
-	Kit.icon(on, Atlas.NAMES[d.sprite], fit[0] + _field.teams[t].station.pos * float(fit[1]), s, Color.WHITE, 0.0 if t == 0 else PI)
+	Kit.icon(on, Atlas.NAMES[d.sprite], fit[0] + _field.teams[t].station.pos * float(fit[1]), clampf(560.0 * float(fit[1]), 26, 58), Color.WHITE, 0.0 if t == 0 else PI)
 
 
 func _paint_red() -> void:

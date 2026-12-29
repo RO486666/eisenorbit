@@ -79,11 +79,11 @@ func _run() -> void:
 	ok("Fraktionen und Siegart gewählt", Menu.make_config().factions == [2, 1] and Menu.make_config().domination)
 	await tap(btn(main.screen, "Zerstörung"))
 	await tap(btn(main.screen, "Union"))
-	await tap(btn(main.screen, "Eisengürtel"))
+	await tap(btn(main.screen, "Borealis"))
 	await tap(btn(main.screen, "Groß"))
 	await tap(btn(main.screen, "Knapp"))
 	var c := Menu.make_config()
-	ok("Auswahl übernommen", c.map.id == "eisen" and c.level == 0 and c.factions == [0, 1] and not c.domination and c.fleets[0][2] == Menu.FLEETS[2][1][2] and c.mods[1].ore == Menu.ORES[0][1])
+	ok("Auswahl übernommen", c.map.id == "frost" and c.level == 0 and c.factions == [0, 1] and not c.domination and c.fleets[0][2] == Menu.FLEETS[2][1][2] and c.mods[1].ore == Menu.ORES[0][1])
 	await tap(btn(main.screen, "Gefecht starten"))
 	await wait(0.4)
 	var v := main.battle
@@ -91,6 +91,9 @@ func _run() -> void:
 	print("Gefecht")
 	var sim := v.sim
 	ok("Flotte dabei", sim.warships(0).size() + sim.teams[0].reserve.size() >= 8)
+	ok("Flotte ist noch im Hyperraum", sim.warships(0).any(func(u: Unit) -> bool: return u.warp > 0.0))
+	await wait(4.0)
+	ok("Flotte eingesprungen", sim.warships(0).all(func(u: Unit) -> bool: return u.warp <= 0.0))
 	var ore := sim.teams[0].ore
 	await tap(mid(v.hud.cards[1]))
 	ok("Korvette in Auftrag", sim.teams[0].queue.size() == 1 and sim.teams[0].ore < ore)
@@ -103,7 +106,7 @@ func _run() -> void:
 	await tap(mid(v.hud.cards[9]))
 	ok("Dreadnought gesperrt, Hinweis nennt den Rang", sim.teams[0].queue.is_empty() and v.hud.msg.contains("Rang 5"))
 	await tap(mid(v.hud.rank_box))
-	ok("Rangfeld erklärt den nächsten Rang", v.hud.msg.contains("Rang 2 bringt") and v.hud.msg.contains("Quadranten"))
+	ok("Rangfeld erklärt den nächsten Rang", v.hud.msg.contains("Rang 2 bringt") and v.hud.msg.contains("Planeten"))
 	print("Türme und Sammelpunkt")
 	await tap(mid(v.hud.tower_btn))
 	ok("Turmkarten sichtbar", v.hud.tower_cards[0].visible and not v.hud.cards[0].visible)
@@ -121,10 +124,14 @@ func _run() -> void:
 	await tap(screen(v, site))
 	ok("Turm wird gebaut", v.placing == -1 and sim.towers_in(0, sim.cell_at(site)) == 1 and sim.teams[0].ore < ore - 300)
 	await tap(mid(v.hud.tower_cards[0]))
-	v.cam_pos = home + Vector2(sim.map.cell.x, 0)
+	var cp := sim.points[0]
+	for q in sim.points:
+		if q.pos.distance_to(home) < cp.pos.distance_to(home):
+			cp = q
+	v.cam_pos = cp.pos
 	await wait(0.1)
-	await tap(screen(v, home + Vector2(sim.map.cell.x - 150, 300)))
-	ok("Fremder Quadrant abgelehnt", v.placing == 0)
+	await tap(screen(v, cp.pos + Vector2(cp.r + 90.0, 0)))
+	ok("Fremdes Gebiet abgelehnt", v.placing == 0)
 	await tap(mid(v.hud.tower_btn))
 	ok("Zurück zu den Schiffen", v.placing == -1 and v.hud.cards[0].visible and not v.hud.tower_cards[0].visible)
 	await tap(mid(v.hud.rally_btn))
@@ -197,17 +204,57 @@ func _run() -> void:
 	ok("Pause", not v.running and v.hud.pause_box != null)
 	await tap(btn(v.hud.pause_box, "Weiter"))
 	ok("Weiter", v.running and v.hud.pause_box == null)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await wait(0.1)
+	ok("Zurück-Taste hält an", not v.running and v.hud.pause_box != null and v.hud.pause_box.is_inside_tree())
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await wait(0.1)
+	ok("Zurück-Taste setzt fort", v.running and v.hud.pause_box == null)
+	print("Einfrieren")
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await wait(0.2)
+	var at := sim.time
+	var look := v.cam_pos
+	var many := sim.units.size()
+	await wait(0.4)
+	ok("App verlassen: Gefecht steht", not v.running and v.hud.ice and sim.time == at)
+	ok("Stand liegt auf dem Speicher", absf(Snapshot.peek().get("time", 0.0) - at) < 0.01)
+	await tap(Vector2(400, 520))
+	await wait(0.6)
+	ok("Tippen: geht weiter", v.running and v.hud.pause_box == null and sim.time > at)
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await wait(0.1)
+	at = sim.time
+	many = sim.units.size()
+	main.queue_free()   # Android hat die App beendet, sie startet neu
+	await wait(0.1)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await wait(0.4)
+	v = main.battle
+	sim = v.sim
+	ok("Neustart landet im selben Gefecht", not v.demo and v.hud.ice and absf(sim.time - at) < 0.01 and sim.units.size() == many and v.cam_pos.distance_to(look) < 5.0)
+	await tap(btn(v.hud.pause_box, "Zum Menü"))
+	await wait(0.2)
+	ok("Menü mit eingefrorenem Gefecht", main.battle.demo and main.screen is Menu)
+	await tap(btn(main.screen, "Gefecht fortsetzen"))
+	await wait(0.3)
+	v = main.battle
+	sim = v.sim
+	ok("Fortgesetzt", not v.demo and absf(sim.time - at) < 0.01 and v.cfg.map.id == "frost")
+	await tap(Vector2(400, 520))
+	await wait(0.5)
+	ok("Läuft wieder", v.running and sim.time > at)
 	print("Eroberung")
-	var cp := sim.points[0]
 	for q in sim.points:
-		if q.pos.distance_to(home) < cp.pos.distance_to(home):
+		if q.pos.distance_to(home) <= cp.pos.distance_to(home) + 1.0:
 			cp = q
 	sim.order_move(sim.warships(0), cp.pos, 0)
 	v.speed = 2.0
 	var t0 := sim.time
 	while cp.owner != 0 and sim.time < t0 + 90.0:
 		await wait(0.5)
-	ok("Quadrant erobert nach %d s" % (sim.time - t0), cp.owner == 0 and sim.teams[0].sectors >= 1)
+	ok("Planet erobert nach %d s" % (sim.time - t0), cp.owner == 0 and sim.teams[0].sectors >= 1)
 	sim.teams[0].rank = 5
 	sim.teams[0].ore = 9000.0
 	sim.teams[0].levels[5] = 6
@@ -217,19 +264,19 @@ func _run() -> void:
 	sim._damage(sim.teams[1].station, 1e6, 0, Vector2.ZERO)
 	await wait(6.0)
 	ok("Ergebnis sichtbar", v.over)
-	var rec := App.record("eisen", 0)
+	var rec := App.record("frost", 0)
 	ok("Sieg und Bestzeit eingetragen", rec.wins == 1 and rec.losses == 0 and rec.best > 0.0)
 	App.records = {}
-	App.settings.map = "drift"
+	App.settings.map = "helion"
 	App._enter_tree()
-	ok("Gespeichertes bleibt gleich", App.record("eisen", 0).wins == 1 and absf(App.record("eisen", 0).best - rec.best) < 0.01 and App.settings.map == "eisen" and App.settings.level is int and App.settings.fleet == 2 and App.settings.faction == 0 and App.settings.foe == 2)
+	ok("Gespeichertes bleibt gleich", App.record("frost", 0).wins == 1 and absf(App.record("frost", 0).best - rec.best) < 0.01 and App.settings.map == "frost" and App.settings.level is int and App.settings.fleet == 2 and App.settings.faction == 0 and App.settings.foe == 2)
 	await tap(btn(main.screen, "Nochmal"))
 	await wait(0.3)
-	ok("Nochmal startet neu", main.battle != null and main.battle.running and main.battle.cfg.map.id == "eisen")
+	ok("Nochmal startet neu", main.battle != null and main.battle.running and main.battle.cfg.map.id == "frost")
 	await tap(mid(main.battle.hud.pause_btn))
 	await tap(btn(main.battle.hud.pause_box, "Aufgeben"))
 	await wait(0.3)
-	ok("Aufgeben zählt als Niederlage", App.record("eisen", 0).losses == 1)
+	ok("Aufgeben zählt als Niederlage", App.record("frost", 0).losses == 1)
 	await tap(btn(main.screen, "Neue Wahl"))
 	await wait(0.2)
 	ok("Zurück zur Auswahl", main.screen is Menu and main.screen.page == "setup")

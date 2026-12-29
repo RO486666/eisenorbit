@@ -1,0 +1,69 @@
+extends Node
+## Einfrieren und Auftauen: Der Stand muss sich nach dem Laden nicht vom Original unterscheiden
+## und danach ohne Fehler weiterlaufen.
+##   godot --headless --path . res://test/freeze.tscn
+
+var bad := 0
+
+func ok(what: String, yes: bool) -> void:
+	print("%s  %s" % ["OK    " if yes else "FEHLER", what])
+	bad += 0 if yes else 1
+
+
+func _ready() -> void:
+	for m in [0, 3, 7]:
+		var cfg := {"map": Catalog.MAPS[m], "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
+			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
+		var sim := BattleSim.new()
+		sim.setup(cfg)
+		var ais := [AiCommander.new(sim, 0, 0, 2, 1), AiCommander.new(sim, 1, 1, 2, 2)]
+		while sim.time < 200.0 and sim.winner < 0:
+			for a in ais:
+				a.step(BattleSim.STEP)
+			sim.step()
+			sim.events.clear()
+			sim.fallen.clear()
+		var state := {"sim": sim, "ais": ais, "cfg": cfg}
+		var t0 := Time.get_ticks_usec()
+		ok("%s: gespeichert" % cfg.map.title, Snapshot.save(state, {"title": "Test", "time": sim.time}))
+		var t1 := Time.get_ticks_usec()
+		var size := FileAccess.open(Snapshot.FILE, FileAccess.READ).get_length()
+		ok("Kopf lesbar", absf(Snapshot.peek().time - sim.time) < 0.01)
+		var t2 := Time.get_ticks_usec()
+		var back := Snapshot.take()
+		var t3 := Time.get_ticks_usec()
+		print("        %d Schiffe, %d Schüsse, %d kB, schreiben %.1f ms, lesen %.1f ms" % [sim.units.size(), sim.shot_n, size / 1024, (t1 - t0) / 1000.0, (t3 - t2) / 1000.0])
+		ok("geladen", not back.is_empty())
+		ok("Datei danach weg", Snapshot.peek().is_empty())
+		if back.is_empty():
+			continue
+		var one := var_to_bytes(Snapshot.Freezer.new().run(state))
+		var two := var_to_bytes(Snapshot.Freezer.new().run(back))
+		ok("bitgleich zum Original", one == two)
+		var s2: BattleSim = back.sim
+		ok("Verweise zeigen ins neue Gefecht", s2 != sim and back.ais[0].sim == s2 and s2.teams[0].station == s2.team_units[0].filter(func(u: Unit) -> bool: return u.def.role == ShipDef.Role.STATION)[0] and s2.units.all(func(u: Unit) -> bool: return s2.by_id.get(u.id) == u))
+		ok("Baupläne sind dieselben", range(s2.units.size()).all(func(i: int) -> bool: return s2.units[i].def == sim.units[i].def))
+		# Beide laufen mit gleichem Zufall weiter und müssen gleich ausgehen.
+		var ends := []
+		for run: Dictionary in [state, back]:
+			var s: BattleSim = run.sim
+			seed(1)
+			var until := s.time + 40.0
+			while s.time < until and s.winner < 0:
+				for a in run.ais:
+					a.step(BattleSim.STEP)
+				s.step()
+				s.events.clear()
+				s.fallen.clear()
+			ends.append([s.units.size(), s.teams[0].kills, s.teams[1].kills, s.teams[0].ore, s.teams[1].ore, s.points.map(func(c: ControlPoint) -> int: return c.owner)])
+		ok("40 Sekunden später immer noch gleich", ends[0] == ends[1])
+		if ends[0] != ends[1]:
+			print(ends)
+		sim.dispose()
+		s2.dispose()
+	var f := FileAccess.open(Snapshot.FILE, FileAccess.WRITE)
+	f.store_string("kaputt")
+	f.close()
+	ok("kaputte Datei schadet nicht", Snapshot.peek().is_empty() and Snapshot.take().is_empty())
+	print("Einfrieren: %s" % ("alles gut" if bad == 0 else "%d Fehler" % bad))
+	get_tree().quit(1 if bad > 0 else 0)

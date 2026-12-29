@@ -56,12 +56,12 @@ const IC_EM_DOMINAT := 48
 const IC_EM_UNION := 49
 const IC_EM_VAEL := 50
 const IC_ENERGY := 51
-const IC_F_BLOCK := 52
-const IC_F_LINE := 53
-const IC_F_WEDGE := 54
-const IC_FLAG := 55
-const IC_GEAR := 56
-const IC_GRID := 57
+const IC_ENGINE := 52
+const IC_F_BLOCK := 53
+const IC_F_LINE := 54
+const IC_F_WEDGE := 55
+const IC_FLAG := 56
+const IC_GEAR := 57
 const IC_HOLD := 58
 const IC_HOME := 59
 const IC_JUMP := 60
@@ -71,69 +71,72 @@ const IC_MID := 63
 const IC_MINING := 64
 const IC_ORE := 65
 const IC_PAUSE := 66
-const IC_REACTOR := 67
-const IC_RETREAT := 68
-const IC_SELECT := 69
-const IC_SHIELD := 70
-const IC_SHIP := 71
-const IC_SMALL := 72
-const IC_SPEED := 73
-const IC_STRIKE := 74
-const IC_SUPPLY := 75
-const IC_SURGE := 76
-const IC_SWORDS := 77
-const IC_TOWER := 78
-const IC_VOLLEY := 79
-const IC_WEAPON := 80
-const IC_YARD := 81
-const RELAY := 82
-const RING := 83
-const RING_DASH := 84
-const ROCK0 := 85
-const ROCK1 := 86
-const ROCK2 := 87
-const ROCKET := 88
-const SHIELD := 89
-const SHOCK := 90
-const SMOKE := 91
-const SPARK := 92
-const STONE0 := 93
-const STONE1 := 94
-const STONE2 := 95
-const TRAIL := 96
-const TW_BASE := 97
-const TW_FLAK := 98
-const TW_PLASMA := 99
-const TW_ROCKET := 100
-const U_BATTLESHIP := 101
-const U_CARRIER := 102
-const U_CORVETTE := 103
-const U_CRUISER := 104
-const U_DESTROYER := 105
-const U_DREADNOUGHT := 106
-const U_DRONE := 107
-const U_FIGHTER := 108
-const U_FRIGATE := 109
-const U_MISSILE := 110
-const U_SPECIAL := 111
-const U_STATION := 112
-const V_BATTLESHIP := 113
-const V_CARRIER := 114
-const V_CORVETTE := 115
-const V_CRUISER := 116
-const V_DESTROYER := 117
-const V_DREADNOUGHT := 118
-const V_DRONE := 119
-const V_FIGHTER := 120
-const V_FRIGATE := 121
-const V_MISSILE := 122
-const V_SPECIAL := 123
-const V_STATION := 124
-const WHITE := 125
+const IC_PLANET := 67
+const IC_REACTOR := 68
+const IC_RETREAT := 69
+const IC_SELECT := 70
+const IC_SHIELD := 71
+const IC_SHIP := 72
+const IC_SMALL := 73
+const IC_SPEED := 74
+const IC_STAR := 75
+const IC_STRIKE := 76
+const IC_SUPPLY := 77
+const IC_SURGE := 78
+const IC_SWORDS := 79
+const IC_TOWER := 80
+const IC_VOLLEY := 81
+const IC_WEAPON := 82
+const IC_YARD := 83
+const RELAY := 84
+const RING := 85
+const RING_DASH := 86
+const ROCK0 := 87
+const ROCK1 := 88
+const ROCK2 := 89
+const ROCKET := 90
+const SAT := 91
+const SHIELD := 92
+const SHOCK := 93
+const SMOKE := 94
+const SPARK := 95
+const STONE0 := 96
+const STONE1 := 97
+const STONE2 := 98
+const TRAIL := 99
+const TW_BASE := 100
+const TW_FLAK := 101
+const TW_PLASMA := 102
+const TW_ROCKET := 103
+const U_BATTLESHIP := 104
+const U_CARRIER := 105
+const U_CORVETTE := 106
+const U_CRUISER := 107
+const U_DESTROYER := 108
+const U_DREADNOUGHT := 109
+const U_DRONE := 110
+const U_FIGHTER := 111
+const U_FRIGATE := 112
+const U_MISSILE := 113
+const U_SPECIAL := 114
+const U_STATION := 115
+const V_BATTLESHIP := 116
+const V_CARRIER := 117
+const V_CORVETTE := 118
+const V_CRUISER := 119
+const V_DESTROYER := 120
+const V_DREADNOUGHT := 121
+const V_DRONE := 122
+const V_FIGHTER := 123
+const V_FRIGATE := 124
+const V_MISSILE := 125
+const V_SPECIAL := 126
+const V_STATION := 127
+const WHITE := 128
 
 const RECTS: Array[Rect2] = [
-	Rect2(215, 1601, 128, 32),
-	Rect2(349, 1601, 128, 32),
+	Rect2(575, 1601, 128, 32),
+	Rect2(709, 1601, 128, 32),
 	Rect2(349, 649, 256, 256),
 	Rect2(611, 649, 256, 256),
 	Rect2(265, 1349, 128, 128),
@@ -143,15 +146,15 @@ const RECTS: Array[Rect2] = [
 	Rect2(2277, 955, 384, 176),
 	Rect2(3, 1193, 320, 150),
 	Rect2(1701, 3, 720, 320),
-	Rect2(3937, 1499, 72, 64),
+	Rect2(81, 1601, 72, 64),
 	Rect2(2627, 1349, 120, 96),
 	Rect2(399, 1349, 256, 128),
 	Rect2(1137, 1193, 256, 144),
 	Rect2(1931, 955, 340, 220),
 	Rect2(3, 3, 560, 640),
-	Rect2(3703, 1499, 72, 72),
-	Rect2(3781, 1499, 72, 72),
-	Rect2(3859, 1499, 72, 72),
+	Rect2(3907, 1499, 72, 72),
+	Rect2(3985, 1499, 72, 72),
+	Rect2(3, 1601, 72, 72),
 	Rect2(873, 649, 256, 256),
 	Rect2(1399, 1193, 144, 144),
 	Rect2(1549, 1193, 144, 144),
@@ -214,13 +217,16 @@ const RECTS: Array[Rect2] = [
 	Rect2(2757, 1499, 96, 96),
 	Rect2(2859, 1499, 96, 96),
 	Rect2(2961, 1499, 96, 96),
+	Rect2(3063, 1499, 96, 96),
+	Rect2(3165, 1499, 96, 96),
 	Rect2(1135, 649, 256, 256),
 	Rect2(1397, 649, 256, 256),
 	Rect2(1659, 649, 256, 256),
 	Rect2(3447, 955, 160, 160),
 	Rect2(3613, 955, 160, 160),
 	Rect2(3779, 955, 160, 160),
-	Rect2(483, 1601, 48, 24),
+	Rect2(843, 1601, 48, 24),
+	Rect2(315, 1601, 120, 60),
 	Rect2(1921, 649, 256, 256),
 	Rect2(2183, 649, 256, 256),
 	Rect2(929, 1349, 128, 128),
@@ -228,19 +234,19 @@ const RECTS: Array[Rect2] = [
 	Rect2(1721, 1349, 120, 120),
 	Rect2(1847, 1349, 120, 120),
 	Rect2(1973, 1349, 120, 120),
-	Rect2(81, 1601, 128, 48),
+	Rect2(441, 1601, 128, 48),
 	Rect2(329, 1193, 150, 150),
-	Rect2(3451, 1499, 120, 80),
-	Rect2(3577, 1499, 120, 80),
-	Rect2(3315, 1499, 130, 90),
+	Rect2(3655, 1499, 120, 80),
+	Rect2(3781, 1499, 120, 80),
+	Rect2(3519, 1499, 130, 90),
 	Rect2(3, 955, 512, 232),
 	Rect2(521, 955, 440, 232),
 	Rect2(2275, 1349, 170, 104),
 	Rect2(2667, 955, 384, 176),
 	Rect2(485, 1193, 320, 150),
 	Rect2(2427, 3, 720, 320),
-	Rect2(4015, 1499, 72, 64),
-	Rect2(3063, 1499, 120, 96),
+	Rect2(159, 1601, 72, 64),
+	Rect2(3267, 1499, 120, 96),
 	Rect2(1197, 1349, 256, 128),
 	Rect2(3799, 1193, 256, 144),
 	Rect2(3, 649, 340, 300),
@@ -251,13 +257,13 @@ const RECTS: Array[Rect2] = [
 	Rect2(3057, 955, 384, 176),
 	Rect2(811, 1193, 320, 150),
 	Rect2(3153, 3, 720, 320),
-	Rect2(3, 1601, 72, 64),
-	Rect2(3189, 1499, 120, 96),
+	Rect2(237, 1601, 72, 64),
+	Rect2(3393, 1499, 120, 96),
 	Rect2(1459, 1349, 256, 128),
 	Rect2(3, 1349, 256, 144),
 	Rect2(2445, 649, 400, 240),
 	Rect2(1135, 3, 560, 640),
-	Rect2(537, 1601, 16, 16),
+	Rect2(897, 1601, 16, 16),
 ]
 
 const NAMES := {
@@ -313,12 +319,12 @@ const NAMES := {
 	"ic_em_union": 49,
 	"ic_em_vael": 50,
 	"ic_energy": 51,
-	"ic_f_block": 52,
-	"ic_f_line": 53,
-	"ic_f_wedge": 54,
-	"ic_flag": 55,
-	"ic_gear": 56,
-	"ic_grid": 57,
+	"ic_engine": 52,
+	"ic_f_block": 53,
+	"ic_f_line": 54,
+	"ic_f_wedge": 55,
+	"ic_flag": 56,
+	"ic_gear": 57,
 	"ic_hold": 58,
 	"ic_home": 59,
 	"ic_jump": 60,
@@ -328,63 +334,66 @@ const NAMES := {
 	"ic_mining": 64,
 	"ic_ore": 65,
 	"ic_pause": 66,
-	"ic_reactor": 67,
-	"ic_retreat": 68,
-	"ic_select": 69,
-	"ic_shield": 70,
-	"ic_ship": 71,
-	"ic_small": 72,
-	"ic_speed": 73,
-	"ic_strike": 74,
-	"ic_supply": 75,
-	"ic_surge": 76,
-	"ic_swords": 77,
-	"ic_tower": 78,
-	"ic_volley": 79,
-	"ic_weapon": 80,
-	"ic_yard": 81,
-	"relay": 82,
-	"ring": 83,
-	"ring_dash": 84,
-	"rock0": 85,
-	"rock1": 86,
-	"rock2": 87,
-	"rocket": 88,
-	"shield": 89,
-	"shock": 90,
-	"smoke": 91,
-	"spark": 92,
-	"stone0": 93,
-	"stone1": 94,
-	"stone2": 95,
-	"trail": 96,
-	"tw_base": 97,
-	"tw_flak": 98,
-	"tw_plasma": 99,
-	"tw_rocket": 100,
-	"u_battleship": 101,
-	"u_carrier": 102,
-	"u_corvette": 103,
-	"u_cruiser": 104,
-	"u_destroyer": 105,
-	"u_dreadnought": 106,
-	"u_drone": 107,
-	"u_fighter": 108,
-	"u_frigate": 109,
-	"u_missile": 110,
-	"u_special": 111,
-	"u_station": 112,
-	"v_battleship": 113,
-	"v_carrier": 114,
-	"v_corvette": 115,
-	"v_cruiser": 116,
-	"v_destroyer": 117,
-	"v_dreadnought": 118,
-	"v_drone": 119,
-	"v_fighter": 120,
-	"v_frigate": 121,
-	"v_missile": 122,
-	"v_special": 123,
-	"v_station": 124,
-	"white": 125,
+	"ic_planet": 67,
+	"ic_reactor": 68,
+	"ic_retreat": 69,
+	"ic_select": 70,
+	"ic_shield": 71,
+	"ic_ship": 72,
+	"ic_small": 73,
+	"ic_speed": 74,
+	"ic_star": 75,
+	"ic_strike": 76,
+	"ic_supply": 77,
+	"ic_surge": 78,
+	"ic_swords": 79,
+	"ic_tower": 80,
+	"ic_volley": 81,
+	"ic_weapon": 82,
+	"ic_yard": 83,
+	"relay": 84,
+	"ring": 85,
+	"ring_dash": 86,
+	"rock0": 87,
+	"rock1": 88,
+	"rock2": 89,
+	"rocket": 90,
+	"sat": 91,
+	"shield": 92,
+	"shock": 93,
+	"smoke": 94,
+	"spark": 95,
+	"stone0": 96,
+	"stone1": 97,
+	"stone2": 98,
+	"trail": 99,
+	"tw_base": 100,
+	"tw_flak": 101,
+	"tw_plasma": 102,
+	"tw_rocket": 103,
+	"u_battleship": 104,
+	"u_carrier": 105,
+	"u_corvette": 106,
+	"u_cruiser": 107,
+	"u_destroyer": 108,
+	"u_dreadnought": 109,
+	"u_drone": 110,
+	"u_fighter": 111,
+	"u_frigate": 112,
+	"u_missile": 113,
+	"u_special": 114,
+	"u_station": 115,
+	"v_battleship": 116,
+	"v_carrier": 117,
+	"v_corvette": 118,
+	"v_cruiser": 119,
+	"v_destroyer": 120,
+	"v_dreadnought": 121,
+	"v_drone": 122,
+	"v_fighter": 123,
+	"v_frigate": 124,
+	"v_missile": 125,
+	"v_special": 126,
+	"v_station": 127,
+	"white": 128,
 }

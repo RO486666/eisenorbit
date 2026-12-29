@@ -11,7 +11,9 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	Engine.max_fps = 60
 	DisplayServer.screen_set_keep_on(true)
-	show_menu()
+	var ice := Snapshot.peek()
+	if ice.is_empty() or ice.get("parked", false) or not resume_battle():
+		show_menu()
 
 
 func _clear() -> void:
@@ -26,7 +28,7 @@ func show_menu() -> void:
 	_clear()
 	battle = BattleView.new()
 	battle.demo = true
-	battle.cfg = {"map": Catalog.map("anker"), "seed": randi() % 999, "level": 1, "profile": randi() % 3,
+	battle.cfg = {"map": Catalog.map(["glut", "route", "krone"].pick_random()), "seed": randi() % 999, "level": 1, "profile": randi() % 3,
 		"factions": [randi() % 3, randi() % 3], "first_wave": 90,
 		"fleets": [PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0]), PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0])],
 		"mods": [{"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}, {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}]}
@@ -34,6 +36,9 @@ func show_menu() -> void:
 	add_child(battle)
 	var m := Menu.new()
 	m.play.connect(start_battle)
+	m.resume.connect(func() -> void:
+		if not resume_battle():
+			show_menu())
 	screen = m
 	add_child(m)
 
@@ -43,12 +48,24 @@ func _again() -> void:
 		show_menu()
 
 
-func start_battle(cfg: Dictionary) -> void:
+func start_battle(cfg: Dictionary, frozen := {}) -> void:
 	_clear()
+	Snapshot.clear()
 	battle = BattleView.new()
 	battle.cfg = cfg
+	battle.frozen = frozen
 	battle.ended.connect(_battle_over)
+	battle.parked.connect(show_menu)
 	add_child(battle)
+
+
+## Setzt das eingefrorene Gefecht fort. Liefert false, wenn keines da ist.
+func resume_battle() -> bool:
+	var f := Snapshot.take()
+	if f.is_empty():
+		return false
+	start_battle(f.cfg, f)
+	return true
 
 
 func show_setup() -> void:

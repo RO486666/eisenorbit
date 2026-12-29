@@ -49,7 +49,10 @@ save("built", chord([660, 880], .07, .28, 11), .5); save("upgrade", chord([523, 
 save("point", chord([440, 660], .12, .5, 6), .6); save("ability", chord([330, 495, 742], .05, .6, 5), .7)
 save("win", chord([392, 494, 587, 784, 988], .16, 1.6, 2.2)); save("lose", chord([392, 330, 262, 196], .24, 1.6, 2.2))
 x = t(.7); save("alarm", np.tanh(2 * np.sin(2 * np.pi * np.where((x % .24) < .12, 740, 555) * x)) * env(x, .005, 3), .6)
-x = t(1.1); save("jump", (sweep(x[::-1], 90, 1600, 3)[::-1] * .6 + filt(noise(x), [400, 3000], "band") * .5) * np.minimum(x / .3, 1) * np.exp(-np.clip(x - .4, 0, None) * 7))
+# Hyperraum: Ankunft fällt wie ein Peitschenknall in tiefes Grollen, Abflug zieht hoch und reißt ab.
+x = t(1.5); save("jump", sweep(x, 1500, 48, 9) * np.exp(-x * 5) * .55 + np.sin(2 * np.pi * (46 * x + 5 * (1 - np.exp(-x * 14)))) * env(x, .004, 3.4) * .9 + filt(noise(x), [160, 2600], "band") * np.exp(-x * 9) * .7 + filt(noise(x), 240, "low") * env(x, .02, 3) * .8, .95)
+x = t(.45); save("jump_s", sweep(x, 2400, 240, 12) * np.exp(-x * 11) * .6 + filt(noise(x), [700, 5000], "band") * np.exp(-x * 14) * .5, .6)
+x = t(.9); save("warp_out", (sweep(x[::-1], 120, 2600, 4)[::-1] * .45 + filt(noise(x), [300, 4200], "band") * .6) * np.minimum(x / .5, 1) ** 2 * np.exp(-np.clip(x - .52, 0, None) * 13), .8)
 
 # Musik: ruhige Klangfläche, 64 s, nahtlos (alles läuft im Kreis)
 D = 64; N = SR * D; x = np.arange(N) / SR; L = np.zeros(N); R = np.zeros(N)

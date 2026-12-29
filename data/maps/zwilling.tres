@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zwilling"
+title = "Zwillingssonnen"
+size_name = "Mittel"
+about = "Zwischen zwei Sonnen liegt eine Festungswelt, die alle wollen."
+field_seed = 47
+extent = Vector2(7200, 4800)
+rings = PackedInt32Array(4, 8)
+sun = "gelb"
+sun_size = 240.0
+twin = true
+ore_fields = 11
+ore_amount = 3000
+nebulas = 2
+belts = 1
+tint = Color(1.15, 1.0, 0.8, 1)

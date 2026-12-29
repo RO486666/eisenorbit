@@ -18,6 +18,7 @@ var chips: Array[UiButton] = []
 var res := Control.new()
 var note := Control.new()
 var mini := Control.new()
+var mini_map := Control.new()   ## Sonnensystem darunter, ändert sich nur beim Erobern
 var up_btn: UiButton
 var up_panel := Control.new()
 var up_tiles: Array[UiButton] = []
@@ -28,6 +29,7 @@ var speed_btn: UiButton
 var pause_btn: UiButton
 var cmd: Array[UiButton] = []
 var pause_box: Control
+var ice := false              ## pause_box ist das Eis nach dem Verlassen der App
 var msg := ""
 var msg_t := 0.0
 var msg_col := Kit.TEXT
@@ -45,11 +47,15 @@ const TIPS := [
 	"Tippe unten auf ein Schiff, um es zu bauen. Lange drücken zeigt Details.",
 	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin.",
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
-	"Erobere Quadranten: Halte Schiffe an der Relaisstation, bis der Ring voll ist.",
-	"Mehr verbundene Quadranten heißt höherer Rang. Damit werden bessere Schiffe frei.",
-	"„Türme“ links unten: Baue Geschütze in deinen Quadranten, am besten an der Front.",
-	"Schneide den Gegner ab: Quadranten ohne Verbindung zur Werft bringen ihm nichts.",
+	"Erobere Planeten: Halte Schiffe in seinem Ring, bis er ganz in deiner Farbe leuchtet.",
+	"Mehr verbundene Planeten heißt höherer Rang. Damit werden bessere Schiffe frei.",
+	"Planeten schirmen auch die Werft ab. Nimm dem Gegner erst sein System, dann seine Werft.",
+	"„Türme“ links unten: Baue Geschütze bei deinen Planeten, am besten an der Front.",
+	"„Sammeln“: Neue Schiffe springen dort aus dem Hyperraum, wenn der Punkt bei deinen Planeten liegt.",
+	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
 	"Lange drücken und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
+	"Greif von hinten an: Treffer ins Heck richten 40 % mehr Schaden an und legen oft den Antrieb lahm.",
+	"Schiffe mit goldenen Sternen treffen besser und halten mehr aus. Bring sie zum Reparieren zurück.",
 	"Zerstöre die rote Werft, um zu gewinnen.",
 ]
 
@@ -124,6 +130,11 @@ func _ready() -> void:
 		if c != foe_icon:
 			root.add_child(c)
 	mini.gui_input.connect(_mini_input)
+	mini_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mini_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_map.show_behind_parent = true
+	mini_map.draw.connect(_draw_mini_map)
+	mini.add_child(mini_map)
 	root.add_child(mini)
 	res.draw.connect(_draw_res)
 	note.draw.connect(_draw_note)
@@ -223,7 +234,7 @@ func _process(dt: float) -> void:
 	if App.settings.tips and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
-			toast(TIPS[_tip] if _tip < TIPS.size() - 1 or not view.sim.domination else "Halte mehr Quadranten als der Gegner, dann laufen seine Punkte ab.", Kit.TEXT, 6.5)
+			toast(TIPS[_tip] if _tip < TIPS.size() - 1 or not view.sim.domination else "Halte mehr Planeten als der Gegner, dann laufen seine Punkte ab.", Kit.TEXT, 6.5)
 			_tip += 1
 			_tip_wait = 13.0
 			if _tip == TIPS.size():
@@ -321,7 +332,7 @@ func _tower(i: int) -> void:
 	else:
 		view.placing = i
 		view.aiming = -1
-		toast("%s: Tippe auf einen freien Platz in einem grünen Quadranten" % d.title, Kit.GREEN, 5.0)
+		toast("%s: Tippe auf einen freien Platz in einem grünen Gebiet" % d.title, Kit.GREEN, 5.0)
 	refresh()
 
 
@@ -337,7 +348,7 @@ func _rank_info() -> void:
 		if d.rank == ts.rank + 1:
 			fresh.append(d.title)
 	var need := sim.map.need(ts.rank + 1)
-	var how := "Halte %d verbundene Quadranten, du hast %d." % [need, ts.sectors] if ts.sectors < need else "Läuft, halte deine Quadranten."
+	var how := "Halte %d verbundene Planeten, du hast %d." % [need, ts.sectors] if ts.sectors < need else "Läuft, halte deine Planeten."
 	toast("Rang %d bringt %s. %s" % [ts.rank + 1, " und ".join(fresh), how], Kit.GOLD, 6.0)
 
 
@@ -359,7 +370,7 @@ func _card(i: int) -> void:
 	else:
 		var ts := sim.teams[0]
 		if ts.rank < d.rank:
-			toast("%s braucht Rang %d: Halte %d verbundene Quadranten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
+			toast("%s braucht Rang %d: Halte %d verbundene Planeten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
 		elif ts.ore < d.cost:
 			toast("Zu wenig Erz für %s" % d.title)
 		elif ts.queue.size() >= TeamState.QUEUE_MAX:
@@ -417,10 +428,13 @@ func _order(i: int) -> void:
 
 
 func _next_formation() -> void:
-	var f := (view.formation + 1) % 3
-	form_btn.caption = Formation.TITLES[f]
-	form_btn.icon_idx = [Atlas.IC_F_LINE, Atlas.IC_F_WEDGE, Atlas.IC_F_BLOCK][f]
-	view.set_formation(f as Formation.Type)
+	view.set_formation((view.formation + 1) % 3 as Formation.Type)
+	show_formation()
+
+
+func show_formation() -> void:
+	form_btn.caption = Formation.TITLES[view.formation]
+	form_btn.icon_idx = [Atlas.IC_F_LINE, Atlas.IC_F_WEDGE, Atlas.IC_F_BLOCK][view.formation]
 	form_btn.queue_redraw()
 
 
@@ -450,11 +464,59 @@ func pause() -> void:
 	pause_box = Dialog.make("Pause", view.cfg.get("title", ""), [
 		["Weiter", Kit.CYAN, _resume],
 		["Ton: an" if App.settings.sound else "Ton: aus", Kit.LINE, _toggle_sound],
+		["Zum Menü (Gefecht bleibt eingefroren)", Kit.LINE, _park],
 		["Aufgeben", Kit.GOLD, func() -> void:
 			_resume()
 			view.give_up()],
 	])
 	add_child(pause_box)
+
+
+func _park() -> void:
+	view.freeze(true)
+	view.parked.emit()
+
+
+## Eis über allem: Das Bild steht, ein Tipp und es geht genau hier weiter.
+func freeze() -> void:
+	if view.over:
+		return
+	view.running = false
+	if pause_box != null:
+		if ice:
+			return
+		pause_box.queue_free()
+	ice = true
+	pause_box = Control.new()
+	pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_box.draw.connect(_paint_ice.bind(pause_box))
+	pause_box.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and not e.pressed:
+			_resume()
+			view.thaw())
+	var menu := UiButton.new("Zum Menü", -1, _park)
+	menu.accent = Kit.LINE
+	var s := get_viewport().get_visible_rect().size
+	menu.position = Vector2(s.x * 0.5 - 90, s.y * 0.5 + 66)
+	menu.size = Vector2(180, 54)
+	pause_box.add_child(menu)
+	add_child(pause_box)
+
+
+func _paint_ice(c: Control) -> void:
+	var s := c.size
+	c.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0.10, 0.28, 0.42, 0.20))
+	for i in 12:   # Raureif an den Rändern
+		var w := 9.0
+		var col := Color(0.75, 0.93, 1.0, 0.20 * pow(1.0 - i / 12.0, 1.6))
+		c.draw_rect(Rect2(i * w, i * w, s.x - i * w * 2.0, s.y - i * w * 2.0), col, false, w)
+	var y := s.y * 0.5
+	c.draw_rect(Rect2(0, y - 62, s.x, 112), Color(0.01, 0.05, 0.09, 0.72))
+	c.draw_rect(Rect2(0, y - 62, s.x, 2), Color(0.6, 0.9, 1.0, 0.5))
+	c.draw_rect(Rect2(0, y + 48, s.x, 2), Color(0.6, 0.9, 1.0, 0.5))
+	Kit.text(c, "EINGEFROREN", Vector2(s.x * 0.5, y - 10), 38, Color(0.82, 0.96, 1.0), 1, Kit.TITLE)
+	Kit.text(c, "Tippe, und es geht genau hier weiter", Vector2(s.x * 0.5, y + 28), 20, Kit.TEXT, 1)
 
 
 func _toggle_sound() -> void:
@@ -470,15 +532,22 @@ func _resume() -> void:
 	if pause_box != null:
 		pause_box.queue_free()
 		pause_box = null
+	ice = false
 	view.running = true
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if pause_box == null:
-			pause()
-		elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
-			_resume()
+	# Während einer Benachrichtigung nimmt der Baum keine neuen Knoten an, darum aufgeschoben.
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			(pause if pause_box == null else _resume).call_deferred()
+		NOTIFICATION_APPLICATION_PAUSED:   # App verlassen: Android darf sie ab jetzt jederzeit beenden
+			view.freeze()
+			freeze.call_deferred()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:   # etwa die Benachrichtigungen heruntergezogen
+			if OS.has_feature("mobile"):
+				view.running = false
+				freeze.call_deferred()
 
 
 # ------------------------------------------------------------------ Zeichnen
@@ -591,12 +660,12 @@ func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.text(b, Kit.num(d.cost), Vector2(r.size.x - 10, r.size.y - 8), 16, Kit.TEXT if ok else Kit.RED, 2, Kit.BOLD)
 
 
-## Eroberte Quadranten und Fortschritt zum nächsten Rang.
+## Eroberte Planeten und Fortschritt zum nächsten Rang.
 func _draw_rank() -> void:
 	var sim := view.sim
 	var ts := sim.teams[0]
 	Kit.panel(rank_box, Rect2(Vector2.ZERO, rank_box.size), Kit.PANEL, Kit.LINE, 12)
-	Kit.icon(rank_box, Atlas.IC_GRID, Vector2(22, 23), 24, Kit.CYAN)
+	Kit.icon(rank_box, Atlas.IC_PLANET, Vector2(22, 23), 24, Kit.CYAN)
 	var x := 96.0
 	if ts.rank >= 5:
 		Kit.text(rank_box, str(ts.sectors), Vector2(40, 31), 21, Kit.TEXT, 0, Kit.BOLD)
@@ -679,16 +748,26 @@ func _paint_chip(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.text(b, "%s %d" % [["Alle", "Klein", "Mittel", "Groß"][i], n], Vector2(r.size.x * 0.5, 57), 13, Color(Kit.TEXT, 1.0 if n > 0 else 0.4), 1)
 
 
+func _draw_mini_map() -> void:
+	var sim := view.sim
+	var r := Rect2(Vector2.ZERO, mini.size)
+	Kit.panel(mini_map, r, Color(0.01, 0.03, 0.06, 0.88), Kit.LINE, 8)
+	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
+	var o := (r.size - sim.size * k) * 0.5
+	SectorLayer.paint(mini_map, sim, k, o, false)
+	var fire: Array = Globe.FIRE[sim.map.sun]
+	for s: Array in sim.system.suns:
+		mini_map.draw_circle(o + s[0] * k, s[1] * k + 3.0, Color(fire[1], 0.35))
+		mini_map.draw_circle(o + s[0] * k, s[1] * k, fire[1] if sim.map.sun != "loch" else Color.BLACK)
+	for cp in sim.points:
+		mini_map.draw_circle(o + cp.pos * k, 3.4, Kit.team_color(cp.owner).lightened(0.15))
+
+
 func _draw_mini() -> void:
 	var sim := view.sim
 	var r := Rect2(Vector2.ZERO, mini.size)
-	Kit.panel(mini, r, Color(0.01, 0.03, 0.06, 0.88), Kit.LINE, 8)
 	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
 	var o := (r.size - sim.size * k) * 0.5
-	for c in sim.cells.size():
-		var own := sim.cell_owner(c)
-		var q := Rect2(o + Vector2(c % sim.map.cols, c / sim.map.cols) * sim.map.cell * k, sim.map.cell * k).grow(-0.8)
-		mini.draw_rect(q, Color(Kit.team_color(own), 0.07 if own < 0 else (0.38 if sim.holds(own, c) else 0.15)))
 	for cp in sim.points:
 		if cp.contested or absf(cp.progress) < 0.999 and absf(cp.progress) > 0.02:
 			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(0 if cp.progress > 0 else 1), 2, true)
@@ -730,6 +809,8 @@ func _draw_info() -> void:
 	if not foe or info_unit.team == 0:
 		_info_icon(info)
 	Kit.text(info, d.title, Vector2(148, 30), 21, Kit.TEXT, 0, Kit.BOLD)
+	for i in info_unit.stars if foe else 0:
+		Kit.icon(info, Atlas.IC_STAR, Vector2(r.size.x - 24 - i * 24, 23), 20, Kit.GOLD)
 	Kit.paragraph(info, d.hint, Rect2(148, 36, 280, 50), 14)
 	var hull := info_unit.hull if foe else d.hull
 	var sh := info_unit.shield if foe else d.shield

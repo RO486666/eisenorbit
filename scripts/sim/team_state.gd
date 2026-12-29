@@ -12,8 +12,8 @@ const SUPPLY_HARD_MAX := 200
 
 var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
-var sectors := 1                 ## mit der Werft verbundene Quadranten, samt Werft
-var held := 1                    ## alle eigenen Quadranten
+var sectors := 1                 ## mit der Werft verbundene Planeten, samt Heimatwelt
+var held := 1                    ## alle eigenen Planeten
 var rank := 1                    ## höchster je erreichter Rang, bestimmt baubare Schiffe
 var rank_t := 0.0                ## Sekunden Forschung am nächsten Rang
 var ore := 900.0

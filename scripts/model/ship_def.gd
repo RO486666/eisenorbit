@@ -21,7 +21,7 @@ enum Role { WARSHIP, DRONE, STATION, TOWER }
 @export var supply := 1
 ## Schiffe je Bauauftrag (Jäger kommen als Staffel).
 @export var count := 1
-## Rang 1..5, der durch eroberte Quadranten frei wird, siehe MapDef.need().
+## Rang 1..5, der durch eroberte Planeten frei wird, siehe MapDef.need().
 @export var rank := 1
 
 @export_group("Werte")

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "frost"
+title = "Borealis"
+size_name = "Klein"
+about = "Ein blauer Stern, dessen Eiswelten dicht beieinander liegen."
+field_seed = 23
+extent = Vector2(6400, 4000)
+rings = PackedInt32Array(4, 6)
+sun = "blau"
+sun_size = 260.0
+twin = false
+ore_fields = 9
+ore_amount = 2800
+nebulas = 1
+belts = 1
+tint = Color(0.75, 0.95, 1.2, 1)

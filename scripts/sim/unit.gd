@@ -3,6 +3,7 @@ extends RefCounted
 ## Laufzeitzustand eines Schiffs, einer Drohne oder einer Station.
 
 enum Order { IDLE, MOVE, ATTACK, HOLD, RETREAT }
+enum Broke { NONE, ENGINE, WEAPONS, SHIELD }
 enum DroneState { TO_ROCK, MINING, RETURN }
 
 var id := 0
@@ -51,6 +52,8 @@ var zone := -1            ## Nebel oder Asteroidenfeld, siehe Zone.Kind
 var hidden := false       ## getarnt oder im Nebel
 var reveal := 0.0         ## nach dem Feuern kurz sichtbar
 var cruise := 0.0         ## Reiseantrieb 0..1
+var warp := 0.0           ## Sekunden bis zur Ankunft aus dem Hyperraum, bis dahin unverwundbar
+var warp_seen := false    ## Ankunft liegt im Sichtfeld des Gegners
 var building := 0.0       ## Türme: Restzeit bis zur Fertigstellung
 var group := 0            ## KI: 0 Hauptflotte, ab 1 Stoßtrupps
 
@@ -62,6 +65,11 @@ var rock: OreField
 var drone_state := DroneState.TO_ROCK
 var drone_t := 0.0
 var cargo := 0.0
+
+var xp := 0.0             ## ausgeteilter Schaden, gemessen an der eigenen Stärke
+var stars := 0            ## Erfahrung 0..3: mehr Schaden, zäher
+var broke := Broke.NONE   ## ausgefallenes System
+var broke_t := 0.0        ## Sekunden, bis die Mannschaft es geflickt hat
 
 func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	def = d
@@ -86,3 +94,7 @@ func strength() -> float:
 ## Löst sich auf Befehl aus dem Kampf: schneller und schwerer zu treffen.
 func escaping() -> bool:
 	return shield_wait > 0.0 and (order == Order.RETREAT or (order == Order.MOVE and not engage))
+
+## Erfahrene Mannschaften treffen besser.
+func skill() -> float:
+	return 1.0 + 0.09 * stars

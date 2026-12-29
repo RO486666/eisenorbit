@@ -7,6 +7,9 @@ extends Resource
 @export_multiline var about := ""
 @export var traits := ""
 @export var icon := ""
+## Name und Aussehen der Heimatwelt.
+@export var home := ""
+@export var home_look := "terra"
 @export var special: ShipDef
 @export var hull := 1.0
 @export var shield := 1.0

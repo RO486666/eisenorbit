@@ -2,14 +2,14 @@
 """Zeichnet alle Schiffe, Stationen, Effekte und Symbole und packt sie in einen Atlas.
 
 Aufruf:  pip install cairosvg pillow numpy scipy && python3 tools/build_art.py
-Ergebnis: assets/atlas.png, assets/nebula.webp, assets/stars_*.png,
+Ergebnis: assets/atlas.png, assets/nebula.webp, assets/stars_*.png, assets/world_*.webp,
           assets/icon*.png und scripts/view/atlas.gd (Lage der Bilder im Atlas).
 Alle Schiffe sind in Blau gezeichnet, Rot entsteht im Shader durch Vertauschen der
 Farbkanäle (scripts/view/batch.gdshader). Grau bleibt dabei Grau.
 Alle Schiffe zeigen nach rechts (+x). Umrisse werden nur für die untere Hälfte
 angegeben und an der Längsachse gespiegelt.
 """
-import io, math, random, pathlib
+import io, math, random, pathlib, sys
 import cairosvg
 import numpy as np
 from PIL import Image
@@ -505,6 +505,15 @@ def towers():
         for x in (4, 20):
             s.dot(x, y, 4.6, "dark", 1, True, "line"); s.dot(x + 1, y, 2.2, "light")
     S["tw_rocket"] = s
+    s = Ship(120, 60, p, 74)  # Satellit: zwei Solarflügel in Teamfarbe
+    for a, b in ((-54, -16), (16, 54)):
+        s.poly([(a, -13), (b, -13), (b, 13), (a, 13)], "plate", "line", 2)
+        for x in range(a + 9, b - 3, 9):
+            s.line(x, -12, x, 12, "dark", 1.4, 1, False)
+        s.line(a, 0, b, 0, "light", 1.2, .6, False)
+    s.poly([(-13, -9), (-7, -15), (7, -15), (13, -9), (13, 9), (7, 15), (-7, 15), (-13, 9)], "hull", "line", 2)
+    s.dot(0, 0, 7, "dark", 1, False, "line"); s.dot(0, 0, 4, "glow", 1, False)
+    S["sat"] = s
 
 
 def shade(im, light=(-.35, -.75), seed=0):
@@ -688,7 +697,9 @@ def icons(I):
         "supply": f'<path {L} d="M14 34 L48 16 L82 34 V66 L48 84 L14 66 Z M14 34 L48 52 L82 34 M48 52 V84"/>',
         "flag": f'<path {L} d="M26 12 V86"/><path {F} d="M26 14 H78 L64 32 L78 50 H26 Z"/>',
         "tower": f'<path {L} d="M20 84 H76 L68 62 H28 Z M30 62 V44 H60 V62 M60 48 H86 M60 56 H86"/><circle {F} cx="45" cy="30" r="8"/>',
-        "grid": f'<path {L} d="M14 14 H82 V82 H14 Z M37 14 V82 M60 14 V82 M14 37 H82 M14 60 H82"/><path {F} d="M37 37 h23 v23 h-23 Z M14 60 h23 v22 h-23 Z"/>',
+        "planet": f'<circle {L} cx="48" cy="48" r="24"/><path {L} d="M27 58 Q4 74 10 80 Q22 88 62 58 Q92 34 86 18 Q80 10 62 26"/>',
+        "star": f'<path {F} d="M48 8 L60 36 L90 38 L67 58 L75 88 L48 71 L21 88 L29 58 L6 38 L36 36 Z"/>',
+        "engine": f'<path {L} d="M30 12 H66 L74 44 H22 Z"/><path {F} d="M32 54 Q48 60 64 54 Q62 74 48 90 Q34 74 32 54 Z"/>',
         "crown": f'<path {L} d="M14 72 L10 28 L32 48 L48 18 L64 48 L86 28 L82 72 Z M18 84 H78"/>',
         "cut": f'<path {L} d="M12 48 H34 M62 48 H84 M40 34 L56 62 M56 34 L40 62"/>',
         "ship": f'<path {F} d="M86 48 L56 58 L44 78 L30 78 L36 58 L14 62 L14 34 L36 38 L30 18 L44 18 L56 38 Z"/>',
@@ -759,60 +770,6 @@ def background():
         Image.fromarray((np.dstack([im / np.maximum(al, 1e-4), al]) * 255).astype(np.uint8)).save(OUT / f"stars_{i}.png")
 
 
-def planets():
-    """Vier Himmelskörper für den Hintergrund, beleuchtet von links oben."""
-    N = 900
-    x, y = grid(N); R = .74
-    px, py = x / R, y / R; rr = np.hypot(px, py)
-    z = np.sqrt(np.clip(1 - rr ** 2, 0, 1))
-    lon, lat = np.arctan2(px, z + 1e-6), np.arcsin(np.clip(py, -1, 1))
-    def tex(q, sx=1.0, sy=1.0, off=0):
-        m = q.shape[0]
-        u, v = (lon / math.pi * m * .5 * sx + off) % m, (lat / math.pi * m * .5 * sy + off * .7) % m
-        u0, v0 = u.astype(int), v.astype(int); fu, fv = u - u0, v - v0
-        g = lambda i, j: q[(v0 + j) % m, (u0 + i) % m]
-        return (g(0, 0) * (1 - fu) + g(1, 0) * fu) * (1 - fv) + (g(0, 1) * (1 - fu) + g(1, 1) * fu) * fv
-    A, B, C = noise(1024, 8, 201, 4), noise(1024, 8, 202, 5), noise(1024, 7, 203, 3)
-    ramp = lambda v, ks, cs: np.stack([np.interp(v, ks, [c[i] for c in cs]) for i in range(3)], 2)
-    a, b, c = tex(A), tex(B, off=100), tex(C, off=300)
-    warp = tex(A, .5, 5, 40) * .16 + tex(B, 1.4, 6, 9) * .05
-    band = (np.sin((lat * 9 + warp * 16)) * .5 + .5) * .75 + tex(C, .4, 7) * .25
-    vein = np.abs(a - .5) * 1.3 + np.abs(b - .5) * .7 + np.clip(.45 - c, 0, 1) * .5
-    kinds = {
-        "terra": (ramp(a, [0, .47, .5, .53, .66, .82, 1], [(5, 18, 42), (12, 46, 84), (30, 84, 110), (96, 92, 62), (62, 84, 48), (96, 86, 70), (190, 196, 200)]), (90, 170, 255), .9),
-        "gas": (ramp(band, [0, .3, .5, .7, 1], [(92, 52, 34), (168, 108, 66), (214, 170, 122), (150, 92, 64), (232, 204, 164)]), (255, 190, 130), .6),
-        "lava": (ramp(vein, [0, .05, .11, .18, .3, 1], [(255, 208, 90), (255, 120, 24), (150, 34, 8), (44, 20, 20), (32, 26, 30), (74, 64, 66)]), (255, 110, 50), .8),
-        "ice": (ramp(a * .6 + b * .4, [0, .4, .5, .6, 1], [(46, 86, 116), (104, 150, 176), (164, 198, 212), (206, 226, 232), (246, 250, 252)]), (150, 220, 255), .8),
-    }
-    gy, gx = np.gradient(gaussian_filter(a, 1.2)); bump = np.clip((gx + gy) * 16, -.5, .5)
-    L = np.array([-.62, -.50, .60]); L /= np.linalg.norm(L)
-    for k, (col, atm, haze) in kinds.items():
-        col = col / 255
-        dif = np.clip(px * L[0] + py * L[1] + z * L[2] - (0 if k == "gas" else bump * .8), 0, 1)
-        lit = dif ** .85 * 1.15
-        if k == "terra":
-            cl = np.clip((b - .52) * 4, 0, 1) * .85; col = col * (1 - cl[..., None]) + cl[..., None] * .95
-        out = col * lit[..., None]
-        if k == "lava":
-            out += np.clip(1 - vein * 7, 0, 1)[..., None] * np.array([1, .36, .06]) * .85
-        at = np.array(atm) / 255
-        rim = np.clip(rr, 0, 1) ** 5 * haze * np.clip(dif * 1.6 + .06, 0, 1)
-        out = out * (1 - rim[..., None] * .6) + at * rim[..., None]
-        inside = np.clip((1 - rr) * N * R * .5, 0, 1)
-        halo = np.exp(-np.clip(rr - 1, 0, 9) * 17) * np.clip((px * L[0] + py * L[1]) * .75 + .38, 0, 1) * .55 * (rr >= .99)
-        al = np.maximum(inside, halo)
-        rgb = out * inside[..., None] + at * (1 - inside[..., None])
-        if k == "gas":   # Ring, hinten vom Planeten verdeckt
-            t = math.radians(-18); qx, qy = x * math.cos(t) - y * math.sin(t), (x * math.sin(t) + y * math.cos(t)) / .24
-            q = np.hypot(qx, qy); line = noise(1024, 6, 9, 14)[500]
-            ring = ((q > .80) & (q < .985)) * (.25 + .75 * line[(q * 1023).clip(0, 1023).astype(int)]) * np.clip((q - .80) * 30, 0, 1) * np.clip((.985 - q) * 40, 0, 1)
-            ring *= np.where((qy < 0) & (rr < 1), 0, 1) * .85
-            shadow = np.where((qx > .1) & (qy < 0), .5, 1.0)
-            rc = np.array([.86, .74, .6]) * shadow[..., None]
-            rgb = rgb * (1 - ring[..., None]) + rc * ring[..., None]; al = np.maximum(al, ring)
-        Image.fromarray((np.clip(np.dstack([rgb, al]), 0, 1) * 255).astype(np.uint8)).save(OUT / f"planet_{k}.webp", quality=88, alpha_quality=90)
-
-
 def app_icon():
     neb = Image.open(OUT / "nebula.webp").convert("RGBA").crop((300, 200, 812, 712)).resize((432, 432), Image.LANCZOS)
     st = Image.open(OUT / "stars_1.png").crop((0, 0, 432, 432)); neb.alpha_composite(st)
@@ -832,5 +789,7 @@ if __name__ == "__main__":
     imgs.update(effects())
     pack(imgs)
     background()
-    planets()
     app_icon()
+    if "schiffe" not in sys.argv:   # Planeten brauchen eine halbe Minute extra
+        import build_worlds
+        build_worlds.main()

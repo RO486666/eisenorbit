@@ -1,0 +1,240 @@
+class_name StarSystem
+extends RefCounted
+## Geometrie eines Sonnensystems: Umlaufbahnen, Planetenplätze, Hyperraumrouten und
+## Einflussgebiete. Punktsymmetrisch um die Mitte, damit beide Seiten dasselbe vorfinden.
+## Platz c und Platz n-1-c liegen sich gegenüber, 0 und n-1 sind die Heimatwelten.
+
+const STEPS := 96             ## Winkelschritte der Gebietsgrenzen
+const TILE := 110.0
+const EDGE := Vector2(640, 520)
+
+var size := Vector2.ZERO
+var center := Vector2.ZERO
+var suns: Array = []                      ## [Ort, Radius]
+var orbits := PackedVector2Array()        ## Halbachsen, von innen nach außen
+var belt := Vector2.ZERO                  ## Halbachsen des Asteroidengürtels
+var spots := PackedVector2Array()
+var lanes: Array[PackedInt32Array] = []   ## Nachbarn jedes Planeten über Hyperraumrouten
+var reach: Array[PackedFloat32Array] = [] ## Gebietsgröße je Planet und Richtung
+var shapes: Array[PackedVector2Array] = [] ## dieselben Gebiete als Umriss
+var _tiles := PackedInt32Array()
+var _cols := 0
+var _rows := 0
+
+
+func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
+	size = m.extent
+	center = size * 0.5
+	if m.twin:
+		var off := Vector2(m.sun_size * 0.35, m.sun_size * 1.9)
+		suns = [[center - off, m.sun_size], [center + off, m.sun_size]]
+	else:
+		suns = [[center, m.sun_size]]
+	var n := m.rings.size()
+	var outer := center - EDGE
+	var inner := Vector2(maxf(outer.x * 0.40, m.sun_size + 620.0), maxf(outer.y * 0.50, m.sun_size + 330.0))
+	if m.twin:
+		inner.y = maxf(inner.y, m.sun_size * 2.9 + 260.0)
+	for i in n:
+		orbits.append(outer if i == n - 1 else inner.lerp(outer, i / float(n - 1)))
+	belt = orbits[n - 1].lerp(orbits[n - 2], 0.5) if n > 1 else outer * 0.6
+	var half := PackedVector2Array()   # eine Hälfte, die andere ist gespiegelt
+	for i in range(n - 1, -1, -1):
+		half.append_array(_ring(orbits[i], m.rings[i], i == n - 1, half, rng))
+	for p in half:
+		spots.append(center + p)
+	if m.twin:
+		spots.append(center)
+	for i in range(half.size() - 1, -1, -1):
+		spots.append(center - half[i])
+	_route()
+	_spread()
+	for c in spots.size():
+		shapes.append(outline(c))
+	_cols = ceili(size.x / TILE)
+	_rows = ceili(size.y / TILE)
+	for y in _rows:
+		for x in _cols:
+			_tiles.append(_nearest(Vector2((x + 0.5) * TILE, (y + 0.5) * TILE)))
+
+
+## Gleichmäßig nach Bogenlänge verteilte Plätze auf einer Ellipse. Von mehreren Drehungen
+## gewinnt die mit dem größten Abstand zu den schon gesetzten Planeten.
+func _ring(axes: Vector2, count: int, homes: bool, have: PackedVector2Array, rng: RandomNumberGenerator) -> PackedVector2Array:
+	var way := PackedFloat32Array([0.0])
+	var last := Vector2(-axes.x, 0)
+	for k in range(1, 361):
+		var p := _on(axes, k / 360.0)
+		way.append(way[-1] + p.distance_to(last))
+		last = p
+	var best := PackedVector2Array()
+	var bs := -1.0
+	for attempt in (1 if count == 2 and homes else 40):
+		var turn := 0.0 if homes else rng.randf() / count
+		var out := PackedVector2Array()
+		var worst := INF
+		for i in count / 2:
+			var f := turn + i / float(count)
+			if not (homes and i == 0):
+				f += rng.randf_range(-0.16, 0.16) / count
+			var k := way.bsearch(f * way[-1])
+			var p := _on(axes, k / 360.0)
+			if not (homes and i == 0):
+				p *= rng.randf_range(0.95, 1.05) if not homes else rng.randf_range(0.94, 1.02)
+			for q in have + out:
+				worst = minf(worst, minf(p.distance_to(q), p.distance_to(-q)))
+			for s: Array in suns:
+				worst = minf(worst, p.distance_to(s[0] - center) - s[1] + 420.0)
+			worst = minf(worst, p.length() * 2.0)
+			out.append(p)
+		if worst > bs:
+			bs = worst
+			best = out
+	return best
+
+
+## Punkt auf der Ellipse, 0 liegt links bei der blauen Heimatwelt.
+static func _on(axes: Vector2, f: float) -> Vector2:
+	return Vector2(-cos(f * TAU) * axes.x, -sin(f * TAU) * axes.y)
+
+
+## Hyperraumrouten: Zwei Planeten sind verbunden, wenn kein dritter dazwischen liegt
+## und die Sonne nicht im Weg steht (Gabriel-Graph).
+func _route() -> void:
+	var n := spots.size()
+	for i in n:
+		lanes.append(PackedInt32Array())
+	for i in n:
+		for j in range(i + 1, n):
+			if _clear(i, j):
+				_join(i, j)
+	# Notfalls die kürzeste Brücke, damit alles von überall erreichbar ist.
+	while true:
+		var open := PackedInt32Array([0])
+		var done := {0: true}
+		while not open.is_empty():
+			var c := open[-1]
+			open.remove_at(open.size() - 1)
+			for o in lanes[c]:
+				if not done.has(o):
+					done[o] = true
+					open.append(o)
+		if done.size() == n:
+			return
+		var a := -1
+		var b := -1
+		var bd := INF
+		for i: int in done:
+			for j in n:
+				if not done.has(j) and spots[i].distance_to(spots[j]) < bd:
+					bd = spots[i].distance_to(spots[j])
+					a = i
+					b = j
+		_join(a, b)
+		if not lanes[n - 1 - a].has(n - 1 - b):
+			_join(n - 1 - a, n - 1 - b)
+
+
+func _join(a: int, b: int) -> void:
+	lanes[a].append(b)
+	lanes[b].append(a)
+
+
+func _clear(i: int, j: int) -> bool:
+	var a := spots[i]
+	var b := spots[j]
+	var mid := (a + b) * 0.5
+	var r2 := a.distance_squared_to(b) * 0.25
+	for k in spots.size():
+		if k != i and k != j and spots[k].distance_squared_to(mid) < r2 * 0.96:
+			return false
+	for s: Array in suns:
+		if Geometry2D.get_closest_point_to_segment(s[0], a, b).distance_to(s[0]) < s[1] + 40.0:
+			return false
+	return true
+
+
+## Einflussgebiete: bis zur Mitte zum Nachbarn, mit runden Ecken und einem Spalt dazwischen.
+func _spread() -> void:
+	const P := 7.0
+	for i in spots.size():
+		var r := PackedFloat32Array()
+		var c := spots[i]
+		var most := 1050.0 if i == 0 or i == spots.size() - 1 else 930.0
+		for k in STEPS:
+			var u := Vector2.from_angle(k * TAU / STEPS)
+			var s := pow(most, -P)
+			for j in spots.size():
+				var d := spots[j] - c
+				var along := d.dot(u)
+				if j != i and along > 1.0:
+					s += pow(d.length_squared() * 0.5 / along, -P)
+			for sun: Array in suns:   # Gebiete enden vor der Sonne
+				var d: Vector2 = sun[0] - c
+				var along := d.dot(u)
+				var miss: float = absf(d.cross(u))
+				var hot: float = sun[1] + 70.0
+				if along > 0.0 and miss < hot:
+					s += pow(maxf(60.0, along - sqrt(hot * hot - miss * miss)), -P)
+			var wall := minf(((size.x - 40.0 if u.x > 0 else 40.0) - c.x) / u.x if absf(u.x) > 0.001 else INF,
+				((size.y - 40.0 if u.y > 0 else 40.0) - c.y) / u.y if absf(u.y) > 0.001 else INF)
+			s += pow(wall, -P)
+			r.append(pow(s, -1.0 / P))
+		reach.append(r)
+
+
+func _nearest(p: Vector2) -> int:
+	var best := 0
+	var bd := INF
+	for i in spots.size():
+		var d := spots[i].distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = i
+	return best
+
+
+## Nächster Planet, über ein grobes Raster nachgeschlagen.
+func cell_at(p: Vector2) -> int:
+	return _tiles[clampi(int(p.x / TILE), 0, _cols - 1) + clampi(int(p.y / TILE), 0, _rows - 1) * _cols]
+
+
+## Liegt der Punkt im Einflussgebiet dieses Planeten?
+func inside(c: int, p: Vector2) -> bool:
+	var d := p - spots[c]
+	return d.length() < reach[c][int(fposmod(d.angle(), TAU) / TAU * STEPS) % STEPS]
+
+
+func outline(c: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in STEPS:
+		out.append(spots[c] + Vector2.from_angle(k * TAU / STEPS) * reach[c][k])
+	return out
+
+
+## Umweg um die Sonne: liefert das Ziel oder einen Punkt seitlich an ihr vorbei.
+func around(p: Vector2, dest: Vector2) -> Vector2:
+	for s: Array in suns:
+		var c: Vector2 = s[0]
+		var r: float = s[1] + 95.0
+		var from := p - c
+		if from.length_squared() < r * r:
+			return c + (from.normalized() if from != Vector2.ZERO else Vector2.UP) * (r + 160.0) + (dest - p).limit_length(120.0)
+		var d := dest - p
+		var t := -from.dot(d) / maxf(d.length_squared(), 1.0)
+		if t <= 0.0 or t >= 1.0:
+			continue
+		var near := from + d * t
+		if near.length_squared() < r * r:
+			var side := near.normalized() if near.length_squared() > 1.0 else d.orthogonal().normalized()
+			return c + side * (r + 70.0)
+	return dest
+
+
+## Schiebt einen Zielpunkt aus der Sonne heraus.
+func off_sun(p: Vector2) -> Vector2:
+	for s: Array in suns:
+		var d: Vector2 = p - s[0]
+		if d.length() < s[1] + 130.0:
+			return s[0] + (d.normalized() if d != Vector2.ZERO else Vector2.UP) * (s[1] + 130.0)
+	return p

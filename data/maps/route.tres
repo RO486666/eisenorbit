@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "route"
+title = "Handelsroute"
+size_name = "Groß"
+about = "Lang und schmal. Die Front läuft über die Welten in der Mitte."
+field_seed = 67
+extent = Vector2(9600, 3700)
+rings = PackedInt32Array(4, 10)
+sun = "gelb"
+sun_size = 290.0
+twin = false
+ore_fields = 14
+ore_amount = 3000
+nebulas = 2
+belts = 2
+tint = Color(0.9, 1.05, 1.0, 1)

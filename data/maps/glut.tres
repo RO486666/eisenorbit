@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glut"
+title = "Rote Glut"
+size_name = "Mittel"
+about = "Ein roter Riese füllt die Mitte. Wer ihn umfliegt, kommt über die Flanke."
+field_seed = 31
+extent = Vector2(7400, 4600)
+rings = PackedInt32Array(4, 8)
+sun = "rot"
+sun_size = 500.0
+twin = false
+ore_fields = 11
+ore_amount = 3000
+nebulas = 1
+belts = 2
+tint = Color(1.25, 0.85, 0.75, 1)

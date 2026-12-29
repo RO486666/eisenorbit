@@ -10,7 +10,7 @@ func _ready() -> void:
 	add_child(v)
 	v.set_process(false)
 	var s := v.sim
-	var c := s.size * 0.5
+	var c := s.points[6].pos   # freie Fläche neben der Sonne
 	for t in 2:   # dazu voll ausgebaute Turmstellungen
 		s.teams[t].ore = 90000.0
 		for k in 6:

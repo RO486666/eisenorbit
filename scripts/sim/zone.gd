@@ -12,7 +12,7 @@ var r := 400.0
 var r2 := 160000.0
 var look := 0
 
-func _init(k: int, p: Vector2, radius: float, l: int) -> void:
+func _init(k := 0, p := Vector2.ZERO, radius := 400.0, l := 0) -> void:
 	kind = k as Kind
 	pos = p
 	r = radius

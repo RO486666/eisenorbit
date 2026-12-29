@@ -99,12 +99,12 @@ const ABILITIES: Array[AbilityDef] = [
 ]
 
 const MAPS: Array[MapDef] = [
-	preload("res://data/maps/rand.tres"),
-	preload("res://data/maps/drift.tres"),
-	preload("res://data/maps/eisen.tres"),
-	preload("res://data/maps/kessel.tres"),
-	preload("res://data/maps/anker.tres"),
-	preload("res://data/maps/graben.tres"),
+	preload("res://data/maps/helion.tres"),
+	preload("res://data/maps/frost.tres"),
+	preload("res://data/maps/glut.tres"),
+	preload("res://data/maps/zwilling.tres"),
+	preload("res://data/maps/schlund.tres"),
+	preload("res://data/maps/route.tres"),
 	preload("res://data/maps/krone.tres"),
 	preload("res://data/maps/thron.tres"),
 ]
