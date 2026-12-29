@@ -37,7 +37,7 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Schiff antippen, doppelt antippen | auswählen, alle sichtbaren desselben Typs auswählen |
 | Eigenes Schiff kurz halten, dann ziehen | graue Geisterschiffe zeigen den Platz, loslassen schickt es hin, auf einem Gegner greift es an |
 | Beim Ziehen stillhalten | der Platz rastet ein, der Finger dreht die Front |
-| Filmkamera unter der Minikarte | Kinomodus: Die Kamera fliegt selbst ganz nah heran, Tippen schneidet zum nächsten Bild, ✕ beendet |
+| Filmkamera unter der Minikarte | Kinomodus: Die Kamera fliegt selbst: Totalen, Sturzflüge, Überflüge dicht über große Schiffe, Tippen schneidet zum nächsten Bild, ✕ beendet |
 | Verband von der Leiste auf die Karte ziehen | Verband fliegt dorthin, auf einem Gegner losgelassen greift er ihn an |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |

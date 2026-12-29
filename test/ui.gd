@@ -819,7 +819,7 @@ func _run() -> void:
 	var was_at := [v.cam_pos, v.zoom]
 	await tap(mid(v.hud.film_btn))
 	await wait(0.7)
-	ok("Film läuft, die Leisten sind weg", v.cinema.on and not v.hud.visible and not v._bars.visible and v.zoom > 0.9)
+	ok("Film läuft, die Leisten sind weg", v.cinema.on and not v.hud.visible and not v._bars.visible and not is_equal_approx(v.zoom, was_at[1]))
 	var goals := sim.warships(0).map(func(u: Unit) -> Vector2: return u.goal)
 	var chosen := v.selected().size()
 	var cut := v.cinema._t
