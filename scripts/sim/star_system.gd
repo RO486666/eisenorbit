@@ -1,8 +1,8 @@
 class_name StarSystem
 extends RefCounted
 ## Geometrie eines Sonnensystems: Umlaufbahnen, Planetenplätze, Hyperraumrouten und
-## Einflussgebiete. Punktsymmetrisch um die Mitte, damit beide Seiten dasselbe vorfinden.
-## Platz c und Platz n-1-c liegen sich gegenüber, 0 und n-1 sind die Heimatwelten.
+## Einflussgebiete. Jede Heimatwelt bekommt denselben Ausschnitt, reihum um die Mitte gedreht,
+## damit alle dasselbe vorfinden. Bei zweien liegen sich Platz c und Platz n-1-c gegenüber.
 
 const STEPS := 96             ## Winkelschritte der Gebietsgrenzen
 const TILE := 110.0
@@ -20,6 +20,9 @@ var spots := PackedVector2Array()
 var lanes: Array[PackedInt32Array] = []   ## Nachbarn jedes Planeten über Hyperraumrouten
 var reach: Array[PackedFloat32Array] = [] ## Gebietsgröße je Planet und Richtung
 var shapes: Array[PackedVector2Array] = [] ## dieselben Gebiete als Umriss
+var homes := PackedInt32Array()           ## Plätze der Heimatwelten, reihum im Uhrzeigersinn
+var fold := 2                             ## So oft wiederholt sich das System um die Mitte.
+var _squash := 1.0                        ## Höhe der Bahnen im Verhältnis zur Breite
 var _tiles := PackedInt32Array()
 var _cols := 0
 var _rows := 0
@@ -28,7 +31,11 @@ var _rows := 0
 func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 	size = m.extent
 	center = size * 0.5
-	if m.twin:
+	fold = maxi(2, m.homes)
+	if m.twin and fold > 2:   # Zwei Sonnen eng beieinander in der Mitte
+		var off := Vector2(m.sun_size * 1.15, 0)
+		suns = [[center - off, m.sun_size], [center + off, m.sun_size]]
+	elif m.twin:
 		var off := Vector2(m.sun_size * 0.35, m.sun_size * 1.9)
 		suns = [[center - off, m.sun_size], [center + off, m.sun_size]]
 	else:
@@ -36,26 +43,37 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 	# Planeten auf die Bahnen verteilen, manchmal rückt ein Paar eine Bahn nach innen.
 	var rings := m.rings.duplicate()
 	var n := rings.size()
-	if n > 1 and rings[n - 1] >= 6 and rng.randf() < 0.45:
+	if fold == 2 and n > 1 and rings[n - 1] >= 6 and rng.randf() < 0.45:
 		rings[n - 1] -= 2
 		rings[n - 2] += 2
-	var outer := center - EDGE
+	# Zu viert liegen die Heimatwelten in den Ecken, da dürfen die Bahnen weiter hinaus.
+	var outer := center - (EDGE if fold != 4 else EDGE * 0.66)
 	var inner := Vector2(maxf(outer.x * 0.40, m.sun_size + 900.0), maxf(outer.y * 0.48, m.sun_size + 620.0))
-	if m.twin:
+	if m.twin and fold == 2:
 		inner.y = maxf(inner.y, m.sun_size * 2.9 + 420.0)
+	if fold > 2:   # Alle Bahnen gleich geformt, sonst passen die gedrehten Ausschnitte nicht aufeinander.
+		_squash = outer.y / outer.x
+		inner = outer * maxf(0.42, (m.sun_size * (2.2 if m.twin else 1.0) + 760.0) / outer.y)
 	var orbits := PackedVector2Array()
 	for i in n:
 		orbits.append(outer if i == n - 1 else inner.lerp(outer, i / float(n - 1)))
 	belt = orbits[n - 1].lerp(orbits[n - 2], 0.5) if n > 1 else outer * 0.6
-	var half := PackedVector2Array()   # eine Hälfte, die andere ist gespiegelt
+	var half := PackedVector2Array()   # ein Ausschnitt, die anderen sind gedreht
 	for i in range(n - 1, -1, -1):
 		half.append_array(_ring(orbits[i], rings[i], i == n - 1, half, rng))
-	for p in half:
-		spots.append(center + p)
-	if m.twin:
-		spots.append(center)
-	for i in range(half.size() - 1, -1, -1):
-		spots.append(center - half[i])
+	if fold == 2:
+		for p in half:
+			spots.append(center + p)
+		if m.twin:
+			spots.append(center)
+		for i in range(half.size() - 1, -1, -1):
+			spots.append(center - half[i])
+		homes = PackedInt32Array([0, spots.size() - 1])
+	else:
+		for k in fold:
+			homes.append(spots.size())
+			for p in half:
+				spots.append(center + _spin(p, k))
 	_route()
 	_spread()
 	for c in spots.size():
@@ -67,9 +85,46 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 			_tiles.append(_nearest(Vector2((x + 0.5) * TILE, (y + 0.5) * TILE)))
 
 
+## Dreht einen Ort (von der Mitte aus gesehen) um k Ausschnitte weiter.
+func _spin(p: Vector2, k: int) -> Vector2:
+	if k == 0:
+		return p
+	if fold == 2:
+		return -p
+	var q := Vector2(p.x, p.y / _squash).rotated(k * TAU / fold)
+	return Vector2(q.x, q.y * _squash)
+
+
+## Derselbe Ort in jedem Ausschnitt.
+func images(p: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array([p])
+	for k in range(1, fold):
+		out.append(size - p if fold == 2 else center + _spin(p - center, k))
+	return out
+
+
+## Abstand eines Ortes zu seinem nächsten Gegenstück.
+func apart(p: Vector2) -> float:
+	var d := INF
+	for q in images(p).slice(1):
+		d = minf(d, p.distance_to(q))
+	return d
+
+
+## Derselbe Platz in jedem Ausschnitt.
+func twins(c: int) -> PackedInt32Array:
+	var n := spots.size()
+	if fold == 2:
+		return PackedInt32Array([c] if c == n - 1 - c else [c, n - 1 - c])
+	var out := PackedInt32Array()
+	for k in fold:
+		out.append((c + k * n / fold) % n)
+	return out
+
+
 ## Zufällig, aber nicht zu eng verteilte Plätze auf einer Umlaufbahn. Der erste Wurf mit genug
 ## Abstand gilt, sonst der luftigste.
-func _ring(axes: Vector2, count: int, homes: bool, have: PackedVector2Array, rng: RandomNumberGenerator) -> PackedVector2Array:
+func _ring(axes: Vector2, count: int, first_ring: bool, have: PackedVector2Array, rng: RandomNumberGenerator) -> PackedVector2Array:
 	var way := PackedFloat32Array([0.0])
 	var last := Vector2(-axes.x, 0)
 	for k in range(1, 361):
@@ -82,21 +137,25 @@ func _ring(axes: Vector2, count: int, homes: bool, have: PackedVector2Array, rng
 	var enough := clampf(way[-1] / count * 0.74, 1650.0, 2300.0)
 	for attempt in 140:
 		# Auch die Heimatwelten liegen mal weiter oben, mal weiter unten.
-		var turn := rng.randf_range(-0.075, 0.075) if homes else rng.randf() / count
+		var turn := rng.randf_range(-0.075, 0.075) * 2.0 / fold if first_ring else rng.randf() / count
+		if fold == 4 and first_ring:
+			turn += 0.125   # Vier Heimatwelten liegen in den Ecken.
 		var out := PackedVector2Array()
 		var axis := PackedVector2Array()
 		var worst := INF
-		for i in count / 2:
-			var first := homes and i == 0
+		for i in count / fold:
+			var first := first_ring and i == 0
 			var f := turn + i / float(count) + (0.0 if first else rng.randf_range(-0.26, 0.26) / count)
 			var k := way.bsearch(fposmod(f, 1.0) * way[-1])
-			var far := 1.0 if first else (rng.randf_range(0.84, 1.03) if homes else rng.randf_range(0.86, 1.14))
+			var far := 1.0 if first else (rng.randf_range(0.84, 1.03) if first_ring else rng.randf_range(0.86, 1.14))
 			var p := _on(axes, k / 360.0) * far
 			for q in have + out:
-				worst = minf(worst, minf(p.distance_to(q), p.distance_to(-q)))
+				for w in fold:
+					worst = minf(worst, p.distance_to(_spin(q, w)))
 			for s: Array in suns:
 				worst = minf(worst, p.distance_to(s[0] - center) - s[1] + 700.0)
-			worst = minf(worst, p.length() * 2.0)
+			for w in range(1, fold):
+				worst = minf(worst, p.distance_to(_spin(p, w)))
 			out.append(p)
 			axis.append(axes * far)
 		if worst > bs:
@@ -122,7 +181,7 @@ func _route() -> void:
 		lanes.append(PackedInt32Array())
 	for i in n:
 		for j in range(i + 1, n):
-			if _clear(i, j):
+			if _clear(i, j) and _fair(i, j):
 				_join(i, j)
 	# Notfalls die kürzeste Brücke, damit alles von überall erreichbar ist.
 	while true:
@@ -146,9 +205,24 @@ func _route() -> void:
 					bd = spots[i].distance_to(spots[j])
 					a = i
 					b = j
-		_join(a, b)
-		if not lanes[n - 1 - a].has(n - 1 - b):
-			_join(n - 1 - a, n - 1 - b)
+		var from := twins(a)
+		var to := twins(b)
+		for k in fold:
+			if not lanes[from[k % from.size()]].has(to[k % to.size()]):
+				_join(from[k % from.size()], to[k % to.size()])
+
+
+## Bei mehr als zwei Heimatwelten sind die gedrehten Ausschnitte leicht verzerrt. Eine Route gibt
+## es nur, wenn sie in jedem frei ist, sonst hätte jemand einen Weg mehr.
+func _fair(i: int, j: int) -> bool:
+	if fold == 2:
+		return true
+	var a := twins(i)
+	var b := twins(j)
+	for k in range(1, fold):
+		if not _clear(a[k], b[k]):
+			return false
+	return true
 
 
 func _join(a: int, b: int) -> void:
@@ -176,7 +250,7 @@ func _spread() -> void:
 	for i in spots.size():
 		var r := PackedFloat32Array()
 		var c := spots[i]
-		var most := GRIP_HOME if i == 0 or i == spots.size() - 1 else GRIP
+		var most := GRIP_HOME if homes.has(i) else GRIP
 		for k in STEPS:
 			var u := Vector2.from_angle(k * TAU / STEPS)
 			var s := pow(most, -P)

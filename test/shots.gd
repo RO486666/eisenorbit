@@ -32,7 +32,8 @@ func _battle(secs: float, fleets: Array, mods: Dictionary, map := "frost", fa :=
 	var ai := AiCommander.new(v.sim, 0, 1, 1, 3)
 	v.sim.teams[0].income_factor = 1.0
 	while v.sim.time < secs and v.sim.winner < 0:
-		v.ais[0].step(BattleSim.STEP)
+		for a in v.ais:
+			a.step(BattleSim.STEP)
 		ai.step(BattleSim.STEP)
 		v.sim.step()
 		v.sim.events.clear()
@@ -65,6 +66,20 @@ func _process(_d: float) -> void:
 				App.settings.faction = int(num) % 10 if num >= 0 else 2
 				App.settings.map = Catalog.MAPS[int(num) / 10].id if num >= 0 else "krone"
 				main.show_setup()
+			"lobby":   # Zahl: Karte * 100 + Spieler * 10 + Aufstellung
+				var c := int(num) if num >= 0 else 41
+				App.settings.map = Catalog.MAPS[c / 100].id
+				App.settings.players = c / 10 % 10
+				App.settings.foe = 2
+				App.settings.level2 = 2
+				for i in range(1, App.settings.players):
+					App.settings["side%d" % i] = Menu.SHAPES[App.settings.players][c % 10][1][i]
+				main.show_setup()
+			"four":   # Zahl: Sekunden * 10 + 0 alle gegen alle, 1 zwei gegen zwei, 2 einer gegen drei. "out": einer ist raus
+				var ally: Array = Menu.SHAPES[4][int(num) % 10][1]
+				v = _battle(int(num) / 10, [BIG, BIG, BIG, BIG], RICH, "helion", [0, 2, 1, 0], {"sides": ally, "names": ["Du", "Ilyra", "Drakon", "Brandt"], "domination": int(num) % 10 == 0})
+				v.zoom = 0.1 if int(num) % 10 < 2 else 0.5
+				v.cam_pos = v.sim.size * 0.5 if int(num) % 10 < 2 else v.sim.teams[0].station.pos
 			"start":
 				v = _battle(0.5, [[1, 2, 3], [1, 2, 3]], {}, "helion", [int(num) if num >= 0 else 0, 1])
 			"lines", "upgrades", "info":

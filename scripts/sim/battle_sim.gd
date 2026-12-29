@@ -39,6 +39,12 @@ const BOW := 0.88
 ## Schaden im Verhältnis zur eigenen Stärke, ab dem ein Schiff einen Stern bekommt.
 const STARS: Array[float] = [1.3, 3.2, 6.5]
 
+## Ausgleich für den, der allein gegen mehrere steht, je Gegner zu viel.
+const EXTRA_FLEET := 0.35
+const EXTRA_ROOM := 40.0
+const EXTRA_ORE := 0.25
+const EXTRA_HULL := 0.03
+
 enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
 	NET, WARD_LOST, MODULE, LAND }
 const EV_STRIDE := 6
@@ -62,6 +68,7 @@ var layout := 0              ## Startwert, aus dem dieses Sonnensystem gewürfel
 var system: StarSystem
 var cells: Array = []        ## Planet je Platz im System, null bei den Heimatwelten
 var home := PackedInt32Array()
+var fell := -1               ## zuletzt geschlagene Mannschaft
 var zones: Array[Zone] = []
 var cheated := false         ## Hier wurde getestet, das Ergebnis zählt nicht.
 var domination := false      ## Sieg auch über gehaltene Planeten
@@ -96,7 +103,9 @@ var _grid := {}
 
 func setup(cfg: Dictionary) -> void:
 	layout = cfg.get("layout", cfg.map.field_seed)
-	map = cfg.map.rolled(layout)
+	var facs: Array = cfg.get("factions", [0, 1])
+	var ally: Array = cfg.get("sides", range(facs.size()))
+	map = cfg.map.rolled(layout, facs.size())
 	size = map.size()
 	siege_start = SIEGE_START + map.planets() * 24.0
 	domination = cfg.get("domination", false)
@@ -114,8 +123,7 @@ func setup(cfg: Dictionary) -> void:
 	rng.seed = layout
 	_build_field(map)
 	rng.seed = cfg.get("seed", map.field_seed)
-	var facs: Array = cfg.get("factions", [0, 1])
-	var ally: Array = cfg.get("sides", range(facs.size()))
+	home = _seats(ally)
 	sides = ally.max() + 1
 	tickets.resize(sides)
 	tickets.fill(TICKETS)
@@ -130,7 +138,8 @@ func setup(cfg: Dictionary) -> void:
 	for t in facs.size():
 		var ts := TeamState.new()
 		ts.side = ally[t]
-		ts.front = Vector2.RIGHT if center_of(home[t]).x < size.x * 0.5 else Vector2.LEFT
+		var in_ := system.center - center_of(home[t])
+		ts.front = (Vector2.RIGHT if in_.x > 0.0 else Vector2.LEFT) if facs.size() == 2 else in_.normalized()
 		ts.fleet = Catalog.fleet(facs[t])
 		ts.ships = ts.fleet.ships
 		ts.pool.resize(ts.ships.size())
@@ -185,21 +194,57 @@ func setup(cfg: Dictionary) -> void:
 
 ## Nach dem Auftauen: Geometrie des Systems, die nicht im Spielstand steht.
 func rebuild() -> void:
-	map = map.rolled(layout)
+	map = map.rolled(layout, teams.size())
 	var g := RandomNumberGenerator.new()
 	g.seed = layout
 	system = StarSystem.new(map, g)
 
 
+## Um wie viel die stärkste andere Seite größer ist: 0 gleich viele, 2 einer gegen drei.
+static func outnumbered(ally: Array, t: int) -> float:
+	var most := 0
+	for s: int in ally:
+		if s != ally[t]:
+			most = maxi(most, ally.count(s))
+	return maxf(0.0, most / float(ally.count(ally[t])) - 1.0)
+
+
+## Wer in der Unterzahl ist, bringt mehr Schiffe mit.
+static func reinforced(ally: Array, t: int, fleet: Array) -> PackedInt32Array:
+	var k := 1.0 + outnumbered(ally, t) * EXTRA_FLEET
+	return PackedInt32Array(fleet.map(func(n: int) -> int: return roundi(n * k)))
+
+
+## Und bekommt mehr Erz, mehr Platz und zähere Schiffe.
+static func helped(ally: Array, t: int, mods: Dictionary) -> Dictionary:
+	var x := outnumbered(ally, t)
+	if x <= 0.0:
+		return mods
+	return mods.merged({"ore": mods.get("ore", 900.0) * (1.0 + x), "supply": mods.get("supply", 0) + roundi(x * EXTRA_ROOM), "income": 1.0 + x * EXTRA_ORE,
+		"hull": 1.0 + x * EXTRA_HULL, "damage": 1.0 + x * EXTRA_HULL}, true)
+
+
+## Verteilt die Mannschaften auf die Heimatwelten: Verbündete sitzen nebeneinander.
+func _seats(ally: Array) -> PackedInt32Array:
+	var n := ally.size()
+	var row := range(n)   # reihum, der Spieler zuerst
+	row.sort_custom(func(a: int, b: int) -> bool: return a < b if ally[a] == ally[b] else ally[a] < ally[b])
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:   # gegen den Uhrzeigersinn: Zu viert sitzt der Verbündete dann unten links
+		out[row[i]] = system.homes[(n - i) % n]
+	return out
+
+
 func _build_field(m: MapDef) -> void:
 	system = StarSystem.new(m, rng)
 	var n := system.spots.size()
-	home = PackedInt32Array([0, n - 1])
-	# Planeten immer paarweise, damit beide Seiten dasselbe vorfinden.
+	home = system.homes
+	# Jeder Planet kommt in allen Ausschnitten vor, damit alle Seiten dasselbe vorfinden.
 	cells.resize(n)
 	domes.resize(n)
 	var bag := []
-	for c in range(1, n / 2):
+	for c in range(1, n / system.fold):
 		bag.append([0, 1, 0, 3, 2, 0, 3, 1, 0, 2][bag.size() % 10])
 	for i in range(bag.size() - 1, 0, -1):
 		var k := rng.randi_range(0, i)
@@ -212,15 +257,15 @@ func _build_field(m: MapDef) -> void:
 		var h: String = names[i]
 		names[i] = names[k]
 		names[k] = h
-	for c in range(1, (n + 1) / 2):
-		var mirror := n - 1 - c
-		if c == mirror:
+	for c in range(1, (n + 1) / 2 if system.fold == 2 else n / system.fold):
+		var same := system.twins(c)
+		if same.size() == 1:
 			_add_point(c, ControlPoint.Kind.TURRET, 0, names.pop_back())
 			continue
 		var kind: int = bag.pop_back()
 		var look: int = rng.randi() % ControlPoint.LOOKS[kind].size()
-		_add_point(c, kind, look, names.pop_back())
-		_add_point(mirror, kind, look, names.pop_back())
+		for o in same:
+			_add_point(o, kind, look, names.pop_back())
 	var st := center_of(home[0])
 	for off: Vector2 in [Vector2(-90, -470), Vector2(170, 430), Vector2(330, -390), Vector2(-150, 455)]:
 		_mirror_rock((st + off).clamp(Vector2(110, 110), size - Vector2(110, 110)), m.ore_amount * 0.8)
@@ -245,14 +290,14 @@ func _lay_belt() -> void:
 		var axes := system.belt * rng.randf_range(0.9, 1.1)
 		var f := rng.randf()
 		var chain: Array = []
-		var want := rng.randi_range(4, 9)
+		var want := rng.randi_range(4, 9) if system.fold == 2 else rng.randi_range(3, 6)
 		var last := Vector2.INF
 		for k in 400:
 			var p := system.center + StarSystem._on(axes, f + k / 400.0)
 			if last != Vector2.INF and p.distance_to(last) < 330.0:
 				continue
 			var r := rng.randf_range(215, 290)
-			if not _roomy(p, r, 0.8):
+			if not _roomy(p, r, 0.8) or (system.fold > 2 and system.apart(p) < 700.0):
 				break
 			chain.append([p, r])
 			last = p
@@ -261,8 +306,8 @@ func _lay_belt() -> void:
 		if chain.size() < 3:
 			continue
 		for e: Array in chain:
-			zones.append(Zone.new(Zone.Kind.BELT, e[0], e[1], zones.size()))
-			zones.append(Zone.new(Zone.Kind.BELT, size - e[0], e[1], zones.size()))
+			for q in system.images(e[0]):
+				zones.append(Zone.new(Zone.Kind.BELT, q, e[1], zones.size()))
 		return
 
 
@@ -272,9 +317,9 @@ func _lay_clouds(kind: int, left: int, r0: float, r1: float) -> void:
 		tries += 1
 		var r := rng.randf_range(r0, r1)
 		var p := Vector2(rng.randf_range(500, size.x - 500), rng.randf_range(400, size.y - 400))
-		if p.distance_to(size - p) > r * 1.7 and _roomy(p, r, 0.9, kind == Zone.Kind.NEBULA):
-			zones.append(Zone.new(kind, p, r, zones.size()))
-			zones.append(Zone.new(kind, size - p, r, zones.size()))
+		if system.apart(p) > r * 1.7 and _roomy(p, r, 0.9, kind == Zone.Kind.NEBULA):
+			for q in system.images(p):
+				zones.append(Zone.new(kind, q, r, zones.size()))
 			left -= 1
 
 
@@ -347,6 +392,11 @@ func hostile(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and teams[a].side != teams[b].side
 
 
+## Planeten, um die sich je zwei Mannschaften streiten. Zu zweit sind das alle.
+func share() -> float:
+	return points.size() * 2.0 / teams.size()
+
+
 func friendly(a: int, b: int) -> bool:
 	return b >= 0 and teams[a].side == teams[b].side
 
@@ -358,7 +408,7 @@ func against(t: int) -> Array:
 
 ## Gehört der Planet dieser Seite und ist er mit ihrer Werft verbunden?
 func holds(t: int, c: int) -> bool:
-	return c == home[t] or (cells[c] != null and cells[c].owner == t and cells[c].linked)
+	return (c == home[t] and teams[t].alive) or (cells[c] != null and cells[c].owner == t and cells[c].linked)
 
 
 func neighbours(c: int) -> PackedInt32Array:
@@ -428,24 +478,26 @@ func _link() -> void:
 			var c := open[-1]
 			open.remove_at(open.size() - 1)
 			for n in neighbours(c):
-				if not done.has(n) and cell_owner(n) == t and lane_open(t, c, n):
+				if not done.has(n) and friendly(t, cell_owner(n)) and lane_open(t, c, n):   # auch über Verbündete
 					done[n] = true
 					open.append(n)
+		var tied := 1
 		for cp in points:
 			if cp.owner == t:
 				var now := done.has(cp.cell)
+				tied += 1 if now else 0
 				if cp.linked and not now and not cp.fresh:
 					ev(Ev.CUT, cp.pos, t)
 				cp.linked = now
 				cp.fresh = false
 		var ts := teams[t]
-		ts.sectors = done.size()
+		ts.sectors = tied
 		ts.held = own
 
 
 func _free_spot(p: Vector2, d: float) -> bool:
 	for r in rocks:
-		if r.pos.distance_to(p) < d or r.pos.distance_to(size - p) < d:
+		if r.pos.distance_to(p) < d or (system.fold == 2 and r.pos.distance_to(size - p) < d):
 			return false
 	for cp in points:
 		if cp.pos.distance_to(p) < cp.r + 95.0:
@@ -456,11 +508,11 @@ func _free_spot(p: Vector2, d: float) -> bool:
 	for s: Array in system.suns:
 		if p.distance_to(s[0]) < s[1] + 230.0:
 			return false
-	return p.distance_to(size - p) > d
+	return system.apart(p) > d
 
 
 func _mirror_rock(p: Vector2, ore: float) -> void:
-	for q: Vector2 in [p, size - p]:
+	for q in system.images(p):
 		var r := OreField.new()
 		r.pos = q
 		r.ore = ore
@@ -593,7 +645,7 @@ func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
 func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var d := ts.ships[ship]
-	return winner < 0 and ts.rank >= d.rank and ts.ore >= d.cost \
+	return winner < 0 and ts.alive and ts.rank >= d.rank and ts.ore >= d.cost \
 		and ts.queue.size() < TeamState.QUEUE_MAX and supply(t) + d.supply <= ts.supply_max
 
 
@@ -769,7 +821,7 @@ func set_rally(t: int, p: Vector2) -> void:
 func can_upgrade(t: int, i: int) -> bool:
 	var ts := teams[t]
 	var c := ts.upgrade_cost(i)
-	return winner < 0 and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c
+	return winner < 0 and ts.alive and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c
 
 
 func upgrade(t: int, i: int) -> bool:
@@ -975,7 +1027,7 @@ func _economy(t: int) -> void:
 	for o in teams:
 		if o.side != ts.side:
 			ahead = maxi(ahead, o.sectors)
-	var behind := clampf((ahead - ts.sectors) / (0.6 * points.size()), 0.0, 1.0)
+	var behind := clampf((ahead - ts.sectors) / (0.6 * share()), 0.0, 1.0)
 	var gain := BASE_INCOME * (1.0 + behind) * f * STEP
 	if ts.cheats.has("erz"):
 		ts.ore = maxf(ts.ore, 99999.0)
@@ -1010,7 +1062,7 @@ func _economy(t: int) -> void:
 			ts.drone_t = 0.0
 			ts.drones += 1
 			_spawn_drone(t)
-	if ts.auto and tick % 24 == t * 12:   # nacheinander, nicht alle auf einmal
+	if ts.auto and (tick + t * 5) % 24 == 0:   # nacheinander, nicht alle auf einmal
 		for i in ts.pool.size():
 			if ts.pool[i] > 0:
 				arrive(t, i)
@@ -1365,7 +1417,7 @@ func _drain(dt: float) -> void:
 	for s in sides:
 		if tickets[s] <= 0.0:
 			continue
-		tickets[s] = maxf(0.0, tickets[s] - (most - held[s]) / float(cells.size()) * 3.0 * dt)
+		tickets[s] = maxf(0.0, tickets[s] - (most - held[s]) / float(cells.size()) * 3.0 * (1.0 + 0.35 * (sides - 2)) * dt)
 		if tickets[s] <= 0.0:
 			for ts in teams:
 				if ts.side == s and ts.alive:
@@ -1376,6 +1428,9 @@ func _drain(dt: float) -> void:
 func _fall(ts: TeamState) -> void:
 	ts.alive = false
 	var t := teams.find(ts)
+	fell = t
+	ts.queue.clear()
+	ts.pool.fill(0)
 	var left := {}
 	for o in teams:
 		if o.alive:
@@ -1550,7 +1605,7 @@ func _separate() -> void:
 			continue
 		var small := u.def.tier == 0
 		var cell := 70.0 if small else CELL
-		var k := int(u.pos.x / cell) + int(u.pos.y / cell) * 128 + (0 if small else 65536)
+		var k := int(u.pos.x / cell) + int(u.pos.y / cell) * 512 + (0 if small else 1 << 20)
 		if _grid.has(k):
 			_grid[k].append(u)
 		else:
@@ -1562,7 +1617,7 @@ func _separate() -> void:
 			var u: Unit = a[i]
 			for j in range(i + 1, n):
 				_push_pair(u, a[j])
-		for off: int in [1, 127, 128, 129]:
+		for off: int in [1, 511, 512, 513]:
 			var b: Variant = _grid.get(k + off)
 			if b != null:
 				for u: Unit in a:
@@ -2155,7 +2210,7 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 func ward(t: int) -> float:
 	# Am Anfang hält der Schild auch allein, bis zur Belagerungszeit lässt er nach.
 	var alone := lerpf(1.0, 0.25, clampf(time / siege_start, 0.0, 1.0))
-	return WARD * clampf(maxf(alone, (teams[t].sectors - 1) / (0.38 * points.size())), 0.0, 1.0)
+	return WARD * clampf(maxf(alone, (teams[t].sectors - 1) / (0.38 * share())), 0.0, 1.0)
 
 
 ## Erfahrung sammeln. Jäger lernen für ihr Trägerschiff mit.

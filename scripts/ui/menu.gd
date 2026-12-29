@@ -17,6 +17,15 @@ const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und sperrt keine Routen.",
 	"Etwa gleich starke Wirtschaft, der Gegner sperrt auch mal Routen.",
 	"Der Gegner bekommt 25 % mehr Erz und denkt schneller.",
 	"Der Gegner bekommt 55 % mehr Erz und reagiert fast sofort."]
+## Aufstellungen je Spielerzahl: [Name, Seite jeder Mannschaft]
+const SHAPES := {
+	2: [["1 gegen 1", [0, 1]]],
+	3: [["Alle gegen alle", [0, 1, 2]], ["2 gegen 1", [0, 0, 1]], ["Du gegen 2", [0, 1, 1]]],
+	4: [["Alle gegen alle", [0, 1, 2, 3]], ["2 gegen 2", [0, 0, 1, 1]], ["Du gegen 3", [0, 1, 1, 1]]],
+}
+const SIDE_NAMES := ["Mit dir", "Gegner A", "Gegner B", "Gegner C"]
+## So heißen die Admirale der KI, je Fraktion.
+const CHIEFS := [["Brandt", "Harlan", "Reyes", "Novak", "Lindner"], ["Drakon", "Morvath", "Szar", "Vargo", "Kahn"], ["Ilyra", "Senna", "Aelis", "Nuvai", "Thalis"]]
 const POINT_ICONS := [Atlas.IC_ORE, Atlas.IC_ENERGY, Atlas.IC_ATTACK, Atlas.IC_SUPPLY]
 
 ## Startwert für das Sonnensystem des nächsten Gefechts. Die Vorschau zeigt genau dieses.
@@ -27,7 +36,6 @@ var page := "start"
 var btns: Array[Control] = []
 var labels: Array = []        ## [Text, Ort] über den Auswahlzeilen
 var marks := Control.new()    ## Zeichen über den Planeten der Vorschau
-var red := Control.new()      ## Schicht für rote Schiffsbilder
 var _field: BattleSim         ## nur für die Kartenvorschau
 var _field_id := ""
 var _clock := 0.0
@@ -47,10 +55,6 @@ func _ready() -> void:
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_paint_marks)
 	add_child(marks)
-	red.set_anchors_preset(Control.PRESET_FULL_RECT)
-	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	red.draw.connect(_paint_red)
-	add_child(red)
 	get_viewport().size_changed.connect(_build)
 	Updater.changed.connect(_build)
 	_build()
@@ -82,17 +86,63 @@ func open(p: String) -> void:
 	_build()
 
 
+## Seite jeder Mannschaft nach der Auswahl, ohne Lücken durchgezählt. Der Spieler ist auf Seite 0.
+static func sides() -> Array:
+	var s := App.settings
+	var out := [0]
+	var seen := [0]
+	for i in range(1, clampi(s.players, 2, 4)):
+		var w: int = s["side%d" % i] if s.players > 2 else 1
+		if not seen.has(w):
+			seen.append(w)
+		out.append(seen.find(w))
+	if out.max() == 0:   # Ganz ohne Gegner geht es nicht.
+		out[-1] = 1
+	return out
+
+
+## Schlüssel einer Einstellung für Mitspieler i, der erste nutzt die alten Namen.
+static func _key(what: String, i: int) -> String:
+	return what if i == 1 else "%s%d" % [what, i]
+
+
 ## Gefecht nach der gespeicherten Auswahl.
 static func make_config() -> Dictionary:
 	var s := App.settings
 	var size := clampi(s.fleet, 0, FLEETS.size() - 1)
 	var f := PackedInt32Array(FLEETS[size][1])
 	var ore: float = ORES[clampi(s.ore, 0, 2)][1]
-	var foe: int = randi() % 3 if s.foe == 0 else s.foe - 1
-	return {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": [f, f.duplicate()],
-		"mods": [{"ore": ore, "supply": ROOM[size]}, {"ore": ore, "supply": ROOM[size]}], "level": clampi(s.level, 0, AiCommander.LEVELS.size() - 1),
-		"factions": [clampi(s.faction, 0, 2), foe], "domination": s.mode == 1, "profile": randi() % 3,
-		"title": "%s, %s" % [Catalog.map(s.map).title, AiCommander.LEVELS[clampi(s.level, 0, 3)].title]}
+	var ally := sides()
+	var facs := [clampi(s.faction, 0, 2)]
+	var levels := []
+	var names := ["Du"]
+	var fleets := []
+	var mods := []
+	for t in ally.size():
+		if t > 0:
+			var foe: int = s[_key("foe", t)]
+			facs.append(randi() % 3 if foe == 0 else foe - 1)
+			levels.append(clampi(s[_key("level", t)], 0, AiCommander.LEVELS.size() - 1))
+			var crew: Array = CHIEFS[facs[t]]
+			names.append(crew[(dice + t) % crew.size()])
+		fleets.append(BattleSim.reinforced(ally, t, f))
+		mods.append(BattleSim.helped(ally, t, {"ore": ore, "supply": ROOM[size]}))
+	var what := AiCommander.LEVELS[levels[0]].title as String
+	if ally.size() > 2:
+		what = shape_name(ally)
+	return {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": fleets,
+		"mods": mods, "level": levels.min(), "levels": levels, "sides": ally, "names": names,
+		"factions": facs, "domination": s.mode == 1, "profile": randi() % 3,
+		"title": "%s, %s" % [Catalog.map(s.map).title, what]}
+
+
+## Name der Aufstellung, etwa „2 gegen 2“.
+static func shape_name(ally: Array) -> String:
+	var n: int = ally.max() + 1
+	if n == ally.size() and n > 2:
+		return "Alle gegen alle"
+	var counts := range(n).map(func(x: int) -> int: return ally.count(x))
+	return " gegen ".join(counts)
 
 
 func _btn(text: String, r: Rect2, f: Callable, col := Kit.CYAN, on := false, sub := "", big := false) -> void:
@@ -174,7 +224,6 @@ func _build() -> void:
 					_build(), Kit.CYAN, App.settings[k])
 			_btn("Zurück", Rect2(x, y + 400, 160, 48), open.bind("start"), Kit.LINE)
 	root.queue_redraw()
-	red.queue_redraw()
 
 
 func _build_setup() -> void:
@@ -198,22 +247,92 @@ func _build_setup() -> void:
 	var y := f.position.y + 72
 	var emblems := Catalog.FACTIONS.map(func(d: FactionDef) -> int: return Atlas.NAMES[d.icon])
 	var names := Catalog.FACTIONS.map(func(d: FactionDef) -> String: return d.title)
-	_choice("Deine Fraktion", "faction", names, x, y - 14, w, [], emblems)
-	_choice("Gegner", "foe", ["Zufall"] + names, x, y + 134, w, [Kit.RED, Kit.RED, Kit.RED, Kit.RED], [-1] + emblems)
-	_choice("Schwierigkeit", "level", AiCommander.LEVELS.map(func(l: Dictionary) -> String: return l.title), x, y + 216, w, [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED])
-	_choice("Sieg durch", "mode", MODES, x, y + 324, w)
+	_choice("Deine Fraktion", "faction", names, x, y - 22, w, [], emblems)
+	_build_players(x, y + 126, w, names, emblems)
+	_choice("Sieg durch", "mode", MODES, x, y + 362, w)
 	var hw := (w - 20) * 0.56
-	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 432, hw)
-	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x + hw + 20, y + 432, w - hw - 20)
+	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 442, hw)
+	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x + hw + 20, y + 442, w - hw - 20)
 	_btn("Gefecht starten", Rect2(x, f.end.y - 104, w, 72), func() -> void: play.emit(make_config()), Kit.GREEN, true, "", true)
-	var id := "%s %d" % [App.settings.map, dice]
+	var id := "%s %d %s" % [App.settings.map, dice, sides()]
 	if _field_id != id:
 		if _field != null:
 			_field.dispose()
 		_field = BattleSim.new()
-		_field.setup({"map": Catalog.map(App.settings.map), "layout": dice})
+		_field.setup({"map": Catalog.map(App.settings.map), "layout": dice, "sides": sides(), "factions": _factions()})
 		_field_id = id
 	_raise_globes()
+
+
+## Fraktionen für die Vorschau, der Zufall steht noch nicht fest.
+func _factions() -> Array:
+	var out := [clampi(App.settings.faction, 0, 2)]
+	for i in range(1, sides().size()):
+		out.append(clampi(App.settings[_key("foe", i)] - 1, 0, 2))
+	return out
+
+
+## Spielerzahl, Aufstellung und je KI eine Zeile: Fraktion, Stufe und mit wem sie kämpft.
+## Ein Tipp schaltet weiter.
+func _build_players(x: float, y: float, w: float, names: Array, emblems: Array) -> void:
+	var s := App.settings
+	var n := clampi(s.players, 2, 4)
+	var pw := 168.0
+	labels.append(["Spieler", Vector2(x, y + 14)])
+	for k in 3:
+		_btn(str(k + 2), Rect2(x + k * (pw + 8) / 3.0, y + 22, (pw - 16) / 3.0, 50), func() -> void:
+			if s.players == k + 2:
+				return
+			s.players = k + 2
+			_line_up(SHAPES[s.players][0][1]), Kit.CYAN, n == k + 2)
+	var shapes: Array = SHAPES[n]
+	var x1 := x + pw + 20.0
+	var sw := (w - pw - 20.0 - (shapes.size() - 1) * 8.0) / shapes.size()
+	labels.append(["Aufstellung", Vector2(x1, y + 14)])
+	for k in shapes.size():
+		_btn(shapes[k][0], Rect2(x1 + k * (sw + 8), y + 22, sw, 50), _line_up.bind(shapes[k][1]), Kit.CYAN, sides() == shapes[k][1])
+	var look := Kit.paints(sides())
+	var cw := (w - 74.0 - 16.0) / 3.0
+	for i in range(1, n):
+		var ry := y + 80 + (i - 1) * 52
+		var col: Color = Kit.PAINT[look[i]][0]
+		labels.append(["KI %d" % i, Vector2(x + 14, ry + 30), col])
+		var foe: int = s[_key("foe", i)]
+		_btn("Zufall" if foe == 0 else names[foe - 1], Rect2(x + 74, ry, cw, 46), _next.bind(_key("foe", i), names.size() + 1), col)
+		if foe > 0:
+			(btns[-1] as UiButton).icon_idx = emblems[foe - 1]
+		var lv: int = clampi(s[_key("level", i)], 0, AiCommander.LEVELS.size() - 1)
+		_btn(AiCommander.LEVELS[lv].title, Rect2(x + 82 + cw, ry, cw, 46), _next.bind(_key("level", i), AiCommander.LEVELS.size()), [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED][lv])
+		if n > 2:
+			var side: int = s["side%d" % i]
+			_btn(SIDE_NAMES[side], Rect2(x + 90 + cw * 2, ry, cw, 46), _swap.bind(i, n), Kit.GREEN if side == 0 else Kit.LINE)
+		else:
+			_btn("Gegner", Rect2(x + 90 + cw * 2, ry, cw, 46), Callable(), Kit.LINE)
+			(btns[-1] as UiButton).disabled = true
+
+
+func _next(key: String, count: int) -> void:
+	App.settings[key] = (int(App.settings[key]) + 1) % count
+	App.save_settings()
+	_build()
+
+
+func _line_up(ally: Array) -> void:
+	for i in range(1, ally.size()):
+		App.settings["side%d" % i] = ally[i]
+	App.save_settings()
+	_build()
+
+
+## Nächste Seite für KI i. Mindestens einer muss Gegner bleiben.
+func _swap(i: int, n: int) -> void:
+	var key := "side%d" % i
+	for k in n:
+		App.settings[key] = (int(App.settings[key]) + 1) % n
+		if range(1, n).any(func(o: int) -> bool: return App.settings["side%d" % o] > 0):
+			break
+	App.save_settings()
+	_build()
 
 
 func _paint() -> void:
@@ -246,22 +365,30 @@ func _paint_setup(s: Vector2) -> void:
 	Kit.text(root, "GEFECHT", Vector2(f.position.x + 152, f.position.y + 47), 32, Kit.TEXT, 0, Kit.TITLE)
 	_paint_map(r)
 	Kit.text(root, m.title, Vector2(r.position.x, r.end.y + 30), 22, Kit.TEXT, 0, Kit.BOLD)
-	var rec := App.record(m.id, App.settings.level)
-	var t := "Größe: %s, %d Welten" % [m.size_name, _field.system.spots.size()]
+	var rec := App.record(record_key(m.id, sides().size()), App.settings.level)
+	var t := "%d Welten" % _field.system.spots.size()
 	if rec.best > 0.0:
 		t = "Bestzeit " + Kit.clock(rec.best)
 	Kit.text(root, t, Vector2(r.end.x, r.end.y + 30), 17, Kit.GOLD if rec.best > 0.0 else Kit.DIM, 2)
 	Kit.text(root, m.about, Vector2(r.position.x, r.end.y + 58), 16, Kit.DIM, 0, Kit.FONT, r.size.x)
 	for l: Array in labels:
-		Kit.text(root, l[0], l[1], 17, Kit.DIM)
+		if l.size() > 2:   # Farbe des Mitspielers davor
+			root.draw_rect(Rect2(l[1].x - 14, l[1].y - 21, 6, 30), l[2])
+			Kit.text(root, l[0], l[1], 18, l[2].lightened(0.4), 0, Kit.BOLD)
+		else:
+			Kit.text(root, l[0], l[1], 17, Kit.DIM)
 	var x := r.end.x + 36
 	var y := f.position.y + 72
 	var fd := Catalog.FACTIONS[clampi(App.settings.faction, 0, 2)]
-	Kit.text(root, fd.about, Vector2(x, y + 80), 15, Kit.TEXT, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, fd.traits, Vector2(x, y + 101), 15, Kit.GREEN, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, "Eigenes Schiff: %s. %s" % [fd.special.title, fd.special.hint], Vector2(x, y + 122), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, LEVEL_TEXT[App.settings.level], Vector2(x, y + 310), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
-	Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(x, y + 418), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, fd.about, Vector2(x, y + 71), 15, Kit.TEXT, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, fd.traits, Vector2(x, y + 91), 15, Kit.GREEN, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, "Eigenes Schiff: %s. %s" % [fd.special.title, fd.special.hint], Vector2(x, y + 111), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+	var ally := sides()
+	if ally.size() == 2:
+		Kit.text(root, LEVEL_TEXT[App.settings.level], Vector2(x, y + 276), 15, Kit.DIM, 0, Kit.FONT, f.end.x - x)
+	elif BattleSim.outnumbered(ally, 0) > 0.0 and ally.size() < 4:
+		Kit.text(root, "Allein gegen mehrere: Du bekommst mehr Erz und eine größere Flotte.", Vector2(x, y + 328), 15, Kit.GREEN, 0, Kit.FONT, f.end.x - x)
+	Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(f.end.x, y + 376), 15, Kit.DIM, 2)
 
 
 ## Lage der Vorschau: [Ursprung, Maßstab]
@@ -277,7 +404,10 @@ func _paint_map(r: Rect2) -> void:
 	var k: float = fit[1]
 	for z in _field.zones:
 		root.draw_circle(o + z.pos * k, z.r * k, Color(0.5, 0.36, 0.85, 0.24) if z.kind == Zone.Kind.NEBULA else Color(0.6, 0.6, 0.65, 0.13))
-	SectorLayer.paint(root, _field, k, o, false)
+	var cols: Array[Color] = []
+	for i in Kit.paints(sides()):
+		cols.append(Kit.PAINT[i][0])
+	SectorLayer.paint(root, _field, k, o, false, cols)
 	for a in _field.rocks:
 		root.draw_circle(o + a.pos * k, 1.6 * a.size + 0.8, Color(Kit.ORE, 0.75))
 
@@ -299,8 +429,7 @@ func _raise_globes() -> void:
 			look = cp.look
 			r = cp.r * k * 1.35
 		else:
-			var side := 0 if c == 0 else 1
-			look = Catalog.FACTIONS[clampi(App.settings.faction if side == 0 else App.settings.foe - 1, 0, 2)].home_look
+			look = _field.teams[_field.cell_owner(c)].fleet.faction.home_look
 			r = 430.0 * k
 		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
 	for g in _globes:
@@ -315,16 +444,13 @@ func _paint_marks() -> void:
 		var p: Vector2 = fit[0] + cp.pos * float(fit[1]) + Vector2(0, cp.r * float(fit[1]) * 1.35 + 9.0)
 		marks.draw_circle(p, 9.5, Color(0.01, 0.05, 0.09, 0.85))
 		Kit.icon(marks, POINT_ICONS[cp.kind], p, 14)
-	_station(marks, 0)
-
-
-func _station(on: Control, t: int) -> void:
-	var fit := _map_fit(_map_rect())
-	var d: ShipDef = Catalog.fleet(App.settings.faction if t == 0 else maxi(0, App.settings.foe - 1)).station
+	var look := Kit.paints(sides())
 	var w := clampf(560.0 * float(fit[1]), 28, 62)
-	Portraits.draw(on, d.sprite, fit[0] + _field.teams[t].station.pos * float(fit[1]), w, w, Color.WHITE, t * SpriteBatch.SKIN)
+	for t in _field.teams.size():
+		var st := _field.teams[t].station
+		Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[t] * SpriteBatch.SKIN)
 
 
-func _paint_red() -> void:
-	if page == "setup" and _field != null:
-		_station(red, 1)
+## Bestzeiten gelten je Karte und Spielerzahl.
+static func record_key(map: String, players: int) -> String:
+	return map if players == 2 else "%s*%d" % [map, players]

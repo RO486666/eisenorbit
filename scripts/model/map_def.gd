@@ -25,6 +25,8 @@ extends Resource
 @export var nebulas := 1
 @export var belts := 1
 @export var tint := Color.WHITE
+## Heimatwelten. Mehr als zwei entstehen erst in rolled().
+@export var homes := 2
 
 func size() -> Vector2:
 	return extent
@@ -37,15 +39,38 @@ func planets() -> int:
 
 ## Planeten (samt Heimatwelt), die für einen Rang 1..5 nötig sind.
 func need(rank: int) -> int:
-	return roundi(1.0 + [0.0, 0.13, 0.25, 0.36, 0.47][clampi(rank, 1, 5) - 1] * planets())
+	return roundi(1.0 + [0.0, 0.13, 0.25, 0.36, 0.47][clampi(rank, 1, 5) - 1] * share())
+
+## Planeten, um die sich je zwei Mannschaften streiten.
+func share() -> float:
+	return planets() * 2.0 / homes
 
 
 const WILD_RINGS: Array = [[2, 6], [4, 6], [4, 8], [6, 8], [2, 4, 8], [2, 6, 10], [4, 8, 10]]
 
-## Das System für diesen Startwert. Feste Karten bleiben, wie sie sind.
-func rolled(layout: int) -> MapDef:
-	if not wild:
-		return self
+## Das System für diesen Startwert. Feste Karten bleiben für zwei Mannschaften, wie sie sind.
+func rolled(layout: int, players := 2) -> MapDef:
+	var m := _wild(layout) if wild else self
+	return m if players <= 2 else m._widened(players)
+
+
+## Dieselbe Sonne, aber Platz für drei oder mehr Heimatwelten.
+func _widened(players: int) -> MapDef:
+	var m: MapDef = duplicate()
+	m.homes = players
+	var each := clampi(roundi(planets() / 2.0), 4, 6)   # Welten je Mannschaft
+	var split: Array = {4: [1, 3], 5: [2, 3], 6: [[1, 2, 3], [2, 4]][field_seed % 2]}[each]
+	m.rings = PackedInt32Array(split.map(func(n: int) -> int: return n * players))
+	var area := each * players * 7.2e6
+	var shape := clampf(extent.x / extent.y, 1.25, 1.5)
+	m.extent = Vector2(roundf(sqrt(area * shape) / 100.0) * 100.0, roundf(sqrt(area / shape) / 100.0) * 100.0)
+	m.ore_fields = roundi(ore_fields / float(planets()) * each)   # je Mannschaft
+	m.nebulas = maxi(1, roundi(nebulas * 2.0 / players))
+	m.belts = maxi(1, roundi(belts * 2.0 / players))
+	return m
+
+
+func _wild(layout: int) -> MapDef:
 	var g := RandomNumberGenerator.new()
 	g.seed = layout * 7919 + 13
 	var m: MapDef = duplicate()

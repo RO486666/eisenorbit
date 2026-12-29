@@ -43,6 +43,7 @@ var sim: BattleSim
 var team := 1
 var side := 1
 var prey := 0                 ## Mannschaft, gegen die es gerade geht
+var prey_t := 150.0           ## so lange noch, dann wird neu überlegt
 var p: Profile
 var level := 1
 var state := State.GATHER
@@ -81,7 +82,7 @@ func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_valu
 	first_power = _power(sim.warships(t))
 	for i in sim.teams[t].pool.size():
 		first_power += sim.teams[t].pool[i] * sim.teams[t].ships[i].cost
-	squads = clampi(sim.cells.size() / 6, 1, 3)
+	squads = clampi(int(sim.cells.size() * 2.0 / sim.teams.size()) / 6, 1, 3)
 
 
 func step(dt: float) -> void:
@@ -97,14 +98,31 @@ func step(dt: float) -> void:
 		raid_t[i] -= gap
 	if not sim.teams[team].alive:
 		return
-	if not sim.teams[prey].alive:
-		prey = sim.teams.find(sim.rival(team, sim.teams[team].station.pos))
+	prey_t -= gap
+	if not sim.teams[prey].alive or (prey_t <= 0.0 and state != State.ATTACK):
+		_choose()
 	_look()
 	_spend()
 	_raid()
 	_command()
 	_tricks()
 	_deploy()
+
+
+## Gegen wen es als Nächstes geht: gern nah und gern schwach. Wechselt nicht bei jeder Kleinigkeit.
+func _choose() -> void:
+	prey_t = rng.randf_range(100.0, 170.0)
+	var bs := INF
+	var old := prey
+	for t in sim.teams.size():
+		var ts := sim.teams[t]
+		if ts.side == side or not ts.alive:
+			continue
+		var s := ts.station.pos.distance_to(sim.teams[team].station.pos) / sim.size.length()
+		s += 0.35 * ts.sectors / sim.share() + rng.randf() * 0.15 - (0.12 if t == old else 0.0)
+		if s < bs:
+			bs = s
+			prey = t
 
 
 func _main() -> Array[Unit]:
@@ -172,7 +190,7 @@ func _look() -> void:
 	for u: Unit in sim.against(team):
 		if u.seen_by(side) and u.def.role == ShipDef.Role.WARSHIP:
 			var s := u.strength()
-			now += s
+			now += s if u.team == prey else s * 0.25   # Die anderen haben auch noch andere Sorgen.
 			foe_mix[u.def.tier] += s * 0.02
 	for i in 3:
 		foe_mix[i] = maxf(1.0, foe_mix[i] * 0.97)
@@ -294,7 +312,7 @@ func _plan(ts: TeamState) -> void:
 		if best >= 0 and (army > 500.0 + minutes * 260.0 or (danger and state != State.DEFEND and not _weak())):
 			want_up = best
 			return
-	var want := minf(4.0 + sim.points.size() * 0.75, (minutes - 1.0) * (0.5 + p.greed * 1.1) * (0.4 if level == 0 else 1.0))
+	var want := minf(4.0 + sim.share() * 0.75, (minutes - 1.0) * (0.5 + p.greed * 1.1) * (0.4 if level == 0 else 1.0))
 	if _tower_count() < want and army > 400.0 + minutes * 130.0 and rng.randf() < 0.5:
 		var x := rng.randf()
 		var digs := 1.0 + mini(ts.sectors - 1, 6) * 0.9
@@ -485,6 +503,13 @@ func _command() -> void:
 		if tp < 80.0 and _snare() != Vector2.INF:   # erst die Blockade sprengen
 			threat = _snare()
 			tp = maxf(100.0, _power(_foes_near(threat, 900.0)))
+		if tp < 80.0:   # Bei mir ist Ruhe: Braucht ein Verbündeter Hilfe?
+			for o in sim.teams:
+				if o.side == side and o != ts and o.alive and o.station.pos.distance_to(c) < 7000.0:
+					var near := _power(_foes_near(o.station.pos, 1300.0))
+					if near > maxf(tp, 300.0) and near < own * 1.6:
+						tp = near
+						threat = o.station.pos
 	if tp > 80.0 and (state != State.ATTACK or (not at_home.is_empty() and tp > 900.0)):
 		if own > tp * 0.55 or not at_home.is_empty():
 			if state != State.DEFEND or order_t <= 0.0:
@@ -648,7 +673,7 @@ func _pick_objective(c: Vector2) -> void:
 	var ts := sim.teams[team]
 	var st := sim.teams[prey].station
 	var own := _power(_main())
-	var share := ts.sectors / float(sim.cells.size())
+	var share := ts.sectors / (sim.cells.size() * 2.0 / sim.teams.size())
 	objective = st.pos
 	if own > known_foe * (1.75 - p.aggression * 0.4) + 600.0 and (share > 0.42 or sim.time > sim.siege_start):
 		return

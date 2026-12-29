@@ -16,7 +16,7 @@ static func ellipse(axes: Vector2) -> PackedVector2Array:
 	return out
 
 
-static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bool) -> void:
+static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bool, cols: Array[Color] = Kit.TEAM) -> void:
 	var sys := sim.system
 	var shapes := sys.shapes
 	on.draw_set_transform(o, 0.0, Vector2(k, k))
@@ -30,7 +30,7 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 		var own := sim.cell_owner(c)
 		if own < 0:
 			continue
-		var col: Color = Kit.TEAM[own]
+		var col: Color = cols[own]
 		var linked := sim.holds(own, c)
 		on.draw_colored_polygon(shapes[c], Color(col, (0.085 if full else 0.20) if linked else 0.03))
 		var rim := shapes[c].duplicate()
@@ -49,7 +49,7 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 				continue
 			var own := sim.cell_owner(a)
 			var ours := own >= 0 and own == sim.cell_owner(b)
-			var col := Color(Kit.TEAM[own], 0.42) if ours else Color(0.6, 0.8, 1.0, 0.17)
+			var col := Color(cols[own], 0.42) if ours else Color(0.6, 0.8, 1.0, 0.17)
 			var p := sys.spots[a]
 			var q := sys.spots[b]
 			var u := (q - p).normalized()

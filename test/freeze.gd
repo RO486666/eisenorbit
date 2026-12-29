@@ -11,13 +11,21 @@ func ok(what: String, yes: bool) -> void:
 
 
 func _ready() -> void:
-	for m in [0, 3, 7, 8]:
+	for m in [0, 3, 7, 8, 1]:
 		var cfg := {"map": Catalog.MAPS[m], "layout": 77 + m, "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
 			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
+		if m == 1:   # vier Mannschaften in zwei Bündnissen
+			cfg.sides = [0, 0, 1, 1]
+			cfg.factions = [0, 1, 2, 0]
+			cfg.names = ["Du", "A", "B", "C"]
+			cfg.fleets = cfg.fleets + cfg.fleets
+			cfg.mods = cfg.mods + cfg.mods
 		seed(m + 3)   # die Gegner würfeln, der Test soll immer gleich laufen
 		var sim := BattleSim.new()
 		sim.setup(cfg)
 		var ais := [AiCommander.new(sim, 0, 0, 2, 1), AiCommander.new(sim, 1, 1, 2, 2)]
+		for t in range(2, sim.teams.size()):
+			ais.append(AiCommander.new(sim, t, t, 2, t + 1))
 		while sim.time < 200.0 and sim.winner < 0:
 			for a in ais:
 				a.step(BattleSim.STEP)

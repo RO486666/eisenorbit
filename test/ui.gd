@@ -72,6 +72,68 @@ func mid(c: Control) -> Vector2:
 func screen(v: BattleView, w: Vector2) -> Vector2:
 	return (w - v.cam_pos) * v.zoom + get_viewport().get_visible_rect().size * 0.5
 
+## Mehrere Mannschaften: Auswahl, Rangliste, Ausscheiden, Einfrieren
+func _teams() -> void:
+	print("Mannschaften")
+	await tap(btn(main.screen, "Gefecht gegen KI"))
+	await tap(btn(main.screen, "3"))
+	ok("Drei Spieler, alle gegen alle", Menu.sides() == [0, 1, 2] and (main.screen as Menu)._field.home.size() == 3)
+	await tap(btn(main.screen, "2 gegen 1"))
+	ok("2 gegen 1", Menu.sides() == [0, 0, 1])
+	await tap(btn(main.screen, "4"))
+	await tap(btn(main.screen, "Du gegen 3"))
+	var c := Menu.make_config()
+	ok("Einer gegen drei: mehr Schiffe und Erz für dich", c.sides == [0, 1, 1, 1] and c.fleets[0][2] > c.fleets[1][2] and c.mods[0].ore > c.mods[1].ore and c.title.contains("1 gegen 3"))
+	await tap(btn(main.screen, "Gegner A"))
+	ok("Team einer KI umgestellt", Menu.sides() == [0, 1, 2, 2])
+	await tap(btn(main.screen, "2 gegen 2"))
+	await tap(btn(main.screen, "Normal", 2))   # Stufe der dritten KI
+	c = Menu.make_config()
+	ok("2 gegen 2, eigene Stufe je KI", c.sides == [0, 0, 1, 1] and c.levels == [1, 1, 2] and c.names.size() == 4)
+	var rects := []
+	var clean := true
+	for b in (main.screen as Menu).btns:
+		if b.is_queued_for_deletion():
+			continue
+		var r := b.get_global_rect()
+		clean = clean and get_viewport().get_visible_rect().encloses(r) and not rects.any(func(o: Rect2) -> bool: return o.intersects(r))
+		rects.append(r)
+	ok("Knöpfe überdecken sich nicht", clean)
+	await tap(btn(main.screen, "Gefecht starten"))
+	await wait(4.5)
+	var v := main.battle
+	var sim := v.sim
+	ok("Vier Mannschaften, drei KIs", sim.teams.size() == 4 and v.ais.size() == 3 and v.ais[2].level == 2)
+	ok("Verbündete sehen füreinander", sim.lit(0, sim.teams[1].station.pos) and not sim.lit(0, sim.teams[2].station.pos + sim.teams[2].front * 900.0))
+	ok("Rangliste da und frei", v.hud.board.visible and [v.hud.mini, v.hud.pause_btn, v.hud.cheat_btn, v.hud.whole_btn, v.hud.missions[0], v.hud.missions[3]].all(func(o: Control) -> bool: return not o.get_global_rect().intersects(v.hud.board.get_global_rect())))
+	await tap(v.hud.board.global_position + Vector2(40, 3 + 3.5 * Hud.BOARD_ROW))
+	await wait(1.2)
+	ok("Tipp auf einen Namen zeigt seine Werft", v.cam_pos.distance_to(sim.teams[3].station.pos) < 900.0)
+	v.freeze(true)
+	main.show_menu()
+	await wait(0.3)
+	await tap(btn(main.screen, "Gefecht fortsetzen"))
+	await wait(0.6)
+	v = main.battle
+	sim = v.sim
+	v.hud._resume()
+	ok("Eingefroren und zurück", sim.teams.size() == 4 and v.ais.size() == 3 and v.title(1) == c.names[1] or v.title(1).length() > 2)
+	sim.destroy(sim.teams[2].station, 0)
+	await wait(0.4)
+	ok("Einer ist raus, es geht weiter", sim.winner < 0 and not sim.teams[2].alive and v.running and v.hud.msg.contains("geschlagen") and sim.warships(2).is_empty())
+	sim.destroy(sim.teams[0].station, 3)
+	await wait(0.4)
+	ok("Eigene Werft weg: Verbündeter kämpft weiter", sim.winner < 0 and v.hud.pause_box != null and not v.running)
+	await tap(btn(v.hud.pause_box, "Zuschauen"))
+	await wait(0.4)
+	ok("Zuschauen", v.running and v.hud.pause_box == null)
+	await tap(mid(v.hud.cards[1]))
+	ok("Ohne Werft wird nichts gebaut", sim.teams[0].queue.is_empty())
+	sim.destroy(sim.teams[3].station, 1)
+	await wait(6.0)
+	ok("Gemeinsam gewonnen", v.over and sim.winner == 0 and App.total("wins") == 1)
+
+
 ## Testmenü, in einem frischen Gefecht
 func _cheats() -> void:
 	print("Cheats")
@@ -195,11 +257,16 @@ func _run() -> void:
 		main.start_battle(Menu.make_config())
 		await _cheats()
 		return
+	if OS.get_cmdline_user_args().has("teams"):
+		await _teams()
+		return
 	print("Menü")
 	await tap(btn(main.screen, "Gefecht gegen KI"))
-	await tap(btn(main.screen, "Leicht"))
+	for k in ["Normal", "Schwer", "Extrem"]:   # schaltet reihum
+		await tap(btn(main.screen, k))
 	await tap(btn(main.screen, "Vael"))
-	await tap(btn(main.screen, "Dominat", 1))
+	await tap(btn(main.screen, "Zufall"))
+	await tap(btn(main.screen, "Union", 1))
 	await tap(btn(main.screen, "Vorherrschaft"))
 	ok("Fraktionen und Siegart gewählt", Menu.make_config().factions == [2, 1] and Menu.make_config().domination)
 	await tap(btn(main.screen, "Zerstörung"))

@@ -40,7 +40,7 @@ func _draw() -> void:
 		if not st.alive:
 			continue
 		var good := ts.side == 0
-		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else Color("ff7a2a"), 13)
+		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else (Color("ff7a2a") if sim.teams.size() == 2 else Kit.TEAM[t]), 13)
 		_arc(st.pos, 282, st.shield / st.shield_max, Color("7fe3ff") if good else Color("ffc09a"), 6)
 		var g := maxf(1.0, n * 0.8)
 		draw_set_transform(st.pos + Vector2(0, -278), 0.0, Vector2(g, g))
@@ -118,7 +118,14 @@ func _draw() -> void:
 func _badge(sim: BattleSim, t: int) -> void:
 	var good := sim.teams[t].side == 0
 	var p := PackedVector2Array([Vector2(-32, -34), Vector2(32, -34), Vector2(32, 10), Vector2(0, 36), Vector2(-32, 10)])
-	draw_colored_polygon(p, Color("12803f") if good else Color("b3470f"))
+	var many := sim.teams.size() > 2
+	draw_colored_polygon(p, Kit.TEAM[t].darkened(0.45) if many else (Color("12803f") if good else Color("b3470f")))
+	if many:   # Wem gehört die Werft?
+		var name := view.title(t)
+		var w := Kit.text_w(name, 30, Kit.BOLD) + 24.0
+		draw_rect(Rect2(-w * 0.5, -84, w, 40), Color(0.01, 0.04, 0.08, 0.72))
+		draw_rect(Rect2(-w * 0.5, -46, w, 3), Kit.TEAM[t])
+		Kit.text(self, name, Vector2(0, -54), 30, Kit.TEAM[t].lightened(0.5), 1, Kit.BOLD)
 	p.append(p[0])
 	draw_polyline(p, Color(1, 1, 1, 0.5), 3, true)
 	Kit.text(self, str(sim.teams[t].levels[Catalog.Up.YARD]), Vector2(0, 13), 40, Color.WHITE, 1, Kit.BOLD)

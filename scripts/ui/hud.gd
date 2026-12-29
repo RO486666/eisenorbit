@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Baukarten unten, Befehle unten rechts, Auswahl-Kürzel am linken Rand.
 
 const CARD_H := 92.0
+const BOARD_ROW := 28.0
 const SPEEDS := [1.0, 2.0, 0.5]
 ## Knöpfe für Daueraufträge, in der Reihenfolge von Mission.Kind.
 const MISSIONS: Array[String] = ["Blockade", "Sperrkreis", "Begleiten", "Patrouille"]
@@ -32,6 +33,7 @@ var squad_new: UiButton           ## macht aus der Auswahl einen Verband
 var res := Control.new()
 var note := Control.new()
 var mini := Control.new()
+var board := Control.new()      ## Rangliste, wenn mehr als zwei Mannschaften spielen
 var mini_map := Control.new()   ## Sonnensystem darunter, ändert sich nur beim Erobern
 var up_btn: UiButton
 var up_panel := Control.new()
@@ -95,7 +97,8 @@ const TIPS := [
 	"Zweimal auf freie Fläche tippen holt den Ort heran. Der Knopf mit dem Rahmen oben zeigt das ganze System.",
 	"Greif von hinten an: Treffer ins Heck richten 40 % mehr Schaden an und legen oft den Antrieb lahm.",
 	"Schiffe mit goldenen Sternen treffen besser und halten mehr aus. Bring sie zum Reparieren zurück.",
-	"Zerstöre die rote Werft, um zu gewinnen.",
+	"Zu dritt oder viert steht rechts oben, wer wie viele Planeten hält. Tippe auf einen Namen, und du siehst seine Werft.",
+	"Zerstöre alle feindlichen Werften, um zu gewinnen.",
 ]
 
 
@@ -234,6 +237,10 @@ func _ready() -> void:
 	mini_map.draw.connect(_draw_mini_map)
 	mini.add_child(mini_map)
 	root.add_child(mini)
+	board.visible = view.sim.teams.size() > 2
+	board.draw.connect(_draw_board)
+	board.gui_input.connect(_board_input)
+	root.add_child(board)
 	res.draw.connect(_draw_res)
 	note.draw.connect(_draw_note)
 	info.draw.connect(_draw_info)
@@ -273,6 +280,7 @@ func _layout() -> void:
 	for i in 4:
 		_place(missions[i], Rect2(r - 80, my + i * mh, 80, mh - 6))
 	_place(mini, Rect2(r - 204, _m.y, 204, 112))
+	_place(board, Rect2(r - 204, _m.y + 118, 118, view.sim.teams.size() * BOARD_ROW + 6))
 	_place(pause_btn, Rect2(r - 204 - 58, _m.y, 52, 52))
 	_place(speed_btn, Rect2(r - 204 - 58, _m.y + 58, 52, 52))
 	_place(whole_btn, Rect2(r - 204 - 58, _m.y + 116, 52, 52))
@@ -320,7 +328,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, cheat_btn, cheats, drop_sel, form_btn, box_btn, rally_btn] + missions + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, board, cheat_btn, cheats, drop_sel, form_btn, box_btn, rally_btn] + missions + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new] + modules.shown_controls()
 	if up_panel.visible:
 		list.append(up_panel)
 	if form_box.visible:
@@ -359,7 +367,7 @@ func _process(dt: float) -> void:
 
 
 func refresh() -> void:
-	for c: Control in [res, rank_box, note, mini, up_btn] + (cards if cards[0].visible else tower_cards) + chips:
+	for c: Control in [res, rank_box, note, mini, board, up_btn] + (cards if cards[0].visible else tower_cards) + chips:
 		c.queue_redraw()
 	_arrange_gates()
 	_arrange_squads()
@@ -999,13 +1007,16 @@ func _draw_res() -> void:
 	var full := used >= ts.supply_max - 2
 	Kit.text(res, "%d/%d" % [used, ts.supply_max], Vector2(244, 31), 21, Kit.GOLD if full else Kit.TEXT, 0, Kit.BOLD)
 	if view.sim.domination:   # Punkte der Vorherrschaft: wer leer ist, verliert
-		var half := res.size.x * 0.5
-		for t in 2:
-			var f := view.sim.tickets[t] / BattleSim.TICKETS
-			var x := 0.0 if t == 0 else half + 4
-			res.draw_rect(Rect2(x, 51, half - 4, 13), Color(0, 0.02, 0.05, 0.8))
-			res.draw_rect(Rect2(x + (half - 4) * (1.0 - f) if t == 0 else x, 51, (half - 4) * f, 13), Color(Kit.TEAM[t], 0.75))
-			Kit.text(res, str(ceili(view.sim.tickets[t])), Vector2(half - 10 if t == 0 else half + 10, 62), 12, Color.WHITE, 2 if t == 0 else 0, Kit.BOLD)
+		var n := view.sim.sides
+		var w := (res.size.x + 8.0) / n - 8.0
+		for s in n:
+			var f := view.sim.tickets[s] / BattleSim.TICKETS
+			var x := s * (w + 8.0)
+			var right := s == 0 and n == 2   # Zu zweit treffen sich die Balken in der Mitte.
+			var col := Kit.TEAM[view.sim.teams.find_custom(func(o: TeamState) -> bool: return o.side == s)]
+			res.draw_rect(Rect2(x, 51, w, 13), Color(0, 0.02, 0.05, 0.8))
+			res.draw_rect(Rect2(x + w * (1.0 - f) if right else x, 51, w * f, 13), Color(col, 0.75))
+			Kit.text(res, str(ceili(view.sim.tickets[s])), Vector2(x + w - 6 if right else x + 6, 62), 12, Color.WHITE, 2 if right else 0, Kit.BOLD)
 
 
 func _draw_note() -> void:
@@ -1223,6 +1234,50 @@ func _paint_squad_new(b: UiButton, r: Rect2, down: bool) -> void:
 	b.draw_rect(Rect2(c.x - 11, c.y - 2.5, 22, 5), Kit.TEXT)
 	b.draw_rect(Rect2(c.x - 2.5, c.y - 11, 5, 22), Kit.TEXT)
 	Kit.text(b, "Verband", Vector2(r.size.x * 0.5, r.size.y - 9), 13, Kit.TEXT, 1, Kit.BOLD)
+
+
+## Rangliste: Farbe, Name und Planeten jeder Mannschaft. Ein Tipp zeigt ihre Werft.
+func _draw_board() -> void:
+	var sim := view.sim
+	Kit.panel(board, Rect2(Vector2.ZERO, board.size), Color(0.01, 0.04, 0.08, 0.80), Color(Kit.LINE, 0.7), 8)
+	for t in sim.teams.size():
+		var ts := sim.teams[t]
+		var y := 3.0 + t * BOARD_ROW
+		var col := Kit.TEAM[t]
+		var a := 1.0 if ts.alive else 0.35
+		board.draw_rect(Rect2(6, y + 5, 5, BOARD_ROW - 10), Color(col, a))
+		if ts.side == 0 and t > 0:   # Verbündete
+			board.draw_arc(Vector2(105, y + 14), 8.5, 0, TAU, 20, Color(Kit.GREEN, 0.7 * a), 1.5, true)
+		Kit.text(board, view.title(t), Vector2(17, y + 20), 15, Color(col.lightened(0.45), a), 0, Kit.BOLD, 76)
+		if ts.alive:
+			Kit.text(board, str(ts.held), Vector2(105, y + 19), 15, Kit.TEXT, 1, Kit.BOLD)
+		else:
+			board.draw_line(Vector2(15, y + 15), Vector2(112, y + 15), Color(col, 0.6), 1.5)
+
+
+func _board_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		var t := clampi(int((e.position.y - 3.0) / BOARD_ROW), 0, view.sim.teams.size() - 1)
+		view.glide(view.sim.teams[t].station.pos, maxf(view.zoom, 0.45))
+
+
+## Jemand ist ausgeschieden, das Gefecht läuft weiter.
+func knocked_out(t: int) -> void:
+	board.queue_redraw()
+	if t != 0:
+		var mate := view.sim.teams[t].side == 0
+		toast("%s ist geschlagen%s" % [view.title(t), "" if mate else "! Seine Planeten sind frei"], Kit.RED if mate else Kit.GOLD, 5.0)
+		Sfx.play("lose" if mate else "win", 0.7)
+		return
+	view.select([] as Array[Unit])
+	view.running = false
+	pause_box = Dialog.make("DEINE WERFT IST GEFALLEN", "Dein Verbündeter kämpft weiter. Gewinnt er, hast du auch gewonnen.", [
+		["Zuschauen", Kit.CYAN, _resume],
+		["Aufgeben", Kit.GOLD, func() -> void:
+			_resume()
+			view.give_up()],
+	], [], Kit.RED)
+	add_child(pause_box)
 
 
 func _draw_mini_map() -> void:

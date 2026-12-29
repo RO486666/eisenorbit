@@ -4,6 +4,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 
 ## Spielaufbau
 
+- **Zwei bis vier Mannschaften:** 1 gegen 1, 2 gegen 2, alle gegen alle oder einer gegen drei. Fraktion, Stufe und Team jeder KI sind frei wählbar. Verbündete sehen füreinander, ihre Planeten leiten Nachschub weiter. Wer allein gegen mehrere steht, bekommt mehr Schiffe und Erz (`BattleSim.helped`).
 - **Gefecht gegen die KI:** Echtzeit. Drohnen und Bergwerke fördern Erz, die Werft baut Schiffe und Anlagen.
 - **Sonnensysteme:** Jede Karte ist ein weites System mit 8 bis 24 Planeten auf Umlaufbahnen um eine gelbe, rote oder blaue Sonne, ein Sonnenpaar oder ein schwarzes Loch. Lage und Art der Planeten, Asteroidengürtel und Nebel werden für jedes Gefecht neu gewürfelt, beide Seiten finden immer dasselbe vor. Bei „Unbekannt“ sind auch Sonne, Größe und Zahl der Welten zufällig. Wer Schiffe im Ring eines Planeten hält, erobert ihn und das Gebiet ringsum. Hyperraumrouten verbinden die Planeten. Nur was mit der eigenen Werft verbunden ist, zählt, Abgeschnittenes bringt nichts.
 - **Werftschild:** Verbundene Planeten halten bis zu 70 % des Schadens von der Werft ab. Erst das System erobern, dann die Werft angreifen.
@@ -22,7 +23,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 
 ## Updates
 
-- **Handy:** Das installierte Spiel sucht beim Start nach einer neuen Version, lädt nur das Spielpaket (rund 7 MB), prüft die Signatur und zeigt „Update ist da“. Ohne Internet startet es normal. Startet ein Update zweimal nicht, nimmt das Spiel die alte Version. Code: `scripts/app/updater.gd` und `tools/engine.patch`.
+- **Handy:** Das installierte Spiel sucht beim Start nach einer neuen Version, lädt nur das Spielpaket (rund 12 MB), prüft die Signatur und zeigt „Update ist da“. Ohne Internet startet es normal. Startet ein Update zweimal nicht, nimmt das Spiel die alte Version. Code: `scripts/app/updater.gd` und `tools/engine.patch`.
 - **PC:** `Scan.bat` im Projektordner starten und offen lassen. Sie gleicht jede Minute mit GitHub ab: eigene Änderungen gehen hoch, neue kommen herunter. Hochgeladen werden nur die Spielordner und `ideen/` (für Bilder und Notizen), weil hier alles öffentlich ist.
 - **GitHub:** `.github/workflows/apk.yml` testet jede Änderung und veröffentlicht `Eisenorbit.apk`, `spiel.pck` und `update.json` als Release. Dafür muss das Repository öffentlich sein.
 - Eine neue APK von Hand ist nur nötig, wenn sich die Engine ändert. Dann `android/engine.txt` hochzählen und `tools/build_engine.sh` laufen lassen.
@@ -146,6 +147,7 @@ godot --headless --path . -s test/sim.gd -- 6 1 1        # KI gegen KI: Partien,
 godot --headless --path . -s test/balance.gd -- 0 1       # Fraktion 0 gegen 1 auf allen Karten
 godot --headless --path . -s test/escape.gd                # Rückzug aus dem Kampf
 godot --headless --path . -s test/modules.gd               # Schiffsmodule
+godot --headless --path . -s test/teams.gd                 # Karten für drei und vier Mannschaften, mit „-- 0,0,1,1 3“ ein Gefecht
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

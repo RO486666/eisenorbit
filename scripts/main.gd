@@ -34,10 +34,11 @@ func show_menu() -> void:
 	_clear()
 	battle = BattleView.new()
 	battle.demo = true
+	var ally: Array = [[0, 1], [0, 1, 2], [0, 0, 1, 1]].pick_random()
 	battle.cfg = {"map": Catalog.map(["glut", "route", "krone", "zufall"].pick_random()), "layout": randi() % 1000000, "seed": randi() % 999, "level": 1, "profile": randi() % 3,
-		"factions": [randi() % 3, randi() % 3], "first_wave": 1.0,
-		"fleets": [PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1]), PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1])],
-		"mods": [{"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}, {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}]}
+		"sides": ally, "factions": ally.map(func(_s: int) -> int: return randi() % 3), "first_wave": 1.0,
+		"fleets": ally.map(func(_s: int) -> PackedInt32Array: return PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1] if ally.size() == 2 else [3, 3, 5, 2, 3, 2, 1, 1, 1, 0])),
+		"mods": ally.map(func(_s: int) -> Dictionary: return {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])})}
 	battle.ended.connect(func(_a: int, _b: PackedInt32Array, _c: Dictionary) -> void: _again.call_deferred())
 	add_child(battle)
 	var m := Menu.new()
@@ -84,9 +85,12 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
-	var best := false if cheated else App.add_result(cfg.map.id, level, outcome > 0, st.time)
-	var foe: FactionDef = battle.sim.teams[1].fleet.faction
-	var rows := [["Gegner", "%s, %s" % [foe.title, AiCommander.LEVELS[level].title]],
+	var best := false if cheated else App.add_result(Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
+	var teams := battle.sim.teams
+	var who := ["Gegner", "%s, %s" % [teams[1].fleet.faction.title, AiCommander.LEVELS[level].title]]
+	if teams.size() > 2:
+		who[1] = ", ".join(range(1, teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0).map(battle.title))
+	var rows := [who,
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
 	var layer := CanvasLayer.new()

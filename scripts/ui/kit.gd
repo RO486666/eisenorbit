@@ -44,17 +44,27 @@ const TITLE: Font = preload("res://assets/fonts/orbitron.woff2")
 static func dress(sides: Array) -> void:
 	for a: Array in [TEAM, SHOT, TRAIL, WARP, BAR, SKIN]:
 		a.clear()
-	var used := [0, 0]
+	var look := paints(sides)
 	for t in sides.size():
-		var foe := 0 if sides[t] == 0 else 1
-		var c: int = (THEIRS if foe else OURS)[used[foe]]
-		used[foe] += 1
+		var foe: bool = sides[t] != 0
+		var c := look[t]
 		TEAM.append(PAINT[c][0])
 		SHOT.append(PAINT[c][1])
 		TRAIL.append(PAINT[c][2])
 		WARP.append(PAINT[c][3])
 		BAR.append(Color("ff4d55") if foe else (GREEN if t == 0 else Color("4fd0c0")))
 		SKIN.append(c * SpriteBatch.SKIN)
+
+## Farbe je Mannschaft, als Nummer in PAINT.
+static func paints(sides: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var used := [0, 0]
+	for s: int in sides:
+		var foe := 0 if s == 0 else 1
+		out.append((THEIRS if foe else OURS)[used[foe]])
+		used[foe] += 1
+	return out
+
 
 static func team_color(t: int) -> Color:
 	return NEUTRAL if t < 0 else TEAM[t]

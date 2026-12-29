@@ -105,7 +105,9 @@ func _ready() -> void:
 	if frozen.is_empty():
 		sim = BattleSim.new()
 		sim.setup(cfg)
-		ais.append(AiCommander.new(sim, 1, profile, cfg.get("level", 1), cfg.get("seed", 1)))
+		var levels: Array = cfg.get("levels", [])   # Stufe je Gegner und Verbündetem
+		for t in range(1, sim.teams.size()):
+			ais.append(AiCommander.new(sim, t, profile + t - 1, levels[t - 1] if t <= levels.size() else cfg.get("level", 1), cfg.get("seed", 1)))
 	else:
 		sim = frozen.sim
 		ais.assign(frozen.ais)
@@ -242,7 +244,8 @@ func _raise_worlds() -> void:
 		else:
 			var t := sim.cell_owner(c)
 			look = sim.teams[t].fleet.faction.home_look
-			at += Vector2(-350, -80) * (1.0 if t == 0 else -1.0)
+			var out := -sim.teams[t].front
+			at += out * 350.0 + Vector2(0, 80.0 * signf(out.x))
 		var g := Globe.planet(look, r, at, sun, kind, c * 7 + sim.layout)
 		_worlds.append(g)
 		_sky.add_child(g)
@@ -361,11 +364,12 @@ func _rich() -> bool:
 
 ## Werft, deren Fall das Gefecht entschieden hat.
 func _last_yard() -> Unit:
-	var out: Unit = null
+	if sim.fell >= 0:
+		return sim.teams[sim.fell].station
 	for ts in sim.teams:
-		if ts.side != sim.winner and (out == null or not ts.station.alive):
-			out = ts.station
-	return out
+		if ts.side != sim.winner:
+			return ts.station
+	return sim.teams[0].station
 
 
 func _station_falls() -> void:
@@ -792,6 +796,8 @@ func _consume() -> void:
 					hud.toast("Rang %d erreicht! Neu: %s" % [int(b), ", ".join(fresh)], Kit.GOLD, 5.0)
 					Sfx.play("upgrade", 0.9, 0.8)
 					_sparks.emit(Atlas.RING, p, 0, 760, Kit.GOLD, 1.2, FxPool.Mode.WAVE)
+			E.OUT:
+				_knock_out(p, int(a))
 			E.STAR:
 				if on and (int(b) == 0 or demo):
 					_sparks.emit(Atlas.RING, p, 0, a * 2.0 + 60.0, Kit.GOLD, 0.8, FxPool.Mode.WAVE)
@@ -823,6 +829,27 @@ func _consume() -> void:
 	for u in sim.fallen:
 		_break_up(u)
 	sim.fallen.clear()
+
+
+## Eine Mannschaft ist geschlagen, die anderen kämpfen weiter.
+func _knock_out(p: Vector2, t: int) -> void:
+	for i in 14:
+		_later.append([0.10 * i, p + Vector2.from_angle(randf() * TAU) * randf_range(20, 170), randf_range(90, 200), t])
+	_later.append([1.5, p, 520.0, t, true])
+	var st := sim.teams[t].station
+	for i in 4:
+		var w := _add_wreck(st, i * 0.25, i * 0.25 + 0.25, 30.0)
+		w.wait = 1.5
+		w.kick = Vector2.from_angle(st.rot + PI + PI * i / 3.0) * randf_range(26, 50)
+	_paint_worlds()
+	if not demo:
+		hud.knocked_out(t)
+
+
+## Name einer Mannschaft, wie er auf der Karte und in der Rangliste steht.
+func title(t: int) -> String:
+	var names: Array = cfg.get("names", [])
+	return names[t] if t < names.size() else ("Du" if t == 0 else sim.teams[t].fleet.faction.title)
 
 
 ## Eine Sperre steht (cut: neu abgeschnittene Planeten) oder ist gefallen (-1).
