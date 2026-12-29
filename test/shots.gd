@@ -130,6 +130,28 @@ func _process(_d: float) -> void:
 				main.screen._build()
 			"crowd":   # zwei Verbände fliegen durcheinander hindurch. Zahl: Sekunden * 10 + 1 für über Kreuz
 				_crowd(int(num) / 10, int(num) % 10 == 1)
+			"film":   # Kinomodus. Zahl: Fraktion * 1000 + Kampf 0/1 * 100 + Cinema.Shot * 10 + Sekunden
+				v = _battle(1.0, [BIG, BIG], RICH, "frost", [int(num) / 1000, 2])
+				var at := v.sim.points[2].pos + Vector2(0, 330)
+				if int(num) / 100 % 10 == 1:
+					for t in 2:
+						for u in v.sim.warships(t):
+							v.sim._place(u, at + Vector2(-500 + 1000 * t, 0) + (u.pos - v.sim.teams[t].rally) * 0.8, PI * t)
+							u.goal = u.pos
+				else:
+					v.sim.order_move(v.sim.warships(0), at, Formation.Type.RANKS)
+				for i in 30 * 7:
+					v.sim.step()
+					if i % 6 == 0 or i > 200:
+						v._consume()
+					v.sim.events.clear()
+				seed(int(num) + 3)
+				v.cinema.start()
+				for i in 80:
+					if v.cinema._shot != int(num) / 10 % 10:
+						v.cinema._cut()
+				for i in int(num) % 10 * 30 + 24:
+					v._process(1.0 / 30.0)
 			"through":   # ein Dreadnought fliegt durch parkende Große. Zahl: Sekunden
 				_through(num)
 			"four":   # Zahl: Sekunden * 10 + 0 alle gegen alle, 1 zwei gegen zwei, 2 einer gegen drei. "out": einer ist raus

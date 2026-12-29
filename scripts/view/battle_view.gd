@@ -37,6 +37,7 @@ var box_mode := false
 var zoom := 0.6
 var cam_pos := Vector2.ZERO
 var hud: Hud
+var cinema: Cinema
 var over := false
 var clock := 0.0
 var sky_time := 0.0              ## dreht die Planeten, steht in der Pause still
@@ -160,6 +161,7 @@ func _ready() -> void:
 	_overlay.view = self
 	add_child(_cam)
 	_cam.make_current()
+	_cam.ignore_rotation = false
 	zoom = 0.62
 	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
 	if frozen.is_empty():
@@ -169,6 +171,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.view = self
 	add_child(hud)
+	cinema = Cinema.new(self)
+	add_child(cinema)
 	running = true
 	if not frozen.is_empty():
 		_thaw_view()
@@ -183,6 +187,7 @@ func freeze(parked := false) -> void:
 		_finish.call_deferred(1 if sim.winner == 0 else -1)
 		return
 	running = false
+	cinema.stop()
 	input.cancel()
 	var part := {}
 	for k: String in KEEP:
@@ -298,7 +303,7 @@ func _process(dt: float) -> void:
 		_warm = minf(1.0, _warm + dt * 1.6)
 		_watch_pace(dt)
 	if running and _end_wait <= 0.0:
-		_slow = move_toward(_slow, 0.4 if App.settings.slow and input.aiming() else 1.0, dt * 3.5)
+		_slow = move_toward(_slow, cinema.time_scale if cinema.on else (0.4 if App.settings.slow and input.aiming() else 1.0), dt * 3.5)
 		acc = minf(acc + dt * speed * _warm * _slow, 0.15)
 		while acc >= BattleSim.STEP:
 			acc -= BattleSim.STEP
@@ -380,6 +385,7 @@ func _station_falls() -> void:
 func _finish(outcome: int) -> void:
 	if over:
 		return
+	cinema.stop()
 	over = true
 	running = false
 	Snapshot.clear()
@@ -409,6 +415,10 @@ func give_up() -> void:
 
 func _update_camera(dt: float) -> void:
 	var vs := get_viewport_rect().size
+	if cinema.on:
+		cinema.step(dt)
+		_aim_camera(vs, dt, cinema.roll)
+		return
 	if not input.touching():
 		cam_pos += input.inertia * dt
 		input.inertia *= pow(0.02, dt)
@@ -427,10 +437,16 @@ func _update_camera(dt: float) -> void:
 	var mid := sim.size * 0.5 + (edge.size - edge.position) * 0.5 / zoom
 	cam_pos.x = clampf(cam_pos.x, low.x, high.x) if low.x < high.x else mid.x
 	cam_pos.y = clampf(cam_pos.y, low.y, high.y) if low.y < high.y else mid.y
+	_aim_camera(vs, dt)
+
+
+func _aim_camera(vs: Vector2, dt: float, roll := 0.0) -> void:
+	var half := vs * 0.5 / zoom * (1.0 + absf(roll) * 2.0)
 	_shake = maxf(0.0, _shake - dt * 1.6)
 	var s := _shake * _shake * 16.0 / zoom if App.settings.effects else 0.0
 	_cam.position = cam_pos + Vector2(randf_range(-s, s), randf_range(-s, s))
 	_cam.zoom = Vector2(zoom, zoom)
+	_cam.rotation = roll
 	_view_rect = Rect2(cam_pos - half, half * 2)
 	var m: ShaderMaterial = _space.material
 	m.set_shader_parameter("cam", _cam.position)
@@ -632,6 +648,8 @@ func _consume() -> void:
 			E.BOOM:
 				var tier := int(c)
 				_boom(p, a * (1.25 if tier < 2 else 0.7), int(b))
+				if on:
+					cinema.fall(p, a, tier)
 				if tier >= 2:
 					for k in (10 if tier == 2 else 18):
 						_later.append([randf_range(0.08, 1.05), p + Vector2.from_angle(randf() * TAU) * randf() * a * 0.42, a * randf_range(0.25, 0.55), int(b)])
@@ -670,6 +688,7 @@ func _consume() -> void:
 			E.JUMP:
 				if c < 90.0:
 					_arrived(p, a, int(b), c if c < 90.0 else 0.0)
+					cinema.arrive(p, a, int(b))
 			E.DOME:
 				_domes[int(b)].hit(a)
 				Sfx.play("beam", _loud(p) * 0.12, 1.7)

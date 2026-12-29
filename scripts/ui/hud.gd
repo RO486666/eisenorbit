@@ -54,6 +54,7 @@ var mini := Control.new()
 var board := Control.new()      ## Planeten je Mannschaft, ab dreien
 var mini_map := Control.new()   ## Sonnensystem darunter, ändert sich nur beim Erobern
 var up_btn: UiButton
+var film_btn: UiButton            ## Kinomodus
 var up_tiles: Array[UiButton] = []
 var info := Control.new()
 var form_btn: UiButton
@@ -184,6 +185,7 @@ func _ready() -> void:
 	job_btn = _add(UiButton.new("", -1, _fold.bind(job_box)), _paint_job_btn)
 	rally_btn = _add(UiButton.new("", -1, _rally), _paint_auto)
 	whole_btn = _add(UiButton.new("", -1, func() -> void: view.overview()), _paint_whole)
+	film_btn = _add(UiButton.new("", -1, func() -> void: view.cinema.start()), _paint_film)
 	speed_btn = _add(UiButton.new("", -1, func() -> void:
 		view.speed = SPEEDS[(SPEEDS.find(view.speed) + 1) % SPEEDS.size()]
 		speed_btn.queue_redraw()), _paint_speed)
@@ -276,7 +278,7 @@ func _layout() -> void:
 	if board.visible:
 		_place(board, Rect2(r - MAP.x, y, MAP.x, 30))
 		y += 35.0
-	var tools: Array[UiButton] = [whole_btn, speed_btn, pause_btn]
+	var tools: Array[UiButton] = [film_btn, whole_btn, speed_btn, pause_btn]
 	if cheat_btn.visible:
 		tools.push_front(cheat_btn)
 	var tw := (MAP.x - (tools.size() - 1) * 5.0) / tools.size()
@@ -331,7 +333,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -945,6 +947,7 @@ func _park() -> void:
 func freeze() -> void:
 	if view.over:
 		return
+	view.cinema.stop()
 	view.running = false
 	if pause_box != null:
 		if ice:
@@ -1014,7 +1017,9 @@ func _notification(what: int) -> void:
 
 ## Zurück-Taste oder Zurück-Geste: erst das Angefangene abbrechen, dann Pause.
 func _back() -> void:
-	if pause_box != null:
+	if view.cinema.on:
+		view.cinema.stop()
+	elif pause_box != null:
 		_resume()
 	elif view.input.cancel():
 		view.aim_warp(PackedInt32Array())
@@ -1281,6 +1286,16 @@ func _paint_whole(b: UiButton, r: Rect2, down: bool) -> void:
 		var q := Vector2(-1 if i % 2 == 0 else 1, -1 if i < 2 else 1) * 11.0
 		b.draw_polyline(PackedVector2Array([c + Vector2(q.x * 0.4, q.y), c + q, c + Vector2(q.x, q.y * 0.4)]), Kit.TEXT, 2.4)
 	b.draw_circle(c, 4.0, Kit.ICE)
+
+
+## Filmkamera: zwei Spulen, Gehäuse, Objektiv.
+func _paint_film(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.key(b, r, down, false, Kit.LINE)
+	var c := r.get_center() + Vector2(-2, 3)
+	for x: float in [-6.0, 4.0]:
+		b.draw_arc(c + Vector2(x, -9), 4.0, 0, TAU, 20, Kit.TEXT, 2.2, true)
+	b.draw_rect(Rect2(c + Vector2(-12, -4), Vector2(18, 12)), Kit.TEXT)
+	b.draw_colored_polygon(PackedVector2Array([c + Vector2(8, 1), c + Vector2(15, -4), c + Vector2(15, 8), c + Vector2(8, 4)]), Kit.ICE)
 
 
 func _paint_cheat(b: UiButton, r: Rect2, down: bool) -> void:
