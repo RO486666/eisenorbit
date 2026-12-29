@@ -1,16 +1,18 @@
 class_name Kit
-## Farben, Schriften und Zeichenhilfen für die Oberfläche.
+## Farben, Schriften, Platten und Zeichenhilfen für die Oberfläche: Rauchglas und gebürsteter Stahl,
+## Eislicht heißt gewählt, Bernstein heißt „hier geht es weiter“.
 
+const ICE := Color("9adcff")
+const AMBER := Color("ffb45a")
 const CYAN := Color("4fd8ff")
-const DEEP := Color("0b2338")
-const PANEL := Color(0.03, 0.10, 0.17, 0.88)
-const LINE := Color("1f7fb0")
-const TEXT := Color("e8f6ff")
-const DIM := Color("8fb2c6")
+const LINE := Color("6f8799")     ## Taste ohne eigene Farbe
+const INK := Color("1c1106")      ## Schrift auf hellen Platten
+const TEXT := Color("edf3f7")
+const DIM := Color("9aabb8")
 const ORE := Color("ffa24d")
-const RED := Color("ff5f78")
-const GREEN := Color("2fe07f")
-const GOLD := Color("ffd166")
+const RED := Color("ff5d5f")
+const GREEN := Color("4fe08d")
+const GOLD := Color("ffc46b")
 const NEUTRAL := Color("a9b2bf")
 
 ## Mannschaftsfarben in der Reihenfolge von SpriteBatch.skin(): [Fläche, Schüsse, Antrieb, Hyperraum]
@@ -36,9 +38,13 @@ static var WARP: Array[Color] = [PAINT[0][3], PAINT[1][3]]
 static var BAR: Array[Color] = [GREEN, Color("ff4d55")]
 static var SKIN: Array[int] = [0, SpriteBatch.SKIN]   ## auf die Bildnummer addiert
 
-const FONT: Font = preload("res://assets/fonts/chakra.woff2")
-const BOLD: Font = preload("res://assets/fonts/chakra-bold.woff2")
-const TITLE: Font = preload("res://assets/fonts/orbitron.woff2")
+const FONT: Font = preload("res://assets/fonts/barlow.woff2")
+const BOLD: Font = preload("res://assets/fonts/barlow-bold.woff2")
+const TITLE: Font = preload("res://assets/fonts/title.tres")
+
+## Platten in assets/ui.png, gemalt von tools/ui/plates.py.
+enum { GLASS, STEEL, DOWN, LIT, RIM, WELL }
+const PLATES: Texture2D = preload("res://assets/ui.png")
 
 ## Färbt die Mannschaften ein. sides: Bündnis je Mannschaft, 0 ist die Seite des Spielers.
 static func dress(sides: Array) -> void:
@@ -69,16 +75,96 @@ static func paints(sides: Array) -> PackedInt32Array:
 static func team_color(t: int) -> Color:
 	return NEUTRAL if t < 0 else TEAM[t]
 
-static func shape(r: Rect2, cut := 9.0) -> PackedVector2Array:
-	var a := r.position
-	var b := r.end
-	return PackedVector2Array([Vector2(a.x + cut, a.y), Vector2(b.x, a.y), Vector2(b.x, b.y - cut), Vector2(b.x - cut, b.y), Vector2(a.x, b.y), Vector2(a.x, a.y + cut)])
+## Eine Platte in neun Teilen, damit Ecken und Kanten bei jeder Größe scharf bleiben. Der Schatten ragt über r hinaus.
+static func plate(ci: CanvasItem, r: Rect2, kind: int, tint := Color.WHITE) -> void:
+	var z := minf(0.5, minf(r.size.x, r.size.y) / 62.0)
+	var b := r.grow(16.0 * z)
+	var o := Vector2(kind % 3, kind / 3) * 160.0
+	var m := 46.0 * z
+	var x := [b.position.x, b.position.x + m, b.end.x - m, b.end.x]
+	var y := [b.position.y, b.position.y + m, b.end.y - m, b.end.y]
+	# Die Mitte wird nur gestreckt, nie gestaucht, sonst greift die Grafikkarte zu einem unscharfen Bild.
+	var u := minf(34.0, (x[2] - x[1]) * 0.5 / z)
+	var v := minf(34.0, (y[2] - y[1]) * 0.5 / z)
+	var sx := [0.0, 80.0 - u, 114.0]
+	var sy := [0.0, 80.0 - v, 114.0]
+	for i in 9:
+		var c := i % 3
+		var l := i / 3
+		ci.draw_texture_rect_region(PLATES, Rect2(x[c], y[l], x[c + 1] - x[c], y[l + 1] - y[l]),
+			Rect2(o.x + sx[c], o.y + sy[l], 46.0 if c != 1 else u * 2.0, 46.0 if l != 1 else v * 2.0), tint)
 
-static func panel(ci: CanvasItem, r: Rect2, fill := PANEL, line := LINE, cut := 9.0, width := 1.6) -> void:
-	var p := shape(r, cut)
-	ci.draw_colored_polygon(p, fill)
-	p.append(p[0])
-	ci.draw_polyline(p, line, width, true)
+
+## Glasplatte für alles, was nur anzeigt. lead: Farbe des Leuchtstreifens oben links.
+static func glass(ci: CanvasItem, r: Rect2, lead := Color.TRANSPARENT, a := 1.0) -> void:
+	plate(ci, r, GLASS, Color(1, 1, 1, a))
+	if lead.a > 0.0:
+		strip(ci, r.position + Vector2(10, 0), clampf(r.size.x * 0.3, 12.0, 54.0), lead)
+
+
+## Taste aus Stahl. on: eingerastet, sie leuchtet dann in lead. dead: geht gerade nicht.
+static func key(ci: CanvasItem, r: Rect2, down := false, on := false, lead := ICE, dead := false) -> void:
+	if dead:
+		plate(ci, r, WELL, Color(1, 1, 1, 0.92))
+	else:
+		plate(ci, r, DOWN if down else STEEL)
+	if on:
+		plate(ci, r, RIM, lead)
+	elif lead != LINE and not dead:
+		strip(ci, r.position + Vector2(9, 0), clampf(r.size.x * 0.24, 10.0, 34.0), Color(lead, 0.85))
+
+
+## Helle Taste für den nächsten Schritt.
+static func lamp(ci: CanvasItem, r: Rect2, down := false, col := AMBER) -> void:
+	plate(ci, r, LIT, col.darkened(0.22) if down else col)
+
+
+## Der kurze Leuchtstreifen an der Oberkante.
+static func strip(ci: CanvasItem, p: Vector2, w: float, col: Color) -> void:
+	ci.draw_rect(Rect2(p.x - 3, p.y - 3, w + 6, 8), Color(col, col.a * 0.13))
+	ci.draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 4), Color(col, col.a * 0.32))
+	ci.draw_rect(Rect2(p.x, p.y, w, 2), Color(col.lightened(0.35), col.a))
+
+
+## Balken: Zustand, Fortschritt.
+static func meter(ci: CanvasItem, r: Rect2, f: float, col: Color) -> void:
+	ci.draw_rect(r.grow(1), Color(0, 0.01, 0.02, 0.72))
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(f, 0.0, 1.0), r.size.y)), col)
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(f, 0.0, 1.0), minf(1.0, r.size.y * 0.4))), Color(1, 1, 1, 0.35 * col.a))
+
+
+## Zustand von 0 bis 1 als Farbe.
+static func health(f: float) -> Color:
+	return GREEN if f > 0.5 else (GOLD if f > 0.25 else RED)
+
+
+## Kleine runde Zahl.
+static func badge(ci: CanvasItem, c: Vector2, s: String, col: Color, size := 14) -> void:
+	var r := size * 0.74
+	ci.draw_circle(c, r + 1.6, Color(0, 0.01, 0.02, 0.8))
+	ci.draw_circle(c, r, col)
+	text(ci, s, c + Vector2(0, size * 0.36), size, INK, 1, BOLD)
+
+
+## Schieber für An und Aus, c ist die Mitte.
+static func toggle(ci: CanvasItem, c: Vector2, on: bool, s := 1.0) -> void:
+	var r := Rect2(c - Vector2(25, 13) * s, Vector2(50, 26) * s)
+	plate(ci, r, WELL)
+	if on:
+		plate(ci, r, RIM, Color(GREEN, 0.9))
+	var n := Rect2(c + Vector2(1.0 if on else -21.0, -9.0) * s, Vector2(18, 18) * s)
+	ci.draw_rect(n, GREEN if on else Color(0.55, 0.61, 0.66))
+	ci.draw_rect(Rect2(n.position, Vector2(n.size.x, n.size.y * 0.45)), Color(1, 1, 1, 0.28))
+	for i in 3:   # Griffrillen
+		ci.draw_rect(Rect2(n.position + Vector2(4.6 + i * 4.0, 5) * s, Vector2(1.4, 8) * s), Color(0, 0, 0, 0.35))
+
+
+## Erz-Symbol mit Preis, rechtsbündig.
+static func price(ci: CanvasItem, p: Vector2, v: float, size: int, ok: bool) -> void:
+	var s := num(v)
+	text(ci, s, p, size, TEXT if ok else RED, 2, BOLD)
+	icon(ci, Atlas.IC_ORE, p - Vector2(text_w(s, size, BOLD) + size * 0.62, size * 0.36), size * 1.02, Color(1, 1, 1, 1.0 if ok else 0.6))
+
 
 ## Platz für die Oberfläche: der Schirm, geteilt durch die Vergrößerung ihrer Ebene.
 static func room(c: CanvasItem) -> Vector2:

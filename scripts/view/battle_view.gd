@@ -17,7 +17,6 @@ const LOOK := 2                ## hochzählen, wenn sich die Nummern der Modelle
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
-var demo := false
 var frozen := {}                ## eingefrorenes Gefecht, das hier weitergeht, siehe Snapshot
 var sim: BattleSim
 var ais: Array[AiCommander] = []
@@ -80,8 +79,6 @@ var _glide_to := Vector2.ZERO
 var _glide_zoom := 0.0           ## Ziel der Kamerafahrt, 0 heißt: steht
 var _before := [Vector2.ZERO, 0.6]  ## Ausschnitt vor der Übersicht
 var _slow := 1.0                 ## Zeitlupe, solange der Finger zielt
-var _look := Vector2.ZERO        ## Blickziel der Menükamera
-var _look_t := 0.0
 var _warm := 1.0                ## nach dem Auftauen läuft die Zeit weich wieder an
 var _pace := 1.0 / 60.0          ## gleitende Bilddauer
 
@@ -111,9 +108,6 @@ func _ready() -> void:
 	else:
 		sim = frozen.sim
 		ais.assign(frozen.ais)
-	if demo:
-		ais.append(AiCommander.new(sim, 0, profile + 1, 1, 5))
-		sim.teams[0].income_factor = 1.0
 	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side))
 	for ts in sim.teams:
 		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station]:
@@ -168,17 +162,13 @@ func _ready() -> void:
 	_cam.make_current()
 	zoom = 0.62
 	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
-	if not demo and frozen.is_empty():
+	if frozen.is_empty():
 		sim.teams[0].auto = App.settings.auto_jump
 		for id: String in App.settings.manual:
 			sim.teams[0].manual[id] = true
-	if demo:
-		zoom = 0.5
-		cam_pos = sim.size * 0.5
-	else:
-		hud = Hud.new()
-		hud.view = self
-		add_child(hud)
+	hud = Hud.new()
+	hud.view = self
+	add_child(hud)
 	running = true
 	if not frozen.is_empty():
 		_thaw_view()
@@ -187,7 +177,7 @@ func _ready() -> void:
 ## Hält alles an und legt das Gefecht auf den Speicher des Handys. parked: Der Spieler geht
 ## selbst ins Menü, das Spiel startet dann beim nächsten Mal auch dort.
 func freeze(parked := false) -> void:
-	if demo or over:
+	if over:
 		return
 	if sim.winner >= 0:   # Entschieden, es läuft nur noch die Explosion.
 		_finish.call_deferred(1 if sim.winner == 0 else -1)
@@ -330,11 +320,9 @@ func _process(dt: float) -> void:
 	_smoke.advance(fx_dt)
 	_fire.advance(fx_dt)
 	_run_later(fx_dt)
-	if not demo:
-		input.step(dt)
+	input.step(dt)
 	_update_camera(dt)
-	if not demo:
-		squads.scan(sim)
+	squads.scan(sim)
 	_draw_world(clampf(acc / BattleSim.STEP, 0, 1), fx_dt)
 	_overlay.tick(dt)
 
@@ -384,9 +372,8 @@ func _station_falls() -> void:
 		w.wait = 2.0
 		w.kick = Vector2.from_angle(st.rot + PI + PI * i / 3.0) * randf_range(26, 50)
 	_end_wait = 4.2
-	if not demo:
-		aiming = -1
-		cam_pos = cam_pos.lerp(st.pos, 0.6)
+	aiming = -1
+	cam_pos = cam_pos.lerp(st.pos, 0.6)
 
 
 ## outcome: 1 Sieg, 0 Rückzug, -1 Niederlage
@@ -395,8 +382,7 @@ func _finish(outcome: int) -> void:
 		return
 	over = true
 	running = false
-	if not demo:
-		Snapshot.clear()
+	Snapshot.clear()
 	var left := PackedInt32Array()
 	left.resize(Catalog.SHIPS.size())
 	var part := left.duplicate()
@@ -423,8 +409,6 @@ func give_up() -> void:
 
 func _update_camera(dt: float) -> void:
 	var vs := get_viewport_rect().size
-	if demo:
-		_watch_action(dt)
 	if not input.touching():
 		cam_pos += input.inertia * dt
 		input.inertia *= pow(0.02, dt)
@@ -458,29 +442,11 @@ func _update_camera(dt: float) -> void:
 			g.turn(sky_time)
 
 
-## Im Menü schwebt die Kamera dorthin, wo gekämpft wird. Links steht die Schrift, darum versetzt.
-func _watch_action(dt: float) -> void:
-	_look_t -= dt
-	if _look_t <= 0.0:
-		_look_t = 9.0
-		var best := -1.0
-		for cp in sim.points:
-			var heat := randf() * 0.5 + (2.0 if cp.contested else 0.0)
-			for u in sim.units:
-				if u.target != null and u.pos.distance_squared_to(cp.pos) < 490000.0:
-					heat += 0.3 + u.def.tier
-			if heat > best:
-				best = heat
-				_look = cp.pos
-	var aim := _look + Vector2(-230.0 / zoom, 0) + Vector2(sin(clock * 0.21) * 60.0, cos(clock * 0.17) * 40.0)
-	cam_pos = cam_pos.lerp(aim, 1.0 - exp(-dt * 0.55))
-
-
 ## Platz, den die Anzeige links und oben (position), rechts und unten (size) verdeckt.
 func _frame() -> Rect2:
 	if hud == null:
 		return Rect2()
-	return Rect2(Vector2(84, 80) * hud.k, Vector2(20, Hud.CARD_H + 14.0) * hud.k)
+	return Rect2(Vector2(74, 66) * hud.k, Vector2(20, Hud.CARD_H + Hud.SLIM + 24.0) * hud.k)
 
 
 ## So weit heraus, dass das ganze System zwischen die Leisten passt.
@@ -669,7 +635,7 @@ func set_formation(f: Formation.Type) -> void:
 
 func _loud(p: Vector2) -> float:
 	var d := (p - cam_pos).length() * zoom
-	return clampf(1.15 - d / 1100.0, 0.0, 1.0) * clampf(zoom * 1.5, 0.35, 1.0) * (0.0 if demo else 1.0)
+	return clampf(1.15 - d / 1100.0, 0.0, 1.0) * clampf(zoom * 1.5, 0.35, 1.0)
 
 
 func _consume() -> void:
@@ -712,7 +678,7 @@ func _consume() -> void:
 						_later.append([randf_range(0.08, 1.05), p + Vector2.from_angle(randf() * TAU) * randf() * a * 0.42, a * randf_range(0.25, 0.55), int(b)])
 					_later.append([1.15, p, a * 1.15, int(b), true])
 					_shake = maxf(_shake, 0.9 * clampf(_loud(p) * 1.5, 0, 1))
-					if on and not demo:
+					if on:
 						Sfx.buzz(70)
 				Sfx.play("boom_l" if tier >= 2 else ("boom_m" if tier == 1 else "boom_s"), _loud(p) * (0.9 if tier >= 1 else 0.45))
 			E.BEAM:
@@ -743,7 +709,7 @@ func _consume() -> void:
 				if _loud(p) > 0.3:
 					Sfx.buzz(60)
 			E.JUMP:
-				if c < 90.0 or demo:
+				if c < 90.0:
 					_arrived(p, a, int(b), c if c < 90.0 else 0.0)
 			E.DOME:
 				_domes[int(b)].hit(a)
@@ -755,12 +721,11 @@ func _consume() -> void:
 					for k in 22:
 						_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(randf() * TAU) * randf_range(60, 420), randf() * TAU, randf_range(30, 80), Color(0.6, 0.88, 1.0), randf_range(0.3, 0.9), FxPool.Mode.SPARK, randf_range(60, 220))
 				Sfx.play("boom_m", _loud(p) * 0.7, 1.3)
-				if not demo:
-					var name := sim.cell_name(sim.cell_at(p))
-					if int(a) == 0:
-						hud.alarm(p, "Der Schild von %s ist zusammengebrochen!" % name)
-					elif on:
-						hud.toast("Schild von %s ist unten: Jetzt erobern!" % name, Kit.GREEN, 3.0)
+				var name := sim.cell_name(sim.cell_at(p))
+				if int(a) == 0:
+					hud.alarm(p, "Der Schild von %s ist zusammengebrochen!" % name)
+				elif on:
+					hud.toast("Schild von %s ist unten: Jetzt erobern!" % name, Kit.GREEN, 3.0)
 			E.DOME_UP:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, 420, Kit.WARP[int(a)], 0.9, FxPool.Mode.WAVE)
@@ -778,33 +743,32 @@ func _consume() -> void:
 					_sparks.emit(Atlas.CORE, p, 0, a * 1.6, Kit.WARP[int(b)], 0.35, FxPool.Mode.FLASH)
 					Sfx.play("warp_out", _loud(p) * 0.8)
 			E.UPGRADE:
-				if int(b) == 0 and not demo:
+				if int(b) == 0:
 					Sfx.play("upgrade", 0.7)
 					_sparks.emit(Atlas.RING, p, 0, 640, Kit.CYAN, 1.0, FxPool.Mode.WAVE)
 					hud.toast("%s Stufe %d fertig" % [Catalog.UPGRADES[int(a)].title, int(c)])
 			E.BUILT:
-				if int(b) == 0 and not demo:
+				if int(b) == 0:
 					Sfx.play("built", 0.4)
 					hud.ready_ship(int(a))
 			E.POINT:
 				_paint_worlds()
-				if not demo:
-					var name := sim.cell_name(sim.cell_at(p))
-					if int(b) == 0:
-						hud.toast("%s erobert! %s: %s" % [name, ControlPoint.TITLES[int(a)], ControlPoint.EFFECTS[int(a)]], Kit.GREEN)
-						Sfx.play("point", 0.7)
-					elif int(c) == 0:
-						hud.toast("%s verloren" % name, Kit.RED)
-						Sfx.play("alarm", 0.4)
+				var name := sim.cell_name(sim.cell_at(p))
+				if int(b) == 0:
+					hud.toast("%s erobert! %s: %s" % [name, ControlPoint.TITLES[int(a)], ControlPoint.EFFECTS[int(a)]], Kit.GREEN)
+					Sfx.play("point", 0.7)
+				elif int(c) == 0:
+					hud.toast("%s verloren" % name, Kit.RED)
+					Sfx.play("alarm", 0.4)
 				if int(b) >= 0:
 					_sparks.emit(Atlas.RING, p, 0, 560, Kit.TEAM[int(b)], 0.9, FxPool.Mode.WAVE)
 					_sparks.emit(Atlas.SHOCK, p, 0, 1100, Color(Kit.TEAM[int(b)], 0.5), 1.1, FxPool.Mode.WAVE)
 			E.CUT:
 				_paint_worlds()
-				if int(a) == 0 and not demo:
+				if int(a) == 0:
 					hud.alarm(p, "%s ist abgeschnitten und bringt nichts mehr ein" % sim.cell_name(sim.cell_at(p)))
 			E.RANK:
-				if int(a) == 0 and not demo:
+				if int(a) == 0:
 					var fresh := []
 					for d in sim.teams[0].ships:
 						if d.rank == int(b):
@@ -815,31 +779,30 @@ func _consume() -> void:
 			E.OUT:
 				_knock_out(p, int(a))
 			E.STAR:
-				if on and (int(b) == 0 or demo):
+				if on and int(b) == 0:
 					_sparks.emit(Atlas.RING, p, 0, a * 2.0 + 60.0, Kit.GOLD, 0.8, FxPool.Mode.WAVE)
 					for k in 7:
 						_sparks.emit(Atlas.IC_STAR, p, 0, clampf(a * 0.16, 14, 34), Kit.GOLD, randf_range(0.6, 1.0), FxPool.Mode.SPARK, randf_range(50, 130))
-					if not demo:
-						Sfx.play("point", _loud(p) * 0.45, 1.4)
+					Sfx.play("point", _loud(p) * 0.45, 1.4)
 			E.BREAK:
 				if on:
 					_sparks.emit(Atlas.SHOCK, p, 0, a * 1.5, Color(0.5, 0.85, 1.0), 0.4, FxPool.Mode.WAVE)
 					for k in 14:
 						_sparks.emit(Atlas.BOLT, p, randf() * TAU, randf_range(24, 60), Color(0.55, 0.85, 1.0), randf_range(0.2, 0.6), FxPool.Mode.SPARK, randf_range(40, 150))
-				if int(b) == 0 and a > 200.0 and not demo:
+				if int(b) == 0 and a > 200.0:
 					hud.alarm(p, ["", "Antrieb eines Großschiffs ausgefallen!", "Geschütze eines Großschiffs ausgefallen!", "Schild eines Großschiffs ausgefallen!"][int(c)])
 			E.TOWER:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, 220, Kit.TEAM[int(b)], 0.6, FxPool.Mode.WAVE)
-				if int(b) == 0 and not demo:
+				if int(b) == 0:
 					Sfx.play("built", 0.5)
 			E.ALARM:
-				if int(a) == 0 and not demo:
+				if int(a) == 0:
 					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
 			E.NET:
 				_net(p, int(a), int(b) as Mission.Kind, int(c))
 			E.WARD_LOST:
-				if int(a) == 0 and not demo:
+				if int(a) == 0:
 					hud.toast("Begleitschutz zu Ende: Es ist niemand mehr da, den er schützen kann", Kit.GOLD, 3.5)
 	sim.events.clear()
 	for u in sim.fallen:
@@ -858,8 +821,7 @@ func _knock_out(p: Vector2, t: int) -> void:
 		w.wait = 1.5
 		w.kick = Vector2.from_angle(st.rot + PI + PI * i / 3.0) * randf_range(26, 50)
 	_paint_worlds()
-	if not demo:
-		hud.knocked_out(t)
+	hud.knocked_out(t)
 
 
 ## Name einer Mannschaft, wie er auf der Karte und in der Rangliste steht.
@@ -874,8 +836,6 @@ func _net(p: Vector2, team: int, kind: Mission.Kind, cut: int) -> void:
 	var col: Color = Kit.TEAM[team]
 	if _view_rect.grow(400).has_point(p):
 		_sparks.emit(Atlas.RING, p, 0, 900 if cut >= 0 else 500, col, 0.9, FxPool.Mode.WAVE)
-	if demo:
-		return
 	var what := Mission.TITLES[kind]
 	if sim.teams[team].side == 0:
 		if cut > 0:
@@ -892,7 +852,7 @@ func _net(p: Vector2, team: int, kind: Mission.Kind, cut: int) -> void:
 
 ## Zerstörte Schiffe zerbrechen in brennende Teile, große erst nach einer Kette von Explosionen.
 func _break_up(u: Unit) -> void:
-	if u.def.tier == ShipDef.Tier.SMALL or u.def.role == ShipDef.Role.STATION or not _ids.has(u.def) or not (u.shown() or demo):
+	if u.def.tier == ShipDef.Tier.SMALL or u.def.role == ShipDef.Role.STATION or not _ids.has(u.def) or not u.shown():
 		return
 	if u.def.role == ShipDef.Role.TOWER:
 		var w := _add_wreck(u, 0.0, 1.0, 16.0)
@@ -962,7 +922,7 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 
 ## Kurz vor der Ankunft: Der Hyperraum reißt auf, das Schiff schießt als Lichtstreifen heran.
 func _draw_warp(u: Unit, x: float, vr: Rect2) -> void:
-	if u.team == 0 and not demo and vr.has_point(u.pos):   # Platzhalter, bis das Schiff da ist
+	if u.team == 0 and vr.has_point(u.pos):   # Platzhalter, bis das Schiff da ist
 		_draw_ghost(u.def, u.pos + Vector2.from_angle(u.rot) * BattleSim.GLIDE, u.rot, clampf(x * 2.0, 0.0, 1.0))
 	if x > 1.0:
 		return
@@ -1089,7 +1049,7 @@ func _draw_modules(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void
 ## Sonden der eigenen Seite: Anflug, dann ein Radarkreis, der nach und nach erlischt.
 func _draw_probes(vr: Rect2) -> void:
 	for b: Array in sim.probes:
-		if b[2] != 0 and not demo:
+		if b[2] != 0:
 			continue
 		var at: Vector2 = b[1]
 		var c := Color(0.45, 0.9, 1.0)
@@ -1117,7 +1077,7 @@ func _draw_world(k: float, dt: float) -> void:
 		b.begin()
 	_light_up(dt)
 	var vr := _view_rect.grow(170)
-	var all: bool = demo or sim.teams[0].cheats.has("sicht")
+	var all: bool = sim.teams[0].cheats.has("sicht")
 	_fog.visible = not all
 	_draw_zones(vr)
 	_draw_wrecks(vr, dt)
@@ -1144,7 +1104,7 @@ func _draw_world(k: float, dt: float) -> void:
 		var dome := _domes[cp.cell]
 		var gen := sim.domes[cp.cell]
 		if gen != null or dome.show > 0.0:
-			dome.tick(gen if gen == null or gen.shown() or demo else null, clock, dt)
+			dome.tick(gen if gen == null or gen.shown() else null, clock, dt)
 		if vr.grow(300).has_point(cp.pos):
 			for i in cp.satellites():
 				var q := cp.satellite(i, sim.time - (1.0 - k) * BattleSim.STEP)
@@ -1164,14 +1124,14 @@ func _draw_world(k: float, dt: float) -> void:
 			if u.def.tier != tier or not u.alive:
 				continue
 			if u.warp > 0.0:
-				if u.warp_seen or demo:
+				if u.warp_seen:
 					_draw_warp(u, (u.warp + (1.0 - k) * BattleSim.STEP) / BattleSim.WARP, vr)
 				continue
 			var d := u.def
-			if u.side == 0 and not demo:
+			if u.side == 0:
 				var s := d.sight * 2.6
 				_fog_batch.put(Atlas.GLOW, u.pos, 0, s, s, Color.WHITE)
-			var want := 1.0 if u.shown() or demo else 0.0
+			var want := 1.0 if u.shown() else 0.0
 			u.fade = move_toward(u.fade, want, dt * 4.0)
 			if u.fade <= 0.0:
 				continue

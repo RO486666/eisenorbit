@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bger2kdnp1e5m"
-path="res://.godot/imported/chakra.woff2-6cdf4a2ddbaa945856a6136484203c60.fontdata"
+uid="uid://qkixiwtt1kkh"
+path="res://.godot/imported/barlow.woff2-60bf124c9c7255f96024b375513d4833.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/chakra.woff2"
-dest_files=["res://.godot/imported/chakra.woff2-6cdf4a2ddbaa945856a6136484203c60.fontdata"]
+source_file="res://assets/fonts/barlow.woff2"
+dest_files=["res://.godot/imported/barlow.woff2-60bf124c9c7255f96024b375513d4833.fontdata"]
 
 [params]
 

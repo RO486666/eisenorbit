@@ -1,14 +1,15 @@
 class_name ModulePanel
 extends Control
-## Links neben den Auswahl-Kürzeln: wer gewählt ist und welche Module diese Schiffe haben.
+## Kleine Tasten über den gewählten Schiffen: welche Module sie haben. Passt es, steht der Name dabei.
 ##
 ## Tippen setzt ein Modul bei allen gewählten Schiffen ein, die es bereit haben. Module mit Ziel
 ## warten danach auf einen Tipp auf die Karte oder werden gleich dorthin gezogen. Lange drücken
 ## schaltet die Automatik für dieses Modul ab und wieder an.
 
 const MAX := 12
-const TILE := Vector2(158, 54)
-const HEAD := Vector2(158, 62)
+const SLOT := 56.0         ## Breite nur mit Symbol
+const NAMED := 146.0       ## Breite mit Namen, bis zu dritt
+const GAP := 4.0
 
 class Row:
 	var m: ModuleDef
@@ -22,16 +23,12 @@ class Row:
 
 var hud: Hud
 var rows: Array[Row] = []
-var head: UiButton
 var tiles: Array[UiButton] = []
 
 
 func _init(h: Hud) -> void:
 	hud = h
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head = UiButton.new("", -1, _look)
-	head.painter = _paint_head
-	add_child(head)
 	for i in MAX:
 		var b := UiButton.new("", -1, _use.bind(i))
 		b.painter = _paint.bind(i)
@@ -44,29 +41,31 @@ func _init(h: Hud) -> void:
 
 ## Bedienelemente, die gerade zu sehen sind, für Hud.covers().
 func shown_controls() -> Array:
-	return [head] + tiles if visible else []
+	return tiles if visible else []
 
 
-## Liest die Auswahl neu ein und ordnet die Kacheln. room: Platz nach unten.
-func arrange(room: float) -> void:
+## Liest die Auswahl neu ein und ordnet die Tasten in einer Reihe. nice: Platz, wenn daneben noch alles
+## andere hinpasst, most: Platz im Notfall. Liefert die Breite, die sie brauchen.
+func arrange(nice: float, most: float) -> float:
 	var sel := hud.view.selected()
 	visible = not sel.is_empty()
 	_scan(sel)
 	var view := hud.view
 	if view.aiming == BattleView.AIM_MODULE and not rows.any(func(r: Row) -> bool: return r.m == view.module):
 		view.aiming = -1
-	if not visible:
-		return
-	head.size = HEAD
-	head.queue_redraw()
-	var deep := maxi(1, int((room - HEAD.y - 6.0 + 5.0) / (TILE.y + 5.0)))
+	if not visible or rows.is_empty():
+		return 0.0
+	var room := nice if nice >= rows.size() * (SLOT + GAP) else most
+	var w := (room + GAP) / rows.size() - GAP
+	w = NAMED if w >= NAMED and rows.size() < 4 else minf(w, SLOT)
 	for i in MAX:
 		var b := tiles[i]
 		b.visible = i < rows.size()
 		if b.visible:
-			b.position = Vector2((i / deep) * (TILE.x + 5.0), HEAD.y + 6.0 + (i % deep) * (TILE.y + 5.0))
-			b.size = TILE
+			b.position = Vector2(i * (w + GAP), 0)
+			b.size = Vector2(w, Hud.SLIM)
 			b.queue_redraw()
+	return rows.size() * (w + GAP) - GAP
 
 
 func _scan(sel: Array[Unit]) -> void:
@@ -108,17 +107,6 @@ func _scan(sel: Array[Unit]) -> void:
 
 # ------------------------------------------------------------------ Bedienung
 
-## Antippen des Kopfs holt die gewählten Schiffe ins Bild.
-func _look() -> void:
-	var c := Vector2.ZERO
-	var sel := hud.view.selected()
-	if sel.is_empty():
-		return
-	for u in sel:
-		c += u.pos / sel.size()
-	hud.view.glide(c, maxf(hud.view.zoom, 0.5))
-
-
 func _use(i: int) -> void:
 	if i >= rows.size():
 		return
@@ -143,7 +131,7 @@ func _use(i: int) -> void:
 	elif r.m.kind == ModuleDef.Kind.HANGAR and r.out > 0:
 		for u in r.units:
 			Modules.recall(sim, u)
-		hud.toast("%d Jäger kommen zurück" % r.out, Kit.CYAN, 2.0)
+		hud.toast("%d Jäger kommen zurück" % r.out, Kit.ICE, 2.0)
 		Sfx.play("click", 0.6, 0.8)
 	else:
 		var n := Modules.use(sim, r.units, r.m)
@@ -151,7 +139,7 @@ func _use(i: int) -> void:
 			_deny(r)
 			return
 		if r.m.kind == ModuleDef.Kind.HANGAR:
-			hud.toast("%d Jäger starten" % r.bay, Kit.CYAN, 2.0)
+			hud.toast("%d Jäger starten" % r.bay, Kit.ICE, 2.0)
 		else:
 			hud.toast("%s%s" % [r.m.title, " bei %d Schiffen" % n if n > 1 else ""], Kit.GREEN, 1.6)
 		Sfx.buzz(20)
@@ -190,7 +178,7 @@ func _toggle(i: int) -> void:
 		return
 	var m := rows[i].m
 	if m.aimed():
-		hud.toast("%s: %s" % [m.title, m.hint], Kit.CYAN, 6.0)
+		hud.toast("%s: %s" % [m.title, m.hint], Kit.ICE, 6.0)
 		return
 	var off := hud.view.sim.teams[0].manual
 	if off.has(m.id):
@@ -205,44 +193,6 @@ func _toggle(i: int) -> void:
 
 # ------------------------------------------------------------------ Zeichnen
 
-func _paint_head(b: UiButton, r: Rect2, down: bool) -> void:
-	var sel := hud.view.selected()
-	if sel.is_empty():
-		return
-	Kit.panel(b, r, Color(0.06, 0.42, 0.55, 0.94) if down else Color(0.02, 0.09, 0.16, 0.90), Color(Kit.LINE, 0.9), 8)
-	var d := sel[0].def
-	var hull := 0.0
-	var hull_max := 0.0
-	var shield := 0.0
-	var shield_max := 0.0
-	var same := true
-	for u in sel:
-		same = same and u.def == d
-		hull += u.hull
-		hull_max += u.hull_max
-		shield += u.shield
-		shield_max += u.shield_max
-	if same:
-		hud._ship_icon(b, d, Vector2(33, 24), 58, 34, Color.WHITE)
-	else:
-		Kit.icon(b, Atlas.IC_ALL, Vector2(33, 24), 32, Color.WHITE)
-	Kit.text(b, hud._short(d.title, 92) if same else "Gemischt", Vector2(64, 20), 13, Kit.TEXT, 0, Kit.BOLD)
-	var x := 64.0
-	if sel.size() > 1:
-		var n := "%d Schiffe" % sel.size()
-		Kit.text(b, n, Vector2(x, 37), 12, Kit.DIM)
-		x += Kit.text_w(n, 12) + 8
-	if same and sel.size() == 1:
-		for i in sel[0].stars:
-			Kit.icon(b, Atlas.IC_STAR, Vector2(x + 7, 32), 14, Kit.GOLD)
-			x += 15
-	for k in 2:
-		var y := 46.0 + k * 7.0
-		b.draw_rect(Rect2(8, y, r.size.x - 16, 4), Color(0, 0, 0, 0.6))
-		var f: float = [shield / maxf(1.0, shield_max), hull / maxf(1.0, hull_max)][k]
-		b.draw_rect(Rect2(8, y, (r.size.x - 16) * f, 4), Color("6fd8ff") if k == 0 else Color("ff5a48").lerp(Kit.GREEN, clampf(f * 1.4 - 0.3, 0.0, 1.0)))
-
-
 func _paint(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	if i >= rows.size():
 		return
@@ -253,40 +203,40 @@ func _paint(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var hangar := m.kind == ModuleDef.Kind.HANGAR
 	var ok := row.ready > 0
 	var busy := row.on > 0 or row.out > 0
-	var line := Kit.GOLD if aim else (Kit.GREEN if busy else (Color(Kit.CYAN, 0.95) if ok else Color(Kit.LINE, 0.6)))
-	Kit.panel(b, r, Color(Kit.GOLD, 0.34) if aim or down else (Color(0.04, 0.30, 0.20, 0.92) if busy else Color(0.03, 0.17, 0.29, 0.92) if ok else Color(0.02, 0.07, 0.12, 0.90)), line, 8, 2.2 if aim or busy else 1.5)
-	var tone := Color(1.0, 0.93, 0.72) if aim else (Kit.CYAN.lightened(0.5) if ok or busy else Color(0.5, 0.6, 0.68))
-	Kit.module(b, m.kind, Vector2(27, r.size.y * 0.5), 36.0, tone)
-	Kit.text(b, m.title, Vector2(50, 22), 13, Kit.TEXT if ok or busy else Kit.DIM, 0, Kit.BOLD, r.size.x - 52)
+	var tone := Kit.AMBER if aim else (Kit.GREEN if busy else Kit.ICE)
+	Kit.key(b, r, down, aim or busy, tone, not ok and not busy)
+	var c := Vector2(25.0 if r.size.x >= NAMED else r.size.x * 0.5 - 4.0, r.size.y * 0.5)
+	Kit.module(b, m.kind, c, 31.0, tone if ok or busy or aim else Color(0.5, 0.57, 0.63))
 	var n := row.units.size()
-	var say := ""
-	var col := Kit.CYAN
-	if hangar:
-		say = "%d draußen" % row.out if row.out > 0 else ("%d startklar" % row.bay if row.bay > 0 else "wird betankt")
-		col = Kit.GREEN if row.out > 0 else (Kit.CYAN if row.bay > 0 else Kit.DIM)
-	elif aim:
-		say = "Ort antippen"
-		col = Kit.GOLD
-	elif row.on > 0:
-		say = "läuft" if n == 1 else "läuft bei %d" % row.on
-		col = Kit.GREEN
-	elif ok:
-		say = "bereit" if n == 1 else "%d von %d bereit" % [row.ready, n]
-	else:
-		say = "lädt %d s" % ceili(row.wait)
-		col = Kit.DIM
-	Kit.text(b, say, Vector2(50, 40), 12, col)
+	if r.size.x >= NAMED:   # genug Platz: Name und Zustand stehen daneben
+		var say := ""
+		if hangar:
+			say = "%d draußen" % row.out if row.out > 0 else ("%d startklar" % row.bay if row.bay > 0 else "wird betankt")
+		elif aim:
+			say = "Ort antippen"
+		elif row.on > 0:
+			say = "läuft" if n == 1 else "läuft bei %d" % row.on
+		elif ok:
+			say = "bereit" if n == 1 else "%d von %d bereit" % [row.ready, n]
+		else:
+			say = "lädt %d s" % ceili(row.wait)
+		Kit.text(b, hud._short(m.title, r.size.x - 46, 15, 6.0, Kit.BOLD), Vector2(45, 19), 15, Kit.TEXT if ok or busy else Kit.DIM, 0, Kit.BOLD)
+		Kit.text(b, say, Vector2(45, 35), 14, tone if ok or busy or aim else Kit.DIM)
+	elif not ok and not busy and row.wait < INF:
+		Kit.text(b, str(ceili(row.wait)), c + Vector2(0, 7), 20, Color.WHITE, 1, Kit.BOLD)
+	elif hangar and row.out + row.bay > 0:
+		Kit.text(b, str(row.out if row.out > 0 else row.bay), Vector2(r.size.x - 7, r.size.y - 5), 14, Kit.TEXT, 2, Kit.BOLD)
+	elif row.ready > 1:
+		Kit.text(b, str(row.ready), Vector2(r.size.x - 7, r.size.y - 5), 14, Kit.TEXT, 2, Kit.BOLD)
 	if not hangar and not ok and row.wait < INF:
-		b.draw_rect(Rect2(8, r.size.y - 6, r.size.x - 20, 3), Color(0, 0, 0, 0.6))
-		b.draw_rect(Rect2(8, r.size.y - 6, (r.size.x - 20) * clampf(1.0 - row.wait / maxf(row.full, 0.1), 0.0, 1.0), 3), Kit.CYAN)
-	# Rechts: Punkt grün, wenn die Mannschaft es von selbst auslöst, leer bei „nur auf Knopfdruck“.
-	var at := Vector2(r.size.x - 15, 37)
+		Kit.meter(b, Rect2(6, r.size.y - 5, r.size.x - 20, 3), 1.0 - row.wait / maxf(row.full, 0.1), Kit.ICE)
+	# Oben rechts: grünes A, wenn die Mannschaft es von selbst auslöst, leerer Ring bei „nur auf Knopfdruck“, Fadenkreuz mit Ziel.
+	var at := Vector2(r.size.x - 10, 10)
 	if m.aimed():
 		for q in 4:
 			var v := Vector2.from_angle(q * PI / 2.0)
-			b.draw_line(at + v * 3.0, at + v * 8.0, Color(tone, 0.8), 1.8, true)
+			b.draw_line(at + v * 2.0, at + v * 6.0, Color(tone, 0.85), 1.6, true)
 	elif view.sim.teams[0].manual.has(m.id):
-		b.draw_arc(at, 6.5, 0, TAU, 20, Kit.DIM, 1.6, true)
+		b.draw_arc(at, 4.5, 0, TAU, 16, Kit.DIM, 1.5, true)
 	else:
-		b.draw_circle(at, 8.0, Color(Kit.GREEN, 0.95 if ok or busy else 0.5))
-		Kit.text(b, "A", at + Vector2(0, 4.5), 12, Color("05291a"), 1, Kit.BOLD)
+		Kit.text(b, "A", at + Vector2(0, 6), 14, Color(Kit.GREEN, 1.0 if ok or busy else 0.55), 1, Kit.BOLD)

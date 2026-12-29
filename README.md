@@ -12,7 +12,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Aufträge für Verbände:** Blockade (eine Linie quer über eine Hyperraumroute), Sperrkreis (rund um einen Planeten), Begleitschutz und Patrouille. Steht eine Sperre, kommt der Nachschub des Gegners dort nicht mehr durch, seine abgeschnittenen Planeten bringen nichts, und sein Reiseantrieb versagt in der Nähe. Die KI sperrt selbst Routen und sprengt feindliche Sperren (`scripts/sim/mission.gd`).
-- **Module:** Jedes Schiff hat ein bis drei Fähigkeiten, die links erscheinen, sobald es gewählt ist: Nachbrenner, Sonde, Sperrfeuer, Raketensalve, Traktorstrahl, Schildschub, Schutzkuppel, Reparatur, Jägerhangar, Orbitalschlag, Sprungantrieb und mehr. Alle ohne Ziel löst die Mannschaft auch von selbst aus, langes Drücken schaltet das ab. Jäger aus dem Hangar kehren zum Auftanken zurück und starten wieder. Werte in `data/modules/`, Wirkung in `scripts/sim/modules.gd`.
+- **Module:** Jedes Schiff hat ein bis drei Fähigkeiten, die klein über den gewählten Schiffen stehen: Nachbrenner, Sonde, Sperrfeuer, Raketensalve, Traktorstrahl, Schildschub, Schutzkuppel, Reparatur, Jägerhangar, Orbitalschlag, Sprungantrieb und mehr. Alle ohne Ziel löst die Mannschaft auch von selbst aus, langes Drücken schaltet das ab. Jäger aus dem Hangar kehren zum Auftanken zurück und starten wieder. Werte in `data/modules/`, Wirkung in `scripts/sim/modules.gd`.
 - **Formationen:** Linie, Kolonne, Keil, Reihen und Block. Jeder Verband merkt sich seine eigene.
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
@@ -40,28 +40,28 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Verband von der Leiste oder „Angriff“ auf die Karte ziehen | Verband fliegt dorthin, beziehungsweise dorthin und bekämpft alles auf dem Weg |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
-| Reiter Schiffe / Anlagen / Ausbau (links unten) | wechselt, was die untere Leiste zeigt, und hebt die Auswahl auf |
-| Leiste unten, solange Schiffe ausgewählt sind | zeigt die gewählten Sorten: antippen behält nur diese, lange drücken nimmt sie heraus, „Abwählen“ am Ende hebt alles auf |
+| Reiter Schiffe / Anlagen / Ausbau (links unten, solange nichts ausgewählt ist) | wechselt, was die Karten darunter zeigen |
+| Leiste unten, solange Schiffe ausgewählt sind | zeigt die gewählten Sorten: antippen behält nur diese, lange drücken nimmt sie heraus. Das Kreuz links darüber hebt alles auf und holt die Bauliste zurück |
 | „+ Verband“ (oben links, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
 | Verband antippen (oben links, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
 | Angriff / Halten / Rückzug | gilt für die Auswahl |
-| Blockade / Sperrkreis / Begleiten / Patrouille (rechts, sobald etwas ausgewählt ist) | antippen und dann auf die Karte tippen, oder den Knopf gleich dorthin ziehen |
-| Formationsknopf | öffnet die fünf Formationen |
+| „Aufträge“ (rechts unten, sobald etwas ausgewählt ist) | klappt Blockade, Sperrkreis, Begleiten und Patrouille auf: antippen und dann auf die Karte tippen, oder die Taste gleich dorthin ziehen |
+| Formation (daneben) | klappt die fünf Formationen auf |
 | Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
-| Cheats (Stern oben) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`) |
+| Cheats (Stern unter der Karte) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`) |
 | Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
-| Freie Fläche doppelt antippen, Rahmenknopf oben | Ort heranholen, ganzes System zeigen und zurück |
+| Freie Fläche doppelt antippen, Taste mit vier Ecken unter der Karte | Ort heranholen, ganzes System zeigen und zurück |
 | Tempoknopf | 1×, 2×, ½×. Beim Zielen läuft die Zeit langsamer (abschaltbar) |
 | Zurück-Taste | bricht erst das Angefangene ab, dann Pause |
 | Baukarte lange drücken | letzten Auftrag abbrechen, sonst Schiffsdaten zeigen |
-| Schiff aus der Leiste „Im Hyperraum“ ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
-| Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
+| Wartendes Schiff (schmale Reihe unten, hinter den drei Winkeln) ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
+| Wartendes Schiff antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
 | Karte im Reiter Anlagen | Anlage wählen, dann den Platz antippen |
 | Auto-Sprung | Schalter: An, dann Ort antippen, und neue Schiffe springen dort von selbst ein. Aus, und jedes wartet auf dich |
-| Module (links, sobald etwas ausgewählt ist) | antippen: alle bereiten Schiffe setzen es ein. Mit Ziel: danach auf die Karte tippen oder gleich dorthin ziehen. Lange drücken: Erklärung, Automatik an oder aus |
+| Module (klein über den gewählten Schiffen) | antippen: alle bereiten Schiffe setzen es ein. Mit Ziel: danach auf die Karte tippen oder gleich dorthin ziehen. Lange drücken: Erklärung, Automatik an oder aus |
 | Rangfeld oben | zeigt, was für den nächsten Rang fehlt |
 
 ## Ordner
@@ -77,10 +77,10 @@ scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog
   sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, Modules, AiCommander
   view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, HullBatch (Schiffe mit Höhe und Schatten), Portraits (Bilder für Knöpfe), SpriteBatch, FxPool, Shader
-  ui/            HUD, Startbild, Gefechtsauswahl, Dialoge
+  ui/            Kit (Farben, Schriften, Platten), Hud, ModulePanel, Menu, Stage (Flottenbild dahinter), Dialog, Cheats
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
 assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/ erzeugt)
-tools/           relief/ (alle Modelle, Feuer, Nebel, Wolken), icon.tscn (App-Symbol), build_art.py (Symbole, Effekte),
+tools/           relief/ (alle Modelle, Feuer, Nebel, Wolken), ui/ (Platten der Oberfläche, Flottenbilder, Schriftzug), icon.tscn (App-Symbol), build_art.py (Symbole, Effekte),
                  build_worlds.py, build_audio.py, build_apk.sh, build_engine.sh
 test/            automatische Prüfungen
 android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschlüssel
@@ -158,4 +158,4 @@ godot --path . --resolution 1600x720 res://test/shots.tscn -- fight bild.png   #
 
 ## Lizenzen
 
-Grafik, Töne und Musik sind für dieses Spiel erzeugt (`tools/`). Schriften: Chakra Petch und Orbitron (SIL OFL 1.1, Texte in `assets/fonts/`). Godot Engine: MIT.
+Grafik, Töne und Musik sind für dieses Spiel erzeugt (`tools/`). Schrift: Barlow (SIL OFL 1.1, Text in `assets/fonts/`). Godot Engine: MIT.

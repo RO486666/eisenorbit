@@ -46,15 +46,9 @@ func _process(_d: float) -> void:
 	var v: BattleView
 	if n == 2:
 		match what:
-			"menu":
+			"menu":   # Zahl: Fraktion
+				App.settings.faction = maxi(int(num), 0)
 				main.show_menu()
-				for i in 30 * 40:
-					for a in main.battle.ais:
-						a.step(BattleSim.STEP)
-					main.battle.sim.step()
-					main.battle.sim.events.clear()
-				main.battle.clock = 20.0
-				main.battle._watch_action(60.0)
 			"settings":
 				App.settings.fps = true
 				main.show_menu()
@@ -254,7 +248,9 @@ func _process(_d: float) -> void:
 					v.sim.step()
 				v.sim.events.clear()
 				v.cam_pos = mids.reduce(func(q: Vector2, u: Unit) -> Vector2: return q + u.pos / mids.size(), Vector2.ZERO)
-				v.hud.form_box.visible = num >= 10.0
+				if num >= 10.0:   # ab 20 die Aufträge
+					v.hud.refresh()
+					v.hud._fold(v.hud.job_box if num >= 20.0 else v.hud.form_box)
 				v._process(0.1)
 			"mission":   # Einerstelle: Mission.Kind, ab 10 schon befohlen und einige Sekunden her, ab 20 weit weg gesehen
 				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])

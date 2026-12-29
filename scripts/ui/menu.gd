@@ -1,6 +1,6 @@
 class_name Menu
 extends CanvasLayer
-## Startbild und Gefechtsauswahl. Dahinter läuft ein Gefecht KI gegen KI.
+## Startbild, Einstellungen und Gefechtsauswahl. Dahinter fliegt die eigene Flotte, siehe Stage.
 
 signal play(cfg: Dictionary)
 signal resume
@@ -37,7 +37,10 @@ var tab := 0                  ## Gefechtsauswahl: 0 Sonnensystem und Regeln, 1 M
 var k := 1.0                  ## Vergrößerung fürs Handy
 var _m := Vector4.ZERO
 var btns: Array[Control] = []
-var labels: Array = []        ## [Text, Ort] über den Auswahlzeilen
+var labels: Array = []        ## [Text, Ort, Farbe des Mitspielers] vor den Auswahlzeilen
+var plates: Array[Rect2] = [] ## Glasplatten hinter Gruppen
+var tracks: Array[Rect2] = [] ## Rillen, in denen Auswahlzeilen liegen
+var stage := Stage.new()
 var marks := Control.new()    ## Zeichen über den Planeten der Vorschau
 var _field: BattleSim         ## nur für die Kartenvorschau
 var _field_id := ""
@@ -51,6 +54,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.draw.connect(_paint)
+	add_child(stage)
 	add_child(root)
 	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_sky)
@@ -148,7 +152,7 @@ static func shape_name(ally: Array) -> String:
 	return " gegen ".join(counts)
 
 
-func _btn(text: String, r: Rect2, f: Callable, col := Kit.CYAN, on := false, sub := "", big := false) -> void:
+func _btn(text: String, r: Rect2, f: Callable, col := Kit.ICE, on := false, sub := "", big := false) -> UiButton:
 	var b := UiButton.new(text, -1, f)
 	b.accent = col
 	b.active = on
@@ -158,33 +162,47 @@ func _btn(text: String, r: Rect2, f: Callable, col := Kit.CYAN, on := false, sub
 	b.size = r.size
 	btns.append(b)
 	root.add_child(b)
+	return b
 
 
-## Eine Zeile mit gleich breiten Knöpfen, die eine Einstellung setzen.
-func _choice(title: String, key: String, names: Array, x: float, y: float, w: float, cols: Array = [], icons: Array = []) -> void:
-	labels.append([title, Vector2(x, y + 15)])
-	var n := names.size()
-	var bw := (w - (n - 1) * 8.0) / n
-	for i in n:
-		_btn(names[i], Rect2(x + i * (bw + 8), y + 21, bw, 46), func() -> void:
-			App.settings[key] = i
-			App.save_settings()
-			_build(), cols[i] if not cols.is_empty() else Kit.CYAN, App.settings[key] == i)
-		if not icons.is_empty() and icons[i] >= 0:
-			(btns[-1] as UiButton).icon_idx = icons[i]
+## Auswahl aus mehreren Möglichkeiten: Felder in einer Rille, das gewählte ist eine Taste.
+## each: wird mit der Nummer des Feldes aufgerufen.
+func _pick(names: Array, now: int, r: Rect2, each: Callable, subs: Array = []) -> void:
+	tracks.append(r)
+	var w := r.size.x / names.size()
+	for i in names.size():
+		_btn(names[i], Rect2(r.position.x + i * w, r.position.y, w, r.size.y), each.bind(i), Kit.ICE, now == i, subs[i] if not subs.is_empty() else "").painter = _paint_field
+
+
+func _paint_field(b: UiButton, r: Rect2, down: bool) -> void:
+	if b.active or down:
+		Kit.key(b, r.grow(-3), down, b.active)
+	var y := r.size.y * 0.5 + 6.0 - (9.0 if b.sub != "" else 0.0)
+	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, y), 18, Kit.TEXT if b.active else Kit.DIM, 1, Kit.BOLD)
+	if b.sub != "":
+		Kit.text(b, b.sub, Vector2(r.size.x * 0.5, y + 18), 15, Kit.ICE if b.active else Color(Kit.DIM, 0.8), 1)
+
+
+## Zeile mit Beschriftung links, die eine Einstellung setzt.
+func _choice(title: String, key: String, names: Array, r: Rect2) -> void:
+	labels.append([title, Vector2(r.position.x + 4, r.position.y + r.size.y * 0.5 + 6)])
+	_pick(names, App.settings[key], Rect2(r.position.x + 116, r.position.y, r.size.x - 116, r.size.y), func(i: int) -> void:
+		App.settings[key] = i
+		App.save_settings()
+		_build())
 
 
 ## Der Inhalt der Gefechtsauswahl unter der Kopfzeile.
 func _frame() -> Rect2:
 	var s := _room()
 	var w := minf(s.x - _m.x - _m.z - 24, 1420)
-	var h := minf(s.y - 84 - _m.w, 590)
-	return Rect2(_m.x + (s.x - _m.x - _m.z - w) * 0.5, 78 + (s.y - 84 - _m.w - h) * 0.4, w, h)
+	var h := minf(s.y - _m.y - 80 - _m.w, 600)
+	return Rect2(_m.x + (s.x - _m.x - _m.z - w) * 0.5, _m.y + 74 + (s.y - _m.y - 80 - _m.w - h) * 0.4, w, h)
 
 
 func _map_rect() -> Rect2:
 	var f := _frame()
-	return Rect2(f.position.x, f.position.y, f.size.x * 0.52, f.size.y - 66)
+	return Rect2(f.position.x, f.position.y, f.size.x * 0.5, f.size.y)
 
 
 func _room() -> Vector2:
@@ -200,80 +218,92 @@ func _build() -> void:
 		b.queue_free()
 	btns.clear()
 	labels.clear()
+	plates.clear()
+	tracks.clear()
 	for g in _globes:
 		g.queue_free()
 	_globes.clear()
-	var x := _m.x + 46
-	var y := 186.0
-	var w := 380.0
+	var s := _room()
+	stage.show_fleet(clampi(App.settings.faction, 0, 2), s)
 	match page:
 		"start":
-			var ice := Snapshot.peek()
-			_btn("Gefecht gegen KI", Rect2(x, y, w, 72), open.bind("setup"), Kit.GREEN, true, "", true)
-			var c := make_config()
-			if ice.is_empty():
-				_btn("Sofort starten", Rect2(x, y + 86, w, 72), func() -> void: play.emit(make_config()), Kit.CYAN, false, c.title, true)
-			else:
-				_btn("Gefecht fortsetzen", Rect2(x, y + 86, w, 72), func() -> void: resume.emit(), Kit.CYAN, true, "%s, %s" % [ice.title, Kit.clock(ice.time)], true)
-			_btn("Einstellungen", Rect2(x, y + 172, w, 54), open.bind("set"), Kit.LINE)
-			if Updater.state == Updater.State.READY:
-				_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 240, w, 72), Updater.restart, Kit.GOLD, true, "Tippen zum Neustart", true)
-			elif Updater.state == Updater.State.NEEDS_APK:
-				_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 240, w, 72), Updater.open_download_page, Kit.GOLD, true, "Dieses Update braucht eine neue APK", true)
+			_build_start(s)
 		"setup":
 			_build_setup()
 		"set":
-			var room := _room()
-			var opts := [["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["sound", "Töne", ""], ["music", "Musik", ""], ["haptics", "Vibration", ""],
-				["effects", "Volle Effekte", "Aus spart Akku"], ["slow", "Zeitlupe beim Zielen", "Solange dein Finger zielt"],
-				["auto_jump", "Auto-Sprung", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht", ""], ["fps", "Bildrate zeigen", ""], ["cheats", "Cheat-Menü", "Zum Testen"]]
-			var ow := minf((room.x - _m.x - _m.z - 92 - 12) * 0.5, 470)
-			for i in opts.size():
-				var o: Array = opts[i]
-				_btn(o[1], Rect2(x + (i % 2) * (ow + 12), 88 + (i / 2) * 74, ow, 66), func() -> void:
-					App.settings[o[0]] = not App.settings[o[0]]
-					App.save_settings()
-					Sfx.music()
-					_build(), Kit.CYAN, App.settings[o[0]], o[2])
-				(btns[-1] as UiButton).painter = _paint_switch
-			_btn("Zurück", Rect2(x, 88 + 5 * 74 + 8, 180, 56), open.bind("start"), Kit.LINE)
+			_build_settings(s)
 	root.queue_redraw()
 
 
-## Schalter in den Einstellungen: Name, Erklärung, rechts ein Schieber.
+func _build_start(s: Vector2) -> void:
+	var x := _m.x + 44
+	var w := 372.0
+	var y := s.y * 0.5 - 70.0
+	var ice := Snapshot.peek()
+	var c := make_config()
+	_btn("Gefecht gegen KI", Rect2(x, y, w, 72), open.bind("setup"), Kit.AMBER if ice.is_empty() else Kit.ICE, false, "", true).lamp = ice.is_empty()
+	if ice.is_empty():
+		_btn("Sofort starten", Rect2(x, y + 82, w, 72), func() -> void: play.emit(make_config()), Kit.ICE, false, c.title, true)
+	else:
+		_btn("Gefecht fortsetzen", Rect2(x, y + 82, w, 72), func() -> void: resume.emit(), Kit.AMBER, false, "%s, %s" % [ice.title, Kit.clock(ice.time)], true).lamp = true
+	_btn("Einstellungen", Rect2(x, y + 164, w, 54), open.bind("set"), Kit.LINE)
+	if Updater.state == Updater.State.READY:
+		_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 228, w, 66), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
+	elif Updater.state == Updater.State.NEEDS_APK:
+		_btn("Version %s laden" % Updater.new_version, Rect2(x, y + 228, w, 66), Updater.open_download_page, Kit.GREEN, false, "Dieses Update braucht eine neue APK").lamp = true
+
+
+func _build_settings(s: Vector2) -> void:
+	var opts := [["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["sound", "Töne", ""], ["music", "Musik", ""], ["haptics", "Vibration", ""],
+		["effects", "Volle Effekte", "Aus spart Akku"], ["slow", "Zeitlupe beim Zielen", "Solange dein Finger zielt"],
+		["auto_jump", "Auto-Sprung", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht", ""], ["fps", "Bildrate zeigen", ""], ["cheats", "Cheat-Menü", "Zum Testen"]]
+	var w := minf(s.x - _m.x - _m.z - 24, 1120)
+	var x := _m.x + (s.x - _m.x - _m.z - w) * 0.5
+	var y := _m.y + 74.0
+	var cw := (w - 16.0) * 0.5
+	var h := minf(84.0, (s.y - y - _m.w - 6.0) / 5.0)
+	for c in 2:
+		plates.append(Rect2(x + c * (cw + 16), y, cw, h * 5))
+	for i in opts.size():
+		var o: Array = opts[i]
+		_btn(o[1], Rect2(x + (i / 5) * (cw + 16), y + (i % 5) * h, cw, h), func() -> void:
+			App.settings[o[0]] = not App.settings[o[0]]
+			App.save_settings()
+			Sfx.music()
+			_build(), Kit.ICE, App.settings[o[0]], o[2]).painter = _paint_switch
+	_back_btn(Vector2(x, _m.y + 8))
+
+
+func _back_btn(p: Vector2) -> void:
+	_btn("Zurück", Rect2(p, Vector2(124, 54)), open.bind("start"), Kit.LINE).painter = func(b: UiButton, r: Rect2, down: bool) -> void:
+		Kit.key(b, r, down, false, Kit.LINE)
+		b.draw_polyline(PackedVector2Array([Vector2(28, 18), Vector2(19, 27), Vector2(28, 36)]), Kit.ICE, 3.0, true)
+		Kit.text(b, b.caption, Vector2(42, 33), 19, Kit.TEXT, 0, Kit.BOLD)
+
+
+## Schalter in den Einstellungen: Name, Erklärung, rechts ein Schieber. Die Zeilen teilen sich eine Glasplatte.
 func _paint_switch(b: UiButton, r: Rect2, down: bool) -> void:
-	Kit.panel(b, r, Color(Kit.CYAN, 0.24) if b.active or down else Color(Kit.DEEP, 0.92), Color(Kit.CYAN, 0.9 if b.active else 0.4), 10, 1.6)
+	if down:
+		b.draw_rect(r.grow_individual(-2, -1, -2, -1), Color(1, 1, 1, 0.07))
+	if b.position.y > _m.y + 80.0:
+		b.draw_rect(Rect2(18, 0, r.size.x - 36, 1), Color(1, 1, 1, 0.12))
 	var y := r.size.y * 0.5 + (7.0 if b.sub == "" else -3.0)
-	Kit.text(b, b.caption, Vector2(18, y), 20, Kit.TEXT, 0, Kit.BOLD)
+	Kit.text(b, b.caption, Vector2(22, y), 21, Kit.TEXT, 0, Kit.BOLD)
 	if b.sub != "":
-		Kit.text(b, b.sub, Vector2(18, y + 22), 15, Kit.DIM)
-	var c := Vector2(r.size.x - 42, r.size.y * 0.5)
-	var col := Kit.GREEN if b.active else Kit.DIM
-	b.draw_circle(c + Vector2(-13, 0), 14, col.darkened(0.45))
-	b.draw_circle(c + Vector2(13, 0), 14, col.darkened(0.45))
-	b.draw_rect(Rect2(c.x - 13, c.y - 14, 26, 28), col.darkened(0.45))
-	b.draw_circle(c + Vector2(13 if b.active else -13, 0), 11, Color.WHITE if b.active else Color(0.72, 0.78, 0.84))
+		Kit.text(b, b.sub, Vector2(22, y + 22), 16, Kit.DIM)
+	Kit.toggle(b, Vector2(r.size.x - 52, r.size.y * 0.5), b.active, 1.2)
 
 
 func _build_setup() -> void:
 	var f := _frame()
-	var top := f.position.y - 68
-	_btn("Zurück", Rect2(f.position.x, top, 122, 56), open.bind("start"), Kit.LINE)
-	_btn("Gefecht starten", Rect2(f.end.x - 270, top, 270, 56), func() -> void: play.emit(make_config()), Kit.GREEN, true, "", true)
-	var tw := minf((f.size.x - 122 - 270 - 48) * 0.5, 270)
+	var top := f.position.y - 66
 	var ally := sides()
-	for i in 2:
-		_btn(["Sonnensystem", "Mannschaften"][i], Rect2(f.position.x + 138 + i * (tw + 8), top, tw, 56), func() -> void:
-			tab = i
-			_build(), Kit.CYAN, tab == i, [Catalog.map(App.settings.map).title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"][i])
-	var emblems := Catalog.FACTIONS.map(func(d: FactionDef) -> int: return Atlas.NAMES[d.icon])
-	var names := Catalog.FACTIONS.map(func(d: FactionDef) -> String: return d.title)
-	if tab == 0:
-		_build_system(f)
-	else:
-		_build_faction(Rect2(f.position, Vector2(f.size.x * 0.40, f.size.y)), names, emblems)
-		var x := f.position.x + f.size.x * 0.40 + 28
-		_build_players(x, f.position.y, f.end.x - x, names, emblems)
+	_back_btn(Vector2(f.position.x, top))
+	_btn("Gefecht starten", Rect2(f.end.x - 256, top, 256, 54), func() -> void: play.emit(make_config()), Kit.AMBER, false, "", true).lamp = true
+	var tw := clampf(f.size.x - 124 - 256 - 40 - 220, 380, 480)
+	_pick(["Sonnensystem", "Mannschaften"], tab, Rect2(f.end.x - 256 - 20 - tw, top, tw, 54), func(i: int) -> void:
+		tab = i
+		_build(), [Catalog.map(App.settings.map).title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"])
 	var id := "%s %d %s" % [App.settings.map, dice, ally]
 	if _field_id != id:
 		if _field != null:
@@ -282,44 +312,132 @@ func _build_setup() -> void:
 		_field.setup({"map": Catalog.map(App.settings.map), "layout": dice, "sides": ally, "factions": _factions()})
 		_field_id = id
 	if tab == 0:
+		_build_system(f)
 		_raise_globes()
+	else:
+		_build_teams(f)
 
 
-## Rechts neben der Karte: neun Systeme, Siegart, Startflotte und Startkapital.
+## Links die Karte, rechts neun Systeme, darunter Siegart, Startflotte und Startkapital.
 func _build_system(f: Rect2) -> void:
-	var x := _map_rect().end.x + 24
+	var m := _map_rect()
+	_btn("Neu würfeln", Rect2(m.end.x - 146, m.position.y + 10, 136, 46), func() -> void:
+		dice = randi() % 1000000
+		_build(), Kit.AMBER).painter = _paint_dice
+	var x := m.end.x + 18
 	var w := f.end.x - x
-	var y := f.position.y
-	var low := 3 * 74.0
-	var bh := clampf((f.size.y - low - 4 * 7.0 - 8.0) / 5.0, 42.0, 62.0)
-	var bw := (w - 7) * 0.5
-	for i in Catalog.MAPS.size() + 1:
-		var r := Rect2(x + (i % 2) * (bw + 7), y + (i / 2) * (bh + 7), bw, bh)
-		if i == Catalog.MAPS.size():
-			_btn("Neu würfeln", r, func() -> void:
-				dice = randi() % 1000000
-				_build(), Kit.GOLD)
-			break
-		var m := Catalog.MAPS[i]
-		_btn(m.title, r, func() -> void:
-			App.settings.map = m.id
+	var low := 190.0
+	var bw := (w - 16.0) / 3.0
+	var bh := (f.size.y - low - 30.0) / 3.0
+	for i in Catalog.MAPS.size():
+		var d := Catalog.MAPS[i]
+		var r := Rect2(x + (i % 3) * (bw + 8), f.position.y + (i / 3) * (bh + 8), bw, bh)
+		_btn(d.title, r, func() -> void:
+			App.settings.map = d.id
 			App.save_settings()
-			_build(), Kit.CYAN, App.settings.map == m.id)
-	y = f.end.y - low + 4
-	_choice("Sieg durch", "mode", MODES, x, y, w)
-	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 74, w)
-	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x, y + 148, w)
+			_build(), Kit.ICE, App.settings.map == d.id).painter = _paint_card.bind(d)
+		if d.wild:
+			continue
+		var c := r.position + _orbit(r.size)
+		for q in 2 if d.twin else 1:   # winzige lebendige Sonnen
+			_globes.append(Globe.sun(d.sun, clampf(d.sun_size / 48.0, 6.0, 12.0), c + Vector2((q * 2 - 1) * 10.0 if d.twin else 0.0, 0)))
+			_sky.add_child(_globes[-1])
+	var box := Rect2(x, f.end.y - low, w, low)
+	plates.append(box)
+	var row := Rect2(x + 12, box.position.y + 11, w - 24, 44)
+	_choice("Sieg durch", "mode", MODES, row)
+	row.position.y += 51
+	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), row)
+	row.position.y += 51
+	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), row)
 
 
-## Eigene Fraktion: drei große Knöpfe, darunter steht, was sie kann.
-func _build_faction(r: Rect2, names: Array, emblems: Array) -> void:
-	labels.append(["Deine Fraktion", r.position + Vector2(0, 16)])
+func _paint_dice(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.key(b, r, down, false, Kit.AMBER)
+	var c := Vector2(25, r.size.y * 0.5)
+	b.draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Kit.AMBER)
+	for q: Vector2 in [Vector2(-5, -5), Vector2(5, -5), Vector2.ZERO, Vector2(-5, 5), Vector2(5, 5)]:
+		b.draw_circle(c + q, 2.0, Kit.INK)
+	Kit.text(b, b.caption, Vector2(44, c.y + 6), 17, Kit.TEXT, 0, Kit.BOLD)
+
+
+## Taste, die bei jedem Tipp weiterschaltet, rechts zwei kleine Pfeile.
+func _paint_cycle(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.key(b, r, down, false, b.accent, b.disabled)
+	var c := r.size * 0.5
+	var w := Kit.text_w(b.caption, 18, Kit.BOLD)
+	if b.icon_idx >= 0:
+		Kit.icon(b, b.icon_idx, c - Vector2(w * 0.5 + 8, 0), 25, Kit.ICE)
+		c.x += 13
+	Kit.text(b, b.caption, c + Vector2(0, 6), 18, Color(Kit.TEXT, 0.4 if b.disabled else 1.0), 1, Kit.BOLD)
+	if not b.disabled:
+		for q: float in [-1.0, 1.0]:
+			var p := Vector2(r.size.x - 22, c.y + q * 5.0)
+			b.draw_polyline(PackedVector2Array([p + Vector2(-5, 0), p + Vector2(0, q * 5.0), p + Vector2(5, 0)]), Kit.DIM, 2.0, true)
+
+
+## Mitte der kleinen Umlaufbahnen auf einer Systemkarte.
+func _orbit(s: Vector2) -> Vector2:
+	return Vector2(s.x * 0.5, (s.y - 22.0) * 0.5 + 1.0)
+
+
+func _paint_card(b: UiButton, r: Rect2, down: bool, d: MapDef) -> void:
+	Kit.key(b, r, down, b.active, Kit.ICE if b.active else Kit.LINE)
+	var c := _orbit(r.size)
+	var span := Vector2(minf(r.size.x * 0.42, 84.0), c.y - 9.0)
+	if d.wild:
+		Kit.text(b, "?", c + Vector2(0, 17), 48, Kit.AMBER, 1, Kit.TITLE)
+	else:
+		for i in d.rings.size():
+			var axes := span * (0.42 + 0.58 * (i + 1.0) / d.rings.size())
+			var line := SectorLayer.ellipse(axes)
+			for n in line.size():
+				line[n] += c
+			b.draw_polyline(line, Color(Kit.ICE, 0.22), 1.0, true)
+			for n in d.rings[i]:
+				var a := n * TAU / d.rings[i] + i * 0.55 + d.field_seed * 0.7
+				b.draw_circle(c + Vector2.from_angle(a) * axes, 2.3 if (n + i) % 3 else 3.2, Kit.ICE if (n + i) % 3 else Kit.ORE)
+	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, r.size.y - 9), 17, Kit.TEXT if b.active else Color(Kit.TEXT, 0.8), 1, Kit.BOLD)
+
+
+## Oben die drei Fraktionen als Plakate, darunter Spielerzahl, Aufstellung und je KI eine Zeile.
+func _build_teams(f: Rect2) -> void:
+	var emblems := Catalog.FACTIONS.map(func(d: FactionDef) -> int: return Atlas.NAMES[d.icon])
+	var names := Catalog.FACTIONS.map(func(d: FactionDef) -> String: return d.title)
+	var pw := (f.size.x - 24.0) / 3.0
 	for i in names.size():
-		_btn(names[i], Rect2(r.position.x, r.position.y + 26 + i * 68, r.size.x, 60), func() -> void:
+		var b := _btn(names[i], Rect2(f.position.x + i * (pw + 12), f.position.y, pw, _poster_h()), func() -> void:
 			App.settings.faction = i
 			App.save_settings()
-			_build(), Kit.CYAN, App.settings.faction == i, "", true)
-		(btns[-1] as UiButton).icon_idx = emblems[i]
+			_build(), Kit.ICE, App.settings.faction == i)
+		b.icon_idx = emblems[i]
+		b.painter = _paint_poster.bind(i)
+	_build_players(Rect2(f.position.x, f.position.y + _poster_h() + 56, f.size.x, 0), names, emblems)
+
+
+func _poster_h() -> float:
+	return clampf(_frame().size.y - 56.0 - 54.0 - 3 * 54.0 - 16.0, 150.0, 300.0)
+
+
+## Plakat einer Fraktion: ihre Flotte, Name und Stärken.
+func _paint_poster(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var fd := Catalog.FACTIONS[i]
+	var on := b.active or down
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	var glow: Color = [Color("2c5f96"), Color("8a2208"), Color("0f6b70")][i]
+	b.draw_polygon(PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end - Vector2(0, 11), inner.end - Vector2(11, 0), Vector2(inner.position.x, inner.end.y)]),
+		PackedColorArray([Color(0.01, 0.02, 0.035), Color(glow, 0.95 if on else 0.45), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
+	var tex := Stage.FLEETS[i]
+	var src := Rect2(70, 34, 1240, 1240.0 * inner.size.y / inner.size.x)
+	b.draw_texture_rect_region(tex, inner, src, Color.WHITE if on else Color(0.62, 0.68, 0.74, 0.85))
+	b.draw_polygon(PackedVector2Array([Vector2(inner.position.x, inner.end.y - 92), Vector2(inner.end.x, inner.end.y - 92), inner.end - Vector2(0, 11), inner.end - Vector2(11, 0), Vector2(inner.position.x, inner.end.y)]),
+		PackedColorArray([Color(0, 0.01, 0.02, 0), Color(0, 0.01, 0.02, 0), Color(0, 0.01, 0.02, 0.85), Color(0, 0.01, 0.02, 0.85), Color(0, 0.01, 0.02, 0.92)]))
+	Kit.icon(b, b.icon_idx, Vector2(34, r.size.y - 46), 34, Kit.ICE if on else Kit.DIM)
+	Kit.text(b, fd.title, Vector2(60, r.size.y - 34), 34, Kit.TEXT if on else Color(Kit.TEXT, 0.75), 0, Kit.TITLE)
+	Kit.text(b, fd.traits, Vector2(16, r.size.y - 11), 15, Kit.GREEN if on else Kit.DIM, 0, Kit.FONT, r.size.x - 30)
+	if b.active:
+		Kit.plate(b, r, Kit.RIM, Kit.ICE)
 
 
 ## Fraktionen für die Vorschau, der Zufall steht noch nicht fest.
@@ -332,41 +450,38 @@ func _factions() -> Array:
 
 ## Spielerzahl, Aufstellung und je KI eine Zeile: Fraktion, Stufe und mit wem sie kämpft.
 ## Ein Tipp schaltet weiter.
-func _build_players(x: float, y: float, w: float, names: Array, emblems: Array) -> void:
+func _build_players(r: Rect2, names: Array, emblems: Array) -> void:
 	var s := App.settings
 	var n := clampi(s.players, 2, 4)
-	var pw := 192.0
-	labels.append(["Spieler", Vector2(x, y + 16)])
-	for c in 3:
-		_btn(str(c + 2), Rect2(x + c * (pw + 8) / 3.0, y + 26, (pw - 16) / 3.0, 60), func() -> void:
-			if s.players == c + 2:
-				return
-			s.players = c + 2
-			_line_up(SHAPES[s.players][0][1]), Kit.CYAN, n == c + 2, "", true)
+	var x := r.position.x + 14
+	var y := r.position.y + 8
+	r.size.y = 54 + (n - 1) * 54 + 8
+	plates.append(r)
 	var shapes: Array = SHAPES[n]
-	var x1 := x + pw + 20.0
-	var sw := (w - pw - 20.0 - (shapes.size() - 1) * 8.0) / shapes.size()
-	labels.append(["Aufstellung", Vector2(x1, y + 16)])
-	for c in shapes.size():
-		_btn(shapes[c][0], Rect2(x1 + c * (sw + 8), y + 26, sw, 60), _line_up.bind(shapes[c][1]), Kit.CYAN, sides() == shapes[c][1])
+	labels.append(["Spieler", Vector2(x, y + 28)])
+	_pick(["2", "3", "4"], n - 2, Rect2(x + 74, y, 204, 44), func(i: int) -> void:
+		if s.players != i + 2:
+			s.players = i + 2
+			_line_up(SHAPES[s.players][0][1]))
+	labels.append(["Aufstellung", Vector2(x + 306, y + 28)])
+	_pick(shapes.map(func(e: Array) -> String: return e[0]), shapes.find_custom(func(e: Array) -> bool: return e[1] == sides()),
+		Rect2(x + 402, y, r.end.x - 14 - x - 402, 44), func(i: int) -> void: _line_up(shapes[i][1]))
 	var look := Kit.paints(sides())
-	var cw := (w - 74.0 - 16.0) / 3.0
+	var x0 := x + 74.0
+	var cw := (r.end.x - 14.0 - x0 - 16.0) / 3.0
 	for i in range(1, n):
-		var ry := y + 104 + (i - 1) * 66
+		var ry := y + i * 54.0
 		var col: Color = Kit.PAINT[look[i]][0]
-		labels.append(["KI %d" % i, Vector2(x + 14, ry + 36), col])
+		labels.append(["KI %d" % i, Vector2(x + 14, ry + 29), col])
 		var foe: int = s[_key("foe", i)]
-		_btn("Zufall" if foe == 0 else names[foe - 1], Rect2(x + 74, ry, cw, 58), _next.bind(_key("foe", i), names.size() + 1), col)
-		if foe > 0:
-			(btns[-1] as UiButton).icon_idx = emblems[foe - 1]
+		_btn("Zufall" if foe == 0 else names[foe - 1], Rect2(x0, ry, cw, 46), _next.bind(_key("foe", i), names.size() + 1), Kit.LINE).icon_idx = emblems[foe - 1] if foe > 0 else -1
 		var lv: int = clampi(s[_key("level", i)], 0, AiCommander.LEVELS.size() - 1)
-		_btn(AiCommander.LEVELS[lv].title, Rect2(x + 82 + cw, ry, cw, 58), _next.bind(_key("level", i), AiCommander.LEVELS.size()), [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED][lv])
-		if n > 2:
-			var side: int = s["side%d" % i]
-			_btn(SIDE_NAMES[side], Rect2(x + 90 + cw * 2, ry, cw, 58), _swap.bind(i, n), Kit.GREEN if side == 0 else Kit.LINE)
-		else:
-			_btn("Gegner", Rect2(x + 90 + cw * 2, ry, cw, 58), Callable(), Kit.LINE)
-			(btns[-1] as UiButton).disabled = true
+		_btn(AiCommander.LEVELS[lv].title, Rect2(x0 + cw + 8, ry, cw, 46), _next.bind(_key("level", i), AiCommander.LEVELS.size()), [Kit.GREEN, Kit.ICE, Kit.AMBER, Kit.RED][lv])
+		var side: int = s["side%d" % i] if n > 2 else 1
+		var b := _btn(SIDE_NAMES[side] if n > 2 else "Gegner", Rect2(x0 + (cw + 8) * 2, ry, cw, 46), _swap.bind(i, n), Kit.GREEN if side == 0 else Kit.LINE)
+		b.disabled = n == 2
+		for c in btns.slice(-3):
+			c.painter = _paint_cycle
 
 
 func _next(key: String, count: int) -> void:
@@ -395,61 +510,70 @@ func _swap(i: int, n: int) -> void:
 
 func _paint() -> void:
 	var s := _room()
-	if page == "setup":
-		_paint_setup(s)
+	if page == "start":
+		_paint_start(s)
 		return
-	var x := _m.x + 46
+	root.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0, 0.012, 0.025, 0.72 if page == "set" else 0.86))
+	for r in plates:
+		Kit.glass(root, r, Kit.ICE)
 	if page == "set":
-		root.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0, 0.015, 0.035, 0.80))
-		Kit.text(root, "EINSTELLUNGEN", Vector2(x, 60), 34, Kit.TEXT, 0, Kit.TITLE)
-		return
-	for i in 24:
-		root.draw_rect(Rect2(i * 34, 0, 34, s.y), Color(0.0, 0.01, 0.03, 0.80 * (1.0 - i / 24.0)))
-	Kit.text(root, "EISENORBIT", Vector2(x - 3, 96), 62, Kit.TEXT, 0, Kit.TITLE)
-	root.draw_rect(Rect2(x, 114, 380, 4), Kit.CYAN)
-	Kit.text(root, "Flotte gegen Flotte", Vector2(x, 148), 21, Kit.DIM)
+		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
+	else:
+		_paint_setup()
+	for r in tracks:
+		Kit.plate(root, r, Kit.WELL)
+	for l: Array in labels:
+		if l.size() > 2:   # Farbe des Mitspielers davor
+			root.draw_rect(Rect2(l[1].x - 14, l[1].y - 23, 5, 34), l[2])
+			Kit.text(root, l[0], l[1], 19, l[2].lightened(0.4), 0, Kit.BOLD)
+		else:
+			Kit.text(root, l[0], l[1], 18, Kit.DIM)
+
+
+func _paint_start(s: Vector2) -> void:
+	# Links dunkler, damit Tasten und Schrift ruhig stehen.
+	root.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(s.x * 0.62, 0), Vector2(s.x * 0.46, s.y), Vector2(0, s.y)]),
+		PackedColorArray([Color(0, 0.01, 0.02, 0.86), Color(0, 0.01, 0.02, 0.0), Color(0, 0.01, 0.02, 0.0), Color(0, 0.01, 0.02, 0.90)]))
+	var x := _m.x + 44
+	var y := s.y * 0.5 - 70.0
+	var logo := preload("res://assets/logo.webp")
+	var w := 440.0
+	root.draw_texture_rect(logo, Rect2(x - 8, y - 148, w, w * logo.get_height() / logo.get_width()), false)
+	Kit.strip(root, Vector2(x, y - 55), 54, Kit.AMBER)
+	Kit.text(root, "Flotte gegen Flotte um jedes Sonnensystem", Vector2(x, y - 30), 20, Kit.DIM)
+	var t := ""
+	if Updater.version != "":
+		t = "Version " + Updater.version
+		if Updater.state == Updater.State.LOADING:
+			t += "   Update wird geladen: %d %%" % int(Updater.progress() * 100.0)
 	var wins := App.total("wins")
 	var losses := App.total("losses")
 	if wins + losses > 0:
-		Kit.text(root, "Siege: %d     Niederlagen: %d" % [wins, losses], Vector2(x, s.y - 48), 18, Kit.DIM)
-	if Updater.version != "":
-		var t := "Version " + Updater.version
-		if Updater.state == Updater.State.LOADING:
-			t += "   Update wird geladen: %d %%" % int(Updater.progress() * 100.0)
-		Kit.text(root, t, Vector2(x, s.y - 20), 16, Kit.DIM)
+		t += "%sSiege %d, Niederlagen %d" % ["     " if t != "" else "", wins, losses]
+	Kit.text(root, t, Vector2(x, s.y - _m.w - 12), 17, Kit.DIM)
 
 
-func _paint_setup(s: Vector2) -> void:
-	root.draw_rect(Rect2(-20, -20, s.x + 40, s.y + 40), Color(0, 0.015, 0.035, 0.88))
+func _paint_setup() -> void:
 	var f := _frame()
-	for l: Array in labels:
-		if l.size() > 2:   # Farbe des Mitspielers davor
-			root.draw_rect(Rect2(l[1].x - 14, l[1].y - 25, 6, 38), l[2])
-			Kit.text(root, l[0], l[1], 19, l[2].lightened(0.4), 0, Kit.BOLD)
-		else:
-			Kit.text(root, l[0], l[1], 17, Kit.DIM)
+	if f.size.x > 1130:
+		Kit.text(root, "NEUES GEFECHT", Vector2(f.position.x + 146, f.position.y - 27), 38, Kit.TEXT, 0, Kit.TITLE)
 	if tab == 0:
 		var r := _map_rect()
 		var m := Catalog.map(App.settings.map)
 		_paint_map(r)
-		Kit.text(root, m.title, Vector2(r.position.x, r.end.y + 28), 23, Kit.TEXT, 0, Kit.BOLD)
+		Kit.text(root, m.title, Vector2(r.position.x + 18, r.position.y + 42), 36, Kit.TEXT, 0, Kit.TITLE)
 		var rec := App.record(record_key(m.id, sides().size()), App.settings.level)
-		var t := "%d Welten" % _field.system.spots.size()
+		Kit.text(root, "%d Welten" % _field.system.spots.size(), Vector2(r.position.x + 18, r.position.y + 64), 17, Kit.DIM)
 		if rec.best > 0.0:
-			t += ", Bestzeit " + Kit.clock(rec.best)
-		Kit.text(root, t, Vector2(r.end.x, r.end.y + 28), 18, Kit.GOLD if rec.best > 0.0 else Kit.DIM, 2)
-		Kit.text(root, m.about, Vector2(r.position.x, r.end.y + 55), 17, Kit.DIM, 0, Kit.FONT, r.size.x)
-		Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(f.end.x, f.end.y - 3 * 74.0 + 19), 15, Kit.DIM, 2)
+			Kit.text(root, "Bestzeit " + Kit.clock(rec.best), Vector2(r.position.x + 18, r.position.y + 85), 17, Kit.GOLD)
+		Kit.text(root, m.about, Vector2(r.position.x + 18, r.end.y - 14), 17, Kit.DIM, 0, Kit.FONT, r.size.x - 40)
+		Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(r.end.x + 34, f.end.y - 13), 16, Kit.DIM, 0, Kit.FONT, f.end.x - r.end.x - 48)
 		return
 	var fd := Catalog.FACTIONS[clampi(App.settings.faction, 0, 2)]
-	var y := f.position.y + 26 + 3 * 68 + 20
-	var w := f.size.x * 0.40
-	for l: Array in [[fd.about, Kit.TEXT], [fd.traits, Kit.GREEN], ["Eigenes Schiff: %s. %s" % [fd.special.title, fd.special.hint], Kit.DIM]]:
-		Kit.paragraph(root, l[0], Rect2(f.position.x, y, w, 60), 18, l[1])
-		y += Kit.FONT.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w, 18).y + 8
+	var y := f.position.y + _poster_h()
+	Kit.text(root, fd.about, Vector2(f.position.x + 4, y + 24), 18, Kit.TEXT, 0, Kit.FONT, f.size.x * 0.6)
+	Kit.text(root, "Eigenes Schiff: %s. %s" % [fd.special.title, fd.special.hint], Vector2(f.position.x + 4, y + 46), 17, Kit.DIM, 0, Kit.FONT, f.size.x - 8)
 	var ally := sides()
-	var x := f.position.x + f.size.x * 0.40 + 28
-	y = f.position.y + 104 + (ally.size() - 1) * 66 + 8
 	var hint: String = "Tippe auf Fraktion, Stufe oder Team, um sie zu ändern."
 	if ally.size() == 2:
 		hint = LEVEL_TEXT[App.settings.level]
@@ -457,29 +581,42 @@ func _paint_setup(s: Vector2) -> void:
 		hint = "Allein gegen mehrere: Du bekommst mehr Erz und eine größere Flotte."
 	elif ally.count(0) > 1:
 		hint = "Verbündete sehen für dich mit, helfen dir und leiten deinen Nachschub weiter."
-	Kit.paragraph(root, hint, Rect2(x, y, f.end.x - x, 60), 17, Kit.DIM)
-	# Die Schiffe der Fraktion als Reihe am unteren Rand.
-	var ships := Catalog.fleet(App.settings.faction).ships
-	var cell := f.size.x / ships.size()
-	for i in ships.size():
-		var at := Vector2(f.position.x + (i + 0.5) * cell, f.end.y - 58)
-		Portraits.draw(root, ships[i].sprite, at, cell * (0.55 + 0.045 * i), 82)
-		Kit.text(root, ships[i].title, Vector2(at.x, f.end.y - 2), 14, Kit.DIM, 1, Kit.FONT, cell - 4)
+	var end := plates[-1].end.y
+	if end + 26 < _room().y - _m.w:
+		Kit.text(root, hint, Vector2(f.position.x + 4, end + 24), 17, Kit.DIM)
+	# Zu zweit bleibt unten Platz: die Schiffe der Fraktion.
+	if f.end.y - end > 104:
+		var ships := Catalog.fleet(App.settings.faction).ships
+		var cell := f.size.x / ships.size()
+		for i in ships.size():
+			var at := Vector2(f.position.x + (i + 0.5) * cell, (end + 28 + f.end.y - 18) * 0.5)
+			Portraits.draw(root, ships[i].sprite, at, cell * (0.50 + 0.045 * i), f.end.y - end - 58)
+			Kit.text(root, ships[i].title, Vector2(at.x, f.end.y - 3), 15, Kit.DIM, 1, Kit.FONT, cell - 4)
 
 
-## Lage der Vorschau: [Ursprung, Maßstab]
+## Lage der Vorschau: [Ursprung, Maßstab]. Unten bleibt Platz für eine Zeile Text.
 func _map_fit(r: Rect2) -> Array:
-	var z := minf((r.size.x - 20) / _field.size.x, (r.size.y - 20) / _field.size.y)
+	r = r.grow_individual(-14, -14, -14, -36)
+	var z := minf(r.size.x / _field.size.x, r.size.y / _field.size.y)
 	return [r.get_center() - _field.size * z * 0.5, z]
 
 
 func _paint_map(r: Rect2) -> void:
-	Kit.panel(root, r, Color(0.005, 0.02, 0.045, 0.96), Kit.LINE, 14, 2)
+	Kit.glass(root, r, Kit.ICE)
 	var fit := _map_fit(r)
 	var o: Vector2 = fit[0]
 	var k: float = fit[1]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = dice
 	for z in _field.zones:
-		root.draw_circle(o + z.pos * k, z.r * k, Color(0.5, 0.36, 0.85, 0.24) if z.kind == Zone.Kind.NEBULA else Color(0.6, 0.6, 0.65, 0.13))
+		if z.kind == Zone.Kind.NEBULA:
+			for i in 5:
+				var at := z.pos + Vector2.from_angle(i * 1.9 + z.pos.x) * z.r * 0.42
+				Kit.icon(root, Atlas.GLOW, o + at * k, z.r * k * rng.randf_range(2.0, 3.0), Color(0.55, 0.34, 0.95, 0.24))
+		else:   # Brocken im Gürtel
+			for i in 9:
+				var at := z.pos + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * z.r
+				root.draw_circle(o + at * k, rng.randf_range(0.7, 1.9), Color(0.72, 0.68, 0.62, 0.7))
 	var cols: Array[Color] = []
 	for i in Kit.paints(sides()):
 		cols.append(Kit.PAINT[i][0])
@@ -509,7 +646,8 @@ func _raise_globes() -> void:
 			r = 430.0 * k
 		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
 	for g in _globes:
-		_sky.add_child(g)
+		if g.get_parent() == null:
+			_sky.add_child(g)
 
 
 func _paint_marks() -> void:

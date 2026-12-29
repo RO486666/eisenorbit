@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ct8w3lwmcviho"
-path="res://.godot/imported/orbitron.woff2-d4390de967e942850cce79bb251570b5.fontdata"
+uid="uid://dg7sip8vhp5xg"
+path="res://.godot/imported/barlow-bold.woff2-fe8d1244e4b3ee786f6d64ce5f8848a0.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/orbitron.woff2"
-dest_files=["res://.godot/imported/orbitron.woff2-d4390de967e942850cce79bb251570b5.fontdata"]
+source_file="res://assets/fonts/barlow-bold.woff2"
+dest_files=["res://.godot/imported/barlow-bold.woff2-fe8d1244e4b3ee786f6d64ce5f8848a0.fontdata"]
 
 [params]
 

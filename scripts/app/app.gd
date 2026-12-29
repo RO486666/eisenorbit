@@ -99,6 +99,7 @@ func margins() -> Vector4:
 	var base := Vector4(14, 8, 14, 8)
 	if not OS.has_feature("mobile"):
 		return base
+	base.w = 18.0   # Platz für den Strich, mit dem man auf dem Handy nach Hause wischt
 	var win := Vector2(DisplayServer.window_get_size())
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	var view := get_viewport().get_visible_rect().size

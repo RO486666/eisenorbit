@@ -50,9 +50,10 @@ func _tile(text: String, i: int, f: Callable, col: Color) -> UiButton:
 
 
 func _draw() -> void:
-	Kit.panel(self, Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.01, 0.94), Kit.GOLD, 12)
-	Kit.text(self, "CHEATS", Vector2(16, 30), 19, Kit.GOLD, 0, Kit.BOLD)
-	Kit.text(self, "Nur zum Testen. Dieses Gefecht zählt dann nicht.", Vector2(108, 30), 14, Kit.DIM)
+	for i in 2:
+		Kit.glass(self, Rect2(Vector2.ZERO, size), Kit.GOLD)
+	Kit.text(self, "CHEATS", Vector2(16, 33), 26, Kit.GOLD, 0, Kit.TITLE)
+	Kit.text(self, "Nur zum Testen. Dieses Gefecht zählt dann nicht.", Vector2(108, 31), 16, Kit.DIM)
 
 
 func _act(f: Callable) -> void:

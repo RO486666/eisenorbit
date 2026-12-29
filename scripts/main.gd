@@ -33,15 +33,6 @@ func _clear() -> void:
 
 func show_menu() -> void:
 	_clear()
-	battle = BattleView.new()
-	battle.demo = true
-	var ally: Array = [[0, 1], [0, 1, 2], [0, 0, 1, 1]].pick_random()
-	battle.cfg = {"map": Catalog.map(["glut", "route", "krone", "zufall"].pick_random()), "layout": randi() % 1000000, "seed": randi() % 999, "level": 1, "profile": randi() % 3,
-		"sides": ally, "factions": ally.map(func(_s: int) -> int: return randi() % 3), "first_wave": 1.0,
-		"fleets": ally.map(func(_s: int) -> PackedInt32Array: return PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1] if ally.size() == 2 else [3, 3, 5, 2, 3, 2, 1, 1, 1, 0])),
-		"mods": ally.map(func(_s: int) -> Dictionary: return {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])})}
-	battle.ended.connect(func(_a: int, _b: PackedInt32Array, _c: Dictionary) -> void: _again.call_deferred())
-	add_child(battle)
 	var m := Menu.new()
 	m.play.connect(start_battle)
 	m.resume.connect(func() -> void:
@@ -49,11 +40,6 @@ func show_menu() -> void:
 			show_menu())
 	screen = m
 	add_child(m)
-
-
-func _again() -> void:
-	if screen is Menu and (screen as Menu).page == "start":
-		show_menu()
 
 
 func start_battle(cfg: Dictionary, frozen := {}) -> void:
@@ -98,11 +84,15 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	layer.layer = 8
 	layer.scale = Vector2.ONE * App.hud_scale()
 	var won := outcome > 0
-	layer.add_child(Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
+	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
 		["Menü", Kit.LINE, show_menu],
-		["Neue Wahl", Kit.CYAN, show_setup],
-		["Nochmal", Kit.GREEN, func() -> void: start_battle(Menu.make_config())],
-	], rows, Kit.GREEN if won else Kit.RED))
+		["Neue Wahl", Kit.LINE, show_setup],
+		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.make_config())],
+	], rows, Kit.GREEN if won else Kit.RED)
+	# Oben im Fenster fliegt die Flotte des Siegers.
+	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int
+	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 2)]
+	layer.add_child(box)
 	screen = layer
 	add_child(layer)
 	Sfx.play("win" if won else "lose")

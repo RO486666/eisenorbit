@@ -79,12 +79,10 @@ func _draw() -> void:
 			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * g, at.y), 36.0 * g, Kit.WARP[cp.owner].lightened(0.35))
 		if cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
-	if view.zoom < 0.34 and not view.demo:
+	if view.zoom < 0.34:
 		_draw_fleets(sim, big)
-	if not view.demo:
-		_draw_tags(big)
-	if not view.demo:
-		_draw_orders(z)
+	_draw_tags(big)
+	_draw_orders(z)
 	_draw_missions(z, n)
 	if view.input.aiming() and view.input.spot != Vector2.INF:
 		if view.input.aim == BattleInput.Aim.MODULE:
@@ -98,7 +96,7 @@ func _draw() -> void:
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
 		Kit.icon(self, Atlas.IC_FLAG, flag + Vector2(12, -20), 44, Color(Kit.GREEN, 0.75))
 	for b: Array in sim.probes:   # Restzeit der eigenen Sonden
-		if b[2] == 0 and b[0] >= 0.0 and not view.demo:
+		if b[2] == 0 and b[0] >= 0.0:
 			draw_arc(b[1], b[3], 0, TAU, 96, Color(0.45, 0.9, 1.0, 0.22), 2.0 * z, true)
 			draw_arc(b[1], 42.0, -PI / 2, -PI / 2 + TAU * (1.0 - b[0] / b[4]), 32, Color(0.6, 0.95, 1.0, 0.9), 4.0 * z, true)
 	for s: Array in sim.strikes:

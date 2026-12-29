@@ -1,6 +1,6 @@
 class_name UiButton
 extends BaseButton
-## Schlichter Knopf im Spielstil. painter überschreibt den Inhalt.
+## Taste aus Stahl. painter überschreibt, wie sie aussieht.
 
 signal held
 signal ripe                 ## bei late: lange genug gedrückt, Loslassen löst held aus
@@ -11,7 +11,8 @@ const HOLD := 420          ## ms bis zum langen Druck
 var caption := ""
 var sub := ""
 var icon_idx := -1
-var accent := Kit.CYAN
+var accent := Kit.ICE
+var lamp := false          ## helle Taste für den nächsten Schritt, in accent
 var active := false
 var big := false
 var painter: Callable
@@ -91,22 +92,24 @@ func _draw() -> void:
 	if painter.is_valid():
 		painter.call(self, r, down)
 		return
-	var fill := Color(accent, 0.30) if active or down else Color(Kit.DEEP, 0.92)
-	Kit.panel(self, r, fill, Color(accent, 0.35 if disabled else 0.95), 10.0, 2.0 if big else 1.6)
-	var col := Color(Kit.TEXT, 0.4) if disabled else Kit.TEXT
-	var fs := 22 if big else 16
-	if icon_idx >= 0 and caption != "":
-		if size.y > 58 and size.x < 130:
-			Kit.icon(self, icon_idx, Vector2(size.x * 0.5, size.y * 0.40), size.y * 0.46, Color(accent.lightened(0.35), col.a))
-			Kit.text(self, caption, Vector2(size.x * 0.5, size.y - 9), 14, col, 1)
-		else:
-			var w := Kit.text_w(caption, fs, Kit.BOLD) + 34
-			Kit.icon(self, icon_idx, Vector2(size.x * 0.5 - w * 0.5 + 11, size.y * 0.5), 24, Color(accent.lightened(0.35), col.a))
-			Kit.text(self, caption, Vector2(size.x * 0.5 - w * 0.5 + 32, size.y * 0.5 + fs * 0.35), fs, col, 0, Kit.BOLD)
-	elif icon_idx >= 0:
-		Kit.icon(self, icon_idx, size * 0.5, minf(size.x, size.y) * 0.56, Color(accent.lightened(0.35), col.a))
+	if lamp and not disabled:
+		Kit.lamp(self, r, down, accent)
 	else:
-		var y := size.y * 0.5 + fs * 0.35 - (9 if sub != "" else 0)
+		Kit.key(self, r, down, active, accent, disabled)
+	var ink := Kit.INK if lamp and not disabled else Kit.TEXT
+	var pic := Kit.INK if lamp and not disabled else accent.lightened(0.45)
+	var a := 0.4 if disabled else 1.0
+	var col := Color(ink, a)
+	var fs := 25 if big else 18
+	var mid := size.y * 0.5 + (1.0 if down else 0.0)
+	if icon_idx >= 0 and caption != "":
+		var w := Kit.text_w(caption, fs, Kit.BOLD) + fs * 1.75
+		Kit.icon(self, icon_idx, Vector2(size.x * 0.5 - w * 0.5 + fs * 0.6, mid), fs * 1.45, Color(pic, a))
+		Kit.text(self, caption, Vector2(size.x * 0.5 - w * 0.5 + fs * 1.75, mid + fs * 0.35), fs, col, 0, Kit.BOLD)
+	elif icon_idx >= 0:
+		Kit.icon(self, icon_idx, Vector2(size.x * 0.5, mid), minf(size.x, size.y) * 0.56, Color(pic, a))
+	else:
+		var y := mid + fs * 0.35 - (9 if sub != "" else 0)
 		Kit.text(self, caption, Vector2(size.x * 0.5, y), fs, col, 1, Kit.BOLD)
 		if sub != "":
-			Kit.text(self, sub, Vector2(size.x * 0.5, y + 20), 14, Color(Kit.DIM, col.a), 1)
+			Kit.text(self, sub, Vector2(size.x * 0.5, y + 20), 15, Color(ink if lamp else Kit.DIM, a * (0.8 if lamp else 1.0)), 1)

@@ -76,7 +76,7 @@ func touching() -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if view.demo or view.over:
+	if view.over:
 		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:

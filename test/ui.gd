@@ -93,8 +93,8 @@ func clean(list: Array) -> bool:
 
 ## Alle Bedienelemente des Gefechts, die gleichzeitig zu sehen sind.
 func parts(h: Hud) -> Array:
-	return [h.res, h.rank_box, h.ship_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.box_btn, h.rally_btn] \
-		+ h.missions + h.cards + h.tower_cards + h.up_tiles + h.picks + h.chips + h.squads + h.cmd + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
+	return [h.res, h.rank_box, h.ship_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn] \
+		+ h.cards + h.tower_cards + h.up_tiles + h.picks + h.chips + h.squads + h.cmd + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
 
 ## Mehrere Mannschaften: Auswahl, Rangliste, Ausscheiden, Einfrieren
 func _teams() -> void:
@@ -125,9 +125,9 @@ func _teams() -> void:
 	ok("Vier Mannschaften, drei KIs", sim.teams.size() == 4 and v.ais.size() == 3 and v.ais[2].level == 2)
 	ok("Verbündete sehen füreinander", sim.lit(0, sim.teams[1].station.pos) and not sim.lit(0, sim.teams[2].station.pos + sim.teams[2].front * 900.0))
 	ok("Rangliste da und frei", v.hud.board.visible and clean(parts(v.hud)))
-	await tap(rect(v.hud.board).position + Vector2(40, 3 + 3.5 * Hud.BOARD_ROW) * v.hud.k)
+	await tap(rect(v.hud.board).position + Vector2(3.5 * v.hud.board.size.x / 4.0, 14) * v.hud.k)
 	await wait(1.2)
-	ok("Tipp auf einen Namen zeigt seine Werft", v.cam_pos.distance_to(sim.teams[3].station.pos) < 900.0)
+	ok("Tipp auf eine Farbe zeigt ihre Werft", v.cam_pos.distance_to(sim.teams[3].station.pos) < 900.0)
 	v.freeze(true)
 	main.show_menu()
 	await wait(0.3)
@@ -182,7 +182,7 @@ func _cheats() -> void:
 	ok("Gewonnen, zählt aber nicht", v.over and App.total("wins") == won)
 
 
-## Modulleiste links, in einem frischen Gefecht
+## Module über den gewählten Schiffen, in einem frischen Gefecht
 func _modules() -> void:
 	print("Module")
 	var v := main.battle
@@ -331,7 +331,7 @@ func _run() -> void:
 	await wait(0.4)
 	var v := main.battle
 	ok("Vorschau zeigt das echte System", v.sim.layout == shown)
-	ok("Gefecht läuft", v != null and not v.demo and v.running)
+	ok("Gefecht läuft", v != null and v.running)
 	print("Gefecht")
 	var sim := v.sim
 	ok("Flotte dabei", sim.warships(0).size() + sim.teams[0].waiting() >= 8)
@@ -381,8 +381,12 @@ func _run() -> void:
 	await tap(mid(v.hud.chips[0]))
 	ok("Alles gewählt", v.selected().size() == sim.warships(0).size())
 	ok("Mit Auswahl überdeckt sich nichts", clean(parts(v.hud)) and not v.hud.cards[1].visible and v.hud.cmd[0].is_visible_in_tree())
-	await tap(mid(v.hud.ship_btn))
-	ok("Reiter Schiffe holt die Bauliste zurück", v.selected().is_empty() and v.hud.cards[1].is_visible_in_tree() and not v.hud.cmd[0].visible)
+	await tap(mid(v.hud.form_btn))
+	ok("Formationen klappen auf", v.hud.form_box.visible and clean(parts(v.hud)))
+	await tap(mid(v.hud.job_btn))
+	ok("Aufträge auch, die Formationen gehen dabei zu", v.hud.job_box.visible and not v.hud.form_box.visible and clean(parts(v.hud)) and clean(v.hud.missions))
+	await tap(mid(v.hud.drop_sel))
+	ok("Das Kreuz holt die Bauliste zurück", v.selected().is_empty() and not v.hud.job_box.visible and v.hud.cards[1].is_visible_in_tree() and not v.hud.cmd[0].visible)
 	ok("Ohne Auswahl überdeckt sich nichts", clean(parts(v.hud)))
 	v.select(sim.warships(0))
 	v.hud._card(1)
@@ -452,8 +456,10 @@ func _run() -> void:
 	ok("Aus heißt aus: Das Schiff wartet", sim.teams[0].pool[1] >= 1)
 	sim.teams[0].pool[1] -= 1
 	await tap(mid(v.hud.chips[0]))
+	ok("Mit Auswahl keine Reiter", not v.hud.up_btn.visible and not v.hud.rally_btn.visible)
+	await tap(mid(v.hud.drop_sel))
 	await tap(mid(v.hud.up_btn))
-	ok("Ausbau offen, Auswahl aufgehoben", v.hud.up_tiles[0].is_visible_in_tree() and v.selected().is_empty())
+	ok("Ausbau offen", v.hud.up_tiles[0].is_visible_in_tree() and v.selected().is_empty())
 	await tap(mid(v.hud.up_tiles[2]))
 	ok("Bergbau läuft", sim.teams[0].up_left[2] > 0)
 	await tap(mid(v.hud.up_btn))
@@ -461,6 +467,8 @@ func _run() -> void:
 	await tap(mid(v.hud.chips[2]))
 	ok("Kürzel wählt mittlere Schiffe", v.selected().size() == sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 1).size())
 	var spot := home + Vector2(900, 240)
+	v.cam_pos = home + Vector2(700, 100)   # sonst liegt der Ort je nach Karte unter einer Taste
+	await wait(0.1)
 	await tap(screen(v, spot))
 	var g := Vector2.ZERO
 	for u in v.selected():
@@ -469,7 +477,7 @@ func _run() -> void:
 	await tap(mid(v.hud.chips[2]))
 	ok("Kürzel wählt ab", v.selected().is_empty())
 	var cam := v.cam_pos
-	await swipe(Vector2(900, 560), Vector2(700, 460))
+	await swipe(Vector2(900, 500), Vector2(700, 400))
 	ok("Schieben bewegt Karte", v.cam_pos.distance_to(cam) > 60 and v.selected().is_empty())
 	v.input.inertia = Vector2.ZERO
 	v.cam_pos = cam
@@ -567,7 +575,8 @@ func _run() -> void:
 	v.zoom = 0.4
 	v.cam_pos = home.lerp(hub, 0.55)
 	await wait(0.2)
-	ok("Mit einer Auswahl stehen die Aufträge rechts", v.hud.missions.all(func(b: UiButton) -> bool: return b.is_visible_in_tree()))
+	await tap(mid(v.hud.job_btn))
+	ok("Die Aufträge liegen in ihrem Feld", v.hud.missions.all(func(b: UiButton) -> bool: return b.is_visible_in_tree()))
 	await tap(mid(v.hud.missions[0]))
 	ok("Blockade wartet auf den Ort", v.aiming == BattleView.AIM_MISSION and v.selected().size() == crew.size())
 	await tap(screen(v, home.lerp(hub, 0.55) + Vector2(80, 90)))
@@ -583,6 +592,7 @@ func _run() -> void:
 	ok("Sperre steht, der Gegner kommt hier nicht durch", job.firm and not sim.lane_open(1, sim.home[0], near_cell) and sim.lane_open(0, sim.home[0], near_cell) and v.squads.infos[0].job == Mission.Kind.BLOCK)
 	v.cam_pos = hub
 	await wait(0.2)
+	await tap(mid(v.hud.job_btn))
 	await swipe(mid(v.hud.missions[1]), screen(v, hub) + Vector2(0, v.input.lift))
 	ok("Sperrkreis auf den Planeten gezogen", crew[0].mission != job and crew[0].mission.kind == Mission.Kind.RING and crew[0].mission.cell == near_cell and crew.all(func(u: Unit) -> bool: return absf(u.goal.distance_to(hub) - sim.cells[near_cell].ring * 0.84) < 230.0))
 	await wait(0.5)
@@ -592,6 +602,7 @@ func _run() -> void:
 	v.zoom = 0.6
 	v.cam_pos = crew[0].pos
 	await wait(0.2)
+	await tap(mid(v.hud.job_btn))
 	await tap(mid(v.hud.missions[2]))
 	var bare := v.cam_pos + Vector2(0, 300)   # ein Platz, an dem kein eigenes Schiff steht
 	for k in 24:
@@ -606,6 +617,7 @@ func _run() -> void:
 	sim.order_move(crew, crew[0].pos + Vector2(900, 0), 0, false)
 	await wait(1.5)
 	ok("Die Begleiter fliegen mit", guards[0].goal.distance_to(was) > 40.0)
+	await tap(mid(v.hud.job_btn))
 	await tap(mid(v.hud.missions[3]))
 	v.cam_pos = guards[0].pos + Vector2(500, 0)
 	await wait(0.1)
@@ -804,15 +816,15 @@ func _run() -> void:
 	v = main.battle
 	sim = v.sim
 	ok("Verbände sind noch da", v.squads.infos[0].n > 0 and v.squads.infos[1].n > 0)
-	ok("Neustart landet im selben Gefecht", not v.demo and v.hud.ice and absf(sim.time - at) < 0.01 and sim.units.size() == many and v.cam_pos.distance_to(look) < 5.0)
+	ok("Neustart landet im selben Gefecht", v.hud.ice and absf(sim.time - at) < 0.01 and sim.units.size() == many and v.cam_pos.distance_to(look) < 5.0)
 	await tap(btn(v.hud.pause_box, "Zum Menü"))
 	await wait(0.2)
-	ok("Menü mit eingefrorenem Gefecht", main.battle.demo and main.screen is Menu)
+	ok("Menü mit eingefrorenem Gefecht", main.battle == null and main.screen is Menu)
 	await tap(btn(main.screen, "Gefecht fortsetzen"))
 	await wait(0.3)
 	v = main.battle
 	sim = v.sim
-	ok("Fortgesetzt", not v.demo and absf(sim.time - at) < 0.01 and v.cfg.map.id == "frost")
+	ok("Fortgesetzt", absf(sim.time - at) < 0.01 and v.cfg.map.id == "frost")
 	await tap(Vector2(400, 520))
 	await wait(0.5)
 	ok("Läuft wieder", v.running and sim.time > at)
@@ -857,7 +869,7 @@ func _run() -> void:
 	ok("Startbild", main.screen.page == "start")
 	await tap(btn(main.screen, "Sofort starten"))
 	await wait(0.2)
-	ok("Sofort starten", main.battle != null and not main.battle.demo)
+	ok("Sofort starten", main.battle != null)
 	await _modules()
 	main.start_battle(Menu.make_config())
 	await _cheats()
