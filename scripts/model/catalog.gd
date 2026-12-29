@@ -28,6 +28,20 @@ const FACTIONS: Array[FactionDef] = [
 	preload("res://data/factions/dominat.tres"),
 	preload("res://data/factions/vael.tres"),
 ]
+## Nicht spielbar, nur Gegner in der Verteidigung. Baukarten in der Reihenfolge von Swarm.Kind.
+const SWARM := 3
+const SWARM_FACTION: FactionDef = preload("res://data/factions/swarm.tres")
+const SWARM_NEST: ShipDef = preload("res://data/ships/s_nest.tres")
+const SWARM_SHIPS: Array[ShipDef] = [
+	preload("res://data/ships/s_larva.tres"),
+	preload("res://data/ships/s_biter.tres"),
+	preload("res://data/ships/s_spiker.tres"),
+	preload("res://data/ships/s_spitter.tres"),
+	preload("res://data/ships/s_ripper.tres"),
+	preload("res://data/ships/s_eater.tres"),
+	preload("res://data/ships/s_brood.tres"),
+	preload("res://data/ships/s_mother.tres"),
+]
 const DRONE: ShipDef = preload("res://data/ships/drone.tres")
 const STATION: ShipDef = preload("res://data/ships/station.tres")
 
@@ -42,8 +56,11 @@ class Fleet:
 static var _fleets := {}
 
 static func fleet(f: int) -> Fleet:
-	f = clampi(f, 0, FACTIONS.size() - 1)
+	f = clampi(f, 0, SWARM)
 	if _fleets.has(f):
+		return _fleets[f]
+	if f == SWARM:
+		_fleets[f] = _swarm()
 		return _fleets[f]
 	var out := Fleet.new()
 	var fd := FACTIONS[f]
@@ -65,6 +82,22 @@ static func fleet(f: int) -> Fleet:
 	out.station = STATION.duplicate()
 	out.station.sprite = fd.id.left(1) + "_station"
 	_fleets[f] = out
+	return out
+
+static func _swarm() -> Fleet:
+	var out := Fleet.new()
+	out.faction = SWARM_FACTION
+	for d in SWARM_SHIPS:
+		out.ships.append(d.duplicate())
+	for d in out.ships:
+		if d.wing != null:
+			d.wing = out.ships[0].duplicate()
+			d.wing.count = 1
+	for d in TOWERS:
+		out.towers.append(d.duplicate())
+	out.drone = DRONE.duplicate()
+	out.drone.sprite = "u_drone"
+	out.station = SWARM_NEST.duplicate()
 	return out
 
 static func _tuned(src: ShipDef, fd: FactionDef) -> ShipDef:
@@ -105,12 +138,14 @@ const MAPS: Array[MapDef] = [
 	preload("res://data/maps/thron.tres"),
 	preload("res://data/maps/zufall.tres"),
 ]
+## Das System für die Verteidigung, steht nicht zur Wahl.
+const DEFENSE: MapDef = preload("res://data/maps/kelvara.tres")
 
 static func map(id: String) -> MapDef:
 	for m in MAPS:
 		if m.id == id:
 			return m
-	return MAPS[0]
+	return DEFENSE if id == DEFENSE.id else MAPS[0]
 
 static func ship_index(id: String) -> int:
 	for i in SHIPS.size():

@@ -25,7 +25,7 @@ var RICH := {"ore": 3000.0, "levels": PackedInt32Array([4, 3, 4, 2, 2, 5]), "sup
 
 func _battle(secs: float, fleets: Array, mods: Dictionary, map := "frost", fa := [0, 1], more := {}) -> BattleView:
 	var cfg := {"map": Catalog.map(map), "seed": 7, "fleets": fleets, "mods": [mods, mods.duplicate()], "level": 1, "profile": 1, "title": "Test", "first_wave": 1.0, "factions": fa}
-	cfg.merge(more)
+	cfg.merge(more, more.has("swarm"))
 	main.start_battle(cfg)
 	var v := main.battle
 	v.hud._tip_wait = 999.0
@@ -162,6 +162,48 @@ func _process(_d: float) -> void:
 				v.cam_pos = v.sim.teams[0].station.pos
 				if int(num) % 10 < 2:
 					v.overview()
+			"swarm":   # Verteidigung. Zahl: Sekunden * 10 + 0 dichtester Kampf, 1 Übersicht, 2 Nest, 3 befallener Planet, 4 Parade
+				var mode := int(num) % 10
+				v = _battle(int(num) / 10.0, [], {}, "helion", [0, 3], Swarm.config(0, 2, 3).merged({"warp_in": false}))
+				v.zoom = 0.62
+				if mode == 1:
+					v.overview()
+				elif mode == 2:
+					v.cam_pos = v.sim.teams[1].station.pos
+				elif mode == 3:
+					var pick: ControlPoint = v.sim.points[0]
+					for cp in v.sim.points:
+						if not cp.dead and cp.eaten > pick.eaten or pick.dead:
+							pick = cp
+					v.cam_pos = pick.pos
+				elif mode == 4:
+					v.zoom = 1.0
+					v.cam_pos = v.sim.teams[0].station.pos + Vector2(1500, 0)
+					v.sim.teams[0].cheats["sicht"] = true
+					var x := -620.0
+					for i in 8:
+						var d := v.sim.teams[1].ships[i]
+						x += d.length * 0.5 + 12.0
+						var u: Unit = v.sim._add(d, 1, v.cam_pos + Vector2(x, 150 if i % 2 else -100), -PI * 0.5 if i < 7 else PI)
+						u.fade = 1.0
+						u.hull *= 0.95
+						x += d.length * 0.4
+				else:
+					var best := -1.0
+					for u in v.sim.warships(1):
+						var s := 0.0
+						for o in v.sim.units:
+							if o.pos.distance_to(u.pos) < 600.0:
+								s += 1.0 if o.team == 1 else 3.0
+						if s > best:
+							best = s
+							v.cam_pos = u.pos
+			"eaten":   # Niederlage gegen den Schwarm
+				main.start_battle(Menu.defense_config())
+				main.battle.sim.swarm.eaten = Swarm.LOST
+				main.battle._finish(-1) if main.battle.has_method("_finish") else main.battle.sim.surrender(0)
+			"defense":
+				main.screen.open("defense")
 			"start":
 				v = _battle(0.5, [[1, 2, 3], [1, 2, 3]], {}, "helion", [int(num) if num >= 0 else 0, 1])
 			"lines", "upgrades", "info":

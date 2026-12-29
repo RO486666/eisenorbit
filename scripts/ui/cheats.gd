@@ -104,6 +104,10 @@ func _call_fleet(t: int) -> void:
 	var team := 0
 	if t == 1:
 		team = v.sim.teams.find(v.sim.rival(0, v.cam_pos))
+	if v.sim._wild(team):
+		for i in 14:
+			v.sim.swarm._born(v.sim, [1, 2, 4, 3, 0, 5, 6][i % 7], v.cam_pos + Vector2(620, 0) + Vector2.from_angle(i * 2.4) * sqrt(i) * 90.0)
+		return
 	var at := v.cam_pos + Vector2(-620.0 if t == 0 else 620.0, 0)
 	v.sim.conjure(team, at.clamp(v.sim.bounds.position, v.sim.bounds.end), PackedInt32Array(FLEET), 0.0 if t == 0 else PI)
 	Sfx.play("ability", 0.6, 1.2)

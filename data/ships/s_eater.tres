@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 34.0
+cooldown = 1.4
+burst = 4
+burst_gap = 0.12
+reach = 260.0
+shot_speed = 900.0
+versus = PackedFloat32Array(0.8, 1.0, 1.0, 1.0)
+mounts = PackedVector2Array(0.3, 0.2, 0.3, -0.2)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "eater"
+title = "Planetenfresser"
+hint = "Frisst Planeten leer. Solange er lebt, geht es dreimal so schnell. Schieß ihn zuerst ab."
+sprite = "s_special"
+tier = 1
+row = 3
+cost = 1250
+supply = 10
+hull = 4200.0
+speed = 66.0
+turn = 0.9
+length = 165.0
+radius = 55.0
+beam = 34.0
+sight = 700.0
+regen = 0.006
+weapons = Array[ExtResource("2")]([SubResource("w0")])

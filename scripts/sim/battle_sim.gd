@@ -59,7 +59,8 @@ const EXTRA_ORE := 0.25
 const EXTRA_HULL := 0.03
 
 enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
-	NET, WARD_LOST, MODULE, LAND }
+	NET, WARD_LOST, MODULE, LAND,
+	WAVE, EATEN, HATCH }   # Schwarm: neue Welle, Planet leer gefressen, Larven geschlüpft
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -109,6 +110,7 @@ var probes: Array = []    ## Sonden: [Alter, Ort, Seite, Umkreis, Dauer, Start],
 var fields: Array[MineField] = []
 var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
 var missions: Array[Mission] = []
+var swarm: Swarm             ## Verteidigung: führt Mannschaft 1, sonst null
 var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die nicht durchkommen, als Bits
 
 var _grid := {}
@@ -123,6 +125,8 @@ func setup(cfg: Dictionary) -> void:
 	siege_start = SIEGE_START + map.planets() * 24.0
 	domination = cfg.get("domination", false)
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
+	if cfg.has("swarm"):
+		swarm = Swarm.new()
 	shot_pos.resize(MAX_SHOTS)
 	shot_vel.resize(MAX_SHOTS)
 	shot_ttl.resize(MAX_SHOTS)
@@ -170,7 +174,7 @@ func setup(cfg: Dictionary) -> void:
 		ts.station = _add(ts.fleet.station, t, center_of(home[t]), ts.front.angle())
 		ts.station.seen = -1   # Heimatwelten kennt jeder
 		ts.rally = ts.station.pos + _forward(t) * 620.0
-		for i in ts.drones_max():
+		for i in ts.drones_max() if not _wild(t) else 0:
 			_spawn_drone(t)
 	var fleets: Array = cfg.get("fleets", [])
 	for t in fleets.size():
@@ -201,8 +205,15 @@ func setup(cfg: Dictionary) -> void:
 				u.warp = WARP + 0.4 + 2.4 * i / list.size()
 				u.warp_seen = u.side == 0
 		_count_supply(t)
+	if swarm != null:
+		swarm.setup(self, cfg.swarm)
 	_link()
 	_update_sight()
+
+
+## Gehört diese Mannschaft zum Schwarm? Der wirtschaftet nicht.
+func _wild(t: int) -> bool:
+	return swarm != null and t == Swarm.TEAM
 
 
 ## Nach dem Auftauen: Geometrie des Systems, die nicht im Spielstand steht.
@@ -491,7 +502,7 @@ func _link() -> void:
 			var c := open[-1]
 			open.remove_at(open.size() - 1)
 			for n in neighbours(c):
-				if not done.has(n) and friendly(t, cell_owner(n)) and lane_open(t, c, n):   # auch über Verbündete
+				if not done.has(n) and (friendly(t, cell_owner(n)) or (cells[n] != null and cells[n].dead)) and lane_open(t, c, n):   # auch über Verbündete
 					done[n] = true
 					open.append(n)
 		var tied := 1
@@ -1008,8 +1019,10 @@ func step() -> void:
 	if fallen.size() > 64:
 		fallen.clear()   # läuft ohne Anzeige
 	for t in teams.size():
-		if teams[t].alive:
+		if teams[t].alive and not _wild(t):
 			_economy(t)
+	if swarm != null and winner < 0:
+		swarm.step(self)
 	if tick % 6 == 0:
 		_points(STEP * 6.0)
 	if tick % 30 == 0:
@@ -1347,6 +1360,8 @@ func _points(dt: float) -> void:
 				cp.presence[u.team] += u.def.supply / float(u.def.count)
 	_raise_domes()
 	for cp in points:
+		if cp.dead:
+			continue
 		cp.dome = domes[cp.cell] != null
 		var here := -1           # Seite, die gerade hier ist
 		var best := -1           # und ihre stärkste Mannschaft
@@ -1397,7 +1412,7 @@ func _points(dt: float) -> void:
 	# Rang: genug Planeten halten, bis die Forschung fertig ist. Mehr Planeten, schneller fertig.
 	for t in teams.size():
 		var ts := teams[t]
-		if ts.rank < 5 and ts.alive:
+		if ts.rank < 5 and ts.alive and not _wild(t):
 			var extra := ts.sectors - map.need(ts.rank + 1)
 			if extra >= 0:
 				ts.rank_t += dt * (1.0 + 0.12 * extra)
@@ -1528,6 +1543,8 @@ const _GUN_LIGHT: WeaponDef = preload("res://data/guard_light.tres")
 const _GUN_HEAVY: WeaponDef = preload("res://data/guard_heavy.tres")
 
 func _point_guard(cp: ControlPoint, dt: float) -> void:
+	if _wild(cp.owner):
+		return
 	var gun := _GUN_HEAVY if cp.kind == ControlPoint.Kind.TURRET else _GUN_LIGHT
 	if cp.kind == ControlPoint.Kind.DOCK:
 		for u: Unit in team_units[cp.owner]:
@@ -2382,6 +2399,8 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 ## Planetenschild: Verbundene Planeten schirmen die Werft ab. Erst wer das System erobert,
 ## kommt an sie heran. Liefert den abgewehrten Anteil 0..WARD.
 func ward(t: int) -> float:
+	if _wild(t):   # Das Nest ist dick gepanzert. Ab der Hälfte der Wellen reißt der Panzer auf.
+		return lerpf(Swarm.SHELL, 0.4, clampf(swarm.wave * 2.0 / Swarm.WAVES - 1.0, 0.0, 1.0))
 	# Am Anfang hält der Schild auch allein, bis zur Belagerungszeit lässt er nach.
 	var alone := lerpf(1.0, 0.25, clampf(time / siege_start, 0.0, 1.0))
 	return WARD * clampf(maxf(alone, (teams[t].sectors - 1) / (0.38 * share())), 0.0, 1.0)
@@ -2481,7 +2500,7 @@ func conjure(t: int, p: Vector2, list: PackedInt32Array, face: float) -> void:
 ## Nimmt oder gibt alle Planeten.
 func grant_all(t: int) -> void:
 	for cp in points:
-		if cp.owner != t:
+		if cp.owner != t and not cp.dead:
 			var old := cp.owner
 			cp.owner = t
 			cp.by = t

@@ -207,6 +207,88 @@ func _cheats() -> void:
 	parts_open -= 1
 
 
+## Verteidigung gegen den Schwarm: Menü, Wellen, gefressene Planeten, Einfrieren, Niederlage
+func _siege() -> void:
+	parts_open += 1
+	print("Verteidigung")
+	main.show_menu()
+	await wait(0.4)
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Verteidigung"))
+	var menu := main.screen as Menu
+	ok("Seite Verteidigung liegt frei", menu.page == "defense" and clean(menu.btns))
+	await tap(btn(menu, "Dominat"))
+	await tap(btn(menu, "Schwer"))
+	ok("Fraktion und Stufe gewählt", App.settings.faction == 1 and App.settings.siege == 2)
+	await tap(btn(menu, "Zurück"))
+	ok("Zurück zum Singleplayer", menu.page == "single")
+	await tap(btn(menu, "Verteidigung"))
+	await tap(btn(menu, "Verteidigung starten"))
+	await wait(1.0)
+	var v := main.battle
+	var sim := v.sim
+	var w := sim.swarm
+	ok("Schwarm greift an, ich bin Dominat", w != null and w.level == 2 and w.wave == 0 and w.gates.size() > 0 and sim.teams[0].fleet.faction == Catalog.FACTIONS[1])
+	ok("Anzeige liegt frei", clean(parts(v.hud)))
+	w.wait = 0.5
+	v.speed = 2.0
+	await wait(3.0)
+	ok("Erste Welle ist da", w.wave == 1 and not sim.warships(1).is_empty() and w.wait > 30.0)
+	var cp: ControlPoint = sim.points[0]
+	sim.grant_all(0)
+	cp.owner = Swarm.TEAM
+	cp.eaten = 0.999
+	await wait(1.5)
+	ok("Ein befallener Planet wird gefressen", cp.dead and w.eaten == 1)
+	sim.grant_all(0)
+	await wait(0.4)
+	ok("Tote Planeten gehören niemandem mehr", cp.owner < 0 and w.eaten == 1)
+	await tap(mid(v.hud.cheat_btn))
+	var n := sim.warships(1).size()
+	await tap(mid(v.hud.cheats.tiles["Gegner rufen"]))
+	await tap(mid(v.hud.cheat_btn))
+	await wait(1.0)
+	ok("Cheat ruft Tiere", sim.warships(1).size() > n)
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await wait(0.2)
+	var at := sim.time
+	main.queue_free()
+	await wait(0.1)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await wait(0.4)
+	v = main.battle
+	sim = v.sim
+	ok("Neustart landet in der Verteidigung", sim.swarm != null and sim.swarm.wave == 1 and sim.swarm.eaten == 1 and absf(sim.time - at) < 0.01)
+	await tap(Vector2(400, 520))
+	await wait(0.4)
+	await tap(mid(v.hud.film_btn))
+	await wait(2.0)
+	ok("Kinomodus läuft auch hier", v.cinema.on)
+	await tap(mid(v.cinema._exit))
+	for q in sim.points:
+		if not q.dead and sim.swarm.eaten + sim.swarm.infested(sim) < Swarm.LOST:
+			q.owner = Swarm.TEAM
+			q.eaten = 0.999
+	await wait(7.0)
+	ok("Sechs Planeten weg: verloren", v.over and main.battle == null or v.over)
+	await tap(btn(main.screen, "Neue Wahl"))
+	await wait(0.3)
+	ok("Neue Wahl führt zur Verteidigung", main.screen is Menu and (main.screen as Menu).page == "defense")
+	await tap(btn(main.screen, "Verteidigung starten"))
+	await wait(0.5)
+	sim = main.battle.sim
+	v = main.battle
+	sim._damage(sim.teams[1].station, 1e9, 0, Vector2.ZERO)
+	await wait(6.0)
+	ok("Nest zerstört: gewonnen", v.over and App.record(Menu.record_key(Catalog.DEFENSE.id, 2), 2).wins == 1)
+	await tap(btn(main.screen, "Nochmal"))
+	await wait(0.4)
+	ok("Nochmal startet die Verteidigung neu", main.battle != null and main.battle.sim.swarm != null)
+	App.settings.faction = 0
+	parts_open -= 1
+
+
 ## Module über den gewählten Schiffen, in einem frischen Gefecht
 func _modules() -> void:
 	parts_open += 1
@@ -313,6 +395,10 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("cheats"):   # nur dieser Teil
 		main.start_battle(Menu.make_config())
 		await _cheats()
+		parts_open -= 1
+		return
+	if OS.get_cmdline_user_args().has("siege"):
+		await _siege()
 		parts_open -= 1
 		return
 	if OS.get_cmdline_user_args().has("teams"):
@@ -919,6 +1005,7 @@ func _run() -> void:
 	await _modules()
 	main.start_battle(Menu.make_config())
 	await _cheats()
+	await _siege()
 	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for k in 6:
 		main.show_menu()

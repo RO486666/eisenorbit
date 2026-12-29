@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 0
+damage = 5.0
+cooldown = 0.8
+burst = 2
+burst_gap = 0.1
+reach = 150.0
+shot_speed = 900.0
+versus = PackedFloat32Array(1.1, 0.8, 0.6, 0.5)
+mounts = PackedVector2Array(0.35, 0.12, 0.35, -0.12)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "larva"
+title = "Larven"
+hint = "Schlüpfen aus befallenen Planeten und Brutträgern. Kommen immer im Rudel."
+sprite = "s_fighter"
+tier = 0
+row = 0
+cost = 130
+supply = 2
+count = 4
+hull = 60.0
+speed = 215.0
+turn = 4.6
+length = 30.0
+radius = 11.0
+beam = 7.0
+sight = 700.0
+evasion = 0.3
+regen = 0.01
+weapons = Array[ExtResource("2")]([SubResource("w0")])

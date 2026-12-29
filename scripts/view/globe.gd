@@ -20,6 +20,8 @@ var pace := 0.0
 var from := 0.0
 var star := false
 var span := 1.35
+var sick := false            ## angefressen
+var _clouds := 0.0
 
 
 static func planet(look: String, r: float, at: Vector2, sun: Vector2, kind: String, number := 0) -> Globe:
@@ -31,7 +33,8 @@ static func planet(look: String, r: float, at: Vector2, sun: Vector2, kind: Stri
 	g.mat.set_shader_parameter("sky", preload("res://assets/clouds.webp"))
 	g.mat.set_shader_parameter("air", AIR[look])
 	g.mat.set_shader_parameter("haze", HAZE.get(look, 0.85))
-	g.mat.set_shader_parameter("clouds", CLOUDS.get(look, 0.0))
+	g._clouds = CLOUDS.get(look, 0.0)
+	g.mat.set_shader_parameter("clouds", g._clouds)
 	g.mat.set_shader_parameter("ring", 1.0 if ring else 0.0)
 	g.mat.set_shader_parameter("tilt", -0.42 + fmod(number * 0.37, 0.84))
 	g.mat.set_shader_parameter("sun_dir", (sun - at).normalized())
@@ -68,6 +71,15 @@ func turn(clock: float) -> void:
 		mat.set_shader_parameter("now", clock)
 	else:
 		mat.set_shader_parameter("spin", from + clock * pace)
+
+
+## Wie weit der Schwarm ihn schon gefressen hat, 0 bis 1.
+func gnaw(f: float, clock: float) -> void:
+	sick = f > 0.0
+	mat.set_shader_parameter("eaten", f)
+	mat.set_shader_parameter("now", clock)
+	if f > 0.0:
+		mat.set_shader_parameter("clouds", _clouds * clampf(1.0 - f * 3.0, 0.0, 1.0))
 
 
 func own(c: Color, strength: float) -> void:

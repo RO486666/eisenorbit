@@ -11,7 +11,7 @@ const MARK := 0x4f424945
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mission": Mission, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "swarm": Swarm, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}
@@ -35,16 +35,16 @@ static func _register(key: String, o: Object) -> void:
 static func _book() -> void:
 	if not _names.is_empty():
 		return
-	for f in Catalog.FACTIONS.size():
+	for f in Catalog.SWARM + 1:
 		var fl := Catalog.fleet(f)
-		var id := Catalog.FACTIONS[f].id
+		var id := fl.faction.id
 		_register("fraktion/" + id, fl.faction)
 		_register("flotte/" + id, fl)
 		for d: ShipDef in fl.ships + fl.towers:
 			_register("%s/%s" % [id, d.id], d)
 		_register(id + "/drohne", fl.drone)
 		_register(id + "/werft", fl.station)
-	for m in Catalog.MAPS:
+	for m: MapDef in Catalog.MAPS + [Catalog.DEFENSE]:
 		_register("karte/" + m.id, m)
 	_register("wache/leicht", BattleSim._GUN_LIGHT)
 	_register("wache/schwer", BattleSim._GUN_HEAVY)

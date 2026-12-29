@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 120.0
+cooldown = 1.7
+burst = 2
+burst_gap = 0.2
+reach = 170.0
+shot_speed = 900.0
+versus = PackedFloat32Array(0.5, 1.1, 1.2, 1.0)
+mounts = PackedVector2Array(0.42, 0.2, 0.42, -0.2)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "ripper"
+title = "Reißer"
+hint = "Zerlegt mit seinen Sicheln ganze Kreuzer, sobald er nah dran ist."
+sprite = "s_destroyer"
+tier = 1
+row = 1
+cost = 780
+supply = 5
+hull = 2100.0
+speed = 116.0
+turn = 1.6
+length = 128.0
+radius = 38.0
+beam = 20.0
+sight = 670.0
+regen = 0.006
+weapons = Array[ExtResource("2")]([SubResource("w0")])

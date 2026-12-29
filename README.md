@@ -30,6 +30,10 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 
 Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING` (Base64 von `tar cz release.jks keystore.properties`).
 
+## Verteidigung
+
+Singleplayer, „Verteidigung“: Der Mutanten-Schwarm fällt in zehn Wellen über das System Kelvara her. Er baut nichts, sondern schlüpft im Brutnest und kommt an markierten Stellen am Rand herein. Befallene Planeten frisst er leer, sind sechs weg oder fällt die Werft, ist das System verloren. Gewonnen ist es, wenn alle Wellen abgewehrt sind oder das Nest fällt. Regeln in `scripts/sim/swarm.gd`, Modelle in `tools/relief/swarm.py`.
+
 ## Steuerung
 
 | Geste | Wirkung |
@@ -151,6 +155,7 @@ godot --headless --path . -s test/escape.gd                # Rückzug aus dem Ka
 godot --headless --path . -s test/crowd.gd -- grenze=2    # Schiffe weichen einander aus, ohne sich zu überdecken
 godot --headless --path . -s test/modules.gd               # Schiffsmodule
 godot --headless --path . -s test/teams.gd                 # Karten für drei und vier Mannschaften, mit „-- 0,0,1,1 3“ ein Gefecht
+godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

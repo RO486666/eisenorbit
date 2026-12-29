@@ -239,6 +239,7 @@ def mine():
 def make(name):
     f,k=name.split('_',1)
     if f=='r': return stone(int(k))
+    if f=='s': import swarm; return swarm.make(k)
     if f in 'udv':
         b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
     else:

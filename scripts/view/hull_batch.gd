@@ -16,7 +16,7 @@ func _init(cap: int) -> void:
 	m.set_shader_parameter("rough", preload("res://assets/noise.png"))
 	var spots := PackedVector4Array()
 	var traits := PackedVector4Array()
-	var kinds := {"u": 0.0, "d": 1.0, "v": 2.0, "n": 0.0, "r": 3.0}
+	var kinds := {"u": 0.0, "d": 1.0, "v": 2.0, "n": 0.0, "r": 3.0, "s": 4.0}
 	for n: String in Hulls.NAMES:
 		var i: int = Hulls.NAMES[n]
 		var r := Hulls.RECTS[i]

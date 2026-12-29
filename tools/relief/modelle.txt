@@ -46,3 +46,12 @@ r_2
 r_3
 r_4
 r_5
+s_fighter
+s_corvette
+s_frigate
+s_missile
+s_destroyer
+s_special
+s_carrier
+s_dreadnought
+s_station

@@ -68,6 +68,12 @@ func show_setup() -> void:
 	(screen as Menu).open("setup")
 
 
+## Zurück zur Auswahl, aus der dieses Gefecht kam.
+func _again(cfg: Dictionary) -> void:
+	show_menu()
+	(screen as Menu).open("defense" if cfg.has("swarm") else "setup")
+
+
 func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void:
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
@@ -75,23 +81,28 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var best := false if cheated else App.add_result(Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
 	var teams := battle.sim.teams
 	var who := ["Gegner", "%s, %s" % [teams[1].fleet.faction.title, AiCommander.LEVELS[level].title]]
+	var siege := battle.sim.swarm
+	if siege != null:
+		who[1] = "Schwarm, %s" % Swarm.LEVELS[level].title
 	if teams.size() > 2:
 		who[1] = ", ".join(range(1, teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0).map(battle.title))
 	var rows := [who,
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
+	if siege != null:
+		rows[-1] = ["Wellen, gefressene Planeten", "%d von %d, %d" % [siege.wave, Swarm.WAVES, siege.eaten]]
 	var layer := CanvasLayer.new()
 	layer.layer = 8
 	layer.scale = Vector2.ONE * App.hud_scale()
 	var won := outcome > 0
 	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
 		["Menü", Kit.LINE, show_menu],
-		["Neue Wahl", Kit.LINE, show_setup],
-		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.make_config())],
+		["Neue Wahl", Kit.LINE, _again.bind(cfg)],
+		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.defense_config() if cfg.has("swarm") else Menu.make_config())],
 	], rows, Kit.GREEN if won else Kit.RED)
 	# Oben im Fenster fliegt die Flotte des Siegers.
 	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int
-	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 2)]
+	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 3)]
 	layer.add_child(box)
 	screen = layer
 	add_child(layer)

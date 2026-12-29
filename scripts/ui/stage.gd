@@ -4,7 +4,7 @@ extends Control
 ## Alles bewegt sich ganz langsam, so als flöge die Kamera nebenher.
 
 const SUNS := ["gelb", "rot", "blau"]
-const FLEETS: Array[Texture2D] = [preload("res://assets/fleet_u.webp"), preload("res://assets/fleet_d.webp"), preload("res://assets/fleet_v.webp")]
+const FLEETS: Array[Texture2D] = [preload("res://assets/fleet_u.webp"), preload("res://assets/fleet_d.webp"), preload("res://assets/fleet_v.webp"), preload("res://assets/fleet_s.webp")]   ## zuletzt der Schwarm
 
 var faction := -1
 var clock := randf() * 60.0

@@ -74,6 +74,8 @@ func _process(dt: float) -> void:
 	_clock += dt
 	for g in _globes:
 		g.turn(_clock * (1.0 if g.star else 3.0))
+	if page == "defense":
+		marks.queue_redraw()
 	if Updater.state == Updater.State.LOADING:
 		root.queue_redraw()
 
@@ -93,7 +95,7 @@ func _notification(what: int) -> void:
 
 ## Eine Seite zurück: Die Gefechtsauswahl gehört zum Singleplayer.
 func _above() -> String:
-	return "single" if page == "setup" else "start"
+	return "single" if page in ["setup", "defense"] else "start"
 
 
 func open(p: String) -> void:
@@ -240,6 +242,8 @@ func _build() -> void:
 			_build_single()
 		"setup":
 			_build_setup()
+		"defense":
+			_build_defense()
 		"set":
 			_build_settings(s)
 	root.queue_redraw()
@@ -292,20 +296,78 @@ func _build_single() -> void:
 	var w := (f.size.x - 32.0) / 3.0
 	for i in MODES_SOLO.size():
 		var m: Array = MODES_SOLO[i]
-		var b := _btn(m[0], Rect2(f.position.x + i * (w + 16), f.position.y, w, f.size.y), open.bind("setup") if i == 0 else Callable(), Kit.AMBER, i == 0, m[1])
-		b.disabled = i > 0
+		var b := _btn(m[0], Rect2(f.position.x + i * (w + 16), f.position.y, w, f.size.y), open.bind(["setup", "defense", ""][i]), Kit.AMBER, false, m[1])
+		b.disabled = i > 1
 		b.painter = _paint_solo.bind(i)
-	# Der bedrohte Planet auf der zweiten Karte dreht sich wirklich.
-	var at := f.position + Vector2(w * 1.5 + 16, f.size.y * 0.40)
-	_globes.append(Globe.planet(Catalog.FACTIONS[0].home_look, minf(w, f.size.y) * 0.17, at, at + Vector2(-300, -200), "gelb", 3))
+
+
+## Verteidigung: links das bedrohte System mit dem Schwarm davor, rechts Fraktion und Schwierigkeit.
+func _build_defense() -> void:
+	var f := _frame()
+	var top := f.position.y - 66
+	_back_btn(Vector2(f.position.x, top))
+	_btn("Verteidigung starten", Rect2(f.end.x - 300, top, 300, 54), func() -> void: play.emit(defense_config()), Kit.AMBER, false, "", true).lamp = true
+	var w := f.size.x * 0.52
+	var show := _btn("", Rect2(f.position, Vector2(w, f.size.y)), Callable(), Kit.LINE)
+	show.disabled = true
+	show.painter = _paint_swarm
+	var at := f.position + Vector2(w * 0.20, f.size.y * 0.44)
+	_globes.append(Globe.planet("terra", f.size.y * 0.20, at, at + Vector2(-300, -260), "gelb", 3))
+	_globes[-1].gnaw(0.42, 0.0)
 	_sky.add_child(_globes[-1])
+	var x := f.position.x + w + 18
+	var rw := f.end.x - x
+	var h := (f.size.y - 34.0) * 0.5
+	for i in 3:
+		var c := (rw - 16.0) / 3.0
+		_btn(Catalog.FACTIONS[i].title, Rect2(x + i * (c + 8), f.position.y + 30, c, h - 30), func() -> void:
+			App.settings.faction = i
+			App.save_settings()
+			_build(), Kit.ICE, App.settings.faction == i).painter = _paint_side.bind(i)
+	labels.append(["Deine Fraktion", Vector2(x + 4, f.position.y + 18)])
+	var y := f.position.y + h + 34.0
+	labels.append(["Schwierigkeit", Vector2(x + 4, y + 18)])
+	_pick(Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title), clampi(App.settings.siege, 0, 3), Rect2(x, y + 30, rw, 58), func(i: int) -> void:
+		App.settings.siege = i
+		App.save_settings()
+		_build())
+	var rec := App.record(record_key(Catalog.DEFENSE.id, 2), clampi(App.settings.siege, 0, 3))
+	labels.append(["Schon %d Mal gehalten, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)] if rec.get("wins", 0) > 0 else "Noch nicht gehalten", Vector2(x + 4, y + 116)])
+
+
+static func defense_config() -> Dictionary:
+	return Swarm.config(clampi(App.settings.faction, 0, 2), clampi(App.settings.siege, 0, 3))
+
+
+## Kachel einer Fraktion: ihre Flotte, darunter der Name.
+func _paint_side(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	var part := inner.size.x / inner.size.y
+	var tex := Stage.FLEETS[i]
+	var cut := minf(760.0, 760.0 * part)
+	b.draw_texture_rect_region(tex, inner, Rect2(720 - cut * 0.5, 405 - cut / part * 0.5, cut, cut / part), Color.WHITE if b.active else Color(0.5, 0.55, 0.62))
+	b.draw_rect(Rect2(inner.position.x, r.size.y - 36, inner.size.x, 33), Color(0, 0.01, 0.02, 0.72))
+	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, r.size.y - 13), 19, Kit.TEXT if b.active else Kit.DIM, 1, Kit.BOLD)
+	if b.active or down:
+		Kit.plate(b, r, Kit.RIM, Kit.ICE)
+
+
+## Der Schwarm fällt über eine Welt her.
+func _paint_swarm(b: UiButton, r: Rect2, _down: bool) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.03, 0.06, 0.10), Color(0.16, 0.20, 0.03), Color(0.02, 0.03, 0.01), Color(0.02, 0.03, 0.01), Color(0.01, 0.015, 0.03)]))
+	Kit.icon(b, Atlas.GLOW, Vector2(r.size.x * 0.72, r.size.y * 0.30), r.size.y * 1.1, Color(0.45, 0.75, 0.05, 0.22))
+	Kit.text(b, Catalog.DEFENSE.title.to_upper(), Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+	Kit.paragraph(b, "Zehn Wellen lang musst du dieses System halten. Der Schwarm frisst Planeten leer: Sind %d weg oder fällt deine Werft, ist es verloren." % Swarm.LOST, Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
 
 
 func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.plate(b, r, Kit.WELL)
 	var on := not b.disabled
 	var inner := r.grow(-3)
-	var tone: Color = [Color("2c5f96"), Color("7a2a6c"), Color("4a4a9a")][i]
+	var tone: Color = [Color("2c5f96"), Color("4d6a12"), Color("4a4a9a")][i]
 	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.01, 0.02, 0.035), Color(tone, 0.95 if on else 0.55), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
 	var mid := Vector2(r.size.x * 0.5, r.size.y * 0.40)
 	var rng := RandomNumberGenerator.new()
@@ -316,16 +378,10 @@ func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 			var h := minf(inner.size.y * 0.78, inner.size.x * 0.95)
 			var part := h * 1.0 / inner.size.x
 			b.draw_texture_rect_region(tex, Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(1440 - 810 / part, 0, 810 / part, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
-		1:   # ein Planet und der Schwarm, der auf ihn zukommt
-			var rad := minf(r.size.x, r.size.y) * 0.17
-			Kit.icon(b, Atlas.GLOW, mid, rad * 4.2, Color(0.35, 0.65, 1.0, 0.30))
-			b.draw_arc(mid, rad * 1.5, 0, TAU, 48, Color(Kit.ICE, 0.35), 2.0, true)
-			for n in 90:
-				var a := rng.randf_range(-0.9, 1.1)
-				var far := rad * (1.75 + 2.2 * sqrt(rng.randf()))
-				var p := mid + Vector2.from_angle(a) * far
-				if inner.grow(-8).has_point(p):
-					b.draw_circle(p, rng.randf_range(1.2, 3.6), Color(0.85, 0.25, 0.62, rng.randf_range(0.35, 0.9)))
+		1:   # die Brutmutter kommt
+			var h := minf(inner.size.y * 0.78, inner.size.x * 0.85)
+			var wide := 810.0 * inner.size.x / h
+			b.draw_texture_rect_region(Stage.FLEETS[Catalog.SWARM], Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(710 - wide * 0.5, 0, wide, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
 		2:   # Sterne mit Handelsrouten
 			var stars: Array[Vector2] = []
 			for n in 50:
@@ -620,6 +676,8 @@ func _paint() -> void:
 		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
 	elif page == "single":
 		Kit.text(root, "SINGLEPLAYER", _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
+	elif page == "defense":
+		Kit.text(root, "VERTEIDIGUNG", _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
 	for r in tracks:
@@ -753,6 +811,9 @@ func _raise_globes() -> void:
 
 
 func _paint_marks() -> void:
+	if page == "defense":
+		_paint_horde()
+		return
 	if page != "setup" or _field == null or tab != 0:
 		return
 	var fit := _map_fit(_map_rect())
@@ -765,6 +826,15 @@ func _paint_marks() -> void:
 	for t in _field.teams.size():
 		var st := _field.teams[t].station
 		Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[t] * SpriteBatch.SKIN)
+
+
+## Der Schwarm zieht auf den Planeten zu.
+func _paint_horde() -> void:
+	var f := _frame()
+	var w := f.size.x * 0.52
+	var tex := Stage.FLEETS[Catalog.SWARM]
+	var big := Vector2(w * 0.86, w * 0.86 * tex.get_height() / tex.get_width())
+	marks.draw_texture_rect(tex, Rect2(f.position + Vector2(w * 0.985 - big.x, f.size.y * 0.43 - big.y * 0.5) + Vector2(sin(_clock * 0.4) * 7.0, sin(_clock * 0.6) * 5.0), big), false)
 
 
 ## Bestzeiten gelten je Karte und Spielerzahl.

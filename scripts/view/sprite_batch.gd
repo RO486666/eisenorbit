@@ -4,10 +4,10 @@ extends MultiMeshInstance2D
 
 const STRIDE := 16
 const BAR := 9000.0
-## Auf die Bildnummer addiert, je Farbe einmal: 0 Blau, 1 Rot, 2 Grün, 3 Orange, 4 Violett, 5 Weiß, 6 Rosa, 7 Türkis.
+## Auf die Bildnummer addiert, je Farbe einmal: 0 Blau, 1 Rot, 2 Grün, 3 Orange, 4 Violett, 5 Weiß, 6 Rosa, 7 Türkis, 8 Säure (Schwarm).
 const SKIN := 256
 ## Graues, durchscheinendes Bild eines Schiffs, das noch im Hyperraum wartet.
-const GHOST := 2048
+const GHOST := 4096
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()

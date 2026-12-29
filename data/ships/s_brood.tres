@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/hangar.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/ships/s_larva.tres" id="wg"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 38.0
+cooldown = 1.8
+burst = 4
+burst_gap = 0.12
+reach = 420.0
+shot_speed = 900.0
+versus = PackedFloat32Array(0.6, 1.0, 1.0, 0.9)
+mounts = PackedVector2Array(0.3, 0.25, 0.3, -0.25)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "brood"
+title = "Brutträger"
+hint = "Voller Eier. Setzt laufend neue Larven frei."
+sprite = "s_carrier"
+tier = 2
+row = 4
+cost = 2000
+supply = 11
+hull = 5600.0
+speed = 54.0
+turn = 0.6
+length = 190.0
+radius = 64.0
+beam = 50.0
+sight = 800.0
+regen = 0.005
+weapons = Array[ExtResource("2")]([SubResource("w0")])
+modules = Array[ExtResource("md")]([ExtResource("m0")])
+wing = ExtResource("wg")
+wing_max = 10
+wing_interval = 8.0

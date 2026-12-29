@@ -14,6 +14,22 @@ uniform float tilt = 0.3;
 uniform float span = 1.35;      // Bildkante in Planetenradien
 uniform float ring = 0.0;       // 0 kein Ring, 1 Staubring
 uniform vec4 owner = vec4(0.0); // Farbe des Besitzers, Stärke in a
+uniform float eaten = 0.0;      // Schwarm: 0 heil, 1 leer gefressen
+uniform float now = 0.0;
+
+// Abstand zur Bisskante in Planetenradien: unter 0 ist weg
+float bite(vec2 p) {
+	float best = 9.0;
+	for (int i = 0; i < 6; i++) {
+		float f = float(i);
+		float grow = clamp(eaten * 1.9 - f * 0.17, 0.0, 1.0);
+		if (grow <= 0.0) break;
+		float a = f * 2.4 + tilt * 9.0;
+		float r = (0.30 + 0.16 * fract(f * 0.618 + tilt * 3.0)) * grow;
+		best = min(best, length(p - vec2(cos(a), sin(a)) * (1.10 - 0.16 * grow)) - r);
+	}
+	return best + (texture(rough, p * 0.9 + tilt).r - 0.5) * 0.16 + (texture(rough, p * 3.1).r - 0.5) * 0.05;
+}
 
 vec3 globe(vec2 p, float rr, out float dark) {
 	float z = sqrt(max(0.0, 1.0 - rr * rr));
@@ -64,12 +80,37 @@ void fragment() {
 	if (rr < 1.0) {
 		outc = vec4(globe(p, rr, dif), 1.0);
 		outc.a = smoothstep(1.0, 1.0 - px * 1.5, rr);
+		if (eaten > 0.0) {
+			// Grau und tot, darüber wuchert ein Geflecht aus leuchtenden Adern
+			float n = texture(rough, p * 0.45 + tilt).r;
+			float ill = smoothstep(0.0, 0.16, eaten * 1.5 - n);
+			float light = 0.05 + max(dif, 0.0);
+			outc.rgb = mix(outc.rgb, vec3(dot(outc.rgb, vec3(0.33))) * vec3(0.62, 0.50, 0.55), ill * 0.80);
+			float v1 = abs(texture(rough, p * 0.60 + 0.31).r - 0.5), v2 = abs(texture(rough, p * 1.45 + 0.17).r - 0.5);
+			float vein = smoothstep(0.045, 0.0, v1) + 0.6 * smoothstep(0.040, 0.0, v2);
+			outc.rgb = mix(outc.rgb, vec3(0.30, 0.07, 0.15) * light, ill * smoothstep(0.13, 0.03, v1) * 0.75);
+			float live = eaten < 0.999 ? 0.75 + 0.35 * sin(now * 2.4 - n * 14.0) : 0.10;
+			outc.rgb += vec3(0.42, 1.0, 0.05) * vein * ill * live * 0.75;
+			float b = bite(p);
+			float deep = 0.13 * smoothstep(0.0, 0.3, eaten);
+			if (b < deep) {   // Bruchrand: aufgerissenes Gestein, unten glüht es
+				float k = clamp(b / deep, 0.0, 1.0);
+				float g = texture(rough, p * 2.6).r;
+				vec3 rock = vec3(0.17, 0.12, 0.11) * (0.45 + 1.1 * g) * (0.10 + 0.9 * light);
+				rock += mix(vec3(1.0, 0.30, 0.05), vec3(0.35, 0.95, 0.05), 0.35 + 0.65 * g) * pow(1.0 - k, 3.0) * (eaten < 0.999 ? 0.95 : 0.22);
+				outc.rgb = mix(rock, outc.rgb, smoothstep(0.86, 1.0, k));
+			}
+			outc.a *= smoothstep(0.0, px * 2.0, b);
+		}
 	}
 	// Lufthülle: zur Sonne hin hell, dazu ein Schimmer in der Farbe des Besitzers.
 	float side = clamp(dot(p / max(rr, 0.001), normalize(sun_dir)) * 0.6 + 0.5, 0.0, 1.0);
 	float halo = (exp(-max(rr - 1.0, 0.0) * 16.0) * 0.7 + exp(-max(rr - 1.0, 0.0) * 5.0) * 0.16) * haze * side * side;
 	float mine = exp(-abs(rr - 1.01) * 20.0) * owner.a;
-	if (rr >= 1.0 - px * 1.5) {
+	halo *= 1.0 - eaten;
+	if (eaten > 0.0 && rr < 1.0) {
+		outc.rgb += owner.rgb * mine * outc.a;
+	} else if (rr >= 1.0 - px * 1.5) {
 		vec3 glow = air * halo + owner.rgb * mine;
 		float a = max(halo, mine);
 		outc.rgb = mix(glow / max(a, 0.001), outc.rgb, outc.a);

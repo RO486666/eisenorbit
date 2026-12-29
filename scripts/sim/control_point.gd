@@ -27,6 +27,8 @@ var progress := 0.0       ## wie weit sie ist, 1 heißt: ganz erobert
 var presence := PackedFloat32Array()   ## Stärke je Mannschaft im Ring
 var contested := false
 var dome := false         ## Ein Generator schirmt den Planeten ab, er ist nicht zu erobern.
+var eaten := 0.0          ## so viel hat der Schwarm schon gefressen
+var dead := false         ## ganz leer gefressen, niemand kann ihn mehr nutzen
 var cd := 0.0
 var burst := 0
 var target: Unit

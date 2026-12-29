@@ -13,7 +13,7 @@ const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
 const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
 const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
-const LOOK := 2                ## hochzählen, wenn sich die Nummern der Modelle ändern
+const LOOK := 3                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -104,12 +104,12 @@ func _ready() -> void:
 		sim = BattleSim.new()
 		sim.setup(cfg)
 		var levels: Array = cfg.get("levels", [])   # Stufe je Gegner und Verbündetem
-		for t in range(1, sim.teams.size()):
+		for t in range(1, sim.teams.size()) if sim.swarm == null else []:   # Der Schwarm führt sich selbst.
 			ais.append(AiCommander.new(sim, t, profile + t - 1, levels[t - 1] if t <= levels.size() else cfg.get("level", 1), cfg.get("seed", 1)))
 	else:
 		sim = frozen.sim
 		ais.assign(frozen.ais)
-	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side))
+	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1)
 	for ts in sim.teams:
 		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station]:
 			_ids[d] = HullBatch.model(d.sprite)
@@ -267,6 +267,8 @@ func _paint_worlds() -> void:
 	for c in _worlds.size():
 		var t := sim.cell_owner(c)
 		_worlds[c].own(Kit.team_color(t), 0.0 if t < 0 else (0.85 if sim.holds(t, c) else 0.3))
+	if sim.swarm != null and _worlds.size() > sim.home[Swarm.TEAM]:
+		_worlds[sim.home[Swarm.TEAM]].gnaw(0.72, 0.0)   # seine erste Welt
 	if hud != null:
 		hud.mini_map.queue_redraw()
 
@@ -456,6 +458,10 @@ func _aim_camera(vs: Vector2, dt: float, roll := 0.0) -> void:
 		g.visible = _view_rect.intersects(Rect2(g.position, g.size))
 		if g.visible:
 			g.turn(sky_time)
+	if sim.swarm != null:
+		for cp in sim.points:
+			if (cp.eaten > 0.0 or _worlds[cp.cell].sick) and _worlds[cp.cell].visible:
+				_worlds[cp.cell].gnaw(cp.eaten, sky_time)
 
 
 ## Platz, den die Anzeige links und oben (position), rechts und unten (size) verdeckt.
@@ -729,10 +735,24 @@ func _consume() -> void:
 				if int(b) == 0:
 					Sfx.play("built", 0.4)
 					hud.ready_ship(int(a))
+			E.WAVE:
+				_wave(p, int(a), int(b))
+			E.EATEN:
+				_devoured(p, int(a), int(b))
+			E.HATCH:
+				if on:
+					_sparks.emit(Atlas.RING, p, 0, a * 3.0, Kit.WARP[Swarm.TEAM], 0.8, FxPool.Mode.WAVE)
+					_splat(p, a * 0.5)
 			E.POINT:
 				_paint_worlds()
 				var name := sim.cell_name(sim.cell_at(p))
-				if int(b) == 0:
+				if sim._wild(int(b)):
+					hud.alarm(p, "Der Schwarm frisst %s! Befreie den Planeten, bevor er leer ist" % name)
+					Sfx.play("roar", 0.35 + 0.5 * _loud(p), 1.2)
+				elif sim.swarm != null and int(b) == 0 and cp_sick(p):
+					hud.toast("%s ist befreit und erholt sich" % name, Kit.GREEN)
+					Sfx.play("point", 0.7)
+				elif int(b) == 0:
 					hud.toast("%s erobert! %s: %s" % [name, ControlPoint.TITLES[int(a)], ControlPoint.EFFECTS[int(a)]], Kit.GREEN)
 					Sfx.play("point", 0.7)
 				elif int(c) == 0:
@@ -786,6 +806,34 @@ func _consume() -> void:
 	for u in sim.fallen:
 		_break_up(u)
 	sim.fallen.clear()
+
+
+## Ist der Planet an dieser Stelle angefressen?
+func cp_sick(p: Vector2) -> bool:
+	var cp: ControlPoint = sim.cells[sim.cell_at(p)]
+	return cp != null and cp.eaten > 0.02
+
+
+## Eine Welle des Schwarms bricht herein. many: an so vielen Stellen.
+func _wave(p: Vector2, n: int, many: int) -> void:
+	var what := "Letzte Welle: Die Brutmutter kommt!" if n == Swarm.WAVES else ("Welle %d ist da" % n if many == 1 else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei"][many]])
+	hud.alarm(p, what)
+	Sfx.play("roar", 1.0, 0.72 if n == Swarm.WAVES else 1.0)
+	Sfx.buzz(120 if n == Swarm.WAVES else 50)
+
+
+## Ein Planet ist leer gefressen und zerbricht.
+func _devoured(p: Vector2, c: int, many: int) -> void:
+	_paint_worlds()
+	var r: float = sim.cells[c].r
+	for i in 12:
+		_later.append([0.12 * i, p + Vector2.from_angle(randf() * TAU) * r * randf_range(0.3, 1.0), r * randf_range(0.3, 0.7), Swarm.TEAM])
+	_sparks.emit(Atlas.SHOCK, p, 0, r * 7.0, Kit.WARP[Swarm.TEAM], 1.6, FxPool.Mode.WAVE)
+	_shake = maxf(_shake, clampf(_loud(p) * 1.4, 0.15, 1.0))
+	Sfx.play("boom_l", 0.35 + 0.6 * _loud(p), 0.7)
+	Sfx.buzz(140)
+	var left := Swarm.LOST - many
+	hud.alarm(p, "%s ist leer gefressen. %s" % [sim.cell_name(c), "Noch einer, dann ist das System verloren!" if left == 1 else ("Das System ist verloren" if left <= 0 else "Noch %d, dann ist das System verloren" % left)])
 
 
 ## Eine Mannschaft ist geschlagen, die anderen kämpfen weiter.
@@ -866,9 +914,30 @@ func _add_wreck(u: Unit, from: float, to: float, life: float) -> Wreck:
 	return w
 
 
+## Säure und Schleim spritzen auseinander, dazu Fetzen von Panzer und Fleisch.
+func _splat(p: Vector2, size: float) -> void:
+	var acid: Color = Kit.SHOT[Swarm.TEAM]
+	_sparks.emit(Atlas.GLOW, p, 0, size * 3.4, Color(acid, 0.7), 0.55, FxPool.Mode.FLASH)
+	_sparks.emit(Atlas.CORE, p, 0, size * 1.2, acid.lerp(Color.WHITE, 0.4), 0.22, FxPool.Mode.FLASH)
+	if not _rich():
+		return
+	var part := 1.0 if App.lite == 0 else 0.5
+	for k in clampi(int(size / 26 * part), 2, 9):
+		_smoke.emit(Atlas.CLOUD0 + k % 2, p + Vector2.from_angle(randf() * TAU) * size * 0.3, randf() * TAU, size * randf_range(0.8, 1.7), Color(0.30, 0.46, 0.06) if k % 3 else Color(0.34, 0.07, 0.15), randf_range(0.7, 1.7), FxPool.Mode.SPARK, size * randf_range(0.1, 0.6))
+	for k in clampi(int(size / 8 * part), 4, 26):   # Tropfen
+		_sparks.emit(Atlas.CORE, p, 0, randf_range(4, 11), acid, randf_range(0.5, 1.6), FxPool.Mode.SPARK, size * randf_range(0.5, 2.2))
+	for k in clampi(int(size / 20 * part), 2, 10):
+		_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(size * randf_range(0.10, 0.24), 6, 34), Color(0.40, 0.12, 0.20), randf_range(0.8, 2.2), FxPool.Mode.SPARK, size * randf_range(0.5, 1.8))
+
+
 func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 	if not _view_rect.grow(size * 2.0 + 200.0).has_point(p):
 		return
+	if sim._wild(team) and not final:
+		_splat(p, size)
+		if size < 90.0:
+			return
+		size *= 0.6
 	var warm := Color(1.0, 0.62, 0.32)
 	_blasts.append([p, size * 5.0 + 120.0, clampf(size / 90.0, 0.5, 2.0) * (1.6 if final else 1.0), 0.9, 0.9])
 	_sparks.emit(Atlas.CORE, p, 0, size * 1.7, Color(1.0, 0.80, 0.55), 0.22, FxPool.Mode.FLASH)
@@ -1083,7 +1152,7 @@ func _draw_world(k: float, dt: float) -> void:
 		var gen := sim.domes[cp.cell]
 		if gen != null or dome.show > 0.0:
 			dome.tick(gen if gen == null or gen.shown() else null, clock, dt)
-		if vr.grow(300).has_point(cp.pos):
+		if vr.grow(300).has_point(cp.pos) and not sim._wild(cp.owner):
 			for i in cp.satellites():
 				var q := cp.satellite(i, sim.time - (1.0 - k) * BattleSim.STEP)
 				_rocks.sprite(sat + Kit.SKIN[cp.owner], q, (q - cp.pos).angle(), 50.0, Color.WHITE if cp.linked else Color(0.45, 0.45, 0.45))
@@ -1094,6 +1163,7 @@ func _draw_world(k: float, dt: float) -> void:
 	_draw_probes(vr)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
 	var small_bars := zoom > 0.34
+	var beasts := sim.swarm != null
 	var fx: bool = _rich() and dt > 0.0
 	# Große zuerst: Jäger und Korvetten fliegen sichtbar darüber.
 	for layer in 4:
@@ -1124,10 +1194,14 @@ func _draw_world(k: float, dt: float) -> void:
 				_draw_tower(u, p, rot, idx, harm, bar_h)
 				continue
 			if fx and harm > 0.42 and tier > 0 and randf() < dt * (2.0 + 5.0 * tier) * harm:
-				_burn(p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.36, 0.3), d.length)
+				var at := p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.36, 0.3)
+				if beasts and u.team == Swarm.TEAM:   # Es blutet Säure
+					_sparks.emit(Atlas.CORE, at, 0, randf_range(6, 14), Kit.SHOT[Swarm.TEAM], randf_range(0.6, 1.4), FxPool.Mode.SPARK, randf_range(6, 30))
+				else:
+					_burn(at, d.length)
 			if tier < 3:
 				var go := minf(u.vel.length() / d.speed, 2.2)
-				if go > 0.08:
+				if go > 0.08 and not (beasts and u.team == Swarm.TEAM):
 					_draw_jets(u, p, rot, idx, go)
 			else:
 				_glow.sprite(Atlas.GLOW, p, 0, 560.0, Color(Kit.TRAIL[u.team], 0.22))
@@ -1140,7 +1214,12 @@ func _draw_world(k: float, dt: float) -> void:
 			var veil := 1.0
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
-			_ships.sprite(idx, p, rot, d.length * 1.12, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
+			var width := d.length * 1.12
+			if beasts and u.team == Swarm.TEAM:   # Lebendiges schlängelt sich und atmet
+				var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
+				rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
+				width *= 1.0 + 0.012 * sin(beat * 0.6)
+			_ships.sprite(idx, p, rot, width, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
 			if not u.mod_on.is_empty():
 				_draw_modules(u, p, rot, fx, dt)
 			if u.covered > 0.0:
@@ -1188,6 +1267,11 @@ func _draw_world(k: float, dt: float) -> void:
 				_shots.put(Atlas.GLOW, p, a, 40, 34, Color(c, 0.55))
 			WeaponDef.Kind.FLAK:
 				_shots.put(Atlas.BOLT, p, a, 20, 5, Color(1.0, 0.9, 0.55))
+			WeaponDef.Kind.ROCKET when sim._wild(sim.shot_team[i]):   # ein Klumpen Säure, der Fäden zieht
+				var fat := 1.0 + 0.15 * sin(clock * 16.0 + i)
+				_shots.put(Atlas.CORE, p, a, 26.0 * fat, 22.0 / fat, c)
+				_shots.put(Atlas.GLOW, p, a, 74, 60, Color(c, 0.6))
+				_glow.put(Atlas.TRAIL, p - v.normalized() * 40, a, 80, 24, Color(c, 0.7))
 			WeaponDef.Kind.ROCKET:
 				_ships.sprite(rocket + Kit.SKIN[sim.shot_team[i]], p, a, 26)
 				_glow.put(Atlas.TRAIL, p - v.normalized() * 34, a, 52, 14, Color(1, 0.65, 0.3, 0.9))
@@ -1324,7 +1408,7 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 			continue
 		var heat := clampf(1.4 - w.age / w.life * 2.2, 0.0, 1.2)
 		_ships.wreck(w.idx, w.pos, w.rot, w.width, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
-		if fx and heat > 0.25 and randf() < dt * 7.0 * heat:
+		if fx and heat > 0.25 and randf() < dt * 7.0 * heat and not (sim.swarm != null and w.idx >> 8 == Kit.ACID):
 			_burn(w.pos + HullBatch.lay(Vector2.from_angle(w.rot)) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
 
 

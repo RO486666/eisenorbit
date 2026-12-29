@@ -2,10 +2,10 @@ extends Node
 ## Töne mit begrenzter Stimmenzahl, Musik und Vibration.
 
 const NAMES := ["laser", "plasma", "flak", "rocket", "beam", "boom_s", "boom_m", "boom_l", "click", "deny", "built",
-	"upgrade", "point", "ability", "win", "lose", "alarm", "jump", "jump_s", "warp_out"]
+	"upgrade", "point", "ability", "win", "lose", "alarm", "jump", "jump_s", "warp_out", "roar"]
 const VOICES := 14
 ## Kürzester Abstand zwischen zwei gleichen Tönen in ms.
-const GAP := {"laser": 55, "plasma": 60, "flak": 50, "rocket": 90, "boom_s": 60, "boom_m": 90, "boom_l": 250, "jump": 170, "jump_s": 90, "warp_out": 260, "beam": 200}
+const GAP := {"laser": 55, "plasma": 60, "flak": 50, "rocket": 90, "boom_s": 60, "boom_m": 90, "boom_l": 250, "jump": 170, "jump_s": 90, "warp_out": 260, "beam": 200, "roar": 900}
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []

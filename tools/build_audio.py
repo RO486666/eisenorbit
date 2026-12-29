@@ -54,6 +54,12 @@ x = t(1.5); save("jump", sweep(x, 1500, 48, 9) * np.exp(-x * 5) * .55 + np.sin(2
 x = t(.45); save("jump_s", sweep(x, 2400, 240, 12) * np.exp(-x * 11) * .6 + filt(noise(x), [700, 5000], "band") * np.exp(-x * 14) * .5, .6)
 x = t(.9); save("warp_out", (sweep(x[::-1], 120, 2600, 4)[::-1] * .45 + filt(noise(x), [300, 4200], "band") * .6) * np.minimum(x / .5, 1) ** 2 * np.exp(-np.clip(x - .52, 0, None) * 13), .8)
 
+# Der Schwarm brüllt: tiefe, rau schwingende Kehle mit zwei wandernden Resonanzen, darunter ein Klicken wie von Kiefern.
+x = t(2.3); f = 62 + 34 * np.exp(-((x - .55) / .42) ** 2) - 14 * x / 2.3 + 5 * np.sin(2 * np.pi * 7.3 * x); ph = 2 * np.pi * np.cumsum(f) / SR
+throat = np.tanh(4 * np.sin(ph + 1.7 * np.sin(ph * .5)) * (1 + .6 * np.sin(2 * np.pi * 27 * x))) + .55 * filt(noise(x), 2200) * (1 + np.sin(2 * np.pi * 27 * x))
+clicks = filt(noise(x), [1400, 5200], "band") * np.exp(-((x * 17) % 1) * 9) * env(np.clip(x - 1.0, 0, None), .05, 2.2) * (x > 1.0)
+save("roar", (filt(throat, [170, 620], "band") * 1.2 + filt(throat, [900, 1700], "band") * .5 * np.exp(-((x - .6) / .5) ** 2) + filt(throat, 150) * .7) * np.minimum(x / .12, 1) * np.exp(-np.clip(x - .9, 0, None) * 2.4) + .35 * clicks, .9)
+
 # Musik: ruhige Klangfläche, 64 s, nahtlos (alles läuft im Kreis)
 D = 64; N = SR * D; x = np.arange(N) / SR; L = np.zeros(N); R = np.zeros(N)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)

@@ -2,12 +2,12 @@ shader_type canvas_item;
 // Schiffe, Stationen, Türme und Felsen als Höhenbild: Der Blick fällt schräg darauf, die Seitenwände
 // werden sichtbar, und die Sonne beleuchtet jede Drehung richtig. Ein Aufruf für alle.
 // TEXTURE = Farbe + Höhe, shape = Normale xy + Lichter + Teamfläche
-// INSTANCE_CUSTOM wie in batch.gdshader: x = Bildnummer, +256 je Mannschaftsfarbe, +2048 Geisterbild
+// INSTANCE_CUSTOM wie in batch.gdshader: x = Bildnummer, +256 je Mannschaftsfarbe, +4096 Geisterbild
 //   Modell: y = Aufblitzen 0..1, z = Schaden 0..1        Wrack: y = -(Glut + 0.01), z..w = sichtbarer Abschnitt
 uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rough : filter_linear_mipmap, repeat_enable;
 uniform vec4 rects[64];      // im Atlas, 0..1
-uniform vec4 traits[64];     // Höhe je Breite, Art der Lichter (0 Union, 1 Dominat, 2 Vael, 3 Erz)
+uniform vec4 traits[64];     // Höhe je Breite, Art der Lichter (0 Union, 1 Dominat, 2 Vael, 3 Erz, 4 Schwarm)
 uniform vec2 suns[2];        // Orte in der Welt
 uniform vec3 sunlight = vec3(1.75, 1.35, 0.88);
 uniform vec3 shade = vec3(0.058, 0.088, 0.135);
@@ -18,15 +18,15 @@ uniform float detail = 1.0;  // 0 = Sparstufe
 const float TILT = 0.85;     // Tangens der Neigung: 40 Grad aus der Senkrechten
 const float FLAT = 0.762;    // ihr Kosinus: So stark ist alles nach hinten verkürzt, siehe HullBatch.FLAT
 const float BASE = 0.30;     // dieser Teil der Höhe liegt unter dem Schiffsmittelpunkt
-const vec3 SKINS[8] = vec3[8](vec3(0.004, 0.16, 0.95), vec3(0.90, 0.012, 0.008), vec3(0.01, 0.55, 0.04), vec3(0.95, 0.16, 0.0),
-	vec3(0.33, 0.03, 0.95), vec3(0.62, 0.70, 0.85), vec3(0.95, 0.06, 0.42), vec3(0.0, 0.66, 0.40));
-const vec3 LAMPS[4] = vec3[4](vec3(1.0, 0.70, 0.34), vec3(1.0, 0.40, 0.14), vec3(0.45, 1.0, 0.78), vec3(1.0, 0.36, 0.06));
+const vec3 SKINS[9] = vec3[9](vec3(0.004, 0.16, 0.95), vec3(0.90, 0.012, 0.008), vec3(0.01, 0.55, 0.04), vec3(0.95, 0.16, 0.0),
+	vec3(0.33, 0.03, 0.95), vec3(0.62, 0.70, 0.85), vec3(0.95, 0.06, 0.42), vec3(0.0, 0.66, 0.40), vec3(0.34, 0.86, 0.01));
+const vec3 LAMPS[5] = vec3[5](vec3(1.0, 0.70, 0.34), vec3(1.0, 0.40, 0.14), vec3(0.45, 1.0, 0.78), vec3(1.0, 0.36, 0.06), vec3(0.42, 1.0, 0.05));
 
 // Dicht gepackt, weil manche Handys nur 15 solcher Felder kennen
 varying vec4 v_pos;
 varying flat vec4 v_geo;
 varying flat vec4 v_lit;
-varying flat vec4 val;       // y, z, w der Instanz; Art der Lichter + 4 * Mannschaftsfarbe
+varying flat vec4 val;       // y, z, w der Instanz; Art der Lichter + 8 * Mannschaftsfarbe
 varying flat vec4 rect;
 varying flat vec4 tint;
 
@@ -37,10 +37,10 @@ void vertex() {
 	ay /= size.y;
 	vec2 up = vec2(-ax.y, -ay.y);
 	int pic = int(INSTANCE_CUSTOM.x + 0.5);
-	bool ghost = pic >= 2048;
+	bool ghost = pic >= 4096;
 	rect = rects[pic % 256];
 	vec4 t = traits[pic % 256];
-	val = vec4(INSTANCE_CUSTOM.yzw, t.y + 4.0 * float(ghost ? 0 : (pic / 256) % 8));
+	val = vec4(INSTANCE_CUSTOM.yzw, t.y + 8.0 * float(ghost ? 0 : (pic / 256) % 16));
 	vec2 mode = vec2(t.x * size.x, ghost ? 2.0 : (INSTANCE_CUSTOM.y < 0.0 ? 1.0 : 0.0));
 	vec2 s = distance(suns[0], at) < distance(suns[1], at) ? suns[0] - at : suns[1] - at;
 	s /= max(length(s), 1.0);
@@ -93,8 +93,9 @@ float tall(sampler2D t, sampler2D n, vec2 g, float lod) {
 void fragment() {
 	float hm = mode.x;
 	int code = int(val.w + 0.5);
-	float lights = float(code % 4);
-	vec3 paint = SKINS[code / 4];
+	int kind = code % 8;
+	bool ore = kind == 3, alive = kind == 4;
+	vec3 paint = SKINS[code / 8];
 	vec2 px = fwidth(q);
 	float unit = max(px.x, px.y);
 	vec2 tx = size / (rect.zw * vec2(textureSize(TEXTURE, 0)));   // Welteinheiten je Texel
@@ -158,11 +159,12 @@ void fragment() {
 	vec4 B = textureLod(shape, uv, lod);
 	vec3 N = vec3(B.x * 2.0 - 1.0, 1.0 - B.y * 2.0, 0.0);
 	N.z = sqrt(max(0.02, 1.0 - dot(N.xy, N.xy)));
-	vec3 alb = A.rgb * A.rgb;
+	vec3 alb = A.rgb * A.rgb * (alive ? 1.7 : 1.0);
 	float glow = B.b;
-	float team = lights > 2.5 ? 0.0 : B.a * (1.0 - glow);
+	float team = ore ? 0.0 : B.a * (1.0 - glow);
 	alb = mix(alb, dot(alb, vec3(0.45, 0.45, 0.1)) * paint * 3.0 + paint * 0.02, team);
-	vec3 lamp = lights > 2.5 ? LAMPS[3] : mix(LAMPS[int(lights + 0.5)], paint * 1.6 + 0.25, B.a);
+	vec3 lamp = kind >= 3 ? LAMPS[kind] : mix(LAMPS[kind], paint * 1.6 + 0.25, B.a);
+	if (alive) glow *= 0.62 + 0.38 * sin(TIME * 2.6 + g.x / size.x * 9.0 + rect.x * 40.0);   // Es pulsiert
 	if (wall > 0.0 && detail > 0.1) {
 		float r = 1.6;
 		vec2 gr = vec2(tall(TEXTURE, rough, g + vec2(tx.x * r, 0.0), lod) - tall(TEXTURE, rough, g - vec2(tx.x * r, 0.0), lod),
@@ -171,7 +173,7 @@ void fragment() {
 		N = normalize(mix(N, W, wall));
 		vec2 at = vec2(abs(W.y) > abs(W.x) ? g.x : g.y, h) / tx.x;
 		alb *= mix(1.0, (0.72 + 0.28 * step(0.16, fract(at.y / 9.0))) * (0.5 + 0.5 * clamp(h / max(top, 0.01), 0.0, 1.0)), wall);
-		if (lights < 2.5 && lod < 1.6) {   // Fensterreihen auf den Seitenwänden
+		if (kind < 3 && lod < 1.6) {   // Fensterreihen auf den Seitenwänden
 			vec2 cell = at / vec2(3.2, 9.0);
 			float win = step(0.35, fract(cell.x)) * step(0.78, fract(cell.y)) * step(0.35, hash(cell)) * step(0.55, hash(vec2(cell.x * 0.11, cell.y) + 7.0)) * step(10.0, top / tx.x);
 			glow = max(glow * (1.0 - wall), win * wall * clamp(1.6 - lod, 0.0, 1.0));
@@ -212,11 +214,11 @@ void fragment() {
 		}
 		float hot = min(length(fire), 1.6);
 		if (hot > 0.01) col += (alb + 0.02) * vec3(1.9, 0.72, 0.20) * max(0.0, dot(N.xy, fire) + hot * 0.35 * N.z);
-		if (lights < 2.5 && mode.y == 0.0) {   // Triebwerke werfen Licht aufs Heck
+		if (kind < 3 && mode.y == 0.0) {   // Triebwerke werfen Licht aufs Heck
 			float stern = exp(-(g.x / size.x + 0.5) * 9.0);
 			col += (alb + 0.03) * (paint * 1.5 + 0.12) * stern * (0.35 + 0.9 * max(0.0, -N.x) + wall * 0.5);
 		}
-		col += lamp * glow * (lights > 2.5 ? 0.62 : 2.2);
+		col += lamp * glow * (ore ? 0.62 : (alive ? 1.25 : 2.2));
 		col += vec3(1.0, 0.22, 0.03) * burn * (1.0 - burn) * 5.0 * max(val.y, 0.0);
 		if (mode.y == 1.0) {   // die Bruchkante glüht aus
 			float d = max(torn(rough, g), 0.0);

@@ -83,9 +83,19 @@ var _beat := 0.0
 var _m := Vector4.ZERO
 var _tip := 0
 var _tip_wait := 2.5
+var _siege := 0               ## Tipps zur Verteidigung, kommen vor den anderen
 var _squad_w := 78.0
 var _squad_last := -1
 var _squad_at := 0
+
+const SIEGE_TIPS: Array[String] = [
+	"Der Schwarm kommt in zehn Wellen. Baue Schiffe und unter „Anlagen“ Geschütze, bevor die erste da ist.",
+	"Der grüne Pfeil am Rand und auf der Minikarte zeigt, wo die nächste Welle hereinbricht.",
+	"Befallene Planeten werden leer gefressen. Schicke Schiffe in ihren Ring und hole sie zurück, dann erholen sie sich.",
+	"Planetenfresser sind die mit dem runden Maul. Schieß sie zuerst ab, sonst geht es dreimal so schnell.",
+	"Ein Schildgenerator hält den Schwarm von einem Planeten fern, bis er zerstört ist.",
+	"Hinten im System sitzt das Brutnest. Ab der sechsten Welle bricht sein Panzer auf: Zerstöre es, und alles ist vorbei.",
+]
 
 const TIPS := [
 	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
@@ -272,7 +282,7 @@ func _layout() -> void:
 	var x := clampf((s.x - BAR_W) * 0.5, free, maxf(free, r - MAP.x - 8.0 - BAR_W))
 	_place(res, Rect2(x, t, 298, 44))
 	_place(rank_box, Rect2(x + 298, t, BAR_W - 298, 44))
-	_place(note, Rect2(s.x * 0.5 - 340, t + (74 if view.sim.domination else 56), 680, 70))
+	_place(note, Rect2(s.x * 0.5 - 340, t + (74 if view.sim.domination else (90 if view.sim.swarm != null else 56)), 680, 70))
 	# Unter der Karte: Planeten je Mannschaft und vier kleine Tasten.
 	var y := t + MAP.y + 5.0
 	if board.visible:
@@ -355,6 +365,11 @@ func _process(dt: float) -> void:
 	if App.settings.tips and view.running and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
+			if view.sim.swarm != null and _siege < SIEGE_TIPS.size():
+				toast(SIEGE_TIPS[_siege], Kit.TEXT, 7.0)
+				_siege += 1
+				_tip_wait = 11.0
+				return
 			toast(TIPS[_tip] if _tip < TIPS.size() - 1 or not view.sim.domination else "Halte mehr Planeten als der Gegner, dann laufen seine Punkte ab.", Kit.TEXT, 6.5)
 			_tip += 1
 			_tip_wait = 13.0
@@ -1071,6 +1086,8 @@ func _draw_res() -> void:
 	Kit.text(res, "%d/%d" % [used, ts.supply_max], Vector2(220, 30), 22, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
 	for x: float in [180.0, 298.0]:
 		res.draw_rect(Rect2(x, 10, 1, 24), Color(1, 1, 1, 0.16))
+	if view.sim.swarm != null:
+		_draw_siege(view.sim.swarm)
 	if view.sim.domination:   # Punkte der Vorherrschaft: wer leer ist, verliert
 		var n := view.sim.sides
 		var w := (BAR_W + 8.0) / n - 8.0
@@ -1083,6 +1100,31 @@ func _draw_res() -> void:
 			res.draw_rect(Rect2(x + w * (1.0 - f) if right else x, 52, w * f, 13), Color(col.darkened(0.18), 0.9))
 			res.draw_rect(Rect2(x + w * (1.0 - f) if right else x, 52, w * f, 2), Color(1, 1, 1, 0.35))
 			Kit.text(res, str(ceili(view.sim.tickets[s])), Vector2(x + w - 6 if right else x + 6, 63), 13, Color.WHITE, 2 if right else 0, Kit.BOLD)
+
+
+## Verteidigung: Welle, Zeit bis zur nächsten und wie viele Planeten noch fallen dürfen.
+func _draw_siege(w: Swarm) -> void:
+	var r := Rect2(0, 50, BAR_W, 34)
+	var hot := w.over() or w.wait < 12.0
+	Kit.glass(res, r, Kit.RED if hot else Kit.TEAM[Swarm.TEAM])
+	var y := r.position.y + 24.0
+	var acid: Color = Kit.TEAM[Swarm.TEAM]
+	Kit.text(res, "Welle %d/%d" % [w.wave, Swarm.WAVES], Vector2(14, y), 18, acid, 0, Kit.BOLD)
+	var next := "Letzte Welle, halte durch!" if w.over() else "nächste in %s" % Kit.clock(ceilf(w.wait))
+	Kit.text(res, next, Vector2(122, y), 17, Kit.RED if hot and fmod(view.clock, 0.8) < 0.5 else Kit.TEXT)
+	# Ein Planet je erlaubtem Verlust: heil, gerade befallen oder gefressen
+	var sick := w.infested(view.sim)
+	for i in Swarm.LOST:
+		var c := Vector2(BAR_W - 20 - (Swarm.LOST - 1 - i) * 23.0, r.position.y + 17.0)
+		if i < w.eaten:
+			res.draw_circle(c, 7.5, Color(Kit.RED, 0.30))
+			for q: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+				res.draw_line(c - q * 5.0, c + q * 5.0, Kit.RED, 2.5, true)
+		elif i < w.eaten + sick:
+			res.draw_circle(c, 7.5, Color(acid, 0.45 + 0.4 * sin(view.clock * 6.0)))
+		else:
+			res.draw_circle(c, 7.5, Color(Kit.ICE, 0.22))
+			res.draw_arc(c, 7.5, 0, TAU, 20, Color(Kit.ICE, 0.75), 1.5, true)
 
 
 func _draw_note() -> void:
@@ -1387,6 +1429,10 @@ func _draw_mini_map() -> void:
 		mini_map.draw_circle(o + s[0] * k, s[1] * k + 3.0, Color(fire[1], 0.35))
 		mini_map.draw_circle(o + s[0] * k, s[1] * k, fire[1] if sim.map.sun != "loch" else Color.BLACK)
 	for cp in sim.points:
+		if cp.dead:
+			mini_map.draw_line(o + cp.pos * k - Vector2(3, 3), o + cp.pos * k + Vector2(3, 3), Kit.RED, 1.6, true)
+			mini_map.draw_line(o + cp.pos * k - Vector2(3, -3), o + cp.pos * k + Vector2(3, -3), Kit.RED, 1.6, true)
+			continue
 		mini_map.draw_circle(o + cp.pos * k, 3.4, Kit.team_color(cp.owner).lightened(0.15))
 
 
@@ -1412,6 +1458,12 @@ func _draw_mini() -> void:
 	mini.draw_rect(Rect2(o + v.position * k, v.size * k).intersection(r.grow(-3)), Color(1, 1, 1, 0.7), false, 1.5)
 	if App.settings.fps:
 		Kit.text(mini, "%d FPS" % Engine.get_frames_per_second() + ("" if App.lite == 0 else "  Sparstufe %d" % App.lite), Vector2(8, r.size.y - 7), 13, Kit.DIM)
+	if sim.swarm != null:   # Hier kommt die nächste Welle.
+		for g in sim.swarm.gates:
+			var q := (o + g * k).clamp(Vector2(9, 9), r.size - Vector2(9, 9))
+			var d := (sim.system.center - g).normalized()
+			var big := 7.0 + 2.0 * sin(view.clock * (4.0 if sim.swarm.wait > 15.0 else 11.0))
+			mini.draw_colored_polygon(PackedVector2Array([q + d * big, q + d.rotated(2.4) * big, q + d.rotated(-2.4) * big]), Kit.TEAM[Swarm.TEAM])
 	if alarm_t > 0.0 and fmod(alarm_t, 0.5) > 0.2:
 		mini.draw_arc(o + alarm_pos * k, 11, 0, TAU, 20, Kit.RED, 3, true)
 

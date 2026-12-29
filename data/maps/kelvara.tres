@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "kelvara"
+title = "Kelvara"
+size_name = "Mittel"
+about = "Zehn bewohnte Welten. Der Schwarm hat den Rand des Systems erreicht."
+field_seed = 29
+extent = Vector2(10200, 6600)
+rings = PackedInt32Array(4, 8)
+sun = "gelb"
+sun_size = 400.0
+twin = false
+ore_fields = 11
+ore_amount = 3200
+nebulas = 2
+belts = 1
+tint = Color(0.94, 1.0, 0.92, 1)

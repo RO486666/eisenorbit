@@ -25,6 +25,7 @@ const PAINT := [
 	[Color("e4ebf5"), Color(0.92, 0.95, 1.0), Color(0.80, 0.88, 1.0, 0.6), Color(0.85, 0.92, 1.0)],   # Weiß
 	[Color("ff8ade"), Color(1.0, 0.60, 0.88), Color(1.0, 0.42, 0.80, 0.7), Color(1.0, 0.55, 0.85)],   # Rosa
 	[Color("35e0c4"), Color(0.45, 1.0, 0.88), Color(0.20, 0.95, 0.80, 0.7), Color(0.35, 0.98, 0.85)],  # Türkis
+	[Color("b4f03a"), Color(0.66, 1.0, 0.18), Color(0.50, 0.90, 0.10, 0.45), Color(0.55, 1.0, 0.15)],   # Säure
 ]
 ## Verbündete bekommen kühle Farben, Gegner warme.
 const OURS: Array[int] = [0, 2, 7, 5]
@@ -46,11 +47,16 @@ const TITLE: Font = preload("res://assets/fonts/title.tres")
 enum { GLASS, STEEL, DOWN, LIT, RIM, WELL }
 const PLATES: Texture2D = preload("res://assets/ui.png")
 
-## Färbt die Mannschaften ein. sides: Bündnis je Mannschaft, 0 ist die Seite des Spielers.
-static func dress(sides: Array) -> void:
+## Farbe des Schwarms, sonst trägt sie niemand.
+const ACID := 8
+
+## Färbt die Mannschaften ein. sides: Bündnis je Mannschaft, 0 ist die Seite des Spielers. wild: Nummer des Schwarms.
+static func dress(sides: Array, wild := -1) -> void:
 	for a: Array in [TEAM, SHOT, TRAIL, WARP, BAR, SKIN]:
 		a.clear()
 	var look := paints(sides)
+	if wild >= 0:
+		look[wild] = ACID
 	for t in sides.size():
 		var foe: bool = sides[t] != 0
 		var c := look[t]
