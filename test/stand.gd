@@ -13,7 +13,7 @@ func _init() -> void:
 	quit(bad)
 
 
-func _set(ship: int) -> BattleSim:
+func _lay(ship: int) -> BattleSim:
 	var sim := BattleSim.new()
 	var f := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 	f[ship] = 1
@@ -31,7 +31,7 @@ func _tell(ok: bool, what: String) -> void:
 
 func _case(name: String, far: float, moving: bool) -> void:
 	for ship in [0, 1, 2, 3, 4, 5, 6, 8]:
-		var sim := _set(ship)
+		var sim := _lay(ship)
 		var u: Unit = sim.warships(0)[0]
 		var foe: Unit = sim.warships(1)[0]
 		var c := sim.size * 0.5 + Vector2(300, 1500)
@@ -70,7 +70,7 @@ func _case(name: String, far: float, moving: bool) -> void:
 
 
 func _attack() -> void:
-	var sim := _set(4)
+	var sim := _lay(4)
 	var u: Unit = sim.warships(0)[0]
 	var foe: Unit = sim.warships(1)[0]
 	u.pos = sim.size * 0.5 + Vector2(300, 1500)
