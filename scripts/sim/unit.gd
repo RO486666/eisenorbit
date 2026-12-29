@@ -64,8 +64,22 @@ var slot := Vector2.ZERO  ## Platz im Begleitschutz, von den Begleiteten aus ges
 var slot_rot := 0.0
 
 var home: Unit            ## Trägerschiff eines gestarteten Jägers
-var wing_n := 0
+var wing_n := 0           ## eigene Jäger draußen
 var wing_t := 0.0
+var bay := 0              ## startklare Jäger im Hangar
+var landed := 0           ## werden gerade betankt
+var launching := 0        ## starten gerade
+var fuel := 0.0           ## Jäger: Sekunden bis zum Heimflug
+
+# Module, siehe Modules
+var mod_cd := PackedFloat32Array()   ## Ladezeit je Modul
+var mod_on := PackedFloat32Array()   ## so lange wirkt es noch
+var swift := 1.0          ## Tempofaktor
+var rapid := 1.0          ## Feuerfaktor
+var armor := 0.0          ## abgewehrter Anteil
+var covered := 0.0        ## Sekunden unter einer Schutzkuppel
+var held := 0.0           ## Sekunden im Traktorstrahl
+var grip: Unit            ## wen der eigene Traktorstrahl hält
 
 var rock: OreField
 var drone_state := DroneState.TO_ROCK
@@ -91,6 +105,9 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	goal_rot = r
 	cds.resize(d.weapons.size())
 	bursts.resize(d.weapons.size())
+	mod_cd.resize(d.modules.size())
+	mod_on.resize(d.modules.size())
+	bay = d.wing_max
 	for i in d.weapons.size():
 		cds[i] = randf() * d.weapons[i].cooldown
 

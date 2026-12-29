@@ -2,6 +2,11 @@
 
 [ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/orbital.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/modules/hangar.tres" id="m1"]
+[ext_resource type="Resource" path="res://data/modules/leap.tres" id="m2"]
+[ext_resource type="Resource" path="res://data/ships/fighter.tres" id="wg"]
 
 [sub_resource type="Resource" id="w0"]
 script = ExtResource("2")
@@ -61,3 +66,7 @@ length = 290.0
 radius = 96.0
 sight = 940.0
 weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1"), SubResource("w2")])
+modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1"), ExtResource("m2")])
+wing = ExtResource("wg")
+wing_max = 6
+wing_interval = 11.0

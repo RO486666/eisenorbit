@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "ram"
+title = "Sturmlauf"
+hint = "Fünf Sekunden mit doppeltem Tempo ins Ziel, die Panzerung hält dabei mehr aus."
+kind = 0
+cooldown = 30.0
+time = 5.0
+reach = 0.0
+power = 2.1
+armor = 0.35

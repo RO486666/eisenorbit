@@ -7,6 +7,7 @@ extends RefCounted
 ##   2. Wirtschaft: Ausbau, Schiffe oder Türme, je nach Sparziel
 ##   3. Stoßtrupps: kleine Schiffe nehmen Planeten, sperren Routen und jagen Drohnen
 ##   4. Hauptflotte: Sammeln an der Front -> Angriff -> Rückzug, dazwischen Verteidigung
+##   5. Module mit Ziel: Sonden, Orbitalschläge, Notsprünge. Alles andere macht die Mannschaft selbst.
 
 enum State { GATHER, ATTACK, DEFEND, RETREAT }
 
@@ -28,12 +29,12 @@ static func profiles() -> Array[Profile]:
 		Profile.new("Belagerer", 0.4, 0.7, [0.8, 1.0, 1.2, 2.0, 0.9, 1.0, 1.3, 1.0, 1.3, 1.5]),
 	]
 
-## Schwierigkeit: Einkommen, Denkpause, Lust auf Blockaden, Schonfrist.
+## Schwierigkeit: Einkommen, Denkpause, Lust auf Blockaden, Schonfrist, Geschick mit Modulen.
 const LEVELS := [
-	{"title": "Leicht", "income": 0.65, "think": 2.6, "net": 0.0, "start": 60.0},
-	{"title": "Normal", "income": 0.95, "think": 1.4, "net": 0.35, "start": 20.0},
-	{"title": "Schwer", "income": 1.25, "think": 0.8, "net": 0.6, "start": 0.0},
-	{"title": "Extrem", "income": 1.55, "think": 0.5, "net": 0.8, "start": 0.0},
+	{"title": "Leicht", "income": 0.65, "think": 2.6, "net": 0.0, "start": 60.0, "wit": 0.03},
+	{"title": "Normal", "income": 0.95, "think": 1.4, "net": 0.35, "start": 20.0, "wit": 0.2},
+	{"title": "Schwer", "income": 1.25, "think": 0.8, "net": 0.6, "start": 0.0, "wit": 1.0},
+	{"title": "Extrem", "income": 1.55, "think": 0.5, "net": 0.8, "start": 0.0, "wit": 1.0},
 ]
 
 const FOE := -2   ## für _borders(): irgendein Gegner
@@ -76,6 +77,7 @@ func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_valu
 	rng.seed = seed_value * 31 + t
 	sim.teams[t].income_factor = LEVELS[level].income
 	sim.teams[t].auto = false   # setzt ihre Schiffe selbst ein
+	sim.teams[t].wit = LEVELS[level].wit
 	first_power = _power(sim.warships(t))
 	for i in sim.teams[t].pool.size():
 		first_power += sim.teams[t].pool[i] * sim.teams[t].ships[i].cost
@@ -101,6 +103,7 @@ func step(dt: float) -> void:
 	_spend()
 	_raid()
 	_command()
+	_tricks()
 	_deploy()
 
 
@@ -536,6 +539,49 @@ func _command() -> void:
 				hurt += 1.0 - (u.hull + u.shield) / (u.hull_max + u.shield_max)
 			if state_t > 12.0 and hurt / main.size() < 0.25 or state_t > 45.0:
 				_enter(State.GATHER)
+
+
+## Module, für die jemand ein Ziel aussuchen muss.
+func _tricks() -> void:
+	for u: Unit in sim.team_units[team].duplicate():
+		if u.warp > 0.0 or u.mod_cd.size() != u.def.modules.size():
+			continue
+		for i in u.mod_cd.size():
+			var m := u.def.modules[i]
+			if not m.aimed() or u.mod_cd[i] > 0.0 or rng.randf() > maxf(0.15, sim.teams[team].wit):
+				continue
+			match m.kind:
+				ModuleDef.Kind.PROBE:
+					var at := objective if state == State.ATTACK else (sim.center_of(raid_cell[u.group - 1]) if u.group > 0 and raid_cell[u.group - 1] >= 0 else Vector2.INF)
+					if at != Vector2.INF and at.distance_to(u.pos) > 700.0 and not sim.lit(team, at):
+						Modules.fire(sim, u, i, at)
+						return   # eine Sonde reicht
+				ModuleDef.Kind.STRIKE:
+					var spot := _crowd(u.pos, m.reach)
+					if spot != Vector2.INF:
+						Modules.fire(sim, u, i, spot)
+				ModuleDef.Kind.JUMP:
+					if u.hull < u.hull_max * 0.4 and not _foes_near(u.pos, 900.0).is_empty():
+						var away := (sim.teams[team].station.pos - u.pos).limit_length(m.reach * 0.9)
+						for k in 4:
+							if Modules.fire(sim, u, i, u.pos + away.rotated([0.0, 0.3, -0.3, 0.6][k]) * (1.0 - k * 0.12)):
+								break
+
+
+## Wo auf einem Fleck am meisten Feinde stehen, die nicht schnell weg können.
+func _crowd(from: Vector2, reach: float) -> Vector2:
+	var near := _foes_near(from, reach).filter(func(u: Unit) -> bool: return u.def.tier > ShipDef.Tier.SMALL and u.vel.length() < 60.0)
+	var out := Vector2.INF
+	var bs := 520.0
+	for u: Unit in near:
+		var s := 0.0
+		for o: Unit in near:
+			if o.pos.distance_squared_to(u.pos) < 240.0 * 240.0:
+				s += o.strength()
+		if s > bs:
+			bs = s
+			out = u.pos
+	return out
 
 
 ## Verstärkung springt beim Angriff gleich hinter der Flotte ein, sonst an der Front.

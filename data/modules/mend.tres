@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mend"
+title = "Reparatur"
+hint = "Acht Sekunden lang flicken Drohnen alle eigenen Schiffe ringsum."
+kind = 7
+cooldown = 44.0
+time = 8.0
+reach = 430.0
+power = 0.028
+armor = 0.0

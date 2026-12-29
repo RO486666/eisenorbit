@@ -101,8 +101,96 @@ func _cheats() -> void:
 	ok("Gewonnen, zählt aber nicht", v.over and App.total("wins") == won)
 
 
+## Modulleiste links, in einem frischen Gefecht
+func _modules() -> void:
+	print("Module")
+	var v := main.battle
+	var sim := v.sim
+	var ts := sim.teams[0]
+	var pan := v.hud.modules
+	ts.cheats["schutz"] = true
+	ts.cheats["ruhe"] = true
+	for n in [0, 1, 2, 4, 7, 8, 9]:
+		var u := sim._add(ts.ships[n], 0, ts.station.pos + Vector2(420 + n * 40, -260 + n * 70), 0.0)
+		u.goal = u.pos
+	await wait(0.4)
+	v.select([] as Array[Unit])
+	await wait(0.2)
+	ok("Ohne Auswahl keine Module", not pan.visible)
+	v.select(sim.warships(0))
+	await wait(0.2)
+	var tile := func(kind: ModuleDef.Kind) -> UiButton:
+		for i in pan.rows.size():
+			if pan.rows[i].m.kind == kind:
+				return pan.tiles[i]
+		return null
+	ok("Alle Module der Auswahl da: %d" % pan.rows.size(), pan.visible and pan.rows.size() == 12)
+	var free := true
+	for c: Control in pan.shown_controls():
+		if c.visible:
+			var r := c.get_global_rect()
+			free = free and get_viewport().get_visible_rect().encloses(r)
+			for o: Control in v.hud.chips + v.hud.cards + v.hud.missions + [v.hud.tower_btn, v.hud.drop_sel, v.hud.squad_new]:
+				free = free and not (o.visible and o.get_global_rect().intersects(r))
+	ok("Kacheln liegen frei", free)
+	var fighters := sim.warships(0).filter(func(u: Unit) -> bool: return u.def.wing != null)
+	var out := func() -> int: return fighters.reduce(func(n: int, u: Unit) -> int: return n + u.wing_n, 0)
+	ok("Jäger warten im Hangar", out.call() == 0)
+	await tap(mid(tile.call(ModuleDef.Kind.HANGAR)))
+	await wait(2.5)
+	ok("Jäger sind gestartet: %d" % out.call(), out.call() > 8)
+	await tap(mid(tile.call(ModuleDef.Kind.HANGAR)))
+	await wait(4.0)
+	ok("Zurückgerufen: %d noch draußen" % out.call(), out.call() < 6)
+	await tap(mid(tile.call(ModuleDef.Kind.SHIELD)))
+	ok("Schildschub läuft oder lädt", pan.rows.any(func(r: ModulePanel.Row) -> bool: return r.m.kind == ModuleDef.Kind.SHIELD and r.ready < r.units.size()))
+	var probe: UiButton = tile.call(ModuleDef.Kind.PROBE)
+	await tap(mid(probe))
+	ok("Sonde wartet auf den Ort", v.aiming == BattleView.AIM_MODULE and not v.selected().is_empty())
+	await tap(mid(tile.call(ModuleDef.Kind.PROBE)))
+	ok("Zweiter Tipp bricht ab", v.aiming == -1 and sim.probes.is_empty())
+	await tap(mid(tile.call(ModuleDef.Kind.PROBE)))
+	await tap(Vector2(760, 300))
+	ok("Sonde fliegt", v.aiming == -1 and sim.probes.size() == 1 and not v.selected().is_empty())
+	v.select(sim.warships(0).filter(func(u: Unit) -> bool: return u.def.id == "dreadnought"))
+	v.glide(v.selected()[0].pos, 0.4)
+	await wait(1.2)
+	var dn := v.selected()[0]
+	var was := dn.pos
+	var to := Vector2.ZERO   # ein freier Platz im Bild, jede Karte ist anders
+	for k in 40:
+		var p := Vector2(520 + (k % 8) * 90, 150 + (k / 8) * 80)
+		if to == Vector2.ZERO and sim.warp_problem(0, v.to_world(p), dn.def.radius + 60.0) == "" and v.to_world(p).distance_to(was) > 500.0:
+			to = p
+	await swipe(mid(tile.call(ModuleDef.Kind.JUMP)), to + Vector2(0, v.input.lift), 0.1)
+	await wait(0.2)
+	ok("Sprung auf den Ort gezogen", dn.pos.distance_to(was) > 300.0 or dn.warp > 0.0)
+	await wait(1.5)
+	var strike: UiButton = tile.call(ModuleDef.Kind.STRIKE)
+	await swipe(mid(strike), Vector2(900, 200), 0.1)
+	ok("Orbitalschlag unterwegs", sim.strikes.size() >= 3 and v.aiming == -1)
+	v.select(sim.warships(0).filter(func(u: Unit) -> bool: return u.def.id == "battleship"))
+	await wait(0.2)
+	var hold: UiButton = tile.call(ModuleDef.Kind.BARRAGE)
+	touch(mid(hold), true)
+	await wait(0.8)
+	touch(mid(hold), false)
+	await wait(0.2)
+	ok("Lange drücken: nur auf Knopfdruck", ts.manual.has("broadside"))
+	ok("Schalter gemerkt", App.settings.manual.size() == 1)
+	App.settings.manual = []
+	ts.manual.clear()
+	await tap(mid(v.hud.drop_sel))
+	ok("Abwählen räumt die Leiste weg", not pan.visible)
+
+
 func _run() -> void:
 	await wait(0.6)
+	if OS.get_cmdline_user_args().has("modules"):
+		main.start_battle(Menu.make_config())
+		await wait(4.0)
+		await _modules()
+		return
 	if OS.get_cmdline_user_args().has("cheats"):   # nur dieser Teil
 		main.start_battle(Menu.make_config())
 		await _cheats()
@@ -476,9 +564,13 @@ func _run() -> void:
 	prey.pos = v.to_world(Vector2(900, 260))
 	prey.prev_pos = prey.pos
 	sim.order_hold([prey] as Array[Unit])
-	await wait(0.6)
+	for k in 20:   # erst ziehen, wenn die eigenen Schiffe ihn entdeckt haben
+		await wait(0.2)
+		if prey.shown():
+			break
 	await swipe(mid(v.hud.squads[1]), screen(v, prey.pos) + Vector2(0, v.input.lift))
 	if not gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey):   # wackelt selten, daher genau
+		print("    getarnt %s, Zone %d, Enttarnung %.1f, nächstes Schiff %d entfernt" % [prey.hidden, prey.zone, prey.reveal, sim.warships(0).map(func(u: Unit) -> float: return u.pos.distance_to(prey.pos)).min()])
 		print("    prey %s am Schirm %s sichtbar %s, Verband %s, Befehle %s" % [prey.pos, screen(v, prey.pos), prey.shown(), gang.size(), gang.map(func(u: Unit) -> Array: return [u.order, u.forced.def.title if u.forced != null else "-", u.goal.distance_to(prey.pos)])])
 	ok("Auf einen Gegner gezogen greift er ihn an", gang.all(func(u: Unit) -> bool: return not u.alive or u.forced == prey))
 	prey.hull = 500.0
@@ -634,6 +726,8 @@ func _run() -> void:
 	await tap(btn(main.screen, "Sofort starten"))
 	await wait(0.2)
 	ok("Sofort starten", main.battle != null and not main.battle.demo)
+	await _modules()
+	main.start_battle(Menu.make_config())
 	await _cheats()
 	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for k in 6:

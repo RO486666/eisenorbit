@@ -11,6 +11,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Aufträge für Verbände:** Blockade (eine Linie quer über eine Hyperraumroute), Sperrkreis (rund um einen Planeten), Begleitschutz und Patrouille. Steht eine Sperre, kommt der Nachschub des Gegners dort nicht mehr durch, seine abgeschnittenen Planeten bringen nichts, und sein Reiseantrieb versagt in der Nähe. Die KI sperrt selbst Routen und sprengt feindliche Sperren (`scripts/sim/mission.gd`).
+- **Module:** Jedes Schiff hat ein bis drei Fähigkeiten, die links erscheinen, sobald es gewählt ist: Nachbrenner, Sonde, Sperrfeuer, Raketensalve, Traktorstrahl, Schildschub, Schutzkuppel, Reparatur, Jägerhangar, Orbitalschlag, Sprungantrieb und mehr. Alle ohne Ziel löst die Mannschaft auch von selbst aus, langes Drücken schaltet das ab. Jäger aus dem Hangar kehren zum Auftanken zurück und starten wieder. Werte in `data/modules/`, Wirkung in `scripts/sim/modules.gd`.
 - **Formationen:** Linie, Kolonne, Keil, Reihen und Block. Jeder Verband merkt sich seine eigene.
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
@@ -58,6 +59,7 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
 | Anlagen (links unten) | Anlage wählen, dann den Platz antippen |
 | Auto-Sprung | Schalter: An, dann Ort antippen, und neue Schiffe springen dort von selbst ein. Aus, und jedes wartet auf dich |
+| Module (links, sobald etwas ausgewählt ist) | antippen: alle bereiten Schiffe setzen es ein. Mit Ziel: danach auf die Karte tippen oder gleich dorthin ziehen. Lange drücken: Erklärung, Automatik an oder aus |
 | Rangfeld oben | zeigt, was für den nächsten Rang fehlt |
 
 ## Ordner
@@ -65,12 +67,13 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 ```
 data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
   ships/         12 Schiffstypen (3 davon Spezialschiffe), 6 Anlagen, Drohne, Werft
+  modules/       14 Schiffsmodule
   factions/      3 Fraktionen mit ihren Vor- und Nachteilen
   upgrades/      6 Ausbauten der Werft
   maps/          9 Sonnensysteme
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog
-  sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, AiCommander
+  sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, Modules, AiCommander
   view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, SpriteBatch, FxPool, Shader
   ui/            HUD, Startbild, Gefechtsauswahl, Dialoge
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
@@ -139,6 +142,7 @@ Die Nummern vergibt GitHub: Jede Änderung auf `main` ist einen Schritt weiter, 
 godot --headless --path . -s test/sim.gd -- 6 1 1        # KI gegen KI: Partien, Stufe Rot, Stufe Blau
 godot --headless --path . -s test/balance.gd -- 0 1       # Fraktion 0 gegen 1 auf allen Karten
 godot --headless --path . -s test/escape.gd                # Rückzug aus dem Kampf
+godot --headless --path . -s test/modules.gd               # Schiffsmodule
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

@@ -4,7 +4,7 @@ extends Control
 ## fliegt vor der fertigen Fassung wieder raus. Solche Gefechte zählen nicht für die Bilanz.
 
 const RULES := [["erz", "Erz ohne Ende"], ["bau", "Sofort fertig"], ["limit", "Kein Flottenlimit"], ["schutz", "Unverwundbar"],
-	["sicht", "Alles sehen"], ["ruhe", "Gegner schläft"]]
+	["sicht", "Alles sehen"], ["ruhe", "Gegner schläft"], ["module", "Module sofort bereit"]]
 const FLEET := [3, 3, 4, 1, 3, 2, 1, 1, 1, 0]
 const TILE := Vector2(184, 60)
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "hangar"
+title = "Jäger"
+hint = "Startet die Jäger aus dem Hangar. Nach einer Weile kommen sie zum Auftanken zurück. Nochmal tippen ruft sie sofort heim."
+kind = 8
+cooldown = 0.0
+time = 0.0
+reach = 1150.0
+power = 1.0
+armor = 0.0

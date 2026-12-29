@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "probe"
+title = "Sonde"
+hint = "Schießt eine Sonde los. Sie deckt eine halbe Minute lang einen großen Kreis auf, auch getarnte Schiffe."
+kind = 1
+cooldown = 42.0
+time = 30.0
+reach = 2800.0
+power = 900.0
+armor = 0.0

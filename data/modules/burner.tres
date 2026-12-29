@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "burner"
+title = "Nachbrenner"
+hint = "Vier Sekunden Vollgas: Die Staffel ist fast doppelt so schnell und schwerer zu treffen."
+kind = 0
+cooldown = 24.0
+time = 4.0
+reach = 0.0
+power = 1.9
+armor = 0.25

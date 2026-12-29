@@ -3,6 +3,9 @@
 [ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
 [ext_resource type="Resource" path="res://data/ships/fighter.tres" id="3"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/hangar.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/modules/mend.tres" id="m1"]
 
 [sub_resource type="Resource" id="w0"]
 script = ExtResource("2")
@@ -52,3 +55,5 @@ wing_max = 9
 wing_interval = 11.0
 weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
 wing = ExtResource("3")
+modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1")])
+mends = true

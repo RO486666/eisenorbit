@@ -39,11 +39,15 @@ enum Duty { GUN, SHIELD, MINES, DIG }
 @export_range(0, 1) var evasion := 0.0
 ## Anteil der Hülle, der pro Sekunde nachwächst.
 @export var regen := 0.0
+## Repariert nebenbei Schiffe dicht daneben.
+@export var mends := false
 ## Lädt Schilde der Nachbarn auf, Anteil pro Sekunde.
 @export var aura := 0.0
 ## Unsichtbar für den Gegner, solange es nicht feuert.
 @export var stealth := false
 @export var weapons: Array[WeaponDef] = []
+
+@export var modules: Array[ModuleDef] = []
 
 @export_group("Hangar")
 @export var wing: ShipDef

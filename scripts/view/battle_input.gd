@@ -11,7 +11,7 @@ extends Node
 ## der Platz ein und der Finger dreht die Front. Loslassen auf einem Knopf bricht ab.
 
 enum Mode { NONE, TAP, PAN, BOX, ZOOM, AFTER_ZOOM, TOWER, AIM }
-enum Aim { NONE, WARP, MOVE, ATTACK, BLOCK, RING, GUARD, PATROL }   ## ab BLOCK wie Mission.Kind
+enum Aim { NONE, WARP, MOVE, ATTACK, BLOCK, RING, GUARD, PATROL, MODULE }   ## BLOCK bis PATROL wie Mission.Kind
 
 const GRAB_AFTER := 200    ## ms auf einem eigenen Schiff, dann zieht der Finger sein Ziel
 const BOX_AFTER := 330     ## ms auf freier Fläche, dann zieht er einen Rahmen
@@ -118,6 +118,10 @@ func _begin(p: Vector2) -> void:
 	elif not view.warping.is_empty():
 		_mode = Mode.AIM
 		_start(Aim.WARP, p)
+	elif view.aiming == BattleView.AIM_MODULE and not view.selected().is_empty():
+		_mode = Mode.AIM
+		_units = view.selected().duplicate()
+		_start(Aim.MODULE, p)
 	elif view.aiming >= BattleView.AIM_MISSION and not view.selected().is_empty():
 		_mode = Mode.AIM
 		_units = view.selected().duplicate()
@@ -301,6 +305,14 @@ func _aim(dt: float) -> void:
 		return
 	if not locked:
 		spot = _lifted()
+	if aim == Aim.MODULE:
+		why = Modules.why_not(sim, _units, view.module, spot)
+		ward = Modules.takers(sim, _units, view.module, spot)
+		if view.module.kind == ModuleDef.Kind.JUMP and not ward.is_empty():
+			rot = sim.move_facing(ward, spot)
+			for g: Array in Formation.plan(ward, spot, Vector2.from_angle(rot), Formation.Type.LINE):
+				ghosts.append([g[0].def, g[1], rot])
+		return
 	if aim >= Aim.BLOCK:
 		if aim == Aim.GUARD:
 			ward = ward_at(spot)
@@ -370,6 +382,9 @@ func drop(p: Vector2) -> void:
 	units = units.filter(func(u: Unit) -> bool: return u.alive)
 	if home or units.is_empty():
 		return
+	if kind == Aim.MODULE:
+		_module(units, at)
+		return
 	if kind >= Aim.BLOCK:
 		_send(kind - Aim.BLOCK as Mission.Kind, units, at, face)
 		return
@@ -400,6 +415,21 @@ func _warp(at: Vector2, face: float) -> void:
 	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
 	if list.size() != 1 or sim.teams[0].pool[list[0]] <= 0:
 		view.warping = PackedInt32Array()
+	view.hud.refresh()
+
+
+## Modul mit Ziel: Sonde, Orbitalschlag oder Sprung.
+func _module(units: Array[Unit], at: Vector2) -> void:
+	var m := view.module
+	var problem := Modules.why_not(sim, units, m, at)
+	if problem != "" or Modules.use_at(sim, units, m, at) == 0:
+		view.hud.toast(problem if problem != "" else "Dort ist kein Platz", Kit.RED)
+		Sfx.play("deny", 0.7)
+		return
+	view.aiming = -1
+	view.mark(at, Kit.CYAN if m.kind != ModuleDef.Kind.STRIKE else Kit.RED)
+	Sfx.buzz(25)
+	view.hud.toast({ModuleDef.Kind.PROBE: "Sonde unterwegs, sie deckt %d Sekunden lang auf" % int(m.time), ModuleDef.Kind.STRIKE: "Orbitalschlag kommt!", ModuleDef.Kind.JUMP: "Sprung!"}[m.kind], Kit.GREEN, 2.5)
 	view.hud.refresh()
 
 

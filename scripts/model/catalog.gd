@@ -57,6 +57,7 @@ static func fleet(f: int) -> Fleet:
 		if d.wing != null:
 			d.wing = out.ships[0].duplicate()
 			d.wing.count = 1
+			d.wing.modules = [] as Array[ModuleDef]
 	for d in TOWERS:
 		out.towers.append(_tuned(d, fd))
 	out.drone = _tuned(DRONE, fd)

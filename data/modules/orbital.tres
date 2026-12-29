@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "orbital"
+title = "Orbitalschlag"
+hint = "Fünf schwere Einschläge an einem Ort deiner Wahl. Trifft alles, was dort steht."
+kind = 9
+cooldown = 75.0
+time = 2.4
+reach = 2500.0
+power = 5.0
+armor = 0.0

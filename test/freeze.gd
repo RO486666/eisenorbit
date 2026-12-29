@@ -14,6 +14,7 @@ func _ready() -> void:
 	for m in [0, 3, 7, 8]:
 		var cfg := {"map": Catalog.MAPS[m], "layout": 77 + m, "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
 			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
+		seed(m + 3)   # die Gegner würfeln, der Test soll immer gleich laufen
 		var sim := BattleSim.new()
 		sim.setup(cfg)
 		var ais := [AiCommander.new(sim, 0, 0, 2, 1), AiCommander.new(sim, 1, 1, 2, 2)]
@@ -25,6 +26,7 @@ func _ready() -> void:
 			sim.fallen.clear()
 		# Daueraufträge gehören zum Stand: Sperrkreis um die eigene Werft und ein begleitetes Schiff.
 		var list := sim.warships(0)
+		list.sort_custom(func(a: Unit, b: Unit) -> bool: return a.def.cost / a.def.count > b.def.cost / b.def.count)   # vorn die Großen, die halten einen Sperrkreis
 		if list.size() > 5:
 			var half: Array[Unit] = list.slice(0, list.size() / 2)
 			var rest: Array[Unit] = list.slice(list.size() / 2)

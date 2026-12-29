@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "boost_shield"
+title = "Schildschub"
+hint = "Lädt sofort zwei Fünftel der Schilde auf, auch bei allen eigenen Schiffen ringsum."
+kind = 5
+cooldown = 40.0
+time = 0.0
+reach = 340.0
+power = 0.4
+armor = 0.0

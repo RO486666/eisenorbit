@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tractor"
+title = "Traktorstrahl"
+hint = "Hält ein kleines oder mittleres Schiff fünf Sekunden lang fest."
+kind = 4
+cooldown = 28.0
+time = 5.0
+reach = 560.0
+power = 0.1
+armor = 0.0

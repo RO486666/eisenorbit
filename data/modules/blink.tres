@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "blink"
+title = "Tarnsprung"
+hint = "Springt ein kurzes Stück durch den Hyperraum und ist danach wieder unsichtbar."
+kind = 10
+cooldown = 46.0
+time = 0.0
+reach = 1500.0
+power = 1.0
+armor = 0.0

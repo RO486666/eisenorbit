@@ -11,6 +11,7 @@ const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wreck
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
+const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
 var demo := false
@@ -26,6 +27,7 @@ var input := BattleInput.new()
 ## Formation je Verband, Platz 0 gilt für alle ohne Verband und für gemischte Auswahlen.
 var forms := PackedInt32Array([3, 3, 3, 3, 3, 3, 3])
 var aiming := -1                ## Knopf, der auf einen Tipp auf die Karte wartet: AIM_RALLY oder ab AIM_MISSION
+var module: ModuleDef           ## Modul, für das gerade ein Ziel gesucht wird
 var placing := -1               ## Turmart, die gerade gesetzt wird
 var enlist := 0                   ## Verband, in den sie dann kommen. 0: in keinen
 var warping := PackedInt32Array() ## Schiffe im Hyperraum, für die gerade ein Platz gesucht wird
@@ -158,6 +160,8 @@ func _ready() -> void:
 	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
 	if not demo and frozen.is_empty():
 		sim.teams[0].auto = App.settings.auto_jump
+		for id: String in App.settings.manual:
+			sim.teams[0].manual[id] = true
 	if demo:
 		zoom = 0.5
 		cam_pos = sim.size * 0.5
@@ -678,6 +682,14 @@ func _consume() -> void:
 				_shake = maxf(_shake, 0.4 * _loud(p))
 			E.STRIKE_WARN:
 				Sfx.play("ability", 0.8, 0.8)
+			E.MODULE:
+				if on:
+					_module_flash(p, int(a) as ModuleDef.Kind, int(b), c)
+				if int(b) == 0 or on:
+					Sfx.play("ability", _loud(p) * (0.55 if int(b) == 0 else 0.35), [1.5, 1.7, 1.1, 1.2, 0.9, 1.35, 1.0, 1.45, 1.25, 0.8, 1.0][int(a)])
+			E.LAND:
+				if on:
+					_sparks.emit(Atlas.GLOW, p, 0, 60, Color(Kit.WARP[int(a)], 0.7), 0.3, FxPool.Mode.FLASH)
 			E.STRIKE:
 				_boom(p, 260, int(a))
 				_sparks.emit(Atlas.CORE, p, 0, 520, Color(1, 0.8, 0.5), 0.7, FxPool.Mode.FLASH)
@@ -685,9 +697,10 @@ func _consume() -> void:
 				_beams.append([p + Vector2(260, -1500), p, 0.45, 1])
 				for k in 26:
 					_sparks.emit(Atlas.BOLT, p, randf() * TAU, 60, Color(1, 0.6, 0.25), randf_range(0.5, 1.1), FxPool.Mode.SPARK, randf_range(120, 330))
-				_shake = 1.0
-				Sfx.play("boom_l", 0.9)
-				Sfx.buzz(90)
+				_shake = maxf(_shake, clampf(_loud(p) * 1.6, 0.0, 1.0))
+				Sfx.play("boom_l", 0.25 + 0.65 * _loud(p))
+				if _loud(p) > 0.3:
+					Sfx.buzz(60)
 			E.JUMP:
 				if c < 90.0 or demo:
 					_arrived(p, a, int(b), c if c < 90.0 else 0.0)
@@ -947,6 +960,91 @@ func _run_later(dt: float) -> void:
 				Sfx.play("boom_m" if l[2] < 400 else "boom_l", _loud(l[1]) * 0.6)
 
 
+# ------------------------------------------------------------------ Module
+
+## Kurzer Blitz, wenn ein Modul auslöst.
+func _module_flash(p: Vector2, kind: ModuleDef.Kind, team: int, reach: float) -> void:
+	var c: Color = Kit.WARP[team]
+	match kind:
+		ModuleDef.Kind.SHIELD:
+			_sparks.emit(Atlas.RING, p, 0, reach * 2.3, Color(0.35, 0.8, 1.0), 0.8, FxPool.Mode.WAVE)
+			_sparks.emit(Atlas.SHIELD, p, 0, reach * 1.5, Color(0.35, 0.8, 1.0, 0.8), 0.6, FxPool.Mode.FLASH)
+		ModuleDef.Kind.COVER, ModuleDef.Kind.REPAIR:
+			_sparks.emit(Atlas.RING, p, 0, reach * 2.3, Color(0.4, 1.0, 0.7) if kind == ModuleDef.Kind.REPAIR else c, 0.8, FxPool.Mode.WAVE)
+		ModuleDef.Kind.BARRAGE, ModuleDef.Kind.SALVO:
+			_sparks.emit(Atlas.GLOW, p, 0, 300, Color(1.0, 0.6, 0.25), 0.4, FxPool.Mode.FLASH)
+		ModuleDef.Kind.BOOST:
+			_sparks.emit(Atlas.CORE, p, 0, 120, c, 0.3, FxPool.Mode.FLASH)
+		_:
+			_sparks.emit(Atlas.RING, p, 0, 220, c, 0.5, FxPool.Mode.WAVE)
+
+
+## Was laufende Module am Schiff zeigen. u.mod_on zählt herunter.
+func _draw_modules(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void:
+	var c: Color = Kit.WARP[u.team]
+	var d := u.def
+	for i in u.mod_on.size():
+		var left := u.mod_on[i]
+		if left <= 0.0:
+			continue
+		var m := d.modules[i]
+		var ease := clampf(minf(left, m.time - left) * 3.0, 0.0, 1.0)
+		match m.kind:
+			ModuleDef.Kind.BOOST:
+				var tl := d.length * (1.5 + 0.2 * sin(clock * 40.0 + u.id)) * ease
+				_glow.put(Atlas.TRAIL, p - Vector2.from_angle(rot) * (d.length * 0.4 + tl * 0.5), rot, tl, d.radius * 1.5, Color(1, 1, 1, 0.8 * ease))
+				if m.armor > 0.3:   # Sturmlauf glüht am Bug
+					_glow.put(Atlas.SHIELD, p + Vector2.from_angle(rot) * d.length * 0.12, rot, d.length * 1.3, d.radius * 3.0, Color(1.0, 0.45, 0.15, 0.6 * ease))
+			ModuleDef.Kind.BARRAGE:
+				_glow.put(Atlas.GLOW, p, rot, d.length * 1.6, d.radius * 3.4, Color(1.0, 0.5, 0.18, (0.32 + 0.12 * sin(clock * 24.0)) * ease))
+			ModuleDef.Kind.TRACTOR:
+				if u.grip == null or not u.grip.shown():
+					continue
+				var q := u.grip.pos - p
+				var tone := Color(0.45, 1.0, 0.85)
+				_shots.put(Atlas.BEAM, p + q * 0.5, q.angle(), q.length(), 40.0 + 8.0 * sin(clock * 18.0), Color(tone, 0.45 * ease))
+				_shots.put(Atlas.BEAM, p + q * 0.5, q.angle(), q.length(), 10.0, Color(1, 1, 1, 0.6 * ease))
+				for k in 4:   # Ringe laufen zum Schiff zurück
+					var t := 1.0 - fmod(clock * 0.9 + k * 0.25, 1.0)
+					_glow.put(Atlas.RING, p + q * t, q.angle(), 24.0 + 40.0 * t, 60.0 + 90.0 * t, Color(tone, 0.7 * ease))
+				_glow.sprite(Atlas.RING, u.grip.pos, -clock * 2.0, u.grip.def.length * 1.3, Color(tone, 0.8 * ease))
+			ModuleDef.Kind.COVER:
+				_glow.sprite(Atlas.SHIELD, p, clock * 0.2, m.reach * 2.1, Color(c, 0.30 * ease))
+				_glow.sprite(Atlas.RING, p, clock * 0.1, m.reach * 2.1 + 10.0 * sin(clock * 5.0), Color(c, 0.75 * ease))
+			ModuleDef.Kind.REPAIR:
+				_glow.sprite(Atlas.RING, p, clock * 0.3, m.reach * 2.0, Color(0.4, 1.0, 0.65, 0.35 * ease))
+				if not fx:
+					continue
+				for o: Unit in sim.team_units[u.team]:
+					if o.hull < o.hull_max and o.def.role == ShipDef.Role.WARSHIP and randf() < dt * 7.0 and o.pos.distance_squared_to(p) < m.reach * m.reach:
+						var at := o.pos + Vector2.from_angle(randf() * TAU) * o.def.radius * randf_range(0.1, 0.9)
+						_sparks.emit(Atlas.CORE, at, 0, randf_range(12, 26), Color(0.45, 1.0, 0.65), randf_range(0.25, 0.6), FxPool.Mode.FLASH)
+
+
+## Sonden der eigenen Seite: Anflug, dann ein Radarkreis, der nach und nach erlischt.
+func _draw_probes(vr: Rect2) -> void:
+	for b: Array in sim.probes:
+		if b[2] != 0 and not demo:
+			continue
+		var at: Vector2 = b[1]
+		var c := Color(0.45, 0.9, 1.0)
+		if b[0] < 0.0:
+			var q: Vector2 = b[5] - at
+			var p := at + q.limit_length(-b[0] * Modules.PROBE_SPEED)
+			_glow.put(Atlas.TRAIL, p + q.normalized() * 60.0, q.angle() + PI, 130, 22, c)
+			_glow.sprite(Atlas.CORE, p, 0, 40, Color.WHITE)
+			continue
+		if b[2] == 0:
+			_fog_batch.put(Atlas.GLOW, at, 0, b[3] * 2.6, b[3] * 2.6, Color.WHITE)
+		if not vr.grow(b[3]).has_point(at):
+			continue
+		var out := clampf((b[4] - b[0]) * 0.5, 0.0, 1.0)
+		_ground.sprite(Atlas.SAT, at, clock * 0.5, 46.0, Color(1, 1, 1, out))
+		_glow.sprite(Atlas.GLOW, at, 0, 90.0 + 30.0 * sin(clock * 6.0), Color(c, 0.7 * out))
+		var t := fmod(b[0] / 2.6, 1.0)
+		_glow.sprite(Atlas.RING, at, 0, b[3] * 2.0 * t, Color(c, 0.5 * (1.0 - t) * out))
+
+
 # ------------------------------------------------------------------ Zeichnen
 
 func _draw_world(k: float, dt: float) -> void:
@@ -987,6 +1085,7 @@ func _draw_world(k: float, dt: float) -> void:
 					_glow.sprite(Atlas.GLOW, q, 0, 46.0, Color(Kit.TEAM[cp.owner], 0.9))
 		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
 			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 3100, 3100, Color.WHITE)
+	_draw_probes(vr)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
 	var small_bars := zoom > 0.34
 	var fx: bool = _rich() and dt > 0.0
@@ -1038,6 +1137,10 @@ func _draw_world(k: float, dt: float) -> void:
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
 			_ships.sprite(idx, p, rot, d.length * 1.12, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
+			if not u.mod_on.is_empty():
+				_draw_modules(u, p, rot, fx, dt)
+			if u.covered > 0.0:
+				_glow.sprite(Atlas.SHIELD, p, rot, d.length * 1.35, Color(Kit.WARP[u.team], 0.35 + 0.1 * sin(clock * 7.0 + u.id)))
 			if d.aura > 0.0 and tier < 3:
 				_glow.sprite(Atlas.RING, p, 0, BattleSim.AURA * (1.6 + 0.4 * fmod(clock * 0.6 + u.id * 0.3, 1.0)), Color(0.35, 0.85, 1.0, 0.16 * (1.0 - fmod(clock * 0.6 + u.id * 0.3, 1.0))))
 			if d.role == ShipDef.Role.DRONE:

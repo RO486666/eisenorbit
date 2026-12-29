@@ -22,7 +22,7 @@ var rank_t := 0.0                ## Sekunden Forschung am nächsten Rang
 var ore := 900.0
 var income := 0.0                ## Erz pro Sekunde, geglättet
 var earned := 0.0                ## seit der letzten Sekunde
-var charge := 1.0                ## So schnell laden die Schilde: Reaktor und Energiewelten.
+var charge := 1.0                ## So schnell laden Schilde und Module: Reaktor und Energiewelten.
 var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
 var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var queue: Array[Job] = []
@@ -46,6 +46,9 @@ var mod_hull := 1.0
 var mod_income := 1.0
 var mod_supply := 0
 
+## So oft nutzen die Mannschaften ihre Module von selbst, wenn es sich lohnt. 1 heißt sofort.
+var wit := 1.0
+var manual := {}                 ## Module, die nur auf Knopfdruck auslösen: Kennung -> true
 ## Nur zum Testen, siehe Cheats: welche Schummeleien gerade gelten.
 var cheats := {}
 

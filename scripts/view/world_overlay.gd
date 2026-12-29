@@ -85,7 +85,9 @@ func _draw() -> void:
 		_draw_orders(z)
 	_draw_missions(z, n)
 	if view.input.aiming() and view.input.spot != Vector2.INF:
-		if view.input.aim >= BattleInput.Aim.BLOCK:
+		if view.input.aim == BattleInput.Aim.MODULE:
+			_draw_module(z)
+		elif view.input.aim >= BattleInput.Aim.BLOCK:
 			_draw_plan(z, n)
 		else:
 			_draw_aim(z)
@@ -93,7 +95,13 @@ func _draw() -> void:
 		var flag := sim.teams[0].rally
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
 		Kit.icon(self, Atlas.IC_FLAG, flag + Vector2(12, -20), 44, Color(Kit.GREEN, 0.75))
+	for b: Array in sim.probes:   # Restzeit der eigenen Sonden
+		if b[2] == 0 and b[0] >= 0.0 and not view.demo:
+			draw_arc(b[1], b[3], 0, TAU, 96, Color(0.45, 0.9, 1.0, 0.22), 2.0 * z, true)
+			draw_arc(b[1], 42.0, -PI / 2, -PI / 2 + TAU * (1.0 - b[0] / b[4]), 32, Color(0.6, 0.95, 1.0, 0.9), 4.0 * z, true)
 	for s: Array in sim.strikes:
+		if s[0] > 1.6:
+			continue
 		var k: float = 1.0 - s[0] / 1.6
 		draw_arc(s[1], 210, 0, TAU, 56, Color(1, 0.5, 0.2, 0.5 + 0.4 * k), 5, true)
 		draw_arc(s[1], 210 * (1.0 - k), 0, TAU, 48, Color(1, 0.8, 0.4, 0.9), 4, true)
@@ -371,6 +379,39 @@ func _draw_aim(z: float) -> void:
 		else:
 			say = "Loslassen: hierher %s" % ("und alles angreifen" if aim.aim == BattleInput.Aim.ATTACK else "fliegen")
 	_say(at, r, say, Kit.GOLD if aim.locked and good else tone, z)
+
+
+## Modul mit Ziel: Reichweite um das Schiff, Wirkung am Finger.
+func _draw_module(z: float) -> void:
+	var aim := view.input
+	var m := view.module
+	var at := aim.spot
+	var good := aim.why == ""
+	var tone := (Color("ff9a6a") if m.kind == ModuleDef.Kind.STRIKE else Color("8fe6ff")) if good else Kit.RED
+	var from := aim.ward
+	if from.is_empty():   # niemand kommt hin: zeigen, wie weit es ginge
+		from = Modules.bearers(aim._units, m)
+		from.sort_custom(func(a: Unit, b: Unit) -> bool: return a.pos.distance_squared_to(at) < b.pos.distance_squared_to(at))
+		from = from.slice(0, 1)
+	for u in from.slice(0, 6):
+		draw_circle(u.pos, m.reach, Color(tone, 0.035))
+		draw_arc(u.pos, m.reach, 0, TAU, 96, Color(tone, 0.55), 2.5 * z, true)
+		_path(u.pos, at, Color(tone, 0.8), 3.0 * z, z)
+	var r := 60.0
+	match m.kind:
+		ModuleDef.Kind.PROBE:
+			r = m.power
+		ModuleDef.Kind.STRIKE:
+			r = 330.0
+		_:
+			for g: Array in aim.ghosts:
+				r = maxf(r, at.distance_to(g[1]) + g[0].length * 0.62)
+	draw_circle(at, r, Color(tone, 0.10))
+	for i in 4:
+		var a := view.clock * 0.6 + i * TAU / 4
+		draw_arc(at, r, a, a + 1.1, 24, Color(tone, 0.95), 3.5 * z, true)
+	draw_circle(at, 6.0 * z, tone)
+	_say(at, minf(r, 160.0 * z), {ModuleDef.Kind.PROBE: "Loslassen: Sonde hierher", ModuleDef.Kind.STRIKE: "Loslassen: Orbitalschlag", ModuleDef.Kind.JUMP: "Loslassen: hierher springen"}[m.kind] if good else aim.why, tone, z)
 
 
 ## Beschriftung über einem Ziel, bleibt im Bild.

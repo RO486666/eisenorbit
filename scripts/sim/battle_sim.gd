@@ -40,7 +40,7 @@ const BOW := 0.88
 const STARS: Array[float] = [1.3, 3.2, 6.5]
 
 enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
-	NET, WARD_LOST }
+	NET, WARD_LOST, MODULE, LAND }
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -84,7 +84,8 @@ var shot_weapon: Array[WeaponDef] = []
 var shot_target: Array[Unit] = []
 var shot_by: Array[Unit] = []
 
-var strikes: Array = []   ## [Zeit, Position, Team]
+var strikes: Array = []   ## [Zeit, Position, Team, Schaden]
+var probes: Array = []    ## Sonden: [Alter, Ort, Seite, Umkreis, Dauer, Start], unter 0 noch unterwegs
 var fields: Array[MineField] = []
 var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
 var missions: Array[Mission] = []
@@ -957,6 +958,10 @@ func step() -> void:
 			_step_unit(u)
 	_step_shots()
 	_step_strikes()
+	for i in range(probes.size() - 1, -1, -1):
+		probes[i][0] += STEP
+		if probes[i][0] > probes[i][4]:
+			probes.remove_at(i)
 	if tick % 5 == 3:
 		_step_mines()
 	_sweep()
@@ -1106,6 +1111,9 @@ func lit(t: int, p: Vector2) -> bool:
 	if teams[t].cheats.has("sicht"):
 		return true
 	var side := teams[t].side
+	for b: Array in probes:
+		if b[2] == side and b[0] >= 0.0 and p.distance_squared_to(b[1]) < b[3] * b[3]:
+			return true
 	for o in teams.size():
 		if teams[o].side == side:
 			for u: Unit in team_units[o]:
@@ -1499,6 +1507,9 @@ func _update_sight(phase := -1) -> void:
 ## Sieht diese Seite das Schiff?
 func _spotted(u: Unit, side: int) -> bool:
 	var p := u.pos
+	for b: Array in probes:   # Sonden sehen auch Getarnte
+		if b[2] == side and b[0] >= 0.0 and p.distance_squared_to(b[1]) < b[3] * b[3]:
+			return true
 	# Wer zuletzt hingesehen hat, sieht es meist immer noch.
 	var s := u.seers[side]
 	if s != null:
@@ -1654,10 +1665,21 @@ func _step_tower(u: Unit) -> void:
 
 
 func _step_ship(u: Unit) -> void:
-	if u.home != null and not u.home.alive:
-		u.home = null   # verwaiste Jäger gehören ab jetzt zur Flotte
-	if u.def.wing != null:
-		_hangar(u)
+	u.covered -= STEP
+	u.held -= STEP
+	if not u.def.modules.is_empty():
+		Modules.step(self, u)
+		if u.warp > 0.0:   # gerade abgesprungen
+			return
+		if u.def.wing != null and u.def.mends and tick % 30 == u.id % 30:
+			for o: Unit in team_units[u.team]:
+				if o != u and o.pos.distance_squared_to(u.pos) < 260.0 * 260.0:
+					o.hull = minf(o.hull_max, o.hull + o.hull_max * 0.012)
+	if u.home != null:
+		if not u.home.alive:
+			Modules.adopt(self, u)
+		elif _homeward(u):
+			return
 	if u.def.aura > 0.0 and tick % 30 == u.id % 30:
 		for o: Unit in team_units[u.team]:
 			if o.shield < o.shield_max and o.def.role == ShipDef.Role.WARSHIP and o.pos.distance_squared_to(u.pos) < AURA * AURA:
@@ -1669,7 +1691,7 @@ func _step_ship(u: Unit) -> void:
 
 	var dest := u.goal
 	var face := u.goal_rot
-	var cap := u.def.speed * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0)
+	var cap := u.def.speed * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0) * u.swift * (0.1 if u.held > 0.0 else 1.0)
 	var fighting := false
 	if u.escaping():
 		cap *= 1.3 if u.def.tier == ShipDef.Tier.SMALL else 1.12
@@ -1683,7 +1705,7 @@ func _step_ship(u: Unit) -> void:
 			and (u.mission == null or not u.mission.stands(u)):
 		fighting = true
 	elif u.order == Unit.Order.MOVE and not u.escaping():
-		cap = minf(cap, u.pace)
+		cap = minf(cap, u.pace * u.swift)
 	elif u.order == Unit.Order.HOLD and u.target != null:
 		face = (u.target.pos - u.pos).angle()
 	if u.mission != null and not fighting and u.target != null and u.mission.kind <= Mission.Kind.RING and u.pos.distance_squared_to(u.goal) < Mission.POST * Mission.POST:
@@ -1774,21 +1796,21 @@ func _advance(u: Unit) -> void:
 	u.pos = u.pos.clamp(bounds.position, bounds.end)
 
 
-func _hangar(u: Unit) -> void:
-	u.wing_t += STEP
-	if u.wing_t >= u.def.wing_interval:
-		u.wing_t = 0.0
-		if u.wing_n < u.def.wing_max:
-			for k in 3:
-				var f := _add(u.def.wing, u.team, u.pos + Vector2.from_angle(u.rot + PI * 0.5) * (k - 1) * 40.0, u.rot)
-				f.home = u
-				f.vel = Vector2.from_angle(u.rot) * 120.0
-				u.wing_n += 1
-			ev(Ev.SPAWN, u.pos, u.team)
-	if tick % 30 == u.id % 30:
-		for o: Unit in team_units[u.team]:
-			if o != u and o.pos.distance_squared_to(u.pos) < 260.0 * 260.0:
-				o.hull = minf(o.hull_max, o.hull + o.hull_max * 0.012)
+## Jäger mit leerem Tank fliegt heim und landet. Ohne Gegner reicht der Sprit kürzer.
+func _homeward(u: Unit) -> bool:
+	if u.home.warp > 0.0:
+		u.fuel = maxf(u.fuel, 1.0)
+	u.fuel -= STEP * (1.0 if u.target != null else 4.0)
+	if u.fuel > 0.0:
+		return false
+	u.target = null
+	u.target2 = null
+	# Wer die Bucht verfehlt, wird mit der Zeit auch weiter draußen eingefangen.
+	if u.pos.distance_to(u.home.pos) < u.home.def.radius * 0.7 + 14.0 + minf(80.0, -u.fuel * 5.0):
+		Modules.land(self, u)
+	else:
+		_fly(u, u.home.pos, u.def.speed * 1.15, INF, false)
+	return true
 
 
 func _step_drone(u: Unit) -> void:
@@ -1955,7 +1977,7 @@ func _find(u: Unit, look: float) -> void:
 func _weapons(u: Unit) -> void:
 	var ws := u.def.weapons
 	var ts := teams[u.team]
-	var rate := STEP * (0.55 if u.broke == Unit.Broke.WEAPONS else 1.0)
+	var rate := STEP * (0.55 if u.broke == Unit.Broke.WEAPONS else 1.0) * u.rapid
 	for i in ws.size():
 		if u.cds[i] > 0.0:
 			u.cds[i] -= rate
@@ -2007,7 +2029,9 @@ func _shoot(from: Vector2, t: Unit, w: WeaponDef, team: int, factor: float, by: 
 	shot_n += 1
 	var aim := t.pos + t.vel * (from.distance_to(t.pos) / w.shot_speed)
 	var dir := (aim - from).normalized()
-	var dodge := t.def.evasion + (0.2 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0)
+	var dodge := t.def.evasion + (0.2 if t.def.tier == ShipDef.Tier.SMALL and (t.swift > 1.0 or t.escaping()) else 0.0)
+	if t.held > 0.0:
+		dodge = 0.0
 	if w.kind == WeaponDef.Kind.FLAK or w.kind == WeaponDef.Kind.ROCKET:
 		dodge = 0.35 if t.escaping() and t.def.tier == ShipDef.Tier.SMALL else 0.0
 	if t.zone == Zone.Kind.BELT and t.def.tier == ShipDef.Tier.SMALL:
@@ -2094,7 +2118,7 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 			var side := cos(t.hit_dir - t.rot)
 			rear = side < -0.55
 			dmg *= REAR if rear else (BOW if side > 0.6 else 1.0)
-		dmg *= 1.0 - 0.07 * t.stars
+		dmg *= (1.0 - 0.07 * t.stars) * (1.0 - t.armor) * (0.5 if t.covered > 0.0 else 1.0)
 	teams[by].damage += dmg
 	if who != null:
 		_learn(who, minf(dmg, t.hull + t.shield))
@@ -2172,7 +2196,7 @@ func _step_strikes() -> void:
 			for u: Unit in against(s[2]).duplicate():
 				var d := maxf(0.0, u.pos.distance_to(p) - u.def.radius * 0.6)
 				if d < 210.0:
-					_damage(u, 620.0 * (1.0 - 0.55 * d / 210.0), s[2], p)
+					_damage(u, (s[3] if s.size() > 3 else 900.0) * (1.0 - 0.55 * d / 210.0), s[2], p)
 			strikes.remove_at(i)
 
 
@@ -2196,6 +2220,7 @@ func _sweep() -> void:
 				u.target2 = null
 				u.forced = null
 				u.mission = null
+				u.grip = null
 				u.seers.fill(null)
 		team_units[t] = team_units[t].filter(func(u: Unit) -> bool: return u.alive)
 	for s in sides:

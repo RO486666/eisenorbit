@@ -282,6 +282,60 @@ func _process(_d: float) -> void:
 					v.cam_pos = where + (Vector2(0, v.input.lift) - Vector2(0, 20)) / v.zoom
 					v.input.still = -9.0
 				v._process(0.1)
+			"modules":   # Einerstelle: 0 alle im Gefecht, 1 Träger allein, 2 Sonde zielen, 3 Orbitalschlag zielen, 4 Sprung zielen,
+				# 5 Zugstrahl nah, 6 Reparatur und Sonde laufen, 7 Kuppel. Zehnerstelle: Fraktion
+				var side := int(num) / 10 % 10
+				v = _battle(1.0, [BIG, BIG], RICH, "frost", [side, 2 if side != 2 else 0])
+				v.sim.teams[0].cheats["module"] = true
+				var spot := v.sim.points[2].pos + Vector2(0, 330)
+				for t in 2:
+					for u in v.sim.warships(t):
+						v.sim._place(u, spot + Vector2(-600 + 1200 * t, 0) + (u.pos - v.sim.teams[t].rally) * 0.8, PI * t)
+						u.goal = u.pos
+				v.zoom = 0.62
+				v.cam_pos = spot + Vector2(-150, 0)
+				var mine := v.sim.warships(0)
+				match int(num) % 10:
+					1:
+						mine = mine.filter(func(u: Unit) -> bool: return u.def.wing != null).slice(-1)
+					2:
+						mine = mine.filter(func(u: Unit) -> bool: return u.def.tier == 0)
+					5, 6, 7:
+						mine = mine.filter(func(u: Unit) -> bool: return u.def.id == ["destroyer", "carrier", "special"][int(num) % 10 - 5])
+				v.select(mine)
+				for i in 30 * 7:
+					v.sim.step()
+					if i % 20 == 0:
+						v._consume()
+					v.sim.events.clear()
+				if int(num) % 10 in [1, 5, 6, 7]:
+					v.cam_pos = mine[0].pos + Vector2(100, 0)
+					v.zoom = 0.9
+				v.hud.refresh()
+				match int(num) % 10:
+					2, 3, 4:
+						for r in v.hud.modules.rows:
+							if r.m.kind == [ModuleDef.Kind.PROBE, ModuleDef.Kind.STRIKE, ModuleDef.Kind.JUMP][int(num) % 10 - 2]:
+								v.module = r.m
+								v.input.pull_order(v.selected().duplicate(), BattleInput.Aim.MODULE, Vector2(900, 440))
+								v.input.still = -9.0
+					5, 7:
+						Modules.use(v.sim, mine, mine[0].def.modules[0])
+						for i in 24:
+							v.sim.step()
+							if i > 21:
+								v._consume()
+					6:
+						for u in mine:
+							u.shield = 0.0
+						for u in v.sim.warships(0):
+							u.hull = u.hull_max * 0.6
+						Modules.use(v.sim, mine, mine[0].def.modules[1])
+						v.sim.probes.append([6.0, mine[0].pos + Vector2(300, 100), 0, 650.0, 12.0, mine[0].pos])
+						for i in 40:
+							v.sim.step()
+				v.sim.events.clear()
+				v._process(0.1)
 			"ice", "parked":
 				v = _battle(150.0, [[2, 3, 5, 1, 2], [2, 3, 5, 1, 2]], RICH, "frost")
 				v.cam_pos = v.sim.points[0].pos

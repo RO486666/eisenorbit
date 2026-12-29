@@ -109,6 +109,74 @@ static func mission(ci: CanvasItem, kind: int, c: Vector2, s: float, col: Color)
 				ci.draw_circle(c + Vector2(-18 * k, y) * u, 2.6 * u, col)
 
 
+## Zeichen der Schiffsmodule, siehe ModuleDef.Kind.
+static func module(ci: CanvasItem, kind: int, c: Vector2, s: float, col: Color) -> void:
+	var u := s / 40.0
+	var w := maxf(1.4, 3.0 * u)
+	var dim := Color(col, col.a * 0.55)
+	match kind:
+		ModuleDef.Kind.BOOST:
+			_ship(ci, c + Vector2(8, 0) * u, 0, 11.0 * u, col)
+			for y: float in [-6.0, 0.0, 6.0]:
+				ci.draw_line(c + Vector2(-4, y) * u, c + Vector2(-18 if y == 0.0 else -13, y) * u, col if y == 0.0 else dim, w, true)
+		ModuleDef.Kind.PROBE:
+			ci.draw_circle(c + Vector2(-9, 9) * u, 4.5 * u, col)
+			for i in 3:
+				ci.draw_arc(c + Vector2(-9, 9) * u, (11.0 + i * 7.5) * u, -PI / 2 - 0.1, 0.1, 18, Color(col, col.a * (1.0 - i * 0.25)), w, true)
+		ModuleDef.Kind.BARRAGE:
+			for i in 3:
+				var y := (i - 1) * 9.5
+				var x := -4.0 if i == 1 else 2.0
+				ci.draw_line(c + Vector2(x - 12, y) * u, c + Vector2(x + 2, y) * u, dim, w * 0.8, true)
+				ci.draw_line(c + Vector2(x + 5, y) * u, c + Vector2(x + 15, y) * u, col, w * 1.5, true)
+		ModuleDef.Kind.SALVO:
+			for i in 4:
+				var a := (i - 1.5) * 0.42
+				var p := c + Vector2(-18, 0) * u + Vector2.from_angle(a) * 32.0 * u
+				ci.draw_line(c + Vector2(-16, 0) * u + Vector2.from_angle(a) * 8.0 * u, p, dim, w * 0.7, true)
+				_ship(ci, p, a, 6.5 * u, col)
+		ModuleDef.Kind.TRACTOR:
+			_ship(ci, c + Vector2(-12, 0) * u, 0, 8.0 * u, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 0) * u, c + Vector2(17, -13) * u, c + Vector2(17, 13) * u]), Color(col, col.a * 0.25))
+			for i in 3:
+				ci.draw_arc(c + Vector2(-4, 0) * u, (8.0 + i * 6.5) * u, -0.5, 0.5, 10, col, w * 0.8, true)
+		ModuleDef.Kind.SHIELD, ModuleDef.Kind.COVER:
+			if kind == ModuleDef.Kind.SHIELD:
+				var p := PackedVector2Array([Vector2(0, -17), Vector2(14, -11), Vector2(12, 5), Vector2(0, 17), Vector2(-12, 5), Vector2(-14, -11), Vector2(0, -17)])
+				for i in p.size():
+					p[i] = c + p[i] * u
+				ci.draw_colored_polygon(p.slice(0, 6), Color(col, col.a * 0.22))
+				ci.draw_polyline(p, col, w, true)
+				ci.draw_polyline(PackedVector2Array([c + Vector2(-6, 2) * u, c + Vector2(0, -6) * u, c + Vector2(6, 2) * u]), col, w, true)
+			else:
+				ci.draw_arc(c + Vector2(0, 11) * u, 19.0 * u, -PI, 0, 28, col, w, true)
+				ci.draw_line(c + Vector2(-19, 11) * u, c + Vector2(19, 11) * u, dim, w * 0.8)
+				for x: float in [-8.0, 8.0]:
+					_ship(ci, c + Vector2(x, 5) * u, -PI / 2, 6.5 * u, col)
+		ModuleDef.Kind.REPAIR:
+			ci.draw_line(c + Vector2(-11, 0) * u, c + Vector2(11, 0) * u, col, w * 2.0)
+			ci.draw_line(c + Vector2(0, -11) * u, c + Vector2(0, 11) * u, col, w * 2.0)
+			for i in 4:
+				ci.draw_circle(c + Vector2.from_angle(PI / 4 + i * PI / 2) * 16.5 * u, 2.6 * u, dim)
+		ModuleDef.Kind.HANGAR:
+			ci.draw_line(c + Vector2(-17, -13) * u, c + Vector2(-17, 13) * u, col, w * 1.3)
+			for p: Vector2 in [Vector2(12, 0), Vector2(1, -10), Vector2(1, 10)]:
+				_ship(ci, c + p * u, 0, 7.5 * u, col)
+				ci.draw_line(c + (p - Vector2(8, 0)) * u, c + (p - Vector2(13, 0)) * u, dim, w * 0.7)
+		ModuleDef.Kind.STRIKE:
+			ci.draw_arc(c + Vector2(0, 6) * u, 11.0 * u, 0, TAU, 28, col, w * 0.8, true)
+			ci.draw_line(c + Vector2(9, -20) * u, c + Vector2(1, 4) * u, col, w * 1.4, true)
+			ci.draw_circle(c + Vector2(0, 6) * u, 3.6 * u, col)
+			for x: float in [-11.0, 11.0]:
+				ci.draw_line(c + Vector2(x, 6) * u, c + Vector2(x * 1.55, 6) * u, col, w * 0.8)
+		ModuleDef.Kind.JUMP:
+			_ship(ci, c + Vector2(12, 0) * u, 0, 9.0 * u, col)
+			_ship(ci, c + Vector2(-13, 0) * u, 0, 7.5 * u, dim)
+			for x: float in [-5.0, 0.0]:
+				ci.draw_circle(c + Vector2(x, 0) * u, 1.7 * u, col)
+			ci.draw_arc(c + Vector2(6, 0) * u, 14.0 * u, -PI * 0.6, PI * 0.6, 20, dim, w * 0.7, true)
+
+
 ## Zeichen der Formationen, vorn ist oben.
 static func formation(ci: CanvasItem, type: int, c: Vector2, s: float, col: Color) -> void:
 	var u := s / 40.0

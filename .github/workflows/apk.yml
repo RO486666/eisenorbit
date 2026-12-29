@@ -47,6 +47,7 @@ jobs:
           grep -q "längster Schritt" /tmp/sim.txt
           godot --headless --path . -s test/escape.gd
           godot --headless --path . -s test/join.gd
+          godot --headless --path . -s test/modules.gd
           godot --headless --path . res://test/freeze.tscn
       - name: APK bauen
         if: env.SIGN == '1'

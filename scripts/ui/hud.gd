@@ -17,6 +17,7 @@ const MISSION_HINTS: Array[String] = [
 var view: BattleView
 var root := Control.new()
 var missions: Array[UiButton] = []   ## Aufträge für die Auswahl
+var modules: ModulePanel              ## Module der gewählten Schiffe
 var cards: Array[UiButton] = []
 var tower_cards: Array[UiButton] = []
 var gates: Array[UiButton] = []   ## fertige Schiffe im Hyperraum, je Bauplan eine Karte
@@ -80,6 +81,9 @@ const TIPS := [
 	"Ein Schildgenerator macht den Planeten uneinnehmbar. Beim Gegner heißt das: Erst den Schild zerschießen.",
 	"Wähle Schiffe aus und tippe oben links auf „+ Verband“: So teilst du die Flotte in bis zu sechs Gruppen auf.",
 	"Ist ein Verband gewählt, kommen neue Schiffe aus dem Hyperraum gleich in ihn und übernehmen seinen Befehl.",
+	"Links siehst du, was deine gewählten Schiffe können: Tippe auf ein Modul, und alle bereiten Schiffe setzen es ein.",
+	"Ein grünes A heißt: Die Mannschaft nutzt das Modul von selbst. Lange drücken schaltet das um und erklärt es.",
+	"Träger, Kreuzer und Großschiffe schicken Jäger los. Die kommen zum Auftanken zurück und starten dann wieder.",
 	"Rechts gibst du der Auswahl Aufträge: Blockade, Sperrkreis, Begleiten, Patrouille. Tippe darauf und dann auf die Karte.",
 	"Eine Blockade auf einer Route schneidet dem Gegner Planeten ab. Ohne Verbindung bringen sie ihm nichts.",
 	"Rechts unten wählst du die Formation: Linie, Kolonne, Keil, Reihen oder Block. Jeder Verband merkt sich seine eigene.",
@@ -108,6 +112,8 @@ func _ready() -> void:
 		b.visible = false
 		missions.append(b)
 		root.add_child(b)
+	modules = ModulePanel.new(self)
+	root.add_child(modules)
 	for i in Catalog.SHIPS.size():
 		var b := UiButton.new("", -1, _card.bind(i))
 		b.painter = _paint_card.bind(i)
@@ -278,6 +284,7 @@ func _layout() -> void:
 	_place(whole_btn, Rect2(r - 204 - 58, _m.y + 116, 52, 52))
 	_place(cheat_btn, Rect2(r - 204 - 58, _m.y + 174, 52, 52))
 	cheats.position = Vector2((s.x - cheats.size.x) * 0.5, _m.y + 132)
+	modules.position = Vector2(l + 74, _m.y + 88)
 	_place(drop_sel, Rect2(l, _m.y + 88 + 4 * 70, 66, 50))
 	for i in 4:
 		_place(chips[i], Rect2(l, _m.y + 88 + i * 70, 66, 64))
@@ -307,7 +314,7 @@ func _layout() -> void:
 	_place(up_panel, Rect2(l, b - CARD_H - 8 - 262, 612, 262))
 	for i in 6:
 		_place(up_tiles[i], Rect2(12 + (i % 3) * 197, 40 + (i / 3) * 108, 192, 102))
-	_place(info, Rect2(clampf(s.x * 0.5 - 220, l, r), b - CARD_H - 262, 440, 150))
+	_place(info, Rect2(clampf(s.x * 0.5 - 220, l, r), b - CARD_H - 284, 440, 172))
 
 
 func _place(c: Control, r: Rect2) -> void:
@@ -320,7 +327,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, cheat_btn, cheats, drop_sel, form_btn, box_btn, rally_btn] + missions + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, cheat_btn, cheats, drop_sel, form_btn, box_btn, rally_btn] + missions + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new] + modules.shown_controls()
 	if up_panel.visible:
 		list.append(up_panel)
 	if form_box.visible:
@@ -364,6 +371,7 @@ func refresh() -> void:
 	_arrange_gates()
 	_arrange_squads()
 	drop_sel.visible = not view.selected().is_empty()
+	modules.arrange(get_viewport().get_visible_rect().size.y - _m.w - CARD_H - (110.0 if gate_box.visible else 80.0) - modules.position.y)
 	for b in missions:
 		b.visible = drop_sel.visible
 		b.queue_redraw()
@@ -1288,6 +1296,7 @@ func _draw_info() -> void:
 	var d := info_ship
 	var r := Rect2(Vector2.ZERO, info.size)
 	var foe := info_unit != null
+	r.size.y -= 22.0 if d.modules.is_empty() else 0.0
 	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe and info_unit.side != 0 else Kit.CYAN, 12)
 	if not foe or Kit.SKIN[info_unit.team] == 0:
 		_info_icon(info)
@@ -1299,6 +1308,8 @@ func _draw_info() -> void:
 	var sh := info_unit.shield if foe else d.shield
 	if d.duty == ShipDef.Duty.MINES:
 		return
+	if not d.modules.is_empty():
+		Kit.text(info, "Module: " + ", ".join(d.modules.map(func(m: ModuleDef) -> String: return m.title)), Vector2(16, 158), 14, Kit.CYAN)
 	Kit.text(info, "Hülle %s   Schild %s%s" % [Kit.num(maxf(0, hull)), Kit.num(sh), "   Schaden/s %d" % d.dps() if d.weapons else ""], Vector2(16, 114), 14, Kit.TEXT)
 	if d.weapons.is_empty():
 		return
