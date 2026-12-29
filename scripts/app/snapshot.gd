@@ -219,6 +219,12 @@ static func take() -> Dictionary:
 	var out: Variant = t.run(d)
 	if t.broken or not out is Dictionary:
 		return {}
+	for ts in (out.sim as BattleSim).teams:   # Stand von vor 1.0.0.14: neue Ausbauten und Schiffe ergänzen
+		while ts.levels.size() < Catalog.UPGRADES.size():
+			ts.levels.append(1)
+		ts.up_left.resize(Catalog.UPGRADES.size())
+		ts.ships = ts.fleet.ships
+		ts.pool.resize(ts.ships.size())
 	(out.sim as BattleSim).rebuild()
 	return out
 

@@ -12,6 +12,7 @@ traits = "Hülle heilt, 10 % billiger, Bau 18 % schneller, Schilde -18 %"
 icon = "ic_em_vael"
 home = "Sylphar"
 home_look = "jungle"
+titan = "Sternenwal"
 special = ExtResource("2")
 shield = 0.82
 cost = 0.9

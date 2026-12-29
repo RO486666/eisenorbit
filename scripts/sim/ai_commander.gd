@@ -232,6 +232,8 @@ func _spend() -> void:
 	# Not am Tor: Sparziel aufgeben und sofort Schiffe bauen.
 	if state == State.DEFEND and want_up >= 0:
 		want_up = -1
+	if state == State.DEFEND and want_ship >= 0 and ts.ships[want_ship].mega:
+		want_ship = -1
 
 
 ## Anlagen: Geschütze und Schilde an die Grenze, Bergwerke ins Hinterland, Minen auf den Weg des Gegners.
@@ -300,18 +302,30 @@ func _plan(ts: TeamState) -> void:
 		U.REACTOR: 1.0 + minutes * 0.24,
 		U.WEAPONS: 1.0 + minutes * 0.32,
 		U.SHIELDS: 1.0 + minutes * 0.30,
+		U.ARMOR: 1.0 + minutes * 0.26,
+		U.ENGINES: 1.0 + minutes * 0.14,
+		U.LAB: 1.0 + (minutes - 2.5) * 0.42,
+		U.MEGA: 1.0 + (minutes - 5.5) * 0.6 if level >= 1 else 0.0,
 	}
 	if not danger or minutes > 4.0:
 		# Unter Druck nur das Nötigste nachholen.
 		var best := -1
 		var gap := 0.7 - p.greed * 0.3 + (0.9 if danger else 0.0)
 		for i: int in due:
-			if ts.levels[i] < Catalog.UPGRADES[i].max_level() and ts.up_left[i] <= 0.0 and due[i] - ts.levels[i] > gap:
+			if ts.upgrade_lock(i) == "" and ts.levels[i] < Catalog.UPGRADES[i].max_level() and ts.up_left[i] <= 0.0 and due[i] - ts.levels[i] > gap:
 				gap = due[i] - ts.levels[i]
 				best = i
 		if best >= 0 and (army > 500.0 + minutes * 260.0 or (danger and state != State.DEFEND and not _weak())):
 			want_up = best
 			return
+	# Megaschiff: spart darauf, solange die Flotte allein zurechtkommt.
+	if not danger and ts.levels[U.MEGA] > 1 and sim.megas(team) == 0 and army > known_foe * 0.9 and rng.randf() < 0.6:
+		for i in ts.ships.size():
+			if ts.ships[i].mega and sim.supply(team) + ts.ships[i].supply <= ts.supply_max:
+				want_ship = i
+				return
+			elif ts.ships[i].mega and ts.supply_max >= 90 and ts.ore > ts.ships[i].cost:
+				return   # das Geld ist da, nur der Platz fehlt noch: nichts Kleines mehr nachbauen
 	var want := minf(4.0 + sim.share() * 0.75, (minutes - 1.0) * (0.5 + p.greed * 1.1) * (0.4 if level == 0 else 1.0))
 	if _tower_count() < want and army > 400.0 + minutes * 130.0 and rng.randf() < 0.5:
 		var x := rng.randf()
@@ -336,11 +350,11 @@ func _plan(ts: TeamState) -> void:
 	for i in ts.ships.size():
 		var d := ts.ships[i]
 		var s := 0.0
-		if ts.rank >= d.rank:
+		if ts.ship_lock(d) == "" and not d.mega:
 			var fit := 0.0
 			for k in 3:
 				fit += d.weapons[0].versus[k] * foe_mix[k] / sum
-			s = p.likes[i] * fit * fit
+			s = (p.likes[i] if i < p.likes.size() else 1.4) * fit * fit
 			if d.tier == ShipDef.Tier.LARGE:
 				s *= 0.5 + minutes * 0.12
 			elif d.tier == ShipDef.Tier.SMALL:
@@ -585,6 +599,10 @@ func _tricks() -> void:
 					var spot := _crowd(u.pos, m.reach)
 					if spot != Vector2.INF:
 						Modules.fire(sim, u, i, spot)
+				ModuleDef.Kind.LANCE:
+					var line := _alley(u, m)
+					if line != Vector2.INF:
+						Modules.fire(sim, u, i, line)
 				ModuleDef.Kind.JUMP:
 					if u.hull < u.hull_max * 0.4 and not _foes_near(u.pos, 900.0).is_empty():
 						var away := (sim.teams[team].station.pos - u.pos).limit_length(m.reach * 0.9)
@@ -606,6 +624,30 @@ func _crowd(from: Vector2, reach: float) -> Vector2:
 		if s > bs:
 			bs = s
 			out = u.pos
+	return out
+
+
+## Wohin eine Lanze zielen muss, um am meisten zu treffen.
+func _alley(u: Unit, m: ModuleDef) -> Vector2:
+	var near := _foes_near(u.pos, m.reach * 0.9).filter(func(o: Unit) -> bool: return o.def.tier > ShipDef.Tier.SMALL)
+	var out := Vector2.INF
+	var bs := 750.0
+	for t: Unit in near:
+		var dir := (t.pos - u.pos).normalized()
+		if absf(wrapf(dir.angle() - u.rot, -PI, PI)) > 1.4:
+			continue
+		var s := 0.0
+		for o: Unit in near:
+			var q := o.pos - u.pos
+			if q.dot(dir) > 0.0 and absf(q.cross(dir)) < m.width + o.reach_own * 0.5:
+				s += o.strength() * (0.6 if o.vel.length() > 60.0 else 1.0)
+		if s > bs:
+			bs = s
+			out = t.pos
+	if out == Vector2.INF:   # sonst die Werft, wenn sie in der Bahn liegt
+		for ts in sim.teams:
+			if ts.side != sim.teams[team].side and ts.alive and ts.station.seen_by(sim.teams[team].side) and ts.station.pos.distance_to(u.pos) < m.reach * 0.9:
+				return ts.station.pos
 	return out
 
 

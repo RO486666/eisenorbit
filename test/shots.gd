@@ -206,11 +206,61 @@ func _process(_d: float) -> void:
 				main.screen.open("defense")
 			"start":
 				v = _battle(0.5, [[1, 2, 3], [1, 2, 3]], {}, "helion", [int(num) if num >= 0 else 0, 1])
+			"special", "specialopen":   # Spezialschiffe in der Leiste, gesperrt und frei
+				v = _battle(1.0, [[2, 2], [2]], RICH, "frost", [int(num) if num >= 0 else 0, 1])
+				v.zoom = 0.5
+				v.sim.teams[0].rank = 5
+				v.sim.teams[0].ore = 14000.0
+				if what == "specialopen":
+					v.sim.teams[0].levels[Catalog.Up.LAB] = 3
+					v.sim.teams[0].levels[Catalog.Up.MEGA] = 2
+				v.hud._show_tray(v.hud.Tray.SPECIAL)
+			"mega", "emp", "titans", "aim":
+				# mega: Zahl = Zehntelsekunden seit dem Auslösen, Hunderter = Fraktion. titans: Parade aller neun
+				var f := int(num) / 100 if num >= 0 else 0
+				v = _battle(1.0, [[3, 4, 3], [3, 4, 9, 3, 4, 4, 2, 1]], RICH, "frost", [f, (f + 1) % 3])
+				v.sim.teams[0].cheats["module"] = true
+				var mid := v.sim.points[2].pos + Vector2(0, 700)
+				for u in v.sim.warships(0):
+					v.sim._place(u, mid + Vector2(-300, 500), 0)
+				var foes := v.sim.warships(1)
+				for i in foes.size():
+					v.sim._place(foes[i], mid + Vector2(350 + i % 5 * 170, -190 + i / 5 * 130), PI)
+					foes[i].goal = foes[i].pos
+				var ships := v.sim.teams[0].ships
+				if what == "titans":
+					for u in v.sim.warships(1):
+						v.sim._place(u, mid + Vector2(3000, 0), 0)
+					for k in 3:
+						for j in 3:
+							var u: Unit = v.sim._add(v.sim.teams[0].ships[10 + j], 0, mid + Vector2(-150 + j * 330 + j * j * 60, -420 + k * 380), 0)
+							u.def = Catalog.fleet(k).ships[10 + j]
+							v._ids[u.def] = HullBatch.model(u.def.sprite)
+							u.goal = u.pos
+							u.order = Unit.Order.HOLD
+				var big: Unit = null
+				if what != "titans":
+					big = v.sim._add(ships[10 if what == "emp" else 12], 0, mid + Vector2(150 if what == "emp" else -420, 0), 0)
+					big.goal = big.pos
+					big.order = Unit.Order.HOLD
+				v.zoom = 0.62
+				v.cam_pos = mid + Vector2(150, 40)
+				if what == "aim":
+					v.select([big] as Array[Unit])
+				elif big != null:
+					for m in big.def.modules:
+						if m.kind == ModuleDef.Kind.LANCE or m.kind == ModuleDef.Kind.EMP:
+							Modules.fire(v.sim, big, Modules.slot(big.def, m), big.pos + Vector2(1500, 0))
+					for i in int(fmod(maxf(num, 0), 100) * 3):
+						v.sim.step()
+						v._consume()
+						v.sim.events.clear()
 			"lines", "upgrades", "info":
 				v = _battle(1.0, [BIG, BIG], RICH, "frost", [int(num) if num >= 0 else 0, 1])
 				v.zoom = 0.5
 				v.cam_pos = v.sim.teams[0].station.pos + Vector2(330, 60)
 				v.sim.teams[0].rank = 4
+				v.sim.teams[0].ore = 2400.0
 				v.select(v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 2))
 				if what == "upgrades":
 					v.hud.toggle_upgrades()

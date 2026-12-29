@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "shields"
 title = "Schilde"
-effect = "+15 % Schild und Werfthülle"
+effect = "+15 % Schild"
 icon = "ic_shield"
 costs = PackedInt32Array(350, 750, 1300, 2100)
 times = PackedFloat32Array(14, 22, 30, 38)

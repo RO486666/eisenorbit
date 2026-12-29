@@ -11,6 +11,7 @@ const LAND := 2.2            ## Sekunden, bis ein gelandeter Jäger wieder start
 const PROBE_SPEED := 1500.0
 const SHELLS := 0.36         ## Sekunden zwischen zwei Einschlägen des Orbitalschlags
 const SHELL := 430.0         ## Schaden je Einschlag
+const CHARGE := 1.6          ## Sekunden, die eine Lanze auflädt
 
 
 ## Platz dieses Moduls am Schiff, sonst -1.
@@ -23,6 +24,8 @@ static func problem(sim: BattleSim, u: Unit, i: int) -> String:
 	var m := u.def.modules[i]
 	if not u.alive or u.warp > 0.0:
 		return "Noch nicht da"
+	if u.stun > sim.time:
+		return "Vom Ionenstoß gelähmt"
 	if u.mod_cd[i] > 0.0:
 		return "%s lädt noch %d s" % [m.title, ceili(u.mod_cd[i])]
 	match m.kind:
@@ -79,6 +82,16 @@ static func fire(sim: BattleSim, u: Unit, i: int, at := Vector2.INF) -> bool:
 		ModuleDef.Kind.TRACTOR:
 			u.grip = _catch(sim, u, m)
 			u.grip.held = 0.3   # gleich vergeben, damit ein zweiter Zerstörer ein anderes nimmt
+		ModuleDef.Kind.EMP:
+			for o: Unit in sim.foes[u.side]:
+				if o.alive and o.warp <= 0.0 and o.def.role != ShipDef.Role.STATION and o.pos.distance_to(u.pos) - o.def.radius < m.reach:
+					o.stun = sim.time + m.time * (0.5 if o.def.mega else 1.0)
+					o.shield = maxf(0.0, o.shield - o.shield_max * m.power)
+					o.shield_wait = 4.0
+			u.reveal = 2.5
+		ModuleDef.Kind.LANCE:
+			u.aim = (at - u.pos).angle()
+			u.reveal = m.time + 1.0
 		ModuleDef.Kind.JUMP:
 			var home := (at - u.pos).angle()
 			sim.ev(BattleSim.Ev.LEAVE, u.pos, u.def.length, u.team, home if u.shown() else 99.0)
@@ -225,10 +238,32 @@ static func _act(sim: BattleSim, u: Unit, m: ModuleDef, left: float) -> void:
 			if sim.tick % 5 == 0:
 				for o in _around(sim, u, m.reach):
 					o.covered = 0.3
+		ModuleDef.Kind.LANCE:
+			if left <= 0.0:
+				u.aim = NAN
+			elif left > m.time - CHARGE and absf(wrapf(u.aim - u.rot, -PI, PI)) > 0.03:
+				u.mod_on[slot(u.def, m)] = minf(m.time, left + BattleSim.STEP)   # erst drehen, dann laden
+			elif left < m.time - CHARGE and sim.tick % 5 == 0:
+				_burn(sim, u, m)
 		ModuleDef.Kind.REPAIR:
 			if sim.tick % 10 == 0:
 				for o in _around(sim, u, m.reach):
 					o.hull = minf(o.hull_max, o.hull + o.hull_max * m.power / 3.0)
+
+
+## Die Lanze brennt: Alles in ihrer Linie nimmt Schaden, nicht nur das Erste.
+static func _burn(sim: BattleSim, u: Unit, m: ModuleDef) -> void:
+	var dir := Vector2.from_angle(u.rot)
+	var from := u.pos + dir * u.def.length * 0.45
+	var hurt := m.power * 5.0 * BattleSim.STEP * sim.teams[u.team].damage_factor() * u.skill()
+	for o: Unit in sim.foes[u.side].duplicate():
+		if not o.alive or o.warp > 0.0:
+			continue
+		var q := o.pos - from
+		var along := q.dot(dir)
+		if along < 0.0 or along > m.reach + o.def.radius or absf(q.cross(dir)) > m.width + o.reach_own * 0.6:
+			continue
+		sim._damage(o, hurt * (0.5 if o.def.role == ShipDef.Role.STATION else 1.0), u.team, from, u)
 
 
 ## Startet Jäger in Dreiergruppen, tankt gelandete auf und baut verlorene nach.
@@ -322,6 +357,14 @@ static func wants(sim: BattleSim, u: Unit, i: int) -> bool:
 			for o in _around(sim, u, m.reach):
 				gap += minf(o.hull_max - o.hull, o.hull_max * m.power * m.time)
 			return gap > 500.0
+		ModuleDef.Kind.EMP:
+			var many := 0
+			for o: Unit in sim.foes[u.side]:
+				if o.def.role != ShipDef.Role.WARSHIP or not o.alive or o.stun > sim.time or not o.seen_by(u.side):
+					continue
+				if o.pos.distance_squared_to(u.pos) < m.reach * m.reach:
+					many += o.def.supply
+			return many >= 9
 		ModuleDef.Kind.HANGAR:
 			if u.wing_n > 0 or u.launching > 0 or u.bay < mini(3, u.def.wing_max) or u.order == Unit.Order.RETREAT:
 				return false

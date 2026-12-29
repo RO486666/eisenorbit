@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/lance.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/modules/probe.tres" id="m1"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 430.0
+cooldown = 5.2
+burst = 1
+burst_gap = 0.1
+reach = 1300.0
+shot_speed = 1000.0
+versus = PackedFloat32Array(0.15, 0.75, 1.25, 1.5)
+mounts = PackedVector2Array(0.47, 0)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 13.0
+cooldown = 0.95
+burst = 4
+burst_gap = 0.09
+reach = 400.0
+shot_speed = 950.0
+versus = PackedFloat32Array(1.5, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(-0.2, 0.15, -0.2, -0.15)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "siege"
+title = "Artillerieschiff"
+hint = "Schießt weiter als jedes andere Schiff. Braucht vorn Augen und Schutz."
+tier = 2
+row = 4
+cost = 3000
+build_time = 45.0
+supply = 13
+rank = 4
+lab = 3
+hull = 3600.0
+shield = 1900.0
+speed = 47.0
+turn = 0.5
+length = 224.0
+radius = 76.0
+beam = 36.0
+sight = 900.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
+modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1")])

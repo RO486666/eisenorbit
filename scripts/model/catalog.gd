@@ -14,7 +14,12 @@ const SHIPS: Array[ShipDef] = [
 	preload("res://data/ships/carrier.tres"),
 	preload("res://data/ships/battleship.tres"),
 	preload("res://data/ships/dreadnought.tres"),
+	# Ab hier Forschungsschiffe, sie stehen auf einer eigenen Seite der Bauliste.
+	preload("res://data/ships/ion.tres"),
+	preload("res://data/ships/siege.tres"),
+	preload("res://data/ships/titan.tres"),
 ]
+const PLAIN := 10            ## so viele gewöhnliche Schiffe, dahinter die Forschungsschiffe
 const TOWERS: Array[ShipDef] = [
 	preload("res://data/ships/tower_flak.tres"),
 	preload("res://data/ships/tower_plasma.tres"),
@@ -69,6 +74,8 @@ static func fleet(f: int) -> Fleet:
 		var d := _tuned(fd.special if i == SPECIAL else SHIPS[i], fd)
 		d.id = "special" if i == SPECIAL else d.id
 		d.sprite = fd.id.left(1) + "_" + d.id
+		if d.mega:
+			d.title = fd.titan
 		out.ships.append(d)
 	for d in out.ships:
 		if d.wing != null:
@@ -117,7 +124,7 @@ static func _tuned(src: ShipDef, fd: FactionDef) -> ShipDef:
 	d.weapons = ws
 	return d
 
-enum Up { YARD, REACTOR, MINING, WEAPONS, SHIELDS, COMMAND }
+enum Up { YARD, REACTOR, MINING, WEAPONS, SHIELDS, COMMAND, ENGINES, ARMOR, LAB, MEGA }
 const UPGRADES: Array[UpgradeDef] = [
 	preload("res://data/upgrades/yard.tres"),
 	preload("res://data/upgrades/reactor.tres"),
@@ -125,6 +132,10 @@ const UPGRADES: Array[UpgradeDef] = [
 	preload("res://data/upgrades/weapons.tres"),
 	preload("res://data/upgrades/shields.tres"),
 	preload("res://data/upgrades/command.tres"),
+	preload("res://data/upgrades/engines.tres"),
+	preload("res://data/upgrades/armor.tres"),
+	preload("res://data/upgrades/lab.tres"),
+	preload("res://data/upgrades/mega.tres"),
 ]
 
 const MAPS: Array[MapDef] = [

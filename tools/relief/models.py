@@ -10,6 +10,7 @@ from fleets import keil, klinge, gleiter, fighter
 D=fleets.DIM; K=fleets.RANK
 D.update(missile=(1.18,.50,.13),special=(2.0,.70,.19),dreadnought=(4.5,1.30,.35)); K.update(missile=1,special=3,dreadnought=5)
 fleets.DIM=kit.DIM=D
+import special   # Forschungsschiffe
 SIZE=dict(fighter=128,corvette=164,frigate=212,missile=216,destroyer=274,cruiser=326,special=336,carrier=424,battleship=500,dreadnought=700,drone=112,station=660)   # Bildpunkte in Längsrichtung
 
 def mats(f):
@@ -241,7 +242,8 @@ def make(name):
     if f=='r': return stone(int(k))
     if f=='s': import swarm; return swarm.make(k)
     if f in 'udv':
-        b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
+        if k in special.SIZE: b=special.build(f,k); px=special.SIZE[k]
+        else: b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
     else:
         b=sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'mine':84,'rocketshot':72,'base':230}.get(k,180)
     b.bm.verts.ensure_lookup_table(); xs=[v.co.x for v in b.bm.verts]; ys=[v.co.y for v in b.bm.verts]; L=max(xs)-min(xs); c=(max(xs)+min(xs))/2

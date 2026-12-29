@@ -11,6 +11,8 @@ extends Resource
 @export var home := ""
 @export var home_look := "terra"
 @export var special: ShipDef
+## So heißt ihr Megaschiff.
+@export var titan := ""
 @export var hull := 1.0
 @export var shield := 1.0
 @export var damage := 1.0

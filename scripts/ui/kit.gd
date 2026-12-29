@@ -282,6 +282,18 @@ static func module(ci: CanvasItem, kind: int, c: Vector2, s: float, col: Color) 
 			for x: float in [-5.0, 0.0]:
 				ci.draw_circle(c + Vector2(x, 0) * u, 1.7 * u, col)
 			ci.draw_arc(c + Vector2(6, 0) * u, 14.0 * u, -PI * 0.6, PI * 0.6, 20, dim, w * 0.7, true)
+		ModuleDef.Kind.EMP:
+			ci.draw_arc(c, 17.0 * u, 0, TAU, 32, dim, w * 0.8, true)
+			var p := PackedVector2Array([Vector2(3, -13), Vector2(-7, 2), Vector2(-0.5, 2), Vector2(-3, 13), Vector2(7, -3), Vector2(0.5, -3)])
+			for i in p.size():
+				p[i] = c + p[i] * u
+			ci.draw_colored_polygon(p, col)
+		ModuleDef.Kind.LANCE:
+			_ship(ci, c + Vector2(-14, 0) * u, 0, 8.0 * u, col)
+			ci.draw_line(c + Vector2(-4, 0) * u, c + Vector2(20, 0) * u, col, w * 2.2)
+			for y: float in [-7.0, 7.0]:
+				ci.draw_line(c + Vector2(0, y) * u, c + Vector2(16, y) * u, dim, w * 0.7)
+			ci.draw_circle(c + Vector2(-4, 0) * u, 4.2 * u, col)
 
 
 ## Zeichen der Formationen, vorn ist oben.

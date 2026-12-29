@@ -450,7 +450,7 @@ func _draw_module(z: float) -> void:
 	var m := view.module
 	var at := aim.spot
 	var good := aim.why == ""
-	var tone := (Color("ff9a6a") if m.kind == ModuleDef.Kind.STRIKE else Color("8fe6ff")) if good else Kit.RED
+	var tone := (Color("ff9a6a") if m.kind == ModuleDef.Kind.STRIKE or m.kind == ModuleDef.Kind.LANCE else Color("8fe6ff")) if good else Kit.RED
 	var from := aim.ward
 	if from.is_empty():   # niemand kommt hin: zeigen, wie weit es ginge
 		from = Modules.bearers(aim._units, m)
@@ -461,6 +461,16 @@ func _draw_module(z: float) -> void:
 		draw_arc(u.pos, m.reach, 0, TAU, 96, Color(tone, 0.55), 2.5 * z, true)
 		_path(u.pos, at, Color(tone, 0.8), 3.0 * z, z)
 	var r := 60.0
+	if m.kind == ModuleDef.Kind.LANCE:   # die ganze Bahn des Strahls
+		r = m.width
+		for u: Unit in from.slice(0, 1):
+			var d: Vector2 = (at - u.pos).normalized()
+			var a: Vector2 = u.pos + d * u.def.length * 0.45
+			var b: Vector2 = u.pos + d * m.reach
+			var n: Vector2 = d.orthogonal() * m.width
+			draw_colored_polygon(PackedVector2Array([a + n, b + n, b - n, a - n]), Color(tone, 0.16))
+			draw_line(a + n, b + n, Color(tone, 0.8), 2.5 * z, true)
+			draw_line(a - n, b - n, Color(tone, 0.8), 2.5 * z, true)
 	match m.kind:
 		ModuleDef.Kind.PROBE:
 			r = m.power
@@ -474,7 +484,7 @@ func _draw_module(z: float) -> void:
 		var a := view.clock * 0.6 + i * TAU / 4
 		draw_arc(at, r, a, a + 1.1, 24, Color(tone, 0.95), 3.5 * z, true)
 	draw_circle(at, 6.0 * z, tone)
-	_say(at, minf(r, 160.0 * z), {ModuleDef.Kind.PROBE: "Loslassen: Sonde hierher", ModuleDef.Kind.STRIKE: "Loslassen: Orbitalschlag", ModuleDef.Kind.JUMP: "Loslassen: hierher springen"}[m.kind] if good else aim.why, tone, z)
+	_say(at, minf(r, 160.0 * z), {ModuleDef.Kind.PROBE: "Loslassen: Sonde hierher", ModuleDef.Kind.STRIKE: "Loslassen: Orbitalschlag", ModuleDef.Kind.JUMP: "Loslassen: hierher springen", ModuleDef.Kind.LANCE: "Loslassen: Strahl abfeuern"}[m.kind] if good else aim.why, tone, z)
 
 
 ## Beschriftung über einem Ziel, bleibt im Bild.

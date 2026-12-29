@@ -55,3 +55,12 @@ s_special
 s_carrier
 s_dreadnought
 s_station
+u_ion
+d_ion
+v_ion
+u_siege
+d_siege
+v_siege
+u_titan
+d_titan
+v_titan

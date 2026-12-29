@@ -6,8 +6,8 @@ shader_type canvas_item;
 //   Modell: y = Aufblitzen 0..1, z = Schaden 0..1        Wrack: y = -(Glut + 0.01), z..w = sichtbarer Abschnitt
 uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rough : filter_linear_mipmap, repeat_enable;
-uniform vec4 rects[64];      // im Atlas, 0..1
-uniform vec4 traits[64];     // Höhe je Breite, Art der Lichter (0 Union, 1 Dominat, 2 Vael, 3 Erz, 4 Schwarm)
+uniform vec4 rects[80];      // im Atlas, 0..1
+uniform vec4 traits[80];     // Höhe je Breite, Art der Lichter (0 Union, 1 Dominat, 2 Vael, 3 Erz, 4 Schwarm)
 uniform vec2 suns[2];        // Orte in der Welt
 uniform vec3 sunlight = vec3(1.75, 1.35, 0.88);
 uniform vec3 shade = vec3(0.058, 0.088, 0.135);

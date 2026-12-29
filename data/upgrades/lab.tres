@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/upgrade_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lab"
+title = "Labor"
+effect = "Für Spezialschiffe"
+icon = "ic_energy"
+costs = PackedInt32Array(900, 1900)
+times = PackedFloat32Array(25, 40)
+ranks = PackedInt32Array(3, 4)

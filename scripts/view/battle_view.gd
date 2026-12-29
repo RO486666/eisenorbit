@@ -13,7 +13,7 @@ const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
 const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
 const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
-const LOOK := 3                ## hochzählen, wenn sich die Nummern der Modelle ändern
+const LOOK := 4                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -676,7 +676,11 @@ func _consume() -> void:
 				if on:
 					_module_flash(p, int(a) as ModuleDef.Kind, int(b), c)
 				if int(b) == 0 or on:
-					Sfx.play("ability", _loud(p) * (0.55 if int(b) == 0 else 0.35), [1.5, 1.7, 1.1, 1.2, 0.9, 1.35, 1.0, 1.45, 1.25, 0.8, 1.0][int(a)])
+					Sfx.play("ability", _loud(p) * (0.55 if int(b) == 0 else 0.35), [1.5, 1.7, 1.1, 1.2, 0.9, 1.35, 1.0, 1.45, 1.25, 0.8, 1.0, 0.6, 0.7][int(a)])
+				if int(a) == ModuleDef.Kind.EMP and on:
+					Sfx.play("emp", _loud(p))
+				elif int(a) == ModuleDef.Kind.LANCE:
+					Sfx.play("charge", _loud(p) * 0.9, 1.0 if c < 2500.0 else 0.75)
 			E.LAND:
 				if on:
 					_sparks.emit(Atlas.GLOW, p, 0, 60, Color(Kit.WARP[int(a)], 0.7), 0.3, FxPool.Mode.FLASH)
@@ -694,6 +698,8 @@ func _consume() -> void:
 			E.JUMP:
 				if c < 90.0:
 					_arrived(p, a, int(b), c if c < 90.0 else 0.0)
+					if a > 500.0:
+						_colossus(p, int(b))
 					cinema.arrive(p, a, int(b))
 			E.DOME:
 				_domes[int(b)].hit(a)
@@ -769,7 +775,7 @@ func _consume() -> void:
 				if int(a) == 0:
 					var fresh := []
 					for d in sim.teams[0].ships:
-						if d.rank == int(b):
+						if d.rank == int(b) and d.lab == 0:
 							fresh.append(d.title)
 					hud.toast("Rang %d erreicht! Neu: %s" % [int(b), ", ".join(fresh)], Kit.GOLD, 5.0)
 					Sfx.play("upgrade", 0.9, 0.8)
@@ -1034,6 +1040,24 @@ func _run_later(dt: float) -> void:
 
 # ------------------------------------------------------------------ Module
 
+## Ein Megaschiff ist angekommen: Das merkt das ganze System.
+func _colossus(p: Vector2, team: int) -> void:
+	var c: Color = Kit.WARP[team]
+	for i in 3:
+		_sparks.emit(Atlas.SHOCK, p, 0, 1500.0 + i * 700.0, c, 1.2 + i * 0.5, FxPool.Mode.WAVE)
+	_sparks.emit(Atlas.CORE, p, 0, 1100, Color.WHITE, 0.6, FxPool.Mode.FLASH)
+	_shake = maxf(_shake, 0.4 + 0.5 * _loud(p))
+	Sfx.play("titan", 0.95)
+	Sfx.buzz(160)
+	var name: String = sim.teams[team].fleet.faction.titan
+	if team == 0:
+		hud.toast("%s ist da! Dein Megaschiff trägt den Weltenstrahl" % name, Kit.GOLD, 6.0)
+	elif sim.teams[team].side == 0:
+		hud.toast("%s: Das Megaschiff deines Verbündeten ist da!" % name, Kit.GREEN, 5.0)
+	else:
+		hud.alarm(p, "%s! Der Gegner hat ein Megaschiff gerufen" % name)
+
+
 ## Kurzer Blitz, wenn ein Modul auslöst.
 func _module_flash(p: Vector2, kind: ModuleDef.Kind, team: int, reach: float) -> void:
 	var c: Color = Kit.WARP[team]
@@ -1043,6 +1067,16 @@ func _module_flash(p: Vector2, kind: ModuleDef.Kind, team: int, reach: float) ->
 			_sparks.emit(Atlas.SHIELD, p, 0, reach * 1.5, Color(0.35, 0.8, 1.0, 0.8), 0.6, FxPool.Mode.FLASH)
 		ModuleDef.Kind.COVER, ModuleDef.Kind.REPAIR:
 			_sparks.emit(Atlas.RING, p, 0, reach * 2.3, Color(0.4, 1.0, 0.7) if kind == ModuleDef.Kind.REPAIR else c, 0.8, FxPool.Mode.WAVE)
+		ModuleDef.Kind.EMP:
+			var ion := Color(0.55, 0.75, 1.0)
+			_sparks.emit(Atlas.SHOCK, p, 0, reach * 2.6, ion, 0.9, FxPool.Mode.WAVE)
+			_sparks.emit(Atlas.RING, p, 0, reach * 2.2, Color.WHITE, 0.6, FxPool.Mode.WAVE)
+			_sparks.emit(Atlas.CORE, p, 0, reach * 0.9, ion, 0.45, FxPool.Mode.FLASH)
+			for n in 34:
+				var a := randf() * TAU
+				_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(a) * randf_range(40, reach * 0.8), a + randf_range(-0.5, 0.5), randf_range(40, 110), ion, randf_range(0.3, 0.8), FxPool.Mode.SPARK, randf_range(200, 520))
+		ModuleDef.Kind.LANCE:
+			pass
 		ModuleDef.Kind.BARRAGE, ModuleDef.Kind.SALVO:
 			_sparks.emit(Atlas.GLOW, p, 0, 300, Color(1.0, 0.6, 0.25), 0.4, FxPool.Mode.FLASH)
 		ModuleDef.Kind.BOOST:
@@ -1091,6 +1125,47 @@ func _draw_modules(u: Unit, p: Vector2, rot: float, fx: bool, dt: float) -> void
 					if o.hull < o.hull_max and o.def.role == ShipDef.Role.WARSHIP and randf() < dt * 7.0 and o.pos.distance_squared_to(p) < m.reach * m.reach:
 						var at := o.pos + Vector2.from_angle(randf() * TAU) * o.def.radius * randf_range(0.1, 0.9)
 						_sparks.emit(Atlas.CORE, at, 0, randf_range(12, 26), Color(0.45, 1.0, 0.65), randf_range(0.25, 0.6), FxPool.Mode.FLASH)
+
+
+## Lanzen: erst sammelt sich Licht am Bug, dann brennt der Strahl. Er ist länger als das Bild, deshalb eigens.
+func _draw_lances(k: float, dt: float) -> void:
+	for u in sim.units:
+		if is_nan(u.aim) or not u.shown():
+			continue
+		for i in u.mod_on.size():
+			var m := u.def.modules[i]
+			var left := u.mod_on[i]
+			if m.kind != ModuleDef.Kind.LANCE or left <= 0.0:
+				continue
+			var rot := lerp_angle(u.prev_rot, u.rot, k)
+			var dir := Vector2.from_angle(rot)
+			var from := u.prev_pos.lerp(u.pos, k) + HullBatch.lay(dir) * u.def.length * 0.47
+			var c: Color = Kit.WARP[u.team]
+			var w := m.width
+			var hot := m.time - Modules.CHARGE
+			if left > hot:
+				var t := 1.0 - (left - hot) / Modules.CHARGE
+				_shots.put(Atlas.BEAM, from + dir * m.reach * 0.5, rot, m.reach, 5.0 + w * 0.10 * t, Color(c, 0.18 + 0.4 * t))
+				_shots.sprite(Atlas.GLOW, from, 0, w * (2.0 + 7.0 * t), Color(c, 0.9 * t))
+				_shots.sprite(Atlas.CORE, from, 0, w * (0.6 + 2.6 * t), Color(1, 1, 1, t))
+				if randf() < dt * 40.0:   # Funken fliegen hinein
+					var a := randf() * TAU
+					_sparks.emit(Atlas.BOLT, from + Vector2.from_angle(a) * w * 5.0, a + PI, w * 0.9, c, 0.35, FxPool.Mode.SPARK, w * 12.0)
+				continue
+			var on := clampf(minf(left * 4.0, (hot - left) * 8.0), 0.0, 1.0) * (0.92 + 0.08 * sin(clock * 47.0))
+			var at := from + dir * m.reach * 0.5
+			_shots.put(Atlas.BEAM, at, rot, m.reach * 1.02, w * 5.4 * on, Color(c, 0.45 * on))
+			_shots.put(Atlas.BEAM, at, rot, m.reach, w * 2.6 * on, Color(c, on))
+			_shots.put(Atlas.BEAM, at, rot, m.reach, w * 1.2 * on, Color(1, 1, 1, on))
+			_shots.sprite(Atlas.CORE, from, clock * 3.0, w * 4.6 * on, Color(1, 1, 1, on))
+			_shots.sprite(Atlas.GLOW, from, 0, w * 11.0 * on, Color(c, on))
+			for q in 3:   # Wellen laufen den Strahl hinaus
+				var t := fmod(clock * 1.5 + q / 3.0, 1.0)
+				_glow.put(Atlas.RING, from + dir * m.reach * t, rot, w * 1.4, w * 5.0 * on, Color(c, 0.8 * (1.0 - t)))
+			_shake = maxf(_shake, 0.55 * _loud(from) * (1.0 if w > 50.0 else 0.5))
+			_blasts.append([from + dir * u.def.length * 0.4, w * 14.0, 0.9, 0.05, 0.05])
+			if randf() < dt * 60.0:
+				_sparks.emit(Atlas.BOLT, from + dir * randf() * m.reach, rot + randf_range(-0.6, 0.6), w * 0.8, c, randf_range(0.2, 0.6), FxPool.Mode.SPARK, randf_range(100, 400))
 
 
 ## Sonden der eigenen Seite: Anflug, dann ein Radarkreis, der nach und nach erlischt.
@@ -1161,6 +1236,7 @@ func _draw_world(k: float, dt: float) -> void:
 		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
 			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 3100, 3100, Color.WHITE)
 	_draw_probes(vr)
+	_draw_lances(k, dt)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
 	var small_bars := zoom > 0.34
 	var beasts := sim.swarm != null
@@ -1222,6 +1298,10 @@ func _draw_world(k: float, dt: float) -> void:
 			_ships.sprite(idx, p, rot, width, Color(1, 1, 1, u.fade * veil), u.flash * 0.6, harm)
 			if not u.mod_on.is_empty():
 				_draw_modules(u, p, rot, fx, dt)
+			if u.stun > sim.time and fx:   # vom Ionenstoß gelähmt: Blitze kriechen über den Rumpf
+				_glow.sprite(Atlas.GLOW, p, 0, maxf(90.0, d.length * 1.7), Color(0.45, 0.68, 1.0, 0.75 + 0.25 * sin(clock * 21.0 + u.id)))
+				if randf() < dt * 26.0:
+					_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.45, 0.45), randf() * TAU, randf_range(30, 40 + d.length * 0.3), Color(0.65, 0.85, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(5, 40))
 			if u.covered > 0.0:
 				_glow.sprite(Atlas.SHIELD, p, rot, d.length * 1.35, Color(Kit.WARP[u.team], 0.35 + 0.1 * sin(clock * 7.0 + u.id)))
 			if d.aura > 0.0 and tier < 3:

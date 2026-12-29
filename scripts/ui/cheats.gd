@@ -93,7 +93,7 @@ func _rank() -> void:
 func _levels() -> void:
 	var sim := hud.view.sim
 	var ts := sim.teams[0]
-	for i in 6:
+	for i in ts.levels.size():
 		while ts.levels[i] < Catalog.UPGRADES[i].max_level():
 			sim._finish_upgrade(0, i)
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lance"
+title = "Sonnenlanze"
+hint = "Nach kurzem Aufladen brennt ein Strahl durch alles, was in seiner Linie liegt. Das Schiff steht dabei still."
+kind = 12
+cooldown = 48.0
+time = 3.4
+reach = 2100.0
+power = 850.0
+width = 34.0

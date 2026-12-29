@@ -26,6 +26,10 @@ enum Duty { GUN, SHIELD, MINES, DIG }
 @export var count := 1
 ## Rang 1..5, der durch eroberte Planeten frei wird, siehe MapDef.need().
 @export var rank := 1
+## Stufe des Labors, die es braucht. 0: keine Forschung nötig.
+@export var lab := 0
+## Megaschiff: braucht die Megawerft, und jede Seite hat höchstens eines.
+@export var mega := false
 
 @export_group("Werte")
 @export var hull := 100.0

@@ -25,6 +25,9 @@ func _initialize() -> void:
 	hangar()
 	strike()
 	jump()
+	emp()
+	lance()
+	special()
 	switch_off()
 	print("ERGEBNIS: ", "alles in Ordnung" if bad == 0 else "%d Fehler" % bad)
 	quit(bad)
@@ -113,6 +116,91 @@ func probe() -> void:
 	ok("Sonde deckt auf", foe.seen_by(0) and sim.lit(0, at))
 	run(sim, 34.0)
 	ok("Sonde erlischt", not foe.seen_by(0) and sim.probes.is_empty())
+
+
+func emp() -> void:
+	var sim := field()
+	var p := spot(sim)
+	var u := ship(sim, "ion", 0, p)
+	var foe := ship(sim, "cruiser", 1, p + Vector2(300, 0), PI)
+	var far := ship(sim, "cruiser", 1, p + Vector2(1100, 0), PI)
+	run(sim, 0.6)
+	ok("Ionenstoß geht los", Modules.fire(sim, u, slot(u, "emp")))
+	ok("Er nimmt Schild", foe.shield < foe.shield_max * 0.8)
+	ok("Er lähmt nur in der Nähe", foe.stun > sim.time and far.stun <= sim.time)
+	ok("Gelähmte lösen kein Modul aus", Modules.problem(sim, foe, 0) != "")
+	run(sim, 0.8)   # was schon unterwegs war
+	sim.teams[1].damage = 0.0
+	run(sim, 3.0)
+	ok("Gelähmte schießen nicht (%d)" % sim.teams[1].damage, sim.teams[1].damage == 0.0)
+	run(sim, 4.0)
+	ok("Danach schießen sie wieder (%d)" % sim.teams[1].damage, sim.teams[1].damage > 0.0)
+	ok("Nach fünf Sekunden ist es vorbei", foe.stun <= sim.time)
+
+
+func lance() -> void:
+	for id: String in ["siege", "titan"]:
+		var sim := field()
+		var p := spot(sim)
+		var u := ship(sim, id, 0, p, PI * 0.8)
+		var foes: Array[Unit] = []
+		for k in 3:
+			var foe := ship(sim, "cruiser", 1, p + Vector2(700 + k * 330, 0), PI)
+			foe.hull = 90000.0
+			foe.hull_max = 90000.0
+			foes.append(foe)
+		var off := ship(sim, "cruiser", 1, p + Vector2(1000, 420), PI)
+		off.hull = 90000.0
+		off.hull_max = 90000.0
+		var i := -1
+		for k in u.def.modules.size():
+			if u.def.modules[k].kind == ModuleDef.Kind.LANCE:
+				i = k
+		ok("%s zielt" % u.def.title, Modules.fire(sim, u, i, p + Vector2(1200, 0)))
+		run(sim, 1.0)
+		ok("Während des Ladens steht das Schiff", u.vel.length() < 5.0)
+		run(sim, 9.0)
+		ok("Strahl geht durch alle drei (%d, %d, %d)" % [90000 - foes[0].hull, 90000 - foes[1].hull, 90000 - foes[2].hull], foes.all(func(o: Unit) -> bool: return o.hull < 90000.0 - 100.0))
+		ok("Daneben passiert viel weniger (%d)" % (90000 - off.hull), 90000.0 - off.hull < (90000.0 - foes[1].hull) * 0.6)
+		ok("Danach ist das Schiff wieder frei", is_nan(u.aim))
+
+
+## Labor und Megawerft: was wann freigeht, und dass es nur ein Megaschiff je Seite gibt.
+func special() -> void:
+	var sim := field()
+	var ts := sim.teams[0]
+	ts.ore = 90000.0
+	ts.supply_max = 500
+	var U := Catalog.Up
+	ok("Labor ist am Anfang zu", not sim.can_upgrade(0, U.LAB) and ts.upgrade_lock(U.LAB) != "")
+	for i in 3:
+		ok("%s ist am Anfang zu" % ts.ships[10 + i].title, not sim.can_build(0, 10 + i))
+	ts.rank = 5
+	ok("Megawerft braucht das Labor", not sim.can_upgrade(0, U.MEGA))
+	var open := []
+	for k in 2:
+		ok("Labor Stufe %d" % (k + 2), sim.upgrade(0, U.LAB))
+		run(sim, 60.0)
+		ts.rank = 5
+		open.append([sim.can_build(0, 10), sim.can_build(0, 11), sim.can_build(0, 12)])
+	ok("Erst Ionenkreuzer, dann Artillerieschiff", open == [[true, false, false], [true, true, false]])
+	ok("Megawerft", sim.upgrade(0, U.MEGA))
+	run(sim, 60.0)
+	ts.rank = 5
+	ok("Megaschiff bestellt", sim.build(0, 12))
+	ok("Kein zweites, solange es gebaut wird", not sim.build(0, 12))
+	run(sim, 100.0)
+	ok("Fertig und wartet, kein zweites", ts.pool[12] == 1 and not sim.can_build(0, 12))
+	var u := ship(sim, "titan", 0, spot(sim))
+	ts.pool[12] = 0
+	ok("Auf dem Feld, kein zweites", not sim.can_build(0, 12))
+	sim._kill(u, 1)
+	run(sim, 0.2)
+	ok("Verloren, dann geht ein neues", sim.can_build(0, 12))
+	var base := ship(sim, "cruiser", 0, spot(sim)).hull_max
+	ok("Panzerung", sim.upgrade(0, U.ARMOR))
+	run(sim, 20.0)
+	ok("Neue Hülle ist dicker", ship(sim, "cruiser", 0, spot(sim)).hull_max > base * 1.05)
 
 
 func duel(id: String, module: String, secs: float, foe_id := "cruiser", gap := 260.0, faction := 0) -> Array:

@@ -12,7 +12,8 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Aufträge für Verbände:** Blockade (eine Linie quer über eine Hyperraumroute), Sperrkreis (rund um einen Planeten), Begleitschutz und Patrouille. Steht eine Sperre, kommt der Nachschub des Gegners dort nicht mehr durch, seine abgeschnittenen Planeten bringen nichts, und sein Reiseantrieb versagt in der Nähe. Die KI sperrt selbst Routen und sprengt feindliche Sperren (`scripts/sim/mission.gd`).
-- **Module:** Jedes Schiff hat ein bis drei Fähigkeiten, die klein über den gewählten Schiffen stehen: Nachbrenner, Sonde, Sperrfeuer, Raketensalve, Traktorstrahl, Schildschub, Schutzkuppel, Reparatur, Jägerhangar, Orbitalschlag, Sprungantrieb und mehr. Alle ohne Ziel löst die Mannschaft auch von selbst aus, langes Drücken schaltet das ab. Jäger aus dem Hangar kehren zum Auftanken zurück und starten wieder. Werte in `data/modules/`, Wirkung in `scripts/sim/modules.gd`.
+- **Labor und Megawerft:** Ab Rang 3 erforscht das Labor Ionenkreuzer (lähmt alle Gegner ringsum) und Artillerieschiff (größte Reichweite, brennender Strahl). Mit Rang 5 und vollem Labor baut die Megawerft ein Megaschiff, höchstens eines je Seite: Himmelsfestung, Weltenbrecher oder Sternenwal.
+- **Module:** Jedes Schiff hat ein bis drei Fähigkeiten, die klein über den gewählten Schiffen stehen: Nachbrenner, Sonde, Sperrfeuer, Raketensalve, Traktorstrahl, Schildschub, Schutzkuppel, Reparatur, Jägerhangar, Orbitalschlag, Sprungantrieb, Ionenstoß, Strahl und mehr. Alle ohne Ziel löst die Mannschaft auch von selbst aus, langes Drücken schaltet das ab. Jäger aus dem Hangar kehren zum Auftanken zurück und starten wieder. Werte in `data/modules/`, Wirkung in `scripts/sim/modules.gd`.
 - **Formationen:** Linie, Kolonne, Keil, Reihen und Block. Jeder Verband merkt sich seine eigene.
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
@@ -45,7 +46,7 @@ Singleplayer, „Verteidigung“: Der Mutanten-Schwarm fällt in zehn Wellen üb
 | Verband von der Leiste auf die Karte ziehen | Verband fliegt dorthin, auf einem Gegner losgelassen greift er ihn an |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
-| Reiter Schiffe / Anlagen / Ausbau (links unten, solange nichts ausgewählt ist) | wechselt, was die Karten darunter zeigen |
+| Reiter Schiffe / Anlagen / Ausbau / Spezial (links unten, solange nichts ausgewählt ist) | wechselt, was die Karten darunter zeigen |
 | Leiste unten, solange Schiffe ausgewählt sind | zeigt die gewählten Sorten: antippen behält nur diese, lange drücken nimmt sie heraus. Das Kreuz links darüber hebt alles auf und holt die Bauliste zurück |
 | „+ Verband“ (oben links, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
 | Verband antippen (oben links, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
@@ -72,10 +73,10 @@ Singleplayer, „Verteidigung“: Der Mutanten-Schwarm fällt in zehn Wellen üb
 
 ```
 data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
-  ships/         12 Schiffstypen (3 davon Spezialschiffe), 6 Anlagen, Drohne, Werft
-  modules/       14 Schiffsmodule
+  ships/         15 Schiffstypen (3 davon Sonderschiffe der Fraktionen, 3 aus dem Labor), 6 Anlagen, Drohne, Werft
+  modules/       17 Schiffsmodule
   factions/      3 Fraktionen mit ihren Vor- und Nachteilen
-  upgrades/      6 Ausbauten der Werft
+  upgrades/      10 Ausbauten der Werft
   maps/          9 Sonnensysteme
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog

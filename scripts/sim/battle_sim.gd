@@ -168,7 +168,7 @@ func setup(cfg: Dictionary) -> void:
 		ts.mod_income = mods.get("income", 1.0)
 		ts.mod_supply = mods.get("supply", 0)
 		var lv: PackedInt32Array = mods.get("levels", PackedInt32Array([1, 1, 1, 1, 1, 1]))
-		for i in 6:
+		for i in lv.size():
 			ts.levels[i] = clampi(lv[i], 1, Catalog.UPGRADES[i].max_level())
 		teams.append(ts)
 		ts.station = _add(ts.fleet.station, t, center_of(home[t]), ts.front.angle())
@@ -591,7 +591,7 @@ func _add(d: ShipDef, t: int, p: Vector2, r: float) -> Unit:
 	var ts := teams[t]
 	u.side = ts.side
 	u.seers.resize(sides)
-	u.hull_max = d.hull * ts.mod_hull
+	u.hull_max = d.hull * ts.mod_hull * (ts.hull_factor() if d.role == ShipDef.Role.WARSHIP else 1.0)
 	u.shield_max = d.shield * ts.shield_factor()
 	if d.role == ShipDef.Role.STATION:
 		u.hull_max *= _station_factor(t)
@@ -669,8 +669,22 @@ func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
 func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var d := ts.ships[ship]
-	return winner < 0 and ts.alive and ts.rank >= d.rank and ts.ore >= d.cost \
+	return winner < 0 and ts.alive and ts.ship_lock(d) == "" and ts.ore >= d.cost and (not d.mega or megas(t) == 0) \
 		and ts.queue.size() < TeamState.QUEUE_MAX and supply(t) + d.supply <= ts.supply_max
+
+
+## Megaschiffe dieser Mannschaft: auf dem Feld, im Hyperraum und in Bau.
+func megas(t: int) -> int:
+	var ts := teams[t]
+	var n := 0
+	for i in ts.ships.size():
+		if ts.ships[i].mega:
+			n += ts.pool[i]
+			for j in ts.queue:
+				n += 1 if j.ship == i else 0
+	for u: Unit in team_units[t]:
+		n += 1 if u.def.mega and u.alive else 0
+	return n
 
 
 ## Belegtes Flottenlimit: auf dem Feld, im Hyperraum und in Bau.
@@ -845,7 +859,7 @@ func set_rally(t: int, p: Vector2) -> void:
 func can_upgrade(t: int, i: int) -> bool:
 	var ts := teams[t]
 	var c := ts.upgrade_cost(i)
-	return winner < 0 and ts.alive and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c
+	return winner < 0 and ts.alive and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c and ts.upgrade_lock(i) == ""
 
 
 func upgrade(t: int, i: int) -> bool:
@@ -1075,7 +1089,7 @@ func _economy(t: int) -> void:
 	if tick % 30 == 0:   # geglättet, weil die Drohnen in Schüben liefern
 		ts.income = lerpf(ts.income, ts.earned, 0.08) if tick > 30 else ts.earned
 		ts.earned = 0.0
-	for i in 6:
+	for i in ts.up_left.size():
 		if ts.up_left[i] > 0.0:
 			ts.up_left[i] -= STEP if not ts.cheats.has("bau") else 999.0
 			if ts.up_left[i] <= 0.0:
@@ -1114,6 +1128,7 @@ func _finish_upgrade(t: int, i: int) -> void:
 	var ts := teams[t]
 	var before := _station_factor(t)
 	var sh := ts.shield_factor()
+	var hu := ts.hull_factor()
 	ts.up_left[i] = 0.0
 	ts.levels[i] += 1
 	var st := ts.station
@@ -1123,6 +1138,11 @@ func _finish_upgrade(t: int, i: int) -> void:
 	if i == Catalog.Up.SHIELDS:
 		for u: Unit in team_units[t]:
 			u.shield_max *= ts.shield_factor() / sh
+	if i == Catalog.Up.ARMOR:
+		for u: Unit in team_units[t]:
+			if u.def.role == ShipDef.Role.WARSHIP:
+				u.hull_max *= ts.hull_factor() / hu
+				u.hull *= ts.hull_factor() / hu
 	ev(Ev.UPGRADE, st.pos, i, t, ts.levels[i])
 
 
@@ -1897,6 +1917,12 @@ func _step_ship(u: Unit) -> void:
 			for o: Unit in team_units[u.team]:
 				if o != u and o.pos.distance_squared_to(u.pos) < 260.0 * 260.0:
 					o.hull = minf(o.hull_max, o.hull + o.hull_max * 0.012)
+	if not is_nan(u.aim):   # die Lanze lädt oder brennt: stillhalten und zielen
+		_acquire_near(u)
+		_brake(u, u.aim)
+		u.rot += clampf(wrapf(u.aim - u.rot, -PI, PI), -0.9 * STEP, 0.9 * STEP)
+		_weapons(u)
+		return
 	if u.home != null:
 		if not u.home.alive:
 			Modules.adopt(self, u)
@@ -1913,7 +1939,8 @@ func _step_ship(u: Unit) -> void:
 
 	var dest := u.goal
 	var face := u.goal_rot
-	var cap := u.def.speed * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0) * u.swift * (0.1 if u.held > 0.0 else 1.0)
+	var tempo := teams[u.team].speed_factor()
+	var cap := u.def.speed * tempo * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0) * u.swift * (0.1 if u.held > 0.0 or u.stun > time else 1.0)
 	var fighting := false
 	if u.escaping():
 		cap *= 1.3 if u.def.tier == ShipDef.Tier.SMALL else 1.12
@@ -1927,7 +1954,7 @@ func _step_ship(u: Unit) -> void:
 			and (u.mission == null or not u.mission.stands(u)):
 		fighting = true
 	elif u.order == Unit.Order.MOVE and not u.escaping():
-		cap = minf(cap, u.pace * u.swift)
+		cap = minf(cap, u.pace * u.swift * tempo)
 	elif u.order == Unit.Order.HOLD and u.target != null:
 		face = (u.target.pos - u.pos).angle()
 	if u.mission != null and not fighting and u.target != null and u.mission.kind <= Mission.Kind.RING and u.pos.distance_squared_to(u.goal) < Mission.POST * Mission.POST:
@@ -1951,7 +1978,7 @@ func _step_ship(u: Unit) -> void:
 		else:
 			var want := u.def.fight_distance() + u.target.def.radius * 0.7
 			if dist > want:
-				_fly(u, u.target.pos, minf(cap, u.pace * 1.15), INF, false)
+				_fly(u, u.target.pos, minf(cap, u.pace * tempo * 1.15), INF, false)
 			elif u.def.tier == ShipDef.Tier.MID and u.def.weapons[0].kind != WeaponDef.Kind.BEAM and u.target.def.speed > 0.0:
 				# Mittlere Schiffe umkreisen ihr Ziel und zeigen ihm die Breitseite.
 				var side := 1.0 if u.id % 2 == 0 else -1.0
@@ -2221,6 +2248,8 @@ func _find(u: Unit, look: float) -> void:
 
 
 func _weapons(u: Unit) -> void:
+	if u.stun > time:
+		return
 	var ws := u.def.weapons
 	var ts := teams[u.team]
 	var rate := STEP * (0.55 if u.broke == Unit.Broke.WEAPONS else 1.0) * u.rapid

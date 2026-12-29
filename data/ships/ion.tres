@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/emp.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/modules/boost_shield.tres" id="m1"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 42.0
+cooldown = 1.7
+burst = 4
+burst_gap = 0.11
+reach = 560.0
+shot_speed = 820.0
+versus = PackedFloat32Array(0.5, 1.15, 1.1, 0.9)
+mounts = PackedVector2Array(0.1, 0.2, 0.1, -0.2, -0.1, 0.2, -0.1, -0.2)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 2
+damage = 11.0
+cooldown = 1.0
+burst = 3
+burst_gap = 0.1
+reach = 380.0
+shot_speed = 950.0
+versus = PackedFloat32Array(1.4, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(0, 0.25, 0, -0.25)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "ion"
+title = "Ionenkreuzer"
+hint = "Sein Ionenstoß lähmt alle Gegner ringsum und frisst ihre Schilde."
+tier = 1
+row = 2
+cost = 1700
+build_time = 30.0
+supply = 9
+rank = 3
+lab = 2
+hull = 2000.0
+shield = 2200.0
+speed = 72.0
+turn = 0.95
+length = 152.0
+radius = 56.0
+beam = 34.0
+sight = 760.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
+modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1")])

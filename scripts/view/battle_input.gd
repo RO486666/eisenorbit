@@ -427,9 +427,9 @@ func _module(units: Array[Unit], at: Vector2) -> void:
 		Sfx.play("deny", 0.7)
 		return
 	view.aiming = -1
-	view.mark(at, Kit.CYAN if m.kind != ModuleDef.Kind.STRIKE else Kit.RED)
+	view.mark(at, Kit.CYAN if m.kind == ModuleDef.Kind.PROBE or m.kind == ModuleDef.Kind.JUMP else Kit.RED)
 	Sfx.buzz(25)
-	view.hud.toast({ModuleDef.Kind.PROBE: "Sonde unterwegs, sie deckt %d Sekunden lang auf" % int(m.time), ModuleDef.Kind.STRIKE: "Orbitalschlag kommt!", ModuleDef.Kind.JUMP: "Sprung!"}[m.kind], Kit.GREEN, 2.5)
+	view.hud.toast({ModuleDef.Kind.PROBE: "Sonde unterwegs, sie deckt %d Sekunden lang auf" % int(m.time), ModuleDef.Kind.STRIKE: "Orbitalschlag kommt!", ModuleDef.Kind.JUMP: "Sprung!", ModuleDef.Kind.LANCE: "%s lädt auf!" % m.title}[m.kind], Kit.GREEN, 2.5)
 	view.hud.refresh()
 
 

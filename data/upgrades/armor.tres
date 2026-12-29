@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="UpgradeDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/upgrade_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "armor"
+title = "Panzerung"
+effect = "+10 % Hülle"
+icon = "ic_hold"
+costs = PackedInt32Array(350, 750, 1300, 2100)
+times = PackedFloat32Array(14, 22, 30, 38)

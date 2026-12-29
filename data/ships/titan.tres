@@ -1,0 +1,76 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="md"]
+[ext_resource type="Resource" path="res://data/modules/breaker.tres" id="m0"]
+[ext_resource type="Resource" path="res://data/modules/cover.tres" id="m1"]
+[ext_resource type="Resource" path="res://data/modules/hangar.tres" id="m2"]
+[ext_resource type="Resource" path="res://data/modules/leap.tres" id="m3"]
+[ext_resource type="Resource" path="res://data/ships/fighter.tres" id="wg"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 92.0
+cooldown = 2.4
+burst = 14
+burst_gap = 0.08
+reach = 830.0
+shot_speed = 850.0
+versus = PackedFloat32Array(0.35, 1.05, 1.2, 1.15)
+mounts = PackedVector2Array(0.2, 0.03, 0.2, -0.03, 0.1, 0.04, 0.1, -0.04, 0, 0.13, 0, -0.13, -0.1, 0.13, -0.1, -0.13, -0.2, 0.13, -0.2, -0.13, -0.32, 0.13, -0.32, -0.13)
+secondary = false
+
+[sub_resource type="Resource" id="w1"]
+script = ExtResource("2")
+kind = 0
+damage = 38.0
+cooldown = 1.3
+burst = 10
+burst_gap = 0.06
+reach = 640.0
+shot_speed = 1100.0
+versus = PackedFloat32Array(1.0, 1.2, 0.8, 0.7)
+mounts = PackedVector2Array(0.25, 0.05, 0.25, -0.05, -0.05, 0.08, -0.05, -0.08, -0.3, 0.05, -0.3, -0.05)
+secondary = false
+
+[sub_resource type="Resource" id="w2"]
+script = ExtResource("2")
+kind = 2
+damage = 15.0
+cooldown = 0.8
+burst = 8
+burst_gap = 0.06
+reach = 470.0
+shot_speed = 950.0
+versus = PackedFloat32Array(1.5, 0.6, 0.4, 0.3)
+mounts = PackedVector2Array(0.3, 0.04, 0.3, -0.04, -0.1, 0.14, -0.1, -0.14, -0.4, 0.1, -0.4, -0.1)
+secondary = true
+
+[resource]
+script = ExtResource("1")
+id = "titan"
+title = "Megaschiff"
+hint = "Ein fliegendes Bollwerk. Jede Seite kann nur eines davon haben."
+tier = 2
+row = 3
+cost = 9000
+build_time = 80.0
+supply = 45
+rank = 5
+lab = 3
+mega = true
+hull = 25000.0
+shield = 16000.0
+speed = 35.0
+turn = 0.27
+length = 540.0
+radius = 172.0
+beam = 96.0
+sight = 1200.0
+weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1"), SubResource("w2")])
+modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1"), ExtResource("m2"), ExtResource("m3")])
+wing = ExtResource("wg")
+wing_max = 12
+wing_interval = 9.0

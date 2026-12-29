@@ -12,6 +12,7 @@ traits = "Schaden +15 %, Tempo +12 %, Schilde -20 %"
 icon = "ic_em_dominat"
 home = "Kragmoor"
 home_look = "ash"
+titan = "Weltenbrecher"
 special = ExtResource("2")
 damage = 1.15
 shield = 0.8

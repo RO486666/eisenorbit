@@ -23,8 +23,8 @@ var ore := 900.0
 var income := 0.0                ## Erz pro Sekunde, geglättet
 var earned := 0.0                ## seit der letzten Sekunde
 var charge := 1.0                ## So schnell laden Schilde und Module: Reaktor und Energiewelten.
-var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
-var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
+var levels := PackedInt32Array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 var queue: Array[Job] = []
 ## Fertige Schiffe warten im Hyperraum, bis sie jemand aufs Feld ruft. Anzahl je Bauplan.
 var pool := PackedInt32Array()
@@ -70,6 +70,28 @@ func damage_factor() -> float:
 
 func shield_factor() -> float:
 	return 1.0 + 0.15 * (levels[Catalog.Up.SHIELDS] - 1)
+
+func hull_factor() -> float:
+	return 1.0 + 0.10 * (levels[Catalog.Up.ARMOR] - 1)
+
+func speed_factor() -> float:
+	return 1.0 + 0.08 * (levels[Catalog.Up.ENGINES] - 1)
+
+## Was für den nächsten Schritt dieses Ausbaus fehlt. Leer: nichts.
+func upgrade_lock(i: int) -> String:
+	var d := Catalog.UPGRADES[i]
+	var n := levels[i] - 1
+	if n < d.ranks.size() and rank < d.ranks[n]:
+		return "Rang %d" % d.ranks[n]
+	return "Labor %d" % d.lab if levels[Catalog.Up.LAB] < d.lab else ""
+
+## Was fehlt, um dieses Schiff zu bauen. Leer: nichts, nur noch Erz und Platz.
+func ship_lock(d: ShipDef) -> String:
+	if d.mega and levels[Catalog.Up.MEGA] < 2:
+		return "Megawerft"
+	if levels[Catalog.Up.LAB] < d.lab:
+		return "Labor %d" % d.lab
+	return "Rang %d" % d.rank if rank < d.rank and d.lab == 0 else ""
 
 func drones_max() -> int:
 	return 3 + levels[Catalog.Up.MINING]

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "mining"
 title = "Bergbau"
-effect = "+1 Drohne, +12 % Erz"
+effect = "+12 % Erz, mehr Drohnen"
 icon = "ic_mining"
 costs = PackedInt32Array(200, 350, 600, 950, 1400)
 times = PackedFloat32Array(8, 12, 16, 20, 24)

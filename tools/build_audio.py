@@ -60,6 +60,16 @@ throat = np.tanh(4 * np.sin(ph + 1.7 * np.sin(ph * .5)) * (1 + .6 * np.sin(2 * n
 clicks = filt(noise(x), [1400, 5200], "band") * np.exp(-((x * 17) % 1) * 9) * env(np.clip(x - 1.0, 0, None), .05, 2.2) * (x > 1.0)
 save("roar", (filt(throat, [170, 620], "band") * 1.2 + filt(throat, [900, 1700], "band") * .5 * np.exp(-((x - .6) / .5) ** 2) + filt(throat, 150) * .7) * np.minimum(x / .12, 1) * np.exp(-np.clip(x - .9, 0, None) * 2.4) + .35 * clicks, .9)
 
+# Lanze: ein Singen, das immer höher wird, dann reißt der Strahl los und brüllt. Ionenstoß: Knistern nach einem Schlag. Megaschiff: Horn aus der Tiefe.
+x = t(5.4); up = np.clip(x / 1.6, 0, 1); go = x > 1.6; y = np.clip(x - 1.6, 0, None); ph = 2 * np.pi * np.cumsum(90 + 520 * up ** 3) / SR
+hum = (np.sin(ph) + .5 * np.sin(2.01 * ph) + .3 * np.sin(3.02 * ph)) * up ** 2 * ~go
+burn = np.tanh(3 * (np.sin(2 * np.pi * 54 * x) + .7 * np.sin(2 * np.pi * 81.5 * x) + .5 * np.sin(2 * np.pi * 163 * x + 3 * np.sin(2 * np.pi * 11 * x)))) * .7 + filt(noise(x), [300, 3200], "band") * .8 + filt(noise(x), 160, "low") * 1.4
+save("charge", hum * .45 + burn * go * np.minimum(y / .03, 1) * np.exp(-np.clip(y - 2.6, 0, None) * 2.6) * (1 + .8 * np.exp(-y * 7)), .95)
+x = t(1.5); gate = (np.repeat(np.random.default_rng(5).random(len(x) // 420 + 1), 420)[:len(x)] > .55)
+save("emp", np.sin(2 * np.pi * (58 * x + 9 * (1 - np.exp(-x * 12)))) * env(x, .004, 4) + sweep(x, 3200, 180, 7) * np.exp(-x * 6) * .4 + filt(noise(x), [1800, 7000], "band") * gate * np.exp(-x * 2.6) * .8, .9)
+x = t(4.2); horn = sum(np.sin(2 * np.pi * f * x + .8 * np.sin(2 * np.pi * f * .5 * x)) / (i + 1) for i, f in enumerate((49, 73.5, 98, 147, 196)))
+save("titan", np.tanh(1.6 * horn) * np.minimum(x / .22, 1) * np.exp(-np.clip(x - 1.9, 0, None) * 1.7) * .8 + filt(noise(x), 130, "low") * np.exp(-x * 1.1) * 1.6 + sweep(x, 1500, 40, 6) * np.exp(-x * 4) * .5, .95)
+
 # Musik: ruhige Klangfläche, 64 s, nahtlos (alles läuft im Kreis)
 D = 64; N = SR * D; x = np.arange(N) / SR; L = np.zeros(N); R = np.zeros(N)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)

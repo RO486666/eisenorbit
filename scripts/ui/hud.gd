@@ -7,7 +7,7 @@ extends CanvasLayer
 
 const CARD_H := 86.0
 const SLIM := 44.0                ## schmale Reihe über den Karten
-const TAB_W := 116.0
+const TAB_W := 108.0
 const MAP := Vector2(204, 112)
 const BAR_W := 480.0              ## Erz, Flotte und Planeten oben in der Mitte
 const GATE_LEAD := 36.0           ## Platz für das Zeichen vor den wartenden Schiffen
@@ -22,7 +22,7 @@ const MISSION_HINTS: Array[String] = [
 	"Patrouille: Tippe auf den zweiten Punkt. Die Auswahl fliegt zwischen hier und dort hin und her.",
 ]
 
-enum Tray { SHIPS, TOWERS, UPGRADES }
+enum Tray { SHIPS, TOWERS, UPGRADES, SPECIAL }
 
 var view: BattleView
 var k := 1.0                      ## Vergrößerung der ganzen Anzeige
@@ -63,6 +63,8 @@ var forms: Array[UiButton] = []
 var job_btn: UiButton
 var job_box := Control.new()      ## Auswahl der Aufträge
 var box_btn: UiButton
+var specials: Array[UiButton] = []   ## Forschungsschiffe und Megaschiff
+var special_btn: UiButton
 var speed_btn: UiButton
 var whole_btn: UiButton       ## ganzes System zeigen und zurück
 var drop_sel: UiButton        ## Auswahl aufheben
@@ -119,6 +121,8 @@ const TIPS := [
 	"Eine Blockade auf einer Route schneidet dem Gegner Planeten ab. Ohne Verbindung bringen sie ihm nichts.",
 	"Gleich daneben klappst du die Formationen auf: Linie, Kolonne, Keil, Reihen oder Block. Jeder Verband merkt sich seine eigene.",
 	"Mit einer Korvette vorneweg siehst du mehr. Wo du Sicht hast, kann deine Flotte einspringen.",
+	"Baue ab Rang 3 das Labor aus: Dann stehen im Reiter „Spezial“ Ionenkreuzer und Artillerieschiff bereit.",
+	"Mit Rang 5 und vollem Labor geht die Megawerft auf. Sie baut dein Megaschiff, davon gibt es nur eines je Seite.",
 	"„Auto-Sprung“ an: Neue Schiffe springen von selbst ein. Aus: Du setzt jedes selbst.",
 	"Schwere Schiffe laufen auf Minen. Korvetten räumen sie gefahrlos.",
 	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
@@ -146,9 +150,10 @@ func _ready() -> void:
 	modules = ModulePanel.new(self)
 	root.add_child(modules)
 	for i in Catalog.SHIPS.size():
-		var b := _add(UiButton.new("", -1, _card.bind(i)), _paint_card.bind(i))
+		var extra := i >= Catalog.PLAIN
+		var b := _add(UiButton.new("", -1, _card.bind(i)), (_paint_special if extra else _paint_card).bind(i), not extra)
 		b.held.connect(_card_held.bind(i))
-		cards.append(b)
+		(specials if extra else cards).append(b)
 	for i in Catalog.TOWERS.size():
 		var b := _add(UiButton.new("", -1, _tower.bind(i)), _paint_tower.bind(i), false)
 		b.held.connect(func() -> void:
@@ -157,7 +162,7 @@ func _ready() -> void:
 			info_t = 6.0
 			info.queue_redraw())
 		tower_cards.append(b)
-	for i in 6:
+	for i in Catalog.UPGRADES.size():
 		up_tiles.append(_add(UiButton.new("", -1, _upgrade.bind(i)), _paint_upgrade.bind(i), false))
 	for i in Catalog.SHIPS.size():
 		var b := _add(UiButton.new("", -1, _gate.bind(i)), _paint_gate.bind(i), false)
@@ -172,6 +177,7 @@ func _ready() -> void:
 	ship_btn = _add(UiButton.new("Schiffe", Atlas.IC_SHIP, func() -> void: _show_tray(Tray.SHIPS)), _paint_tab.bind(0))
 	tower_btn = _add(UiButton.new("Anlagen", Atlas.IC_TOWER, toggle_towers), _paint_tab.bind(1))
 	up_btn = _add(UiButton.new("Ausbau", Atlas.IC_YARD, toggle_upgrades), _paint_tab.bind(2))
+	special_btn = _add(UiButton.new("Spezial", Atlas.IC_CROWN, func() -> void: _show_tray(Tray.SPECIAL)), _paint_tab.bind(3))
 	var kinds := [Atlas.IC_ALL, Atlas.IC_SMALL, Atlas.IC_MID, Atlas.IC_LARGE]
 	for i in 4:
 		var b := _add(UiButton.new("", kinds[i], _chip.bind(i)), _paint_chip.bind(i))
@@ -302,8 +308,8 @@ func _layout() -> void:
 		_place(chips[i] if i < 4 else box_btn, Rect2(l, t + 64 + i * ch, 52, ch))
 	# Unten zwei Reihen: Karten, darüber eine schmale mit Reitern oder Modulen.
 	var up := b - CARD_H - 7.0 - SLIM
-	for i in 3:
-		_place([ship_btn, tower_btn, up_btn][i], Rect2(l + i * (TAB_W + 5.0), up, TAB_W, SLIM))
+	for i in 4:
+		_place([ship_btn, tower_btn, up_btn, special_btn][i], Rect2(l + i * (TAB_W + 5.0), up, TAB_W, SLIM))
 	_place(rally_btn, Rect2(r - 158, up, 158, SLIM))
 	_place(drop_sel, Rect2(l, up, 50, SLIM))
 	var fw := 128.5
@@ -314,6 +320,7 @@ func _layout() -> void:
 	_row(cards, 150.0, r)
 	_row(tower_cards, 230.0, r)
 	_row(up_tiles, 230.0, r)
+	_row(specials, 380.0, r)
 	_place(info, Rect2(clampf(s.x * 0.5 - 230, l, r), up - 184, 460, 176))
 
 
@@ -343,7 +350,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -384,13 +391,13 @@ func _process(dt: float) -> void:
 
 func refresh() -> void:
 	_arrange_tray()
-	for c: Control in [res, rank_box, note, mini, board, box_btn, ship_btn, tower_btn, up_btn] + chips:
+	for c: Control in [res, rank_box, note, mini, board, box_btn, ship_btn, tower_btn, up_btn, special_btn] + chips:
 		c.queue_redraw()
 	_arrange_squads()
 	for b: UiButton in [form_btn, job_btn, drop_sel]:
 		b.visible = picked
 		b.queue_redraw()
-	for b: UiButton in [ship_btn, tower_btn, up_btn, rally_btn]:
+	for b: UiButton in [ship_btn, tower_btn, up_btn, special_btn, rally_btn]:
 		b.visible = not picked
 	rally_btn.queue_redraw()
 	form_box.visible = form_box.visible and picked
@@ -476,7 +483,7 @@ func _show_tray(what: Tray) -> void:
 ## Unten: gewählte Schiffe mit ihren Modulen darüber, oder der Inhalt des Reiters.
 func _arrange_tray() -> void:
 	_scan_picks()
-	for list: Array in [[cards, Tray.SHIPS], [tower_cards, Tray.TOWERS], [up_tiles, Tray.UPGRADES]]:
+	for list: Array in [[cards, Tray.SHIPS], [tower_cards, Tray.TOWERS], [up_tiles, Tray.UPGRADES], [specials, Tray.SPECIAL]]:
 		var on: bool = not picked and tray == list[1]
 		for b: UiButton in list[0]:
 			b.visible = on
@@ -493,7 +500,8 @@ func _arrange_tray() -> void:
 	var used := modules.arrange(right - _m.x, shown.size() * 78.0 + 12.0)
 	_row(shown, 118.0, right - used - (12.0 if used > 0.0 else 0.0))
 	# Die schmale Reihe: Schiffe, die im Hyperraum warten.
-	var from := (drop_sel if picked else up_btn).position.x + (drop_sel if picked else up_btn).size.x + 7.0
+	var last := drop_sel if picked else special_btn
+	var from := last.position.x + last.size.x + 7.0
 	var to := (form_btn if picked else rally_btn).position.x - 9.0
 	var y := drop_sel.position.y
 	_arrange_gates(from, to, y)
@@ -578,7 +586,7 @@ func _rank_info() -> void:
 		return
 	var fresh := []
 	for d in ts.ships:
-		if d.rank == ts.rank + 1:
+		if d.rank == ts.rank + 1 and d.lab == 0:
 			fresh.append(d.title)
 	var need := sim.map.need(ts.rank + 1)
 	var how := "Halte %d verbundene Planeten, du hast %d." % [need, ts.sectors] if ts.sectors < need else "Läuft, halte deine Planeten."
@@ -746,7 +754,12 @@ func _card(i: int) -> void:
 		Sfx.buzz(12)
 	else:
 		var ts := sim.teams[0]
-		if ts.rank < d.rank:
+		var lock := ts.ship_lock(d)
+		if lock.begins_with("Labor") or lock == "Megawerft":
+			toast("%s braucht %s. Das baust du unter „Ausbau“" % [d.title, "die Megawerft" if d.mega else "das " + lock.replace("Labor ", "Labor auf Stufe ")], Kit.GOLD, 4.0)
+		elif d.mega and sim.megas(0) > 0:
+			toast("Du hast schon ein Megaschiff. Mehr als eines gibt es nicht", Kit.GOLD, 3.5)
+		elif lock != "":
 			toast("%s braucht Rang %d: Halte %d verbundene Planeten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
 		elif ts.ore < d.cost:
 			toast("Zu wenig Erz für %s" % d.title)
@@ -930,6 +943,10 @@ func _upgrade(i: int) -> void:
 		Sfx.buzz(20)
 	elif ts.upgrade_cost(i) == 0:
 		toast("Höchste Stufe erreicht")
+	elif ts.upgrade_lock(i) != "":
+		var lock := ts.upgrade_lock(i)
+		toast("%s braucht %s" % [Catalog.UPGRADES[i].title, "Rang %s: Halte mehr verbundene Planeten" % lock.right(1) if lock.begins_with("Rang") else "zuerst das Labor auf Stufe %s" % lock.right(1)], Kit.GOLD, 4.0)
+		Sfx.play("deny", 0.6)
 	elif ts.up_left[i] > 0:
 		toast("Ausbau läuft schon")
 	else:
@@ -1178,6 +1195,39 @@ func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 		Kit.badge(b, Vector2(r.size.x - 14, 34), str(n), Kit.GREEN, 15)
 
 
+## Forschungsschiff: breite Karte mit Bild, was es kann und was noch fehlt.
+func _paint_special(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var ts := view.sim.teams[0]
+	var d := ts.ships[i]
+	var lock := ts.ship_lock(d)
+	var have := d.mega and view.sim.megas(0) > 0
+	var ok := view.sim.can_build(0, i)
+	var tone := Kit.AMBER if d.mega else Kit.ICE
+	Kit.key(b, r, down, false, tone, not ok)
+	var pw := minf(r.size.x * 0.40, 140.0)
+	_ship_icon(b, d, Vector2(8 + pw * 0.5, 45), pw / (0.95 if d.mega else 0.82), 70, Color.WHITE if ok else (Color(0.72, 0.78, 0.84, 0.9) if lock == "" else Color(0.50, 0.57, 0.64, 0.65)))
+	var x := pw + 16.0
+	Kit.text(b, _short(d.title, r.size.x - x, 18, 14.0, Kit.BOLD), Vector2(x, 21), 18, Kit.AMBER if d.mega else Kit.TEXT, 0, Kit.BOLD)
+	Kit.paragraph(b, ["lähmt alle Gegner ringsum", "schießt am weitesten", "nur eines je Seite"][i - Catalog.PLAIN], Rect2(x, 24, r.size.x - x - 8, 36), 14)
+	var n := 0
+	var best := 0.0
+	for j in ts.queue:
+		if j.ship == i:
+			n += 1
+			best = maxf(best, j.t / j.total)
+	if lock != "":
+		Kit.icon(b, Atlas.IC_LOCK, Vector2(x + 7, r.size.y - 14), 15, Kit.GOLD)
+		Kit.text(b, lock, Vector2(x + 18, r.size.y - 9), 15, Kit.GOLD, 0, Kit.BOLD)
+	elif n > 0:
+		Kit.meter(b, Rect2(x, r.size.y - 14, r.size.x - x - 26, 5), best, Kit.GREEN)
+		if n > 1:
+			Kit.badge(b, Vector2(r.size.x - 14, 34), str(n), Kit.GREEN, 15)
+	elif have:
+		Kit.text(b, "im Einsatz", Vector2(r.size.x - 14, r.size.y - 9), 15, Kit.GREEN, 2, Kit.BOLD)
+	else:
+		Kit.price(b, Vector2(r.size.x - 12, r.size.y - 9), d.cost, 18, ts.ore >= d.cost)
+
+
 func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var ts := view.sim.teams[0]
 	var d := ts.fleet.towers[i]
@@ -1229,9 +1279,16 @@ func _paint_tab(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	if i < Tray.UPGRADES:
 		return
 	var ts := view.sim.teams[0]
+	if i == Tray.SPECIAL:   # Zahl der Forschungsschiffe, die gerade gebaut werden könnten
+		var can := 0
+		for q in specials.size():
+			can += 1 if view.sim.can_build(0, Catalog.PLAIN + q) else 0
+		if can > 0:
+			Kit.badge(b, Vector2(r.size.x - 9, 8), str(can), Kit.AMBER, 14)
+		return
 	var ok := 0
 	var run := 0.0
-	for u in 6:
+	for u in Catalog.UPGRADES.size():
 		if view.sim.can_upgrade(0, u):
 			ok += 1
 		if ts.up_left[u] > 0:
@@ -1280,6 +1337,9 @@ func _paint_upgrade(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.paragraph(b, d.effect.replace(" %", "\u00a0%"), Rect2(11, 36, r.size.x - 16, 32), 14)
 	if run:
 		Kit.meter(b, Rect2(11, r.size.y - 13, r.size.x - 30, 5), 1.0 - ts.up_left[i] / d.times[ts.levels[i] - 1], Kit.GREEN)
+	elif c > 0 and ts.upgrade_lock(i) != "":
+		Kit.icon(b, Atlas.IC_LOCK, Vector2(17, r.size.y - 14), 15, Kit.GOLD)
+		Kit.text(b, ts.upgrade_lock(i), Vector2(28, r.size.y - 9), 15, Kit.GOLD, 0, Kit.BOLD)
 	elif c == 0:
 		Kit.text(b, "voll ausgebaut", Vector2(r.size.x - 14, r.size.y - 9), 14, Kit.GREEN, 2)
 	else:

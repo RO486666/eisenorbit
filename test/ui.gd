@@ -113,8 +113,8 @@ func clean(list: Array) -> bool:
 
 ## Alle Bedienelemente des Gefechts, die gleichzeitig zu sehen sind.
 func parts(h: Hud) -> Array:
-	return [h.res, h.rank_box, h.ship_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn] \
-		+ h.cards + h.tower_cards + h.up_tiles + h.picks + h.chips + h.squads + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
+	return [h.res, h.rank_box, h.ship_btn, h.special_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn] \
+		+ h.cards + h.tower_cards + h.up_tiles + h.specials + h.picks + h.chips + h.squads + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
 
 ## Mehrere Mannschaften: Auswahl, Rangliste, Ausscheiden, Einfrieren
 func _teams() -> void:
@@ -573,7 +573,7 @@ func _run() -> void:
 	ok("Aus heißt aus: Das Schiff wartet", sim.teams[0].pool[1] >= 1)
 	sim.teams[0].pool[1] -= 1
 	await tap(mid(v.hud.chips[0]))
-	ok("Mit Auswahl keine Reiter", not v.hud.up_btn.visible and not v.hud.rally_btn.visible)
+	ok("Mit Auswahl keine Reiter", not v.hud.up_btn.visible and not v.hud.special_btn.visible and not v.hud.rally_btn.visible)
 	await tap(mid(v.hud.drop_sel))
 	await tap(mid(v.hud.up_btn))
 	ok("Ausbau offen", v.hud.up_tiles[0].is_visible_in_tree() and v.selected().is_empty())
@@ -581,6 +581,30 @@ func _run() -> void:
 	ok("Bergbau läuft", sim.teams[0].up_left[2] > 0)
 	await tap(mid(v.hud.up_btn))
 	ok("Ausbau zu", not v.hud.up_tiles[0].visible)
+	await tap(mid(v.hud.special_btn))
+	ok("Spezialschiffe zu sehen, alle gesperrt", v.hud.specials.all(func(b: UiButton) -> bool: return b.is_visible_in_tree()) and not sim.can_build(0, Catalog.PLAIN))
+	await tap(mid(v.hud.specials[0]))
+	ok("Gesperrtes wird nicht gebaut", sim.teams[0].queue.is_empty() or sim.teams[0].queue.all(func(j: TeamState.Job) -> bool: return j.ship < Catalog.PLAIN))
+	var before := [sim.teams[0].ore, sim.teams[0].rank, sim.teams[0].levels.duplicate(), sim.teams[0].queue.duplicate()]
+	sim.teams[0].queue.clear()
+	sim.teams[0].ore = 60000.0
+	sim.teams[0].rank = 5
+	sim.teams[0].levels[Catalog.Up.LAB] = 3
+	sim.teams[0].levels[Catalog.Up.MEGA] = 2
+	sim.teams[0].levels[5] = 6   # Kommando voll, damit Platz ist
+	var limit: int = sim.teams[0].supply_max
+	sim.teams[0].supply_max = 400
+	await tap(mid(v.hud.specials[2]))
+	await tap(mid(v.hud.specials[2]))
+	ok("Megaschiff in Bau, und nur eines", sim.megas(0) == 1)
+	sim.cancel_build(0, 12)
+	ok("Abgebrochen, wieder frei", sim.megas(0) == 0)
+	sim.teams[0].queue.assign(before[3])
+	sim.teams[0].ore = before[0]
+	sim.teams[0].rank = before[1]
+	sim.teams[0].levels = before[2]
+	sim.teams[0].supply_max = limit
+	await tap(mid(v.hud.ship_btn))
 	await tap(mid(v.hud.chips[2]))
 	ok("Kürzel wählt mittlere Schiffe", v.selected().size() == sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 1).size())
 	var spot := home + Vector2(900, 240)

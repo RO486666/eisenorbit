@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/module_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "emp"
+title = "Ionenstoß"
+hint = "Lähmt alle Gegner ringsum fünf Sekunden lang: Sie können nicht schießen und kaum fliegen. Ein Drittel ihrer Schilde ist weg."
+kind = 11
+cooldown = 36.0
+time = 5.0
+reach = 520.0
+power = 0.35

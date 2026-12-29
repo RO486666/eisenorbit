@@ -12,6 +12,7 @@ traits = "Schilde +20 %, Hülle +9 %"
 icon = "ic_em_union"
 home = "Aurelia"
 home_look = "terra"
+titan = "Himmelsfestung"
 special = ExtResource("2")
 hull = 1.09
 shield = 1.2

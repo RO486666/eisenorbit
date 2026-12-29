@@ -88,6 +88,8 @@ var rapid := 1.0          ## Feuerfaktor
 var armor := 0.0          ## abgewehrter Anteil
 var covered := 0.0        ## Sekunden unter einer Schutzkuppel
 var held := 0.0           ## Sekunden im Traktorstrahl
+var stun := 0.0           ## bis zu dieser Spielzeit von einem Ionenstoß gelähmt
+var aim := NAN            ## wohin die Lanze zeigt, solange sie lädt oder brennt
 var grip: Unit            ## wen der eigene Traktorstrahl hält
 
 var rock: OreField
