@@ -59,6 +59,10 @@ var building := 0.0       ## Türme: Restzeit bis zur Fertigstellung
 var down := false         ## Schildgenerator: überlastet, lädt erst wieder auf
 var group := 0            ## Spieler: Verband 1..6 (Squads), 0 frei. KI: 0 Hauptflotte, ab 1 Stoßtrupps
 
+var mission: Mission      ## Dauerauftrag: Blockade, Sperrkreis, Begleitschutz oder Patrouille
+var slot := Vector2.ZERO  ## Platz im Begleitschutz, von den Begleiteten aus gesehen
+var slot_rot := 0.0
+
 var home: Unit            ## Trägerschiff eines gestarteten Jägers
 var wing_n := 0
 var wing_t := 0.0

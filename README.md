@@ -10,6 +10,8 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Hyperraum:** Fertige Schiffe warten im Hyperraum. Der Spieler zieht sie aufs Schlachtfeld, ein graues Geisterschiff zeigt den Platz, beim Loslassen springt das Schiff genau dort ein. Das geht überall, wo man Sicht hat, außer im Gebiet des Gegners, dicht bei ihm, im Asteroidengürtel und an Himmelskörpern (`BattleSim.warp_problem`). Mit „Sammeln“ kommen sie von selbst.
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
+- **Aufträge für Verbände:** Blockade (eine Linie quer über eine Hyperraumroute), Sperrkreis (rund um einen Planeten), Begleitschutz und Patrouille. Steht eine Sperre, kommt der Nachschub des Gegners dort nicht mehr durch, seine abgeschnittenen Planeten bringen nichts, und sein Reiseantrieb versagt in der Nähe. Die KI sperrt selbst Routen und sprengt feindliche Sperren (`scripts/sim/mission.gd`).
+- **Formationen:** Linie, Kolonne, Keil, Reihen und Block. Jeder Verband merkt sich seine eigene.
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
 - **Anlagen:** Flak-, Plasma- und Raketenturm, höchstens 6 Anlagen je eigenem Planeten. Ein Schildgenerator legt eine Kuppel um den Planeten: Er fängt Treffer auf die Anlagen ab und verhindert die Eroberung, bis er überlastet oder zerstört ist. Bergwerke fördern Erz und stehen nur auf Erzbrocken bei eigenen Planeten, je Brocken eines. Minenfelder treffen größere Schiffe, Korvetten räumen sie.
@@ -37,12 +39,14 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf, lange drücken nimmt nur, was im Bild ist |
 | Auf freier Fläche halten und ziehen, oder „Rahmen“ | Auswahlrahmen |
 | Abwählen | hebt die Auswahl auf |
-| „+ Verband“ (rechts, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
-| Verband antippen (rechte Leiste, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
+| „+ Verband“ (oben links, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
+| Verband antippen (oben links, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
 | Angriff / Halten / Rückzug | gilt für die Auswahl |
+| Blockade / Sperrkreis / Begleiten / Patrouille (rechts, sobald etwas ausgewählt ist) | antippen und dann auf die Karte tippen, oder den Knopf gleich dorthin ziehen |
+| Formationsknopf | öffnet die fünf Formationen |
 | Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
 | Cheats (Stern oben) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`) |
 | Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
@@ -63,11 +67,10 @@ data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
   ships/         12 Schiffstypen (3 davon Spezialschiffe), 6 Anlagen, Drohne, Werft
   factions/      3 Fraktionen mit ihren Vor- und Nachteilen
   upgrades/      6 Ausbauten der Werft
-  abilities/     4 Kommandofähigkeiten
   maps/          9 Sonnensysteme
 scripts/
-  model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, AbilityDef, MapDef) und Catalog
-  sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, AiCommander
+  model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, MapDef) und Catalog
+  sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, Mission, AiCommander
   view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, SpriteBatch, FxPool, Shader
   ui/            HUD, Startbild, Gefechtsauswahl, Dialoge
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
@@ -93,10 +96,9 @@ Alle 0,5 bis 2,6 Sekunden, je nach Schwierigkeit:
 
 1. **Lage:** gesichtete Feinde zählen, deren Stärke und Mischung merken
 2. **Wirtschaft:** Ausbau oder Schiff wählen, Schiffstypen gegen die gesehene Mischung gewichten
-3. **Stoßtrupps:** bis zu drei kleine Gruppen erobern Planeten und jagen Drohnen
+3. **Stoßtrupps:** bis zu drei kleine Gruppen erobern Planeten, sperren Routen (ab „Normal“) und jagen Drohnen
 4. **Anlagen:** Geschütze, Schilde und Minen an der Front, Bergwerke im Hinterland
 5. **Hauptflotte:** Sammeln, Angriff, Verteidigung, Rückzug. Verstärkung springt beim Angriff gleich hinter der Flotte ein
-6. **Fähigkeiten** einsetzen, wenn sie sich lohnen (ab „Normal“)
 
 Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie der Spieler und sieht nur, was ihre Sensoren sehen. Schwierigkeit ändert Einkommen und Denkpause.
 

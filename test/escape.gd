@@ -23,16 +23,16 @@ func _init() -> void:
 				for i in foes.size():
 					foes[i].pos = c + Vector2(120, i * 30)
 				sim.order_attack(mine, foes[0])
-				sim.order_move(foes, c, Formation.Type.LINE)
+				sim.order_move(foes, c, Formation.Type.RANKS)
 				for i in 45:
 					sim.step()
 				mine = sim.warships(0)
 				total += mine.size()
 				var goal := c - Vector2(1100, 0)
 				if how == "Bewegen":
-					sim.order_move(mine, goal, Formation.Type.LINE, false)
+					sim.order_move(mine, goal, Formation.Type.RANKS, false)
 				else:
-					sim.order_retreat(mine, Formation.Type.LINE)
+					sim.order_retreat(mine, Formation.Type.RANKS)
 				var x0 := {}
 				for u in mine:
 					x0[u.id] = u.pos.x

@@ -4,7 +4,7 @@ extends RefCounted
 
 enum Kind { REFINERY, REACTOR, TURRET, DOCK }
 const TITLES: Array[String] = ["Erzwelt", "Energiewelt", "Festungswelt", "Werftwelt"]
-const EFFECTS: Array[String] = ["+9 Erz/s", "+2 Erz/s, +0,8 Energie/s", "+2 Erz/s, schwere Geschütze", "+2 Erz/s, +10 Flottenlimit, repariert"]
+const EFFECTS: Array[String] = ["+9 Erz/s", "+2 Erz/s, Schilde laden 15 % schneller", "+2 Erz/s, schwere Geschütze", "+2 Erz/s, +10 Flottenlimit, repariert"]
 const ORE := 2.0             ## Erz pro Sekunde für jeden verbundenen Planeten
 const ORE_REFINERY := 9.0
 const ORE_DIG := 4.0         ## je Bergwerk

@@ -210,7 +210,66 @@ func _process(_d: float) -> void:
 					v.sim.step()
 				v.sim.events.clear()
 				v.select(Squads.members(v.sim, 1) + Squads.members(v.sim, 2).slice(0, 2))
-				v.hud.toast("Verband 2 steht: 22 Schiffe. Tippe rechts auf die 2, um ihn zu wählen", Squads.TINT[1])
+				v.hud.toast("Verband 2 steht: 22 Schiffe. Tippe oben links auf die 2, um ihn zu wählen", Squads.TINT[1])
+			"form":   # Zahl: Formation.Type, ab 10 mit offener Auswahl
+				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])
+				v.zoom = 0.45
+				var mids := v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier > 0)
+				v.select(mids)
+				v.form_squad()
+				v.set_formation(int(num) % 10)
+				for k in 30 * 12:
+					v.sim.step()
+				v.sim.events.clear()
+				v.cam_pos = mids.reduce(func(q: Vector2, u: Unit) -> Vector2: return q + u.pos / mids.size(), Vector2.ZERO)
+				v.hud.form_box.visible = num >= 10.0
+				v._process(0.1)
+			"mission":   # Einerstelle: Mission.Kind, ab 10 schon befohlen und einige Sekunden her, ab 20 weit weg gesehen
+				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])
+				var kind := int(num) % 10
+				var at0 := v.sim.teams[0].station.pos
+				var near := Array(v.sim.neighbours(v.sim.home[0]))
+				near.sort_custom(func(x: int, y: int) -> bool: return v.sim.center_of(x).x > v.sim.center_of(y).x)
+				var world: ControlPoint = v.sim.cells[near[0]]
+				var fleet := v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 1 or (kind != 2 and u.def.tier == 2))
+				v.select(v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 0))
+				v.form_squad()
+				if kind == 2:
+					v.select(v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 2))
+					v.form_squad()
+				v.select(fleet)
+				v.form_squad()
+				var where: Vector2 = [at0.lerp(world.pos, 0.5), world.pos, v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.tier == 2)[0].pos, at0 + Vector2(1500, 300)][kind]
+				if num >= 10.0:
+					var foe := v.sim.points[v.sim.points.size() - 1 - v.sim.points.find(world)]
+					if kind < 2:   # gegen den Gegner
+						for cp in v.sim.points:
+							if cp.pos.x > v.sim.size.x * 0.5:
+								cp.owner = 1
+								cp.by = 1
+								cp.progress = 1.0
+						v.sim._link()
+						for u in fleet:
+							v.sim._place(u, foe.pos + Vector2(-1400, 0) + (u.pos - v.sim.teams[0].rally), 0.0)
+						where = foe.pos.lerp(v.sim.teams[1].station.pos, 0.5) if kind == 0 else foe.pos
+					var ward: Array[Unit] = []
+					if kind == 2:
+						ward = Squads.members(v.sim, 1)
+						v.sim.order_move(ward, where + Vector2(2600, 200), 0)
+					v.sim.order_mission(kind, Mission.plan(v.sim, kind, fleet, where, NAN, ward), ward)
+					for k in 30 * 26:
+						v.sim.step()
+						if k % 30 == 0:
+							v._consume()
+						v.sim.events.clear()
+					where = v.sim.missions[0].spot if kind < 3 else where
+				v.zoom = 0.45 if num < 20.0 else 0.12
+				v.cam_pos = where
+				if num < 10.0:
+					v.input.pull_order(fleet, BattleInput.Aim.BLOCK + kind, Vector2(800, 380))
+					v.cam_pos = where + (Vector2(0, v.input.lift) - Vector2(0, 20)) / v.zoom
+					v.input.still = -9.0
+				v._process(0.1)
 			"ice", "parked":
 				v = _battle(150.0, [[2, 3, 5, 1, 2], [2, 3, 5, 1, 2]], RICH, "frost")
 				v.cam_pos = v.sim.points[0].pos
@@ -223,9 +282,8 @@ func _process(_d: float) -> void:
 				v = _battle(0.0, [BIG, BIG], {}, "helion", [0, 1], {"warp_in": true})
 				for i in int(num * 30.0):
 					if i == 130:   # danach springt die Flotte an die Front
-						v.sim.teams[0].energy = 100.0
-						v.sim.teams[0].levels[1] = 3
-						v.sim.ability(0, 3, v.sim.points[0].pos + Vector2(-100, 380), v.sim.warships(0))
+						for u in v.sim.warships(0):
+							v.sim._warp_to(u, v.sim.points[0].pos + Vector2(-100, 380) + (u.pos - v.sim.teams[0].rally), 0.0, 0.3)
 						v._view_rect = Rect2(Vector2.ZERO, v.sim.size)
 					v.sim.step()
 					v._consume()

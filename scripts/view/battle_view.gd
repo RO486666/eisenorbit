@@ -7,9 +7,10 @@ signal parked                    ## Spieler geht ins Menü, das Gefecht liegt ei
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 
 ## Was von der Anzeige mit eingefroren wird.
-const KEEP := ["cam_pos", "zoom", "speed", "formation", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks"]
+const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
+const AIM_MISSION := 200       ## plus Mission.Kind
 
 var cfg := {}
 var demo := false
@@ -22,8 +23,9 @@ var acc := 0.0
 var selection: Array[Unit] = []
 var squads := Squads.new()
 var input := BattleInput.new()
-var formation := Formation.Type.LINE
-var aiming := -1                ## Fähigkeit, die auf einen Zielpunkt wartet
+## Formation je Verband, Platz 0 gilt für alle ohne Verband und für gemischte Auswahlen.
+var forms := PackedInt32Array([3, 3, 3, 3, 3, 3, 3])
+var aiming := -1                ## Knopf, der auf einen Tipp auf die Karte wartet: AIM_RALLY oder ab AIM_MISSION
 var placing := -1               ## Turmart, die gerade gesetzt wird
 var warping := PackedInt32Array() ## Schiffe im Hyperraum, für die gerade ein Platz gesucht wird
 var box_mode := false
@@ -193,7 +195,7 @@ func _thaw_view() -> void:
 		elif v != null:
 			set(k, v)
 	hud._tip = frozen.tip
-	hud.show_formation()
+	hud.refresh()
 	select(sim.warships(0).filter(func(u: Unit) -> bool: return u.selected))
 	frozen = {}
 	hud.freeze()
@@ -508,6 +510,8 @@ func select(list: Array[Unit]) -> void:
 	for u in selection:
 		u.selected = false
 	selection = list
+	if list.is_empty() and aiming >= AIM_MISSION:
+		aiming = -1
 	for u in selection:
 		u.selected = true
 	if hud != null:
@@ -523,6 +527,7 @@ func form_squad() -> int:
 	var list := selected()
 	var i := Squads.free_for(sim, list)
 	if i >= 0:
+		forms[i + 1] = form_of(list)
 		Squads.assign(list, i)
 		squads.scan(sim)
 	return i
@@ -569,7 +574,7 @@ func command_attack() -> void:
 	if goal == st.pos and c.distance_to(st.pos) < 900:
 		sim.order_attack(g, st)
 	else:
-		sim.order_move(g, goal, formation)
+		sim.order_move(g, goal, form_of(g))
 	mark(goal, Kit.RED)
 
 
@@ -578,18 +583,36 @@ func command_hold() -> void:
 
 
 func command_retreat() -> void:
-	sim.order_retreat(command_group(), formation)
+	sim.order_retreat(command_group(), form_of(command_group()))
 
 
+func form_of(list: Array[Unit]) -> Formation.Type:
+	return forms[_only_squad(list)] as Formation.Type
+
+
+## Nummer des Verbands, zu dem alle diese Schiffe gehören, sonst 0.
+func _only_squad(list: Array[Unit]) -> int:
+	if list.is_empty():
+		return 0
+	var g := list[0].group
+	return g if list.all(func(u: Unit) -> bool: return u.group == g) else 0
+
+
+## Merkt sich die Formation für den ausgewählten Verband. Die Schiffe nehmen sie gleich ein.
 func set_formation(f: Formation.Type) -> void:
-	formation = f
-	var g := selected()
+	forms[_only_squad(selected())] = f
+	# Wer eine Sperre hält oder begleitet, hat seine eigene Aufstellung.
+	var g := selected().filter(func(u: Unit) -> bool: return u.mission == null)
 	if g.is_empty():
 		return
+	# Unterwegs ordnen sie sich am Ziel neu, sonst dort, wo sie gerade stehen.
 	var c := Vector2.ZERO
+	var look := Vector2.ZERO
+	var flying := g.any(func(u: Unit) -> bool: return u.order == Unit.Order.MOVE)
 	for u in g:
-		c += u.pos
-	sim.order_move(g, c / g.size(), f, false)
+		c += u.goal if flying else u.pos
+		look += Vector2.from_angle(u.goal_rot if flying else u.rot)
+	sim.order_move(g, c / g.size(), f, false, look.angle())
 
 
 # ------------------------------------------------------------------ Ereignisse
@@ -752,13 +775,37 @@ func _consume() -> void:
 			E.ALARM:
 				if int(a) == 0 and not demo:
 					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
-			E.ABILITY:
-				if int(b) == 0 and int(a) < 2 and not demo:
-					Sfx.play("ability", 0.8)
+			E.NET:
+				_net(p, int(a), int(b) as Mission.Kind, int(c))
+			E.WARD_LOST:
+				if int(a) == 0 and not demo:
+					hud.toast("Begleitschutz zu Ende: Es ist niemand mehr da, den er schützen kann", Kit.GOLD, 3.5)
 	sim.events.clear()
 	for u in sim.fallen:
 		_break_up(u)
 	sim.fallen.clear()
+
+
+## Eine Sperre steht (cut: neu abgeschnittene Planeten) oder ist gefallen (-1).
+func _net(p: Vector2, team: int, kind: Mission.Kind, cut: int) -> void:
+	_paint_worlds()
+	var col: Color = Kit.TEAM[team]
+	if _view_rect.grow(400).has_point(p):
+		_sparks.emit(Atlas.RING, p, 0, 900 if cut >= 0 else 500, col, 0.9, FxPool.Mode.WAVE)
+	if demo:
+		return
+	var what := Mission.TITLES[kind]
+	if sim.teams[team].side == 0:
+		if cut > 0:
+			hud.toast("%s steht: %s vom Nachschub abgeschnitten" % [what, "Ein Planet" if cut == 1 else "%d Planeten" % cut], Kit.GREEN, 4.0)
+		elif cut == 0:
+			hud.toast("%s steht: Hier fliegt kein Gegner mehr einfach durch" % what, Kit.GREEN, 3.0)
+		else:
+			hud.toast("%s ist aufgelöst" % what, Kit.GOLD, 2.5)
+		if cut >= 0:
+			Sfx.play("upgrade", _loud(p) * 0.6, 1.2)
+	elif cut > 0:
+		hud.alarm(p, "Der Gegner sperrt eine Route: Nachschub für %s unterbrochen" % ("einen Planeten" if cut == 1 else "%d Planeten" % cut))
 
 
 ## Zerstörte Schiffe zerbrechen in brennende Teile, große erst nach einer Kette von Explosionen.
@@ -1011,7 +1058,7 @@ func _draw_world(k: float, dt: float) -> void:
 			if u.broke != Unit.Broke.NONE and fmod(clock, 0.7) < 0.5:
 				_bars.put([0, Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD][u.broke], top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, u.fade))
 	for g: Array in input.ghosts:
-		_draw_ghost(g[0], g[1], input.rot, 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
+		_draw_ghost(g[0], g[1], g[2], 0.9 + 0.1 * sin(clock * 6.0), input.why != "")
 	var back := (1.0 - k) * BattleSim.STEP
 	for i in sim.shot_n:
 		var v := sim.shot_vel[i]

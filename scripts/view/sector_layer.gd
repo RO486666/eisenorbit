@@ -55,6 +55,10 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 			var u := (q - p).normalized()
 			p += u * _pad(sim, a)
 			q -= u * _pad(sim, b)
+			var shut: int = sim.closed.get(BattleSim.lane_key(a, b), 0)
+			if shut != 0:   # gesperrt: rot, wenn es die Seite des Spielers trifft, sonst gold
+				on.draw_dashed_line(p, q, Color(Kit.RED if shut & 1 == 1 else Kit.GOLD, 0.8), thin * 2.2, 60.0 if full else 260.0)
+				continue
 			if ours or not full:
 				on.draw_line(p, q, col, thin * (1.6 if ours else 1.0), full)
 			else:

@@ -20,15 +20,15 @@ var held := 1                    ## alle eigenen Planeten
 var rank := 1                    ## höchster je erreichter Rang, bestimmt baubare Schiffe
 var rank_t := 0.0                ## Sekunden Forschung am nächsten Rang
 var ore := 900.0
-var energy := 40.0
+var income := 0.0                ## Erz pro Sekunde, geglättet
+var earned := 0.0                ## seit der letzten Sekunde
+var charge := 1.0                ## So schnell laden die Schilde: Reaktor und Energiewelten.
 var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
 var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var queue: Array[Job] = []
 ## Fertige Schiffe warten im Hyperraum, bis sie jemand aufs Feld ruft. Anzahl je Bauplan.
 var pool := PackedInt32Array()
 var auto := true                 ## Neue Schiffe springen von selbst am Sammelpunkt ein.
-var ability_cd := PackedFloat32Array([0, 0, 0, 0])
-var volley_t := 0.0
 var supply_used := 0
 var supply_queued := 0
 var supply_pool := 0             ## davon im Hyperraum
@@ -61,9 +61,6 @@ func waiting() -> int:
 	for k in pool:
 		n += k
 	return n
-
-func energy_max() -> float:
-	return 70.0 + 30.0 * levels[Catalog.Up.REACTOR]
 
 func damage_factor() -> float:
 	return mod_damage * (1.0 + 0.10 * (levels[Catalog.Up.WEAPONS] - 1))

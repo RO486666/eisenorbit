@@ -14,6 +14,7 @@ class Info:
 	var life := 0.0           ## Hülle und Schild, 0..1
 	var picked := 0           ## davon ausgewählt
 	var hot := false          ## wird gerade beschossen
+	var job := -1             ## Dauerauftrag, siehe Mission.Kind
 
 var infos: Array[Info] = []
 
@@ -33,6 +34,7 @@ func scan(sim: BattleSim) -> void:
 		f.life = 0.0
 		f.picked = 0
 		f.hot = false
+		f.job = -1
 	for u: Unit in sim.team_units[0]:
 		if u.group < 1 or u.group > MAX or not u.alive:
 			continue
@@ -45,6 +47,8 @@ func scan(sim: BattleSim) -> void:
 		f.life += (u.hull + u.shield) / (u.hull_max + u.shield_max)
 		if u.selected:
 			f.picked += 1
+		if u.mission != null:
+			f.job = u.mission.kind
 		if u.flash > 0.0 or u.shield_wait > 2.5:
 			f.hot = true
 	for f in infos:

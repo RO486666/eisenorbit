@@ -83,8 +83,12 @@ func _draw() -> void:
 		_draw_tags(z)
 	if not view.demo:
 		_draw_orders(z)
+	_draw_missions(z, n)
 	if view.input.aiming() and view.input.spot != Vector2.INF:
-		_draw_aim(z)
+		if view.input.aim >= BattleInput.Aim.BLOCK:
+			_draw_plan(z, n)
+		else:
+			_draw_aim(z)
 	if view.hud != null and sim.teams[0].auto:
 		var flag := sim.teams[0].rally
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
@@ -291,7 +295,7 @@ func _path(a: Vector2, b: Vector2, col: Color, w: float, z: float) -> void:
 func _draw_orders(z: float) -> void:
 	var lines := {}
 	for u in view.selection:
-		if not u.alive or u.warp > 0.0:
+		if not u.alive or u.warp > 0.0 or (u.mission != null and u.mission.kind == Mission.Kind.PATROL):
 			continue
 		var at := u.goal
 		var foe := u.order == Unit.Order.ATTACK and u.forced != null and u.forced.alive
@@ -366,11 +370,155 @@ func _draw_aim(z: float) -> void:
 			say = "Loslassen: %s hier ein" % ("Schiff springt" if view.warping.size() == 1 else "Schiffe springen")
 		else:
 			say = "Loslassen: hierher %s" % ("und alles angreifen" if aim.aim == BattleInput.Aim.ATTACK else "fliegen")
+	_say(at, r, say, Kit.GOLD if aim.locked and good else tone, z)
+
+
+## Beschriftung über einem Ziel, bleibt im Bild.
+func _say(at: Vector2, r: float, say: String, col: Color, z: float) -> void:
 	var seen := view._view_rect
 	var w := Kit.text_w(say, 17, Kit.BOLD)
 	var half := (w * 0.5 + 90.0) * z
 	var top := Vector2(clampf(at.x, seen.position.x + half, maxf(seen.position.x + half, seen.end.x - half)), maxf(at.y - r - 34 * z, seen.position.y + 130 * z))
 	draw_set_transform(top, 0.0, Vector2(z, z))
 	draw_rect(Rect2(-w * 0.5 - 10, -19, w + 20, 27), Color(0.01, 0.04, 0.08, 0.85))
-	Kit.text(self, say, Vector2.ZERO, 17, Kit.GOLD if aim.locked and good else tone, 1, Kit.BOLD)
+	Kit.text(self, say, Vector2.ZERO, 17, col, 1, Kit.BOLD)
 	draw_set_transform(Vector2.ZERO)
+
+
+# ------------------------------------------------------------------ Daueraufträge
+
+## Sperren, Kreise, Begleitschutz und Patrouillen. Vom Gegner nur, was gerade wirklich sperrt.
+func _draw_missions(z: float, n: float) -> void:
+	for m in view.sim.missions:
+		var mine := m.side == 0
+		if not mine and not m.firm:
+			continue
+		var col: Color = Kit.TEAM[m.team].lightened(0.25) if mine else Kit.RED
+		var on := mine and m.crew.any(func(u: Unit) -> bool: return u.selected)
+		match m.kind:
+			Mission.Kind.BLOCK:
+				_fence(m.a, m.b, Vector2.from_angle(m.rot), col, m.firm, on, n)
+			Mission.Kind.RING:
+				_noose(m.spot, _ring_of(m.cell), col, m.firm, on, n)
+			Mission.Kind.GUARD:
+				if mine and not m.ward.is_empty():
+					var r := m.a.x + 60.0
+					var c := Color(Kit.GREEN, 0.75 if on else 0.35)
+					draw_arc(m.spot, r, m.rot - 1.1, m.rot + 1.1, 32, c, 3.0 * n, true)
+					for q: float in [-1.1, 1.1]:
+						draw_circle(m.spot + Vector2.from_angle(m.rot + q) * r, 5.0 * n, c)
+			Mission.Kind.PATROL:
+				if mine:
+					_beat(m.a, m.b, Color(Kit.GREEN, 0.7 if on else 0.28), z)
+
+
+func _ring_of(c: int) -> float:
+	var cp: ControlPoint = view.sim.cells[c]
+	return Mission.HOME_RING if cp == null else cp.ring * 0.84
+
+
+## Sperrlinie: Steht sie, leuchtet sie durchgehend und das Verkehrszeichen erscheint.
+func _fence(a: Vector2, b: Vector2, front: Vector2, col: Color, firm: bool, on: bool, n: float) -> void:
+	var d := b - a
+	var far := d.length()
+	var dir := d / maxf(far, 1.0)
+	var lit := (0.9 if on else 0.65) if firm else (0.6 if on else 0.35)
+	if firm:
+		draw_line(a, b, Color(col, 0.08), 60.0 * n)
+		draw_line(a, b, Color(col, 0.16), 22.0 * n)
+		draw_line(a, b, Color(col, lit), 3.5 * n, true)
+		var x := fmod(view.clock * 240.0, 420.0)
+		while x < far:   # Lichtpunkte laufen die Linie entlang
+			draw_line(a + dir * x, a + dir * minf(x + 90.0, far), Color(1, 1, 1, 0.55 * lit), 5.0 * n)
+			x += 420.0
+	else:
+		draw_dashed_line(a, b, Color(col, lit), 3.0 * n, 34.0 * n)
+	var x := 130.0
+	while x < far:
+		var p := a + dir * x + front * (46.0 + 10.0 * sin(view.clock * 2.0)) * n
+		draw_polyline(PackedVector2Array([p - front * 13.0 * n + dir * 17.0 * n, p, p - front * 13.0 * n - dir * 17.0 * n]), Color(col, lit * 0.6), 3.0 * n, true)
+		x += 260.0
+	for p: Vector2 in [a, b]:
+		draw_line(p - front * 26.0 * n, p + front * 26.0 * n, Color(col, lit), 4.0 * n, true)
+		draw_circle(p, 8.0 * n, Color(col, lit))
+	if firm:
+		_stop_sign((a + b) * 0.5 - front * 120.0, col, n)
+
+
+## Kreis um einen umstellten Planeten.
+func _noose(c: Vector2, r: float, col: Color, firm: bool, on: bool, n: float) -> void:
+	var lit := (0.9 if on else 0.6) if firm else (0.6 if on else 0.35)
+	r += 70.0
+	if firm:
+		draw_arc(c, r, 0, TAU, 96, Color(col, 0.10), 44.0 * n)
+	var turn := view.clock * (0.12 if firm else 0.05)
+	for i in 12:
+		var q := turn + i * TAU / 12.0
+		draw_arc(c, r, q, q + (0.42 if firm else 0.26), 10, Color(col, lit), 4.0 * n, true)
+	if firm:
+		_stop_sign(c + Vector2(0, r + 40.0 * n), col, n)
+
+
+## Einfahrt verboten.
+func _stop_sign(p: Vector2, col: Color, n: float) -> void:
+	draw_circle(p, 27.0 * n, Color(0.01, 0.04, 0.08, 0.85))
+	draw_arc(p, 24.0 * n, 0, TAU, 32, col, 6.0 * n, true)
+	draw_line(p - Vector2(12, 0) * n, p + Vector2(12, 0) * n, Color.WHITE, 8.0 * n)
+
+
+## Hin- und Rückweg einer Patrouille.
+func _beat(a: Vector2, b: Vector2, col: Color, z: float) -> void:
+	var off := (b - a).normalized().orthogonal() * 13.0 * z
+	_path(a + off, b + off, col, 2.5 * z, z)
+	_path(b - off, a - off, col, 2.5 * z, z)
+	for p: Vector2 in [a, b]:
+		draw_arc(p, 20.0 * z, 0, TAU, 28, col, 2.5 * z, true)
+		draw_circle(p, 6.0 * z, col)
+
+
+## Vorschau eines Auftrags unter dem Finger.
+func _draw_plan(z: float, n: float) -> void:
+	var aim := view.input
+	var p := aim.plan
+	if p.is_empty():
+		return
+	var sim := view.sim
+	var good: bool = p.why == ""
+	var col := Kit.GOLD if good else Kit.DIM
+	var say: String = p.why
+	var r := 60.0 * z
+	for g: Array in aim.ghosts:
+		r = maxf(r, absf(g[1].y - p.spot.y) + g[0].length * 0.6)
+	match aim.aim:
+		BattleInput.Aim.BLOCK:
+			if p.lane.x >= 0:
+				draw_line(sim.system.spots[p.lane.x], sim.system.spots[p.lane.y], Color(col, 0.35), 6.0 * n, true)
+				say = "Loslassen: Route %s – %s sperren" % [sim.cell_name(p.lane.x), sim.cell_name(p.lane.y)]
+			else:
+				say = "Loslassen: Linie hier. Zum Sperren auf eine Route ziehen"
+			if p.weak:
+				say = "Zu wenige Schiffe, um die Route zu sperren"
+			elif aim.locked:
+				say = "Finger bewegen dreht die Linie, loslassen schickt sie los"
+			_fence(p.a, p.b, Vector2.from_angle(p.rot), col, false, true, n)
+			if aim.still > 0.15 and not aim.locked:
+				draw_arc(p.spot, 46 * z, -PI / 2, -PI / 2 + TAU * minf(1.0, aim.still / BattleInput.LOCK_AFTER), 48, Color(Kit.GOLD, 0.9), 4 * z, true)
+		BattleInput.Aim.RING:
+			_noose(p.spot, _ring_of(p.cell), col, false, true, n)
+			say = "Zu wenige Schiffe, um %s abzuriegeln" % sim.cell_name(p.cell) if p.weak else "Loslassen: %s umstellen" % sim.cell_name(p.cell)
+		BattleInput.Aim.GUARD:
+			if good:
+				for u in aim.ward:
+					var k := u.def.length * 0.62 + 14.0
+					for i in 4:
+						var q := Vector2.from_angle(TAU * (i + 0.5) / 4.0) * k * 1.3
+						draw_line(u.pos + q, u.pos + Vector2(q.x * 0.6, q.y), Kit.GREEN, 3.5 * z)
+						draw_line(u.pos + q, u.pos + Vector2(q.x, q.y * 0.6), Kit.GREEN, 3.5 * z)
+				say = "Loslassen: %s begleiten" % view.hud.name_of(aim.ward)
+			else:
+				draw_arc(p.spot, 40 * z, 0, TAU, 40, Color(col, 0.8), 3 * z, true)
+		BattleInput.Aim.PATROL:
+			_beat(p.a, p.b, Color(col, 0.9), z)
+			if good:
+				say = "Loslassen: zwischen hier und dort patrouillieren"
+	_say(p.spot, r, say, Kit.GOLD if good else Kit.TEXT, z)

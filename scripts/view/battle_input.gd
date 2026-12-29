@@ -4,14 +4,14 @@ extends Node
 ##
 ## Ein Finger: tippen wählt aus oder schickt los, wischen schiebt die Karte, auf freier Fläche halten
 ## zieht einen Rahmen auf. Auf einem eigenen Schiff halten und dann ziehen gibt ihm ein Ziel.
-## Zwei Finger zoomen. Aus den Leisten gezogene Ziele (Hyperraum, Verbände, Angriff) kommen über
-## pull_warp(), pull_order() und drop().
+## Zwei Finger zoomen. Aus den Leisten gezogene Ziele (Hyperraum, Verbände, Angriff, Aufträge) kommen
+## über pull_warp(), pull_order() und drop().
 ##
 ## Beim Zielen gilt überall dasselbe: Geisterschiffe schweben über dem Finger. Hält er still, rastet
 ## der Platz ein und der Finger dreht die Front. Loslassen auf einem Knopf bricht ab.
 
 enum Mode { NONE, TAP, PAN, BOX, ZOOM, AFTER_ZOOM, TOWER, AIM }
-enum Aim { NONE, WARP, MOVE, ATTACK }
+enum Aim { NONE, WARP, MOVE, ATTACK, BLOCK, RING, GUARD, PATROL }   ## ab BLOCK wie Mission.Kind
 
 const GRAB_AFTER := 200    ## ms auf einem eigenen Schiff, dann zieht der Finger sein Ziel
 const BOX_AFTER := 330     ## ms auf freier Fläche, dann zieht er einen Rahmen
@@ -30,7 +30,9 @@ var lift := 84.0           ## so hoch schwebt das Ziel über dem Finger
 
 var aim := Aim.NONE
 var finger := Vector2.INF  ## Finger, der gerade zielt
-var ghosts: Array = []     ## Aufstellung am Ziel: je Schiff [Bauplan, Ort]
+var ghosts: Array = []     ## Aufstellung am Ziel: je Schiff [Bauplan, Ort, Blickrichtung]
+var plan := {}             ## Auftrag unter dem Finger, siehe Mission.plan()
+var ward: Array[Unit] = [] ## wen die Schiffe dort begleiten würden
 var spot := Vector2.INF
 var rot := 0.0
 var why := ""              ## warum es dort nicht geht
@@ -116,6 +118,10 @@ func _begin(p: Vector2) -> void:
 	elif not view.warping.is_empty():
 		_mode = Mode.AIM
 		_start(Aim.WARP, p)
+	elif view.aiming >= BattleView.AIM_MISSION and not view.selected().is_empty():
+		_mode = Mode.AIM
+		_units = view.selected().duplicate()
+		_start(Aim.BLOCK + view.aiming - BattleView.AIM_MISSION as Aim, p)
 	elif view.placing >= 0:
 		_mode = Mode.TOWER
 		_tower_ghost(p)
@@ -215,6 +221,8 @@ func _stop() -> void:
 	locked = false
 	_pulled = false
 	ghosts.clear()
+	ward = []
+	plan = {}
 
 
 ## Bricht ab, was gerade läuft. Liefert false, wenn es nichts gab.
@@ -253,7 +261,7 @@ func pull_order(list: Array[Unit], kind: Aim, p: Vector2) -> void:
 func _lifted() -> Vector2:
 	var k := 1.0
 	if not _pulled:
-		k = clampf((Time.get_ticks_msec() - _aim_at - 130) / 170.0, 0.0, 1.0) if aim == Aim.WARP else clampf(finger.distance_to(_press) / 130.0, 0.0, 1.0)
+		k = clampf((Time.get_ticks_msec() - _aim_at - 130) / 170.0, 0.0, 1.0) if aim == Aim.WARP or aim >= Aim.BLOCK else clampf(finger.distance_to(_press) / 130.0, 0.0, 1.0)
 	return view.to_world(finger - Vector2(0, lift * k))
 
 
@@ -283,8 +291,8 @@ func _aim(dt: float) -> void:
 			spot = _lifted()
 		rot = sim.warp_facing(0, spot) if is_nan(_face) else _face
 		ghosts = []
-		for g: Array in sim.warp_plan(0, view.warping, spot, rot, view.formation):
-			ghosts.append([sim.teams[0].ships[g[0]], g[1]])
+		for g: Array in sim.warp_plan(0, view.warping, spot, rot, view.forms[0]):
+			ghosts.append([sim.teams[0].ships[g[0]], g[1], rot])
 		why = sim.warp_problem(0, spot, _warp_size())
 		return
 	_units = _units.filter(func(u: Unit) -> bool: return u.alive)
@@ -293,21 +301,32 @@ func _aim(dt: float) -> void:
 		return
 	if not locked:
 		spot = _lifted()
+	if aim >= Aim.BLOCK:
+		if aim == Aim.GUARD:
+			ward = ward_at(spot)
+		plan = Mission.plan(sim, aim - Aim.BLOCK as Mission.Kind, _units, spot, _face, ward, view.form_of(_units))
+		why = plan.why
+		rot = plan.rot
+		for g: Array in plan.spots:
+			ghosts.append([g[0].def, g[1], g[2]])
+		return
 	why = "Zurück am Start: Loslassen bricht ab" if _home() else ""
 	foe = foe_at(spot, reach * 0.8 / view.zoom) if not locked and why == "" else null
 	rot = sim.move_facing(_units, spot) if is_nan(_face) else _face
 	if foe == null and why == "":
-		for g: Array in Formation.plan(_units, spot, Vector2.from_angle(rot), view.formation):
-			ghosts.append([g[0].def, sim.system.off_sun(g[1])])
+		for g: Array in Formation.plan(_units, spot, Vector2.from_angle(rot), view.form_of(_units)):
+			ghosts.append([g[0].def, sim.system.off_sun(g[1]), rot])
 
 
 ## Finger ist wieder dort, wo er das Schiff gegriffen hat.
 func _home() -> bool:
-	return not _pulled and finger.distance_to(_press) < 44.0
+	return not _pulled and aim < Aim.BLOCK and finger.distance_to(_press) < 44.0
 
 
 ## Hält der Finger still, rastet der Platz ein. Danach dreht er die Front, weit weg löst er sich wieder.
 func _settle(dt: float) -> void:
+	if aim > Aim.BLOCK:   # dort ergibt sich die Front von selbst
+		return
 	if locked:
 		var d := finger - _lock_at
 		if d.length() > LET_GO:
@@ -351,12 +370,15 @@ func drop(p: Vector2) -> void:
 	units = units.filter(func(u: Unit) -> bool: return u.alive)
 	if home or units.is_empty():
 		return
+	if kind >= Aim.BLOCK:
+		_send(kind - Aim.BLOCK as Mission.Kind, units, at, face)
+		return
 	var target := foe_at(at, reach * 0.8 / view.zoom) if is_nan(face) else null
 	if target != null:
 		sim.order_attack(units, target)
 		view.mark(target.pos, Kit.RED)
 	else:
-		sim.order_move(units, at, view.formation, kind == Aim.ATTACK, face)
+		sim.order_move(units, at, view.form_of(units), kind == Aim.ATTACK, face)
 		view.mark(at, Kit.RED if kind == Aim.ATTACK else Kit.CYAN)
 	Sfx.play("click", 0.6, 0.8 if target != null else 1.0)
 	Sfx.buzz(20)
@@ -370,12 +392,31 @@ func _warp(at: Vector2, face: float) -> void:
 		view.hud.toast(problem, Kit.RED)
 		Sfx.play("deny", 0.7)
 		return
-	if sim.deploy(0, list, at, view.formation, face):
+	if sim.deploy(0, list, at, view.forms[0], face):
 		Sfx.play("ability", 0.5, 1.3)
 		Sfx.buzz(25)
 	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
 	if list.size() != 1 or sim.teams[0].pool[list[0]] <= 0:
 		view.warping = PackedInt32Array()
+	view.hud.refresh()
+
+
+## Dauerauftrag für die Auswahl.
+func _send(kind: Mission.Kind, units: Array[Unit], at: Vector2, face: float) -> void:
+	var guarded: Array[Unit] = []
+	if kind == Mission.Kind.GUARD:
+		guarded = ward_at(at, units)
+	var p := Mission.plan(sim, kind, units, at, face, guarded, view.form_of(units))
+	if sim.order_mission(kind, p, guarded) == null:
+		view.hud.toast(p.why, Kit.GOLD)
+		Sfx.play("deny", 0.7)
+		return
+	if view.aiming >= BattleView.AIM_MISSION:
+		view.aiming = -1
+	view.mark(p.spot, Kit.GOLD)
+	Sfx.play("ability", 0.5, 1.15)
+	Sfx.buzz(25)
+	view.hud.sent(kind, p, guarded)
 	view.hud.refresh()
 
 
@@ -443,6 +484,25 @@ func _tag_at(p: Vector2) -> int:
 	return -1
 
 
+## Eigenes Schiff samt seinem Verband an diesem Ort, ohne die Schiffe, die gerade losgeschickt werden.
+func ward_at(w: Vector2, without: Array[Unit] = _units) -> Array[Unit]:
+	var best: Unit = null
+	var bd := 1.6 * reach / view.zoom
+	for u in sim.warships(0):
+		if u.warp <= 0.0 and not without.has(u):
+			var d := u.pos.distance_to(w) - u.def.radius
+			if d < bd:
+				bd = d
+				best = u
+	var out: Array[Unit] = []
+	if best == null:
+		return out
+	if best.group == 0:
+		out.append(best)
+		return out
+	return Squads.members(sim, best.group - 1).filter(func(u: Unit) -> bool: return not without.has(u))
+
+
 ## Wen dieser Finger greifen würde: einen Verband, die Auswahl oder ein einzelnes Schiff.
 func _grab_at(p: Vector2) -> Array[Unit]:
 	var tag := _tag_at(p)
@@ -498,13 +558,6 @@ func _tap(p: Vector2) -> void:
 		view.hud.refresh()
 		return
 	var sel := view.selected()
-	if view.aiming >= 0:
-		if not sim.ability(0, view.aiming, w, sel):
-			view.hud.toast("Erst Schiffe auswählen" if view.aiming == Catalog.Ab.JUMP and sel.is_empty() else "Noch nicht bereit")
-			Sfx.play("deny")
-		view.aiming = -1
-		view.hud.refresh()
-		return
 	var tag := _tag_at(p)
 	if tag >= 0:
 		view.pick_squad(tag)
@@ -535,7 +588,7 @@ func _tap(p: Vector2) -> void:
 		_tap_own(own, sel)
 		return
 	if not sel.is_empty():
-		sim.order_move(sel, w, view.formation, false)
+		sim.order_move(sel, w, view.form_of(sel), false)
 		view.mark(w, Kit.CYAN)
 		Sfx.play("click", 0.6)
 		return

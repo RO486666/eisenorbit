@@ -93,14 +93,6 @@ const UPGRADES: Array[UpgradeDef] = [
 	preload("res://data/upgrades/command.tres"),
 ]
 
-enum Ab { VOLLEY, SURGE, STRIKE, JUMP }
-const ABILITIES: Array[AbilityDef] = [
-	preload("res://data/abilities/volley.tres"),
-	preload("res://data/abilities/surge.tres"),
-	preload("res://data/abilities/strike.tres"),
-	preload("res://data/abilities/jump.tres"),
-]
-
 const MAPS: Array[MapDef] = [
 	preload("res://data/maps/helion.tres"),
 	preload("res://data/maps/frost.tres"),

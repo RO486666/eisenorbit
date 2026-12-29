@@ -23,6 +23,20 @@ func _ready() -> void:
 			sim.step()
 			sim.events.clear()
 			sim.fallen.clear()
+		# Daueraufträge gehören zum Stand: Sperrkreis um die eigene Werft und ein begleitetes Schiff.
+		var list := sim.warships(0)
+		if list.size() > 5:
+			var half: Array[Unit] = list.slice(0, list.size() / 2)
+			var rest: Array[Unit] = list.slice(list.size() / 2)
+			sim.order_mission(Mission.Kind.RING, Mission.plan(sim, Mission.Kind.RING, half, sim.teams[0].station.pos))
+			for u in half:
+				sim._place(u, u.goal, u.goal_rot)
+			sim.order_mission(Mission.Kind.GUARD, Mission.plan(sim, Mission.Kind.GUARD, rest, half[0].pos, NAN, [half[0]] as Array[Unit]), [half[0]] as Array[Unit])
+			for k in 25:
+				sim.step()
+			sim.events.clear()
+			sim.fallen.clear()
+			ok("zwei Daueraufträge laufen", sim.missions.size() >= 2 and sim.missions.any(func(m2: Mission) -> bool: return m2.firm))
 		var state := {"sim": sim, "ais": ais, "cfg": cfg}
 		var t0 := Time.get_ticks_usec()
 		ok("%s: gespeichert" % cfg.map.title, Snapshot.save(state, {"title": "Test", "time": sim.time}))

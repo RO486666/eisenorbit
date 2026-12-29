@@ -13,8 +13,8 @@ const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
 	"Wer weniger Planeten hält, verliert Punkte. Bei null ist Schluss."]
 const ORES := [["Knapp", 500.0], ["Normal", 900.0], ["Reich", 2500.0]]
-const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und nutzt keine Fähigkeiten.",
-	"Etwa gleich starke Wirtschaft, der Gegner nutzt Fähigkeiten.",
+const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und sperrt keine Routen.",
+	"Etwa gleich starke Wirtschaft, der Gegner sperrt auch mal Routen.",
 	"Der Gegner bekommt 25 % mehr Erz und denkt schneller.",
 	"Der Gegner bekommt 55 % mehr Erz und reagiert fast sofort."]
 const POINT_ICONS := [Atlas.IC_ORE, Atlas.IC_ENERGY, Atlas.IC_ATTACK, Atlas.IC_SUPPLY]

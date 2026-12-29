@@ -282,19 +282,9 @@ func _run() -> void:
 	await tap(mid(v.hud.cmd[2]))
 	ok("Rückzug", v.selected()[0].order == Unit.Order.RETREAT)
 	await tap(mid(v.hud.form_btn))
-	ok("Formation Keil", v.formation == Formation.Type.WEDGE)
-	sim.teams[0].energy = 100
-	sim.teams[0].levels[1] = 3
-	await tap(mid(v.hud.abilities[0]))
-	ok("Dauerfeuer", sim.teams[0].volley_t > 0)
-	sim.teams[0].energy = 100
-	await tap(mid(v.hud.abilities[3]))
-	ok("Hypersprung wartet auf Ziel", v.aiming == 3)
-	var land := home + Vector2(1300, 300)
-	v.cam_pos = land
-	await wait(0.1)
-	await tap(screen(v, land))
-	ok("Sprung ausgeführt", v.aiming == -1 and v.selected()[0].pos.distance_to(land) < 500)
+	ok("Formationen offen", v.hud.form_box.is_visible_in_tree())
+	await tap(mid(v.hud.forms[Formation.Type.WEDGE]))
+	ok("Formation Keil", v.forms[0] == Formation.Type.WEDGE and not v.hud.form_box.visible)
 	print("Verbände")
 	sim.order_hold(sim.warships(0))
 	await wait(1.0)
@@ -337,6 +327,71 @@ func _run() -> void:
 	ok("Lange drücken nimmt das Schiff auf", one.group == 2 and v.squads.infos[1].n == smalls + 1 and v.squads.infos[0].n == mids - 1)
 	await tap(screen(v, v._overlay.tag_spot(0)))
 	ok("Schild auf der Karte wählt den Verband", v.selected().size() == mids - 1)
+	print("Formationen")
+	await tap(mid(v.hud.form_btn))
+	await tap(mid(v.hud.forms[Formation.Type.LINE]))
+	var row := v.selected()
+	var nose := Vector2.from_angle(row[0].goal_rot)
+	ok("Verband 1 steht komplett in einer Linie", row.all(func(u: Unit) -> bool: return absf((u.goal - row[0].goal).dot(nose)) < 5.0) and v.forms[1] == Formation.Type.LINE)
+	await tap(mid(v.hud.squads[1]))
+	await tap(mid(v.hud.form_btn))
+	await tap(mid(v.hud.forms[Formation.Type.COLUMN]))
+	row = v.selected()
+	nose = Vector2.from_angle(row[0].goal_rot).orthogonal()
+	ok("Verband 2 fliegt in Kolonne, Verband 1 behält die Linie", row.all(func(u: Unit) -> bool: return absf((u.goal - row[0].goal).dot(nose)) < 5.0) and v.forms[2] == Formation.Type.COLUMN and v.forms[1] == Formation.Type.LINE and v.forms[0] == Formation.Type.WEDGE)
+	await tap(mid(v.hud.squads[0]))
+	print("Aufträge")
+	var crew := v.selected().duplicate()
+	var near_cell := sim.neighbours(sim.home[0])[0]
+	var hub := sim.center_of(near_cell)
+	v.zoom = 0.4
+	v.cam_pos = home.lerp(hub, 0.55)
+	await wait(0.2)
+	ok("Mit einer Auswahl stehen die Aufträge rechts", v.hud.missions.all(func(b: UiButton) -> bool: return b.is_visible_in_tree()))
+	await tap(mid(v.hud.missions[0]))
+	ok("Blockade wartet auf den Ort", v.aiming == BattleView.AIM_MISSION and v.selected().size() == crew.size())
+	await tap(screen(v, home.lerp(hub, 0.55) + Vector2(80, 90)))
+	var job: Mission = crew[0].mission
+	ok("Blockade rastet auf der Route ein", v.aiming == -1 and job != null and job.kind == Mission.Kind.BLOCK and job.lane == Vector2i(mini(sim.home[0], near_cell), maxi(sim.home[0], near_cell)) and crew.all(func(u: Unit) -> bool: return u.mission == job))
+	var flat := 0.0
+	for u in crew:
+		flat = maxf(flat, absf((u.goal - job.spot).dot(Vector2.from_angle(job.rot))))
+	ok("Alle in einer Reihe quer zur Route (%d)" % flat, flat < 5.0 and absf((hub - home).normalized().dot(Vector2.from_angle(job.rot))) > 0.99)
+	for u in crew:
+		sim._place(u, u.goal, u.goal_rot)
+	await wait(0.6)
+	ok("Sperre steht, der Gegner kommt hier nicht durch", job.firm and not sim.lane_open(1, sim.home[0], near_cell) and sim.lane_open(0, sim.home[0], near_cell) and v.squads.infos[0].job == Mission.Kind.BLOCK)
+	v.cam_pos = hub
+	await wait(0.2)
+	await swipe(mid(v.hud.missions[1]), screen(v, hub) + Vector2(0, v.input.lift))
+	ok("Sperrkreis auf den Planeten gezogen", crew[0].mission != job and crew[0].mission.kind == Mission.Kind.RING and crew[0].mission.cell == near_cell and crew.all(func(u: Unit) -> bool: return absf(u.goal.distance_to(hub) - sim.cells[near_cell].ring * 0.84) < 230.0))
+	await wait(0.5)
+	ok("Die Blockade ist damit aufgelöst", sim.missions.size() == 1 and sim.closed.is_empty())
+	await tap(mid(v.hud.squads[1]))
+	var guards := v.selected().duplicate()
+	v.zoom = 0.6
+	v.cam_pos = crew[0].pos
+	await wait(0.2)
+	await tap(mid(v.hud.missions[2]))
+	await tap(screen(v, v.cam_pos + Vector2(0, 380)))
+	ok("Begleiten braucht ein eigenes Schiff", v.aiming == BattleView.AIM_MISSION + 2 and guards[0].mission == null and v.hud.msg.contains("eigenes Schiff"))
+	await tap(screen(v, crew[0].pos))
+	job = guards[0].mission
+	ok("Begleitschutz für Verband 1", job != null and job.kind == Mission.Kind.GUARD and job.ward.size() == crew.size() and v.aiming == -1)
+	var was: Vector2 = guards[0].goal
+	sim.order_move(crew, crew[0].pos + Vector2(900, 0), 0, false)
+	await wait(1.5)
+	ok("Die Begleiter fliegen mit", guards[0].goal.distance_to(was) > 40.0)
+	await tap(mid(v.hud.missions[3]))
+	v.cam_pos = guards[0].pos + Vector2(500, 0)
+	await wait(0.1)
+	await tap(screen(v, guards[0].pos + Vector2(1050, 120)))
+	ok("Patrouille", guards[0].mission != null and guards[0].mission.kind == Mission.Kind.PATROL and guards[0].order == Unit.Order.MOVE and sim.missions.size() <= 2)
+	await tap(mid(v.hud.cmd[1]))
+	await wait(0.5)
+	ok("Halten beendet den Auftrag", guards.all(func(u: Unit) -> bool: return u.mission == null) and sim.missions.is_empty())
+	for u in sim.warships(0):   # zurück, damit der Rest des Tests alle beieinander findet
+		sim._place(u, home + Vector2(800, 0) + (u.pos - home).limit_length(420.0), 0.0)
 	print("Ziehen")
 	sim.order_hold(sim.warships(0))
 	v.zoom = 0.5
@@ -410,7 +465,7 @@ func _run() -> void:
 	await wait(0.1)
 	touch(mid(v.hud.squads[1]), true, 0)
 	for k in 6:
-		drag(mid(v.hud.squads[1]), mid(v.hud.squads[1]) - Vector2(90, 0) * (k + 1), 0)
+		drag(mid(v.hud.squads[1]), mid(v.hud.squads[1]) + Vector2(70, 50) * (k + 1), 0)
 		await wait(0.02)
 	cam0 = v.cam_pos
 	touch(Vector2(500, 450), true, 1)
@@ -423,7 +478,7 @@ func _run() -> void:
 	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	await wait(0.1)
 	ok("Zurück-Geste bricht nur das Zielen ab", not v.input.aiming() and v.running)
-	touch(mid(v.hud.squads[1]) - Vector2(540, 0), false, 0)
+	touch(mid(v.hud.squads[1]) + Vector2(420, 300), false, 0)
 	await wait(0.1)
 	ok("Danach kein Befehl", gang.all(func(u: Unit) -> bool: return u.order == Unit.Order.HOLD))
 	print("Kamera und Auswahl")

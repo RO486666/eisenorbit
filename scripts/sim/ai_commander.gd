@@ -5,9 +5,8 @@ extends RefCounted
 ## Schleife pro Denkschritt:
 ##   1. Lage: eigene Stärke, gesichtete Feinde, Bedrohung eigener Anlagen
 ##   2. Wirtschaft: Ausbau, Schiffe oder Türme, je nach Sparziel
-##   3. Stoßtrupps: kleine Schiffe nehmen Planeten und jagen Drohnen
+##   3. Stoßtrupps: kleine Schiffe nehmen Planeten, sperren Routen und jagen Drohnen
 ##   4. Hauptflotte: Sammeln an der Front -> Angriff -> Rückzug, dazwischen Verteidigung
-##   5. Fähigkeiten, wenn sie sich lohnen
 
 enum State { GATHER, ATTACK, DEFEND, RETREAT }
 
@@ -29,12 +28,12 @@ static func profiles() -> Array[Profile]:
 		Profile.new("Belagerer", 0.4, 0.7, [0.8, 1.0, 1.2, 2.0, 0.9, 1.0, 1.3, 1.0, 1.3, 1.5]),
 	]
 
-## Schwierigkeit: Einkommen, Denkpause, darf Fähigkeiten nutzen.
+## Schwierigkeit: Einkommen, Denkpause, Lust auf Blockaden, Schonfrist.
 const LEVELS := [
-	{"title": "Leicht", "income": 0.65, "think": 2.6, "skills": false, "start": 60.0},
-	{"title": "Normal", "income": 0.95, "think": 1.4, "skills": true, "start": 20.0},
-	{"title": "Schwer", "income": 1.25, "think": 0.8, "skills": true, "start": 0.0},
-	{"title": "Extrem", "income": 1.55, "think": 0.5, "skills": true, "start": 0.0},
+	{"title": "Leicht", "income": 0.65, "think": 2.6, "net": 0.0, "start": 60.0},
+	{"title": "Normal", "income": 0.95, "think": 1.4, "net": 0.35, "start": 20.0},
+	{"title": "Schwer", "income": 1.25, "think": 0.8, "net": 0.6, "start": 0.0},
+	{"title": "Extrem", "income": 1.55, "think": 0.5, "net": 0.8, "start": 0.0},
 ]
 
 const FOE := -2   ## für _borders(): irgendein Gegner
@@ -59,6 +58,7 @@ var foe_mix := PackedFloat32Array([1, 1, 1])
 var order_t := 0.0
 var raid_t := PackedFloat32Array([0, 0, 0, 0])
 var raid_cell := PackedInt32Array([-1, -1, -1, -1])
+var net_t := 200.0            ## frühestens dann wieder eine Blockade
 var state_t := 0.0
 var first_power := 0.0         ## Stärke der Startflotte
 var hold_t := 0.0             ## so lange wartet Verstärkung schon im Hyperraum
@@ -90,6 +90,7 @@ func step(dt: float) -> void:
 	think = gap * rng.randf_range(0.8, 1.2)
 	state_t += gap
 	order_t -= gap
+	net_t -= gap
 	for i in 4:
 		raid_t[i] -= gap
 	if not sim.teams[team].alive:
@@ -101,8 +102,6 @@ func step(dt: float) -> void:
 	_raid()
 	_command()
 	_deploy()
-	if LEVELS[level].skills:
-		_skills()
 
 
 func _main() -> Array[Unit]:
@@ -363,9 +362,16 @@ func _squad(g: int, all: Array[Unit]) -> void:
 		c += u.pos
 	c /= raid.size()
 	if _power(_foes_near(c, 750.0)) > _power(raid) * 0.9:
-		sim.order_move(raid, _front(), Formation.Type.LINE, false)
+		sim.order_move(raid, _front(), Formation.Type.RANKS, false)
 		raid_cell[g] = -1
 		raid_t[g] = 9.0
+		return
+	var m := raid[0].mission
+	if m != null and m.age < 100.0:   # sperrt gerade eine Route
+		return
+	if net_t <= 0.0 and rng.randf() < LEVELS[level].net * 0.3 and _blockade(raid, c):
+		net_t = rng.randf_range(90.0, 180.0)
+		raid_cell[g] = -1
 		return
 	var best: ControlPoint = null
 	var bs := INF
@@ -394,7 +400,52 @@ func _squad(g: int, all: Array[Unit]) -> void:
 	if best.cell == raid_cell[g] and c.distance_to(best.pos) < best.ring:
 		return   # nimmt gerade ein
 	raid_cell[g] = best.cell
-	sim.order_move(raid, best.pos, Formation.Type.LINE)
+	sim.order_move(raid, best.pos, Formation.Type.RANKS)
+
+
+## Sperrt die Route, die dem Gegner am meisten Planeten abschneidet.
+func _blockade(raid: Array[Unit], from: Vector2) -> bool:
+	if Mission.strength(raid) < Mission.CREW:
+		return false
+	var best := Vector2.INF
+	var bs := 0.0
+	for a in sim.cells.size():
+		if sim.cell_owner(a) != prey:
+			continue
+		for b in sim.neighbours(a):
+			if b < a or sim.cell_owner(b) != prey or not sim.lane_open(prey, a, b):
+				continue
+			var mid := (sim.center_of(a) + sim.center_of(b)) * 0.5
+			var s := _behind(a, b) * 1500.0 - mid.distance_to(from) * 0.3
+			if s > bs and _power(_foes_near(mid, 1000.0)) < _power(raid) * 0.6:
+				bs = s
+				best = mid
+	return best != Vector2.INF and sim.order_mission(Mission.Kind.BLOCK, Mission.plan(sim, Mission.Kind.BLOCK, raid, best)) != null
+
+
+## Wie viele Planeten dem Gegner ohne die Route zwischen a und b fehlen würden.
+func _behind(a: int, b: int) -> int:
+	var done := {sim.home[prey]: true}
+	var open := PackedInt32Array([sim.home[prey]])
+	while not open.is_empty():
+		var c := open[-1]
+		open.remove_at(open.size() - 1)
+		for n in sim.neighbours(c):
+			if not done.has(n) and sim.cell_owner(n) == prey and BattleSim.lane_key(c, n) != BattleSim.lane_key(a, b):
+				done[n] = true
+				open.append(n)
+	return sim.teams[prey].sectors - done.size()
+
+
+## Feindliche Sperre, die eigene Planeten abschneidet, sonst Vector2.INF.
+func _snare() -> Vector2:
+	for m in sim.missions:
+		if not m.firm or m.side == side:
+			continue
+		for cp in sim.points:
+			if cp.owner == team and not cp.linked and (m.cell == cp.cell or m.lane.x == cp.cell or m.lane.y == cp.cell):
+				return m.spot
+	return Vector2.INF
 
 
 # ---------------------------------------------------------------- 4. Hauptflotte
@@ -428,6 +479,9 @@ func _command() -> void:
 				if _power(near) > tp:
 					tp = _power(near)
 					threat = cp.pos
+		if tp < 80.0 and _snare() != Vector2.INF:   # erst die Blockade sprengen
+			threat = _snare()
+			tp = maxf(100.0, _power(_foes_near(threat, 900.0)))
 	if tp > 80.0 and (state != State.ATTACK or (not at_home.is_empty() and tp > 900.0)):
 		if own > tp * 0.55 or not at_home.is_empty():
 			if state != State.DEFEND or order_t <= 0.0:
@@ -460,7 +514,7 @@ func _command() -> void:
 				fp += 900.0 * (st.hull / st.hull_max)
 			if fp > own * (1.25 + p.aggression * 0.5):
 				_enter(State.RETREAT)
-				sim.order_retreat(main, Formation.Type.LINE)
+				sim.order_retreat(main, Formation.Type.RANKS)
 				return
 			if order_t <= 0.0:
 				_pick_objective(c)
@@ -526,7 +580,7 @@ func _enter(s: State) -> void:
 
 
 func _go(list: Array[Unit], at: Vector2, wait: float) -> void:
-	sim.order_move(list, at, Formation.Type.LINE if p.aggression < 0.8 else Formation.Type.WEDGE)
+	sim.order_move(list, at, Formation.Type.RANKS if p.aggression < 0.8 else Formation.Type.WEDGE)
 	order_t = wait
 
 
@@ -565,36 +619,3 @@ func _pick_objective(c: Vector2) -> void:
 			if s < bs:
 				bs = s
 				objective = cp.pos
-
-
-# ---------------------------------------------------------------- 5. Fähigkeiten
-
-func _skills() -> void:
-	var fighting := 0
-	var worn := 0.0
-	var n := 0
-	for u in sim.warships(team):
-		if u.target != null:
-			fighting += 1
-		if u.shield_max > 0.0:
-			worn += 1.0 - u.shield / u.shield_max
-			n += 1
-	if fighting >= 5 and sim.can_ability(team, Catalog.Ab.VOLLEY):
-		sim.ability(team, Catalog.Ab.VOLLEY)
-	if fighting >= 4 and n > 0 and worn / n > 0.6 and sim.can_ability(team, Catalog.Ab.SURGE):
-		sim.ability(team, Catalog.Ab.SURGE)
-	if sim.can_ability(team, Catalog.Ab.STRIKE):
-		var best: Unit = null
-		var bv := 1100.0
-		for u: Unit in sim.against(team):
-			if not u.seen_by(side) or u.def.role == ShipDef.Role.DRONE:
-				continue
-			var v := 0.0
-			for o: Unit in sim.against(team):
-				if o.seen_by(side) and o.pos.distance_squared_to(u.pos) < 200.0 * 200.0:
-					v += minf(o.def.cost / float(o.def.count), 900.0)
-			if v > bv:
-				bv = v
-				best = u
-		if best != null:
-			sim.ability(team, Catalog.Ab.STRIKE, best.pos + best.vel * 1.2)

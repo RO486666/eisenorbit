@@ -39,7 +39,8 @@ const BOW := 0.88
 ## Schaden im Verhältnis zur eigenen Stärke, ab dem ein Schiff einen Stern bekommt.
 const STARS: Array[float] = [1.3, 3.2, 6.5]
 
-enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT }
+enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
+	NET, WARD_LOST }
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -86,6 +87,8 @@ var shot_by: Array[Unit] = []
 var strikes: Array = []   ## [Zeit, Position, Team]
 var fields: Array[MineField] = []
 var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
+var missions: Array[Mission] = []
+var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die nicht durchkommen, als Bits
 
 var _grid := {}
 
@@ -164,7 +167,7 @@ func setup(cfg: Dictionary) -> void:
 					list.append_array(_spawn_ship(i, t, teams[t].station.pos))
 				else:
 					teams[t].pool[i] += 1
-		Formation.assign(list, teams[t].rally, _forward(t), Formation.Type.LINE, bounds)
+		Formation.assign(list, teams[t].rally, _forward(t), Formation.Type.RANKS, bounds)
 		# Die Flotte springt nacheinander ein, die größten Schiffe zuletzt.
 		list.sort_custom(func(a: Unit, b: Unit) -> bool: return a.def.length < b.def.length)
 		for i in list.size():
@@ -361,8 +364,58 @@ func neighbours(c: int) -> PackedInt32Array:
 	return system.lanes[c]
 
 
+static func lane_key(a: int, b: int) -> int:
+	return mini(a, b) * 256 + maxi(a, b)
+
+
+## Kommt der Nachschub dieser Mannschaft hier durch? Blockaden des Gegners schneiden Routen ab.
+func lane_open(t: int, a: int, b: int) -> bool:
+	return closed.get(lane_key(a, b), 0) >> teams[t].side & 1 == 0
+
+
+func _close_lanes() -> void:
+	closed.clear()
+	for m in missions:
+		if not m.firm:
+			continue
+		var others := ((1 << sides) - 1) & ~(1 << m.side)
+		if m.lane.x >= 0:
+			var k := lane_key(m.lane.x, m.lane.y)
+			closed[k] = closed.get(k, 0) | others
+		elif m.cell >= 0:
+			for n in neighbours(m.cell):
+				var k := lane_key(m.cell, n)
+				closed[k] = closed.get(k, 0) | others
+
+
+## Eine Sperre steht jetzt oder ist gefallen.
+func net_changed(m: Mission) -> void:
+	var before := _cut_off(m.side)
+	_link()
+	ev(Ev.NET, m.spot, m.team, m.kind, _cut_off(m.side) - before if m.firm else -1)
+
+
+## Wie viele Planeten der Gegner dieser Seite keine Verbindung haben.
+func _cut_off(side: int) -> int:
+	var n := 0
+	for cp in points:
+		if cp.owner >= 0 and teams[cp.owner].side != side and not cp.linked:
+			n += 1
+	return n
+
+
+## Hält eine feindliche Sperre hier den Reiseantrieb auf?
+func _netted(u: Unit) -> bool:
+	for m in missions:
+		if m.firm and m.side != u.side:
+			if Geometry2D.get_closest_point_to_segment(u.pos, m.a, m.b).distance_squared_to(u.pos) < Mission.NET * Mission.NET:
+				return true
+	return false
+
+
 ## Nur Planeten mit Verbindung zur eigenen Werft bringen etwas ein.
 func _link() -> void:
+	_close_lanes()
 	for t in teams.size():
 		var open := PackedInt32Array([home[t]])
 		var done := {home[t]: true}
@@ -374,7 +427,7 @@ func _link() -> void:
 			var c := open[-1]
 			open.remove_at(open.size() - 1)
 			for n in neighbours(c):
-				if not done.has(n) and cell_owner(n) == t:
+				if not done.has(n) and cell_owner(n) == t and lane_open(t, c, n):
 					done[n] = true
 					open.append(n)
 		for cp in points:
@@ -426,6 +479,11 @@ func dispose() -> void:
 		u.home = null
 		u.seers.clear()
 		u.rock = null
+		u.mission = null
+	for m in missions:
+		m.crew.clear()
+		m.ward.clear()
+	missions.clear()
 	fallen.clear()
 	units.clear()
 	team_units.clear()
@@ -726,6 +784,7 @@ func upgrade(t: int, i: int) -> bool:
 func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := true, face := NAN) -> void:
 	if list.is_empty():
 		return
+	_quit(list)
 	var slow := INF
 	for u in list:
 		slow = minf(slow, u.def.speed)
@@ -752,7 +811,42 @@ func move_facing(list: Array[Unit], p: Vector2) -> float:
 	return dir.angle() if dir.length() >= 260.0 else _forward(list[0].team).angle()
 
 
+## Dauerauftrag an diesem Ort. Der Plan kommt von Mission.plan().
+func order_mission(kind: Mission.Kind, plan: Dictionary, ward: Array[Unit] = []) -> Mission:
+	if plan.why != "" or winner >= 0:
+		return null
+	var list: Array[Unit] = []
+	for g: Array in plan.spots:
+		list.append(g[0])
+	_quit(list)
+	# Wer selbst begleitet wird, schickt seine Begleiter nicht im Kreis.
+	for u in ward:
+		if u.mission != null and u.mission.kind == Mission.Kind.GUARD and u.mission.ward.any(func(o: Unit) -> bool: return list.has(o)):
+			_quit([u] as Array[Unit])
+	var m := Mission.new()
+	m.start(self, kind, plan, ward)
+	missions.append(m)
+	return m
+
+
+## Ein neuer Befehl beendet den Dauerauftrag dieser Schiffe.
+func _quit(list: Array[Unit]) -> void:
+	for u in list:
+		if u.mission != null:
+			u.mission.crew.erase(u)
+			u.mission = null
+
+
+func _step_missions() -> void:
+	for i in range(missions.size() - 1, -1, -1):
+		var m := missions[i]
+		if not m.step(self):
+			missions.remove_at(i)
+			m.finish(self)
+
+
 func order_attack(list: Array[Unit], target: Unit) -> void:
+	_quit(list)
 	for u in list:
 		u.order = Unit.Order.ATTACK
 		u.forced = target
@@ -762,6 +856,7 @@ func order_attack(list: Array[Unit], target: Unit) -> void:
 
 
 func order_hold(list: Array[Unit]) -> void:
+	_quit(list)
 	for u in list:
 		u.order = Unit.Order.HOLD
 		u.goal = u.pos + u.vel * 0.4
@@ -773,6 +868,7 @@ func order_hold(list: Array[Unit]) -> void:
 func order_retreat(list: Array[Unit], type: Formation.Type) -> void:
 	if list.is_empty():
 		return
+	_quit(list)
 	var t := list[0].team
 	Formation.assign(list, teams[t].station.pos + _forward(t) * 420.0, _forward(t), type, bounds)
 	for u in list:
@@ -780,44 +876,6 @@ func order_retreat(list: Array[Unit], type: Formation.Type) -> void:
 		u.forced = null
 		u.target = null
 		u.pace = INF
-
-
-func can_ability(t: int, i: int) -> bool:
-	var ts := teams[t]
-	var a := Catalog.ABILITIES[i]
-	return winner < 0 and ts.levels[Catalog.Up.REACTOR] >= a.reactor_level and ts.ability_cd[i] <= 0.0 and ts.energy >= a.energy
-
-
-func ability(t: int, i: int, p := Vector2.ZERO, list: Array[Unit] = []) -> bool:
-	if not can_ability(t, i):
-		return false
-	var ts := teams[t]
-	match i:
-		Catalog.Ab.VOLLEY:
-			ts.volley_t = 8.0
-		Catalog.Ab.SURGE:
-			for u: Unit in team_units[t]:
-				if u.shield_max > 0.0:
-					u.shield = minf(u.shield_max, u.shield + u.shield_max * 0.45)
-					ev(Ev.SHIELD_HIT, u.pos, u.def.radius * 1.5, -1.0, t)
-		Catalog.Ab.STRIKE:
-			strikes.append([1.6, p, t])
-			ev(Ev.STRIKE_WARN, p, t)
-		Catalog.Ab.JUMP:
-			if list.is_empty():
-				return false
-			var dir := (p - list[0].pos).normalized()
-			Formation.assign(list, p.clamp(bounds.position, bounds.end), dir, Formation.Type.LINE, bounds)
-			for i2 in list.size():
-				var u := list[i2]
-				ev(Ev.LEAVE, u.pos, u.def.length, t, (u.goal - u.pos).angle() if u.shown() else 99.0)
-				u.goal = system.off_sun(u.goal)
-				_warp_to(u, u.goal, u.goal_rot, 0.35 + 0.5 * i2 / list.size())
-				u.order = Unit.Order.IDLE
-	ts.energy -= Catalog.ABILITIES[i].energy
-	ts.ability_cd[i] = Catalog.ABILITIES[i].cooldown
-	ev(Ev.ABILITY, p, i, t)
-	return true
 
 
 ## Alle kämpfenden Schiffe einer Seite (ohne Drohnen, Station, Trägerjäger).
@@ -846,6 +904,7 @@ func step() -> void:
 			r.ore = minf(r.ore_max, r.ore + r.ore_max * 0.0035)
 	_update_sight(tick % 7)
 	_separate()
+	_step_missions()
 	for u in units:
 		if u.alive:
 			_step_unit(u)
@@ -865,24 +924,27 @@ func _economy(t: int) -> void:
 		if o.side != ts.side:
 			ahead = maxi(ahead, o.sectors)
 	var behind := clampf((ahead - ts.sectors) / (0.6 * points.size()), 0.0, 1.0)
-	ts.ore += BASE_INCOME * (1.0 + behind) * f * STEP
+	var gain := BASE_INCOME * (1.0 + behind) * f * STEP
 	if ts.cheats.has("erz"):
 		ts.ore = maxf(ts.ore, 99999.0)
-	ts.energy = minf(ts.energy_max(), ts.energy + (0.9 + 0.45 * ts.levels[Catalog.Up.REACTOR]) * STEP)
-	ts.volley_t = maxf(0.0, ts.volley_t - STEP)
 	ts.alarm_t = maxf(0.0, ts.alarm_t - STEP)
-	for i in 4:
-		ts.ability_cd[i] = maxf(0.0, ts.ability_cd[i] - STEP)
+	var cells_on := 0            # verbundene Energiewelten
 	for cp in points:
 		if cp.owner == t and cp.linked:
 			var got := (ControlPoint.ORE_REFINERY if cp.kind == ControlPoint.Kind.REFINERY else ControlPoint.ORE) * f * STEP
-			ts.ore += got
+			gain += got
 			ts.mined += got
 			if cp.kind == ControlPoint.Kind.REACTOR:
-				ts.energy = minf(ts.energy_max(), ts.energy + 0.8 * STEP)
+				cells_on += 1
 	var dug := ts.digs * ControlPoint.ORE_DIG * f * STEP
-	ts.ore += dug
 	ts.mined += dug
+	gain += dug
+	ts.ore += gain
+	ts.earned += gain
+	ts.charge = 1.0 + 0.25 * (ts.levels[Catalog.Up.REACTOR] - 1) + 0.15 * cells_on
+	if tick % 30 == 0:   # geglättet, weil die Drohnen in Schüben liefern
+		ts.income = lerpf(ts.income, ts.earned, 0.08) if tick > 30 else ts.earned
+		ts.earned = 0.0
 	for i in 6:
 		if ts.up_left[i] > 0.0:
 			ts.up_left[i] -= STEP if not ts.cheats.has("bau") else 999.0
@@ -1009,7 +1071,7 @@ func lit(t: int, p: Vector2) -> bool:
 
 
 ## Aufstellung wartender Schiffe um einen Ort: je Schiff [Bauplan, Ort].
-func warp_plan(t: int, list: PackedInt32Array, p: Vector2, rot: float, type := Formation.Type.LINE) -> Array:
+func warp_plan(t: int, list: PackedInt32Array, p: Vector2, rot: float, type := Formation.Type.RANKS) -> Array:
 	var defs: Array[ShipDef] = []
 	var kinds := PackedInt32Array()
 	for i in list:
@@ -1056,7 +1118,7 @@ func warp_facing(t: int, p: Vector2) -> float:
 
 
 ## Holt wartende Schiffe genau hier aus dem Hyperraum.
-func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.LINE, face := NAN) -> bool:
+func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.RANKS, face := NAN) -> bool:
 	var ts := teams[t]
 	var big := 0.0
 	for i in list:
@@ -1491,7 +1553,7 @@ func _step_unit(u: Unit) -> void:
 		if u.shield_wait > 0.0:
 			u.shield_wait -= STEP
 		elif u.shield < u.shield_max and u.broke != Unit.Broke.SHIELD:
-			u.shield = minf(u.shield_max, u.shield + u.shield_max * 0.05 * STEP)
+			u.shield = minf(u.shield_max, u.shield + u.shield_max * 0.05 * teams[u.team].charge * STEP)
 	if u.broke != Unit.Broke.NONE:
 		u.broke_t -= STEP
 		if u.broke_t <= 0.0:
@@ -1566,11 +1628,15 @@ func _step_ship(u: Unit) -> void:
 		dest = u.home.pos + Vector2.from_angle(u.id * 1.7 + time * 0.5) * (u.home.def.radius + 60.0)
 		face = u.home.rot
 	elif u.target != null and u.order != Unit.Order.RETREAT and u.order != Unit.Order.HOLD and u.engage \
-			and (u.order != Unit.Order.IDLE or u.home != null or u.target == u.forced or _near_post(u)):
+			and (u.order != Unit.Order.IDLE or u.home != null or u.target == u.forced or _near_post(u)) \
+			and (u.mission == null or not u.mission.stands(u)):
 		fighting = true
 	elif u.order == Unit.Order.MOVE and not u.escaping():
 		cap = minf(cap, u.pace)
 	elif u.order == Unit.Order.HOLD and u.target != null:
+		face = (u.target.pos - u.pos).angle()
+	if u.mission != null and not fighting and u.target != null and u.mission.kind <= Mission.Kind.RING and u.pos.distance_squared_to(u.goal) < Mission.POST * Mission.POST:
+		dest = u.pos   # steht in der Sperre: Bug zum Gegner, erst danach zurück auf den Platz
 		face = (u.target.pos - u.pos).angle()
 
 	if fighting:
@@ -1608,8 +1674,8 @@ func _step_ship(u: Unit) -> void:
 				u.pace = INF
 		else:
 			# Freie Strecke: Reiseantrieb, bis Gegner oder Ziel nahe sind.
-			var calm := dist > 420.0 and u.target == null and u.shield_wait <= 0.0 and u.home == null \
-				and not (u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL)
+			var calm := (dist > 420.0 or (u.mission != null and u.mission.hurry)) and u.target == null and u.shield_wait <= 0.0 and u.home == null \
+				and not (u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL) and not _netted(u)
 			u.cruise = move_toward(u.cruise, 1.0 if calm else 0.0, STEP * (0.6 if calm else 2.0))
 			_fly(u, dest, cap * (1.0 + CRUISE * u.cruise), dist, true)
 	if fighting:
@@ -1707,6 +1773,7 @@ func _step_drone(u: Unit) -> void:
 				var got := u.cargo * ts.income_factor * ts.mod_income
 				ts.ore += got
 				ts.mined += got
+				ts.earned += got
 				u.cargo = 0.0
 				u.drone_state = Unit.DroneState.TO_ROCK
 				_leave_rock(u)
@@ -1837,7 +1904,7 @@ func _find(u: Unit, look: float) -> void:
 func _weapons(u: Unit) -> void:
 	var ws := u.def.weapons
 	var ts := teams[u.team]
-	var rate := STEP * (1.6 if ts.volley_t > 0.0 else 1.0) * (0.55 if u.broke == Unit.Broke.WEAPONS else 1.0)
+	var rate := STEP * (0.55 if u.broke == Unit.Broke.WEAPONS else 1.0)
 	for i in ws.size():
 		if u.cds[i] > 0.0:
 			u.cds[i] -= rate
@@ -2077,6 +2144,7 @@ func _sweep() -> void:
 				u.target = null
 				u.target2 = null
 				u.forced = null
+				u.mission = null
 				u.seers.fill(null)
 		team_units[t] = team_units[t].filter(func(u: Unit) -> bool: return u.alive)
 	for s in sides:
@@ -2096,7 +2164,7 @@ func conjure(t: int, p: Vector2, list: PackedInt32Array, face: float) -> void:
 	for i in list.size():
 		for k in list[i]:
 			defs.append(i)
-	for g: Array in warp_plan(t, defs, p, face, Formation.Type.LINE):
+	for g: Array in warp_plan(t, defs, p, face, Formation.Type.RANKS):
 		var u := _add(teams[t].ships[g[0]], t, g[1], face)
 		_warp_to(u, g[1], face, rng.randf() * 1.2)
 		u.warp_seen = true

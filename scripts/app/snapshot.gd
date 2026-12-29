@@ -4,14 +4,14 @@ class_name Snapshot
 ## erhalten. Neue Variablen sind damit von selbst dabei, fehlende behalten ihren Startwert.
 
 ## Erhöhen, wenn alte Stände nicht mehr passen, etwa nach Umbauten an Karten oder Regeln.
-const FORMAT := 3
+const FORMAT := 4
 const FILE := "user://eingefroren.bin"
 const MARK := 0x4f424945
 
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}

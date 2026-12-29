@@ -19,8 +19,8 @@ func _ready() -> void:
 		var ws := s.warships(t)
 		for i in ws.size():
 			ws[i].pos = c + Vector2((900.0 + 130.0 * (i / 9)) * (2 * t - 1), (i % 9 - 4) * 170.0)
-	s.order_move(s.warships(0), c + Vector2(200, 0), Formation.Type.LINE)
-	s.order_move(s.warships(1), c - Vector2(200, 0), Formation.Type.LINE)
+	s.order_move(s.warships(0), c + Vector2(200, 0), Formation.Type.RANKS)
+	s.order_move(s.warships(1), c - Vector2(200, 0), Formation.Type.RANKS)
 	v.zoom = 0.4
 	v.cam_pos = c
 	var a := []

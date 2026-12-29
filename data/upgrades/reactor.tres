@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "reactor"
 title = "Reaktor"
-effect = "Mehr Energie und Fähigkeiten"
+effect = "Schilde laden 25 % schneller"
 icon = "ic_reactor"
 costs = PackedInt32Array(250, 600, 1100, 1800)
 times = PackedFloat32Array(12, 18, 24, 30)

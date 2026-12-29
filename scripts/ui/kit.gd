@@ -80,6 +80,55 @@ static func icon(ci: CanvasItem, idx: int, c: Vector2, size: float, col := Color
 	if rot != 0.0:
 		ci.draw_set_transform(Vector2.ZERO)
 
+## Zeichen der Daueraufträge, siehe Mission.Kind. s ist die Kantenlänge.
+static func mission(ci: CanvasItem, kind: int, c: Vector2, s: float, col: Color) -> void:
+	var u := s / 40.0
+	var w := maxf(1.4, 3.2 * u)
+	match kind:
+		Mission.Kind.BLOCK:   # drei Schiffe nebeneinander hinter einer Linie, quer zur Route
+			ci.draw_line(c + Vector2(-19, -9) * u, c + Vector2(19, -9) * u, col, w * 1.25, true)
+			for x: float in [-13.0, 0.0, 13.0]:
+				_ship(ci, c + Vector2(x, 7) * u, -PI / 2, 8.5 * u, col)
+			ci.draw_line(c + Vector2(0, -19) * u, c + Vector2(0, -14) * u, Color(col, col.a * 0.6), w * 0.8)
+		Mission.Kind.RING:
+			ci.draw_circle(c, 6.5 * u, Color(col, col.a * 0.45))
+			ci.draw_arc(c, 6.5 * u, 0, TAU, 20, col, w * 0.7, true)
+			for i in 6:
+				var a := i * TAU / 6.0 + 0.52
+				_ship(ci, c + Vector2.from_angle(a) * 15.0 * u, a, 6.5 * u, col)
+		Mission.Kind.GUARD:
+			_ship(ci, c + Vector2(0, 8) * u, -PI / 2, 11.0 * u, col)
+			ci.draw_arc(c + Vector2(0, 8) * u, 24.0 * u, -PI * 0.86, -PI * 0.14, 24, col, w, true)
+			for x: float in [-15.0, 15.0]:
+				_ship(ci, c + Vector2(x, 5) * u, -PI / 2, 6.0 * u, Color(col, col.a * 0.8))
+		Mission.Kind.PATROL:
+			for k: float in [1.0, -1.0]:
+				var y := -7.0 * k
+				ci.draw_line(c + Vector2(-13 * k, y) * u, c + Vector2(9 * k, y) * u, col, w, true)
+				_ship(ci, c + Vector2(13 * k, y) * u, 0.0 if k > 0 else PI, 7.5 * u, col)
+				ci.draw_circle(c + Vector2(-18 * k, y) * u, 2.6 * u, col)
+
+
+## Zeichen der Formationen, vorn ist oben.
+static func formation(ci: CanvasItem, type: int, c: Vector2, s: float, col: Color) -> void:
+	var u := s / 40.0
+	var spots: Array = [
+		[[-16, 0, 6], [-8, 0, 6], [0, 0, 6], [8, 0, 6], [16, 0, 6]],
+		[[0, -16, 6], [0, -5.5, 6], [0, 5, 6], [0, 15.5, 6]],
+		[[0, -13, 6.5], [-8, -3, 6], [8, -3, 6], [-16, 7, 6], [16, 7, 6]],
+		[[-10, -13, 5], [0, -13, 5], [10, -13, 5], [-7, 0, 6.5], [7, 0, 6.5], [0, 14, 8]],
+		[[-6, -11, 6], [6, -11, 6], [-6, 0.5, 6], [6, 0.5, 6], [-6, 12, 6], [6, 12, 6]],
+	][type]
+	for p: Array in spots:
+		_ship(ci, c + Vector2(p[0], p[1]) * u, -PI / 2, p[2] * u, col)
+
+
+static func _ship(ci: CanvasItem, c: Vector2, rot: float, r: float, col: Color) -> void:
+	var f := Vector2.from_angle(rot) * r
+	var q := f.orthogonal() * 0.72
+	ci.draw_colored_polygon(PackedVector2Array([c + f, c - f * 0.7 + q, c - f * 0.35, c - f * 0.7 - q]), col)
+
+
 static func text(ci: CanvasItem, s: String, p: Vector2, size := 16, col := TEXT, align := 0, font := FONT, width := -1.0) -> void:
 	# align: 0 links, 1 Mitte, 2 rechts; p.y ist die Grundlinie.
 	if align != 0:
