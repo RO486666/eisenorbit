@@ -11,8 +11,8 @@ func ok(what: String, yes: bool) -> void:
 
 
 func _ready() -> void:
-	for m in [0, 3, 7]:
-		var cfg := {"map": Catalog.MAPS[m], "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
+	for m in [0, 3, 7, 8]:
+		var cfg := {"map": Catalog.MAPS[m], "layout": 77 + m, "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
 			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
 		var sim := BattleSim.new()
 		sim.setup(cfg)

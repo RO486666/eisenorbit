@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tower_shield"
+title = "Schildgenerator"
+hint = "Legt einen Schild um den Planeten. Solange er hält, kann ihn niemand erobern."
+sprite = "tw_shield"
+duty = 1
+cost = 640
+build_time = 16.0
+hull = 1100.0
+shield = 3800.0
+turn = 1.0
+length = 84.0
+radius = 42.0
+sight = 740.0
+role = 3
+tier = 1
+speed = 0.0
+row = 4
+supply = 0

@@ -28,9 +28,9 @@ func show_menu() -> void:
 	_clear()
 	battle = BattleView.new()
 	battle.demo = true
-	battle.cfg = {"map": Catalog.map(["glut", "route", "krone"].pick_random()), "seed": randi() % 999, "level": 1, "profile": randi() % 3,
-		"factions": [randi() % 3, randi() % 3], "first_wave": 90,
-		"fleets": [PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0]), PackedInt32Array([3, 3, 5, 2, 3, 2, 1, 0, 1, 0])],
+	battle.cfg = {"map": Catalog.map(["glut", "route", "krone", "zufall"].pick_random()), "layout": randi() % 1000000, "seed": randi() % 999, "level": 1, "profile": randi() % 3,
+		"factions": [randi() % 3, randi() % 3], "first_wave": 1.0,
+		"fleets": [PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1]), PackedInt32Array([4, 4, 7, 3, 4, 4, 2, 1, 2, 1])],
 		"mods": [{"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}, {"ore": 4000.0, "levels": PackedInt32Array([4, 2, 3, 1, 1, 3])}]}
 	battle.ended.connect(func(_a: int, _b: PackedInt32Array, _c: Dictionary) -> void: _again.call_deferred())
 	add_child(battle)
@@ -53,6 +53,7 @@ func start_battle(cfg: Dictionary, frozen := {}) -> void:
 	Snapshot.clear()
 	battle = BattleView.new()
 	battle.cfg = cfg
+	Menu.dice = randi() % 1000000   # das nächste Gefecht findet woanders statt
 	battle.frozen = frozen
 	battle.ended.connect(_battle_over)
 	battle.parked.connect(show_menu)

@@ -10,11 +10,16 @@ var root := Control.new()
 var abilities: Array[UiButton] = []
 var cards: Array[UiButton] = []
 var tower_cards: Array[UiButton] = []
+var gates: Array[UiButton] = []   ## fertige Schiffe im Hyperraum, je Bauplan eine Karte
+var gate_all: UiButton            ## alle auf einmal
+var gate_box := Control.new()
 var tower_btn: UiButton
 var rally_btn: UiButton
 var rank_box: UiButton
 var foe_icon := Control.new()    ## rotes Schiffsbild im Infofeld
 var chips: Array[UiButton] = []
+var squads: Array[UiButton] = []  ## Verbände am rechten Rand
+var squad_new: UiButton           ## macht aus der Auswahl einen Verband
 var res := Control.new()
 var note := Control.new()
 var mini := Control.new()
@@ -42,16 +47,23 @@ var _beat := 0.0
 var _m := Vector4.ZERO
 var _tip := 0
 var _tip_wait := 2.5
+var _squad_last := -1
+var _squad_at := 0
 
 const TIPS := [
-	"Tippe unten auf ein Schiff, um es zu bauen. Lange drücken zeigt Details.",
+	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
+	"Tippe unten auf ein Schiff, um es zu bauen. Danach wartet es im Hyperraum auf dich.",
 	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin.",
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
 	"Erobere Planeten: Halte Schiffe in seinem Ring, bis er ganz in deiner Farbe leuchtet.",
 	"Mehr verbundene Planeten heißt höherer Rang. Damit werden bessere Schiffe frei.",
 	"Planeten schirmen auch die Werft ab. Nimm dem Gegner erst sein System, dann seine Werft.",
-	"„Türme“ links unten: Baue Geschütze bei deinen Planeten, am besten an der Front.",
-	"„Sammeln“: Neue Schiffe springen dort aus dem Hyperraum, wenn der Punkt bei deinen Planeten liegt.",
+	"„Anlagen“ links unten: Geschütze, Schilde, Minen und Bergwerke für deine Planeten.",
+	"Ein Schildgenerator macht den Planeten uneinnehmbar. Beim Gegner heißt das: Erst den Schild zerschießen.",
+	"Wähle Schiffe aus und tippe rechts auf „+ Verband“: So teilst du die Flotte in bis zu sechs Gruppen auf.",
+	"Mit einer Korvette vorneweg siehst du mehr. Wo du Sicht hast, kann deine Flotte einspringen.",
+	"„Sammeln“: Neue Schiffe springen dann von selbst an diesem Punkt ein.",
+	"Schwere Schiffe laufen auf Minen. Korvetten räumen sie gefahrlos.",
 	"Schneide den Gegner ab: Planeten ohne Route zu seiner Werft bringen ihm nichts.",
 	"Lange drücken und ziehen wählt mit einem Rahmen aus. Zwei Finger zoomen.",
 	"Greif von hinten an: Treffer ins Heck richten 40 % mehr Schaden an und legen oft den Antrieb lahm.",
@@ -80,10 +92,29 @@ func _ready() -> void:
 	for i in Catalog.TOWERS.size():
 		var b := UiButton.new("", -1, _tower.bind(i))
 		b.painter = _paint_tower.bind(i)
+		b.held.connect(func() -> void:
+			info_ship = view.sim.teams[0].fleet.towers[i]
+			info_unit = null
+			info_t = 6.0
+			info.queue_redraw())
 		b.visible = false
 		tower_cards.append(b)
 		root.add_child(b)
-	tower_btn = UiButton.new("Türme", Atlas.IC_TOWER, toggle_towers)
+	gate_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate_box.draw.connect(_draw_gate_box)
+	root.add_child(gate_box)
+	for i in Catalog.SHIPS.size() + 1:
+		var one := i < Catalog.SHIPS.size()
+		var b := UiButton.new("", -1, _gate.bind(i))
+		b.painter = (_paint_gate if one else _paint_gate_all).bind(i)
+		b.gui_input.connect(_gate_input.bind(i, b))
+		b.visible = false
+		root.add_child(b)
+		if one:
+			gates.append(b)
+		else:
+			gate_all = b
+	tower_btn = UiButton.new("Anlagen", Atlas.IC_TOWER, toggle_towers)
 	root.add_child(tower_btn)
 	var kinds := [Atlas.IC_ALL, Atlas.IC_SMALL, Atlas.IC_MID, Atlas.IC_LARGE]
 	for i in 4:
@@ -91,6 +122,17 @@ func _ready() -> void:
 		b.painter = _paint_chip.bind(i)
 		chips.append(b)
 		root.add_child(b)
+	for i in Squads.MAX:
+		var b := UiButton.new("", -1, _squad.bind(i))
+		b.painter = _paint_squad.bind(i)
+		b.held.connect(_squad_held.bind(i))
+		b.visible = false
+		squads.append(b)
+		root.add_child(b)
+	squad_new = UiButton.new("", -1, _squad_new)
+	squad_new.painter = _paint_squad_new
+	squad_new.visible = false
+	root.add_child(squad_new)
 	up_btn = UiButton.new("", -1, toggle_upgrades)
 	up_btn.painter = _paint_up_button
 	root.add_child(up_btn)
@@ -190,14 +232,16 @@ func _layout() -> void:
 	var off := (x1 - x0 - (w * n + (n - 1) * 5)) * 0.5
 	for i in n:
 		_place(cards[i], Rect2(x0 + off + i * (w + 5), b - CARD_H, w, CARD_H))
-	var tw := minf(270.0, (x1 - x0 - 12) / 3.0)
-	for i in tower_cards.size():
-		_place(tower_cards[i], Rect2(x0 + (x1 - x0 - tw * 3 - 12) * 0.5 + i * (tw + 6), b - CARD_H, tw, CARD_H))
+	n = tower_cards.size()
+	w = minf(230.0, (x1 - x0 - (n - 1) * 5) / n)
+	off = (x1 - x0 - (w * n + (n - 1) * 5)) * 0.5
+	for i in n:
+		_place(tower_cards[i], Rect2(x0 + off + i * (w + 5), b - CARD_H, w, CARD_H))
 	foe_icon.size = Vector2(148, 124)
 	_place(up_panel, Rect2(l, b - CARD_H - 8 - 262, 612, 262))
 	for i in 6:
 		_place(up_tiles[i], Rect2(12 + (i % 3) * 197, 40 + (i / 3) * 108, 192, 102))
-	_place(info, Rect2(clampf(s.x * 0.5 - 220, l, r), b - CARD_H - 160, 440, 150))
+	_place(info, Rect2(clampf(s.x * 0.5 - 220, l, r), b - CARD_H - 262, 440, 150))
 
 
 func _place(c: Control, r: Rect2) -> void:
@@ -210,7 +254,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + cmd
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
 	if up_panel.visible:
 		list.append(up_panel)
 	for c: Control in list:
@@ -231,7 +275,7 @@ func _process(dt: float) -> void:
 			info_ship = null
 			info_unit = null
 			info.queue_redraw()
-	if App.settings.tips and _tip < TIPS.size():
+	if App.settings.tips and view.running and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
 			toast(TIPS[_tip] if _tip < TIPS.size() - 1 or not view.sim.domination else "Halte mehr Planeten als der Gegner, dann laufen seine Punkte ab.", Kit.TEXT, 6.5)
@@ -249,7 +293,9 @@ func _process(dt: float) -> void:
 func refresh() -> void:
 	for c: Control in [res, rank_box, note, mini, up_btn] + abilities + (cards if cards[0].visible else tower_cards) + chips:
 		c.queue_redraw()
-	rally_btn.active = view.aiming == BattleView.AIM_RALLY
+	_arrange_gates()
+	_arrange_squads()
+	rally_btn.active = view.aiming == BattleView.AIM_RALLY or view.sim.teams[0].auto
 	rally_btn.queue_redraw()
 	box_btn.active = view.box_mode
 	box_btn.queue_redraw()
@@ -298,8 +344,8 @@ func _ability(i: int) -> void:
 		if i == Catalog.Ab.JUMP and view.selected().is_empty():
 			toast("Wähle erst Schiffe für den Sprung aus")
 			return
+		view.aim_warp(PackedInt32Array())
 		view.aiming = i
-		view.placing = -1
 		toast(a.hint, Kit.GOLD, 5.0)
 	else:
 		sim.ability(0, i)
@@ -307,7 +353,7 @@ func _ability(i: int) -> void:
 	refresh()
 
 
-## Wechselt die untere Leiste zwischen Schiffen und Türmen.
+## Wechselt die untere Leiste zwischen Schiffen und Anlagen.
 func toggle_towers() -> void:
 	var on := cards[0].visible
 	for c in cards:
@@ -316,7 +362,7 @@ func toggle_towers() -> void:
 		c.visible = on
 	view.placing = -1
 	tower_btn.active = on
-	tower_btn.caption = "Schiffe" if on else "Türme"
+	tower_btn.caption = "Schiffe" if on else "Anlagen"
 	tower_btn.icon_idx = Atlas.IC_SHIP if on else Atlas.IC_TOWER
 	tower_btn.queue_redraw()
 	refresh()
@@ -330,9 +376,9 @@ func _tower(i: int) -> void:
 		toast("Zu wenig Erz für %s" % d.title)
 		Sfx.play("deny", 0.6)
 	else:
+		view.aim_warp(PackedInt32Array())
 		view.placing = i
-		view.aiming = -1
-		toast("%s: Tippe auf einen freien Platz in einem grünen Gebiet" % d.title, Kit.GREEN, 5.0)
+		toast("%s %s" % [d.hint, "Lege sie auf den Weg des Gegners." if d.duty == ShipDef.Duty.MINES else "Tippe in ein grünes Gebiet."], Kit.GREEN, 6.0)
 	refresh()
 
 
@@ -352,14 +398,130 @@ func _rank_info() -> void:
 	toast("Rang %d bringt %s. %s" % [ts.rank + 1, " und ".join(fresh), how], Kit.GOLD, 6.0)
 
 
+## Ohne Sammelpunkt setzt der Spieler jedes Schiff selbst ein.
 func _rally() -> void:
 	if view.aiming == BattleView.AIM_RALLY:
 		view.aiming = -1
+	elif view.sim.teams[0].auto:
+		set_auto(false)
+		toast("Sammeln aus: Du bestimmst wieder selbst, wo neue Schiffe einspringen", Kit.TEXT, 4.0)
 	else:
+		view.aim_warp(PackedInt32Array())
 		view.aiming = BattleView.AIM_RALLY
-		view.placing = -1
-		toast("Tippe auf die Karte: Dort sammeln sich neue Schiffe", Kit.GREEN, 5.0)
+		toast("Tippe auf die Karte: Dorthin springen fertige Schiffe dann von selbst", Kit.GREEN, 5.0)
 	refresh()
+
+
+func set_auto(on: bool) -> void:
+	view.sim.teams[0].auto = on
+	App.settings.auto_warp = on
+	App.save_settings()
+
+
+# ------------------------------------------------------------------ Hyperraum
+
+## Welche Schiffe diese Karte setzt: eins vom gewählten Typ oder alle, die warten.
+func _gate_list(i: int) -> PackedInt32Array:
+	var pool := view.sim.teams[0].pool
+	if i < pool.size():
+		return PackedInt32Array([i]) if pool[i] > 0 else PackedInt32Array()
+	var out := PackedInt32Array()
+	for k in pool.size():
+		for n in pool[k]:
+			out.append(k)
+	return out
+
+
+## Angetippt: Der nächste Tipp auf die Karte setzt das Schiff.
+func _gate(i: int) -> void:
+	var list := _gate_list(i)
+	if view.warping == list:
+		list = PackedInt32Array()
+	view.aim_warp(list)
+	if not list.is_empty():
+		toast("Tippe auf die Karte: Genau dort kommt %s aus dem Hyperraum" % (view.sim.teams[0].ships[i].title if i < gates.size() else "die ganze Verstärkung"), Kit.CYAN, 4.0)
+	refresh()
+
+
+## Von der Karte direkt aufs Schlachtfeld ziehen.
+func _gate_input(e: InputEvent, i: int, b: UiButton) -> void:
+	var at := b.get_global_transform() * (e as InputEventMouse).position if e is InputEventMouse else Vector2.ZERO
+	if e is InputEventMouseMotion and e.button_mask != 0:
+		if view._finger != Vector2.INF or not b.get_global_rect().grow(12).has_point(at):
+			if view.warping.is_empty() or view._finger == Vector2.INF:
+				view.aim_warp(_gate_list(i))
+			if not view.warping.is_empty():
+				view.hold_warp(at, true)
+	elif e is InputEventMouseButton and not e.pressed and view._finger != Vector2.INF:
+		view.drop_warp(at)
+		view.aim_warp(PackedInt32Array())
+		refresh()
+
+
+## Neu fertig: Beim ersten Mal erklären, was zu tun ist.
+func ready_ship(i: int) -> void:
+	if view.sim.teams[0].auto:
+		return
+	var d := view.sim.teams[0].ships[i]
+	toast("%s wartet im Hyperraum: Zieh die Karte aufs Schlachtfeld" % d.title, Kit.CYAN, 3.0)
+
+
+func _arrange_gates() -> void:
+	var pool := view.sim.teams[0].pool
+	var n := view.sim.teams[0].waiting()
+	var shown: Array[UiButton] = []
+	for i in gates.size():
+		gates[i].visible = pool[i] > 0
+		if pool[i] > 0:
+			shown.append(gates[i])
+	gate_all.visible = n > 1
+	if n > 1:
+		shown.append(gate_all)
+	gate_box.visible = n > 0
+	if n == 0:
+		if not view.warping.is_empty():
+			view.aim_warp(PackedInt32Array())
+		return
+	var s := get_viewport().get_visible_rect().size
+	var x0 := _m.x + 166.0
+	var x1 := s.x - _m.z - 3 * 88.0 - 8.0
+	var w := minf(104.0, (x1 - x0 - 24.0) / shown.size() - 6.0)
+	var full := shown.size() * (w + 6.0) - 6.0
+	var x := (x0 + x1 - full) * 0.5
+	var y := s.y - _m.w - CARD_H - 84.0
+	gate_box.position = Vector2(x - 10, y - 20)
+	gate_box.size = Vector2(full + 20, 98)
+	for b in shown:
+		b.position = Vector2(x, y)
+		b.size = Vector2(w, 70)
+		b.queue_redraw()
+		x += w + 6.0
+	gate_box.queue_redraw()
+
+
+func _draw_gate_box() -> void:
+	var r := Rect2(Vector2.ZERO, gate_box.size)
+	Kit.panel(gate_box, r, Color(0.02, 0.06, 0.11, 0.80), Color(0.75, 0.88, 0.96, 0.55), 10)
+	Kit.text(gate_box, "IM HYPERRAUM" if r.size.x < 330 else "IM HYPERRAUM: AUFS SCHLACHTFELD ZIEHEN", Vector2(12, 15), 12, Color(0.8, 0.92, 1.0, 0.9), 0, Kit.BOLD)
+
+
+func _paint_gate(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var ts := view.sim.teams[0]
+	var on := view.warping.size() == 1 and view.warping[0] == i
+	var glow := 0.5 + 0.5 * sin(view.clock * 4.0)
+	Kit.panel(b, r, Color(0.35, 0.42, 0.48, 0.55 if on or down else 0.28), Color(1, 1, 1, 0.95) if on else Color(0.72, 0.86, 0.95, 0.45 + 0.35 * glow), 8, 2.4 if on else 1.6)
+	_ship_icon(b, ts.ships[i], Vector2(r.size.x * 0.5, 30), r.size.x, 40, Color(0.80, 0.84, 0.88, 0.75 + 0.2 * glow))
+	Kit.text(b, _short(ts.ships[i].title, r.size.x + 14), Vector2(r.size.x * 0.5, r.size.y - 7), 11, Kit.TEXT, 1)
+	if ts.pool[i] > 1:
+		b.draw_circle(Vector2(r.size.x - 13, 14), 11, Color(0.86, 0.94, 1.0))
+		Kit.text(b, str(ts.pool[i]), Vector2(r.size.x - 13, 19), 15, Color("0b2338"), 1, Kit.BOLD)
+
+
+func _paint_gate_all(b: UiButton, r: Rect2, down: bool, _i: int) -> void:
+	var on := view.warping.size() > 1
+	Kit.panel(b, r, Color(Kit.CYAN, 0.42 if on or down else 0.18), Color(1, 1, 1, 0.95) if on else Kit.CYAN, 8, 2.4 if on else 1.6)
+	Kit.icon(b, Atlas.IC_ALL, Vector2(r.size.x * 0.5, 28), 34)
+	Kit.text(b, "Alle %d" % view.sim.teams[0].waiting(), Vector2(r.size.x * 0.5, r.size.y - 8), 14, Kit.TEXT, 1, Kit.BOLD)
 
 
 func _card(i: int) -> void:
@@ -409,11 +571,73 @@ func _chip(i: int) -> void:
 	view.select([] as Array[Unit] if same else list)
 
 
+## Vorhandene Verbände untereinander, darunter der Knopf für einen neuen.
+func _arrange_squads() -> void:
+	var s := get_viewport().get_visible_rect().size
+	var y := _m.y + 140.0
+	var h := minf(70.0, (s.y - _m.w - CARD_H - 78 - 8 - y) / Squads.MAX)
+	var x := s.x - _m.z - 72
+	for i in Squads.MAX:
+		var b := squads[i]
+		b.visible = view.squads.infos[i].n > 0
+		if b.visible:
+			_place(b, Rect2(x, y, 72, h - 5))
+			y += h
+	squad_new.visible = Squads.free_for(view.sim, view.selected()) >= 0
+	if squad_new.visible:
+		_place(squad_new, Rect2(x, y, 72, h - 5))
+
+
+## Tippen wählt den Verband, zweimal kurz springt zu ihm, später nochmal hebt die Auswahl auf.
+func _squad(i: int) -> void:
+	var f := view.squads.infos[i]
+	var now := Time.get_ticks_msec()
+	var twice := _squad_last == i and now - _squad_at < 450
+	_squad_last = i
+	_squad_at = now
+	if twice:
+		view.cam_pos = f.pos
+		view._inertia = Vector2.ZERO
+		view.pick_squad(i)
+	elif f.picked == f.n and view.selected().size() == f.n:
+		view.select([] as Array[Unit])
+	else:
+		view.pick_squad(i)
+
+
+func _squad_new() -> void:
+	var i := view.form_squad()
+	if i < 0:
+		return
+	Sfx.buzz(20)
+	toast("Verband %d steht: %d Schiffe. Tippe rechts auf die %d, um ihn zu wählen" % [i + 1, view.squads.infos[i].n, i + 1], Squads.TINT[i], 3.5)
+	refresh()
+
+
+## Lange drücken: Ausgewählte Schiffe kommen dazu. Gibt es keine anderen, löst er sich auf.
+func _squad_held(i: int) -> void:
+	var list := view.selected().filter(func(u: Unit) -> bool: return u.group != i + 1)
+	if list.is_empty():
+		var old := Squads.members(view.sim, i)
+		Squads.assign(old, -1)
+		view.select(old)
+		toast("Verband %d aufgelöst" % (i + 1), Kit.GOLD)
+	else:
+		Squads.assign(list, i)
+		view.pick_squad(i)
+		toast("%d %s zu Verband %d" % [list.size(), "Schiff kommt" if list.size() == 1 else "Schiffe kommen", i + 1], Squads.TINT[i])
+	view.squads.scan(view.sim)
+	refresh()
+
+
 func _order(i: int) -> void:
 	if view.command_group().is_empty():
 		toast("Noch keine Schiffe")
 		return
 	var who := "Auswahl" if not view.selected().is_empty() else "Ganze Flotte"
+	var squad := Squads.exactly(view.sim, view.selected())
+	if squad >= 0:
+		who = "Verband %d" % (squad + 1)
 	match i:
 		0:
 			view.command_attack()
@@ -584,8 +808,9 @@ func _draw_res() -> void:
 	res.draw_rect(Rect2(176, 36, 62, 4), Color(1, 1, 1, 0.12))
 	res.draw_rect(Rect2(176, 36, 62 * ts.energy / ts.energy_max(), 4), Kit.GOLD)
 	Kit.icon(res, Atlas.IC_CAP, Vector2(268, 23), 26, Kit.CYAN)
-	var full := ts.supply_used + ts.supply_queued >= ts.supply_max - 2
-	Kit.text(res, "%d/%d" % [ts.supply_used + ts.supply_queued, ts.supply_max], Vector2(286, 31), 21, Kit.GOLD if full else Kit.TEXT, 0, Kit.BOLD)
+	var used := view.sim.supply(0)
+	var full := used >= ts.supply_max - 2
+	Kit.text(res, "%d/%d" % [used, ts.supply_max], Vector2(286, 31), 21, Kit.GOLD if full else Kit.TEXT, 0, Kit.BOLD)
 	if view.sim.domination:   # Punkte der Vorherrschaft: wer leer ist, verliert
 		var half := res.size.x * 0.5
 		for t in 2:
@@ -598,15 +823,22 @@ func _draw_res() -> void:
 
 func _draw_note() -> void:
 	if msg_t <= 0.0:
-		var ts := view.sim.teams[0]
-		if not ts.reserve.is_empty():
-			Kit.text(note, "Nachschub unterwegs: %d Schiffe, nächster Sprung in %d s" % [ts.reserve.size(), ceili(maxf(0, view.sim.reserve_time(0) - ts.reserve_t))], Vector2(note.size.x * 0.5, 18), 15, Kit.DIM, 1)
 		return
 	var a := minf(1.0, msg_t * 3.0)
-	var w := minf(Kit.text_w(msg, 17), 620.0)
+	var rows := PackedStringArray([msg])
+	if Kit.text_w(msg, 17) > 600.0:   # in der Mitte umbrechen
+		var cut := -1
+		for i in msg.length():
+			if msg[i] == " " and (cut < 0 or absi(i - msg.length() / 2) < absi(cut - msg.length() / 2)):
+				cut = i
+		rows = PackedStringArray([msg.left(cut), msg.substr(cut + 1)])
+	var w := 0.0
+	for s in rows:
+		w = maxf(w, Kit.text_w(s, 17))
 	var c := note.size.x * 0.5
-	Kit.panel(note, Rect2(c - w * 0.5 - 16, 0, w + 32, 34), Color(0.02, 0.06, 0.1, 0.8 * a), Color(msg_col, 0.6 * a), 8)
-	Kit.text(note, msg, Vector2(c - w * 0.5, 23), 17, Color(msg_col, a), 0, Kit.FONT, 640)
+	Kit.panel(note, Rect2(c - w * 0.5 - 16, 0, w + 32, 12 + 22 * rows.size()), Color(0.02, 0.06, 0.1, 0.8 * a), Color(msg_col, 0.6 * a), 8)
+	for i in rows.size():
+		Kit.text(note, rows[i], Vector2(c, 23 + 22 * i), 17, Color(msg_col, a), 1)
 
 
 ## Schiffsbild so groß, dass Klassen unterscheidbar bleiben und in die Karte passen.
@@ -652,10 +884,15 @@ func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var on := view.placing == i
 	Kit.panel(b, r, Color(Kit.GREEN, 0.25) if on else (Color(0.05, 0.28, 0.5, 0.92) if ok else Color(0.03, 0.12, 0.21, 0.92)), Kit.GREEN if on or down else (Color("2f9bd6") if ok else Color(Kit.LINE, 0.5)), 8)
 	var tint := Color.WHITE if ok else Color(0.6, 0.7, 0.8, 0.75)
-	Kit.icon(b, Atlas.TW_BASE, Vector2(44, 48), 70, tint)
-	Kit.icon(b, Atlas.NAMES[d.sprite], Vector2(44, 48), 56, tint, -0.5)
-	Kit.text(b, d.title, Vector2(86, 24), 17, Kit.TEXT, 0, Kit.BOLD)
-	Kit.paragraph(b, d.hint, Rect2(86, 28, r.size.x - 92, 40), 12)
+	var at := Vector2(36, 56)
+	if d.duty == ShipDef.Duty.MINES:
+		for k in 5:
+			Kit.icon(b, Atlas.MINE, at + Vector2.from_angle(k * TAU / 5.0) * 19.0, 25, tint)
+	else:
+		Kit.icon(b, Atlas.TW_BASE, at, 60, tint)
+		Kit.icon(b, Atlas.NAMES[d.sprite], at, 50, tint, -0.5)
+	Kit.text(b, d.title, Vector2(9, 18), 15 if Kit.text_w(d.title, 15, Kit.BOLD) < r.size.x - 16 else 13, Kit.TEXT, 0, Kit.BOLD)
+	Kit.paragraph(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten", "Falle", "+4 Erz/s"][i], Rect2(70, 28, r.size.x - 74, 40), 12)
 	Kit.icon(b, Atlas.IC_ORE, Vector2(r.size.x - 10 - Kit.text_w(Kit.num(d.cost), 16, Kit.BOLD) - 11, r.size.y - 14), 17)
 	Kit.text(b, Kit.num(d.cost), Vector2(r.size.x - 10, r.size.y - 8), 16, Kit.TEXT if ok else Kit.RED, 2, Kit.BOLD)
 
@@ -743,9 +980,35 @@ func _paint_chip(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 			if u.selected:
 				sel += 1
 	var on := n > 0 and sel == n
-	Kit.panel(b, r, Color(Kit.GREEN, 0.28) if on or down else Color(0.03, 0.11, 0.2, 0.8), Kit.GREEN if sel > 0 else Color(Kit.LINE, 0.9 if n > 0 else 0.4), 8)
+	Kit.panel(b, r, Color(0.04, 0.30, 0.20, 0.92) if on or down else Color(0.03, 0.11, 0.2, 0.8), Kit.GREEN if sel > 0 else Color(Kit.LINE, 0.9 if n > 0 else 0.4), 8)
 	Kit.icon(b, b.icon_idx, Vector2(r.size.x * 0.5, 24), 30, Color(1, 1, 1, 0.95 if n > 0 else 0.35))
 	Kit.text(b, "%s %d" % [["Alle", "Klein", "Mittel", "Groß"][i], n], Vector2(r.size.x * 0.5, 57), 13, Color(Kit.TEXT, 1.0 if n > 0 else 0.4), 1)
+
+
+func _paint_squad(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var f := view.squads.infos[i]
+	if f.lead == null:
+		return
+	var col := Squads.TINT[i]
+	var on := f.picked == f.n
+	var line := Kit.GREEN if f.picked > 0 else Color(col, 0.75)
+	if f.hot and fmod(view.clock, 0.6) < 0.3:
+		line = Kit.RED
+	Kit.panel(b, r, Color(0.04, 0.30, 0.20, 0.92) if on or down else Color(0.03, 0.11, 0.2, 0.86), line, 8, 2.2)
+	_ship_icon(b, f.lead, Vector2(r.size.x * 0.5 + 9, r.size.y * 0.36), 60, 34, Color.WHITE)
+	b.draw_colored_polygon(PackedVector2Array([Vector2(8, 1), Vector2(25, 1), Vector2(25, 21), Vector2(1, 21), Vector2(1, 8)]), col)
+	Kit.text(b, str(i + 1), Vector2(13, 17), 17, Color("0b2338"), 1, Kit.BOLD)
+	Kit.text(b, str(f.n), Vector2(r.size.x - 8, r.size.y - 13), 15, Kit.TEXT, 2, Kit.BOLD)
+	b.draw_rect(Rect2(8, r.size.y - 9, r.size.x - 16, 4), Color(0, 0, 0, 0.55))
+	b.draw_rect(Rect2(8, r.size.y - 9, (r.size.x - 16) * f.life, 4), Kit.GREEN if f.life > 0.5 else (Kit.GOLD if f.life > 0.25 else Kit.RED))
+
+
+func _paint_squad_new(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.panel(b, r, Color(0.06, 0.42, 0.55, 0.94) if down else Color(0.04, 0.24, 0.34, 0.92), Kit.CYAN, 8, 2.0)
+	var c := Vector2(r.size.x * 0.5, r.size.y * 0.36)
+	b.draw_rect(Rect2(c.x - 11, c.y - 2.5, 22, 5), Kit.TEXT)
+	b.draw_rect(Rect2(c.x - 2.5, c.y - 11, 5, 22), Kit.TEXT)
+	Kit.text(b, "Verband", Vector2(r.size.x * 0.5, r.size.y - 9), 13, Kit.TEXT, 1, Kit.BOLD)
 
 
 func _draw_mini_map() -> void:
@@ -814,7 +1077,11 @@ func _draw_info() -> void:
 	Kit.paragraph(info, d.hint, Rect2(148, 36, 280, 50), 14)
 	var hull := info_unit.hull if foe else d.hull
 	var sh := info_unit.shield if foe else d.shield
-	Kit.text(info, "Hülle %s   Schild %s   Schaden/s %d" % [Kit.num(maxf(0, hull)), Kit.num(sh), d.dps()], Vector2(16, 114), 14, Kit.TEXT)
+	if d.duty == ShipDef.Duty.MINES:
+		return
+	Kit.text(info, "Hülle %s   Schild %s%s" % [Kit.num(maxf(0, hull)), Kit.num(sh), "   Schaden/s %d" % d.dps() if d.weapons else ""], Vector2(16, 114), 14, Kit.TEXT)
+	if d.weapons.is_empty():
+		return
 	var good := []
 	if not d.weapons.is_empty():
 		var v := d.weapons[0].versus
@@ -826,7 +1093,9 @@ func _draw_info() -> void:
 
 func _info_icon(on: Control) -> void:
 	var c := Vector2(74, 62)
-	if info_ship.role == ShipDef.Role.TOWER:
+	if info_ship.duty == ShipDef.Duty.MINES:
+		Kit.icon(on, Atlas.MINE, c, 76)
+	elif info_ship.role == ShipDef.Role.TOWER:
 		Kit.icon(on, Atlas.TW_BASE, c, 96)
 		Kit.icon(on, Atlas.NAMES[info_ship.sprite], c, 76, Color.WHITE, -0.4)
 	else:

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "command"
 title = "Kommando"
-effect = "+18 Flottenlimit"
+effect = "+24 Flottenlimit"
 icon = "ic_command"
 costs = PackedInt32Array(300, 650, 1100, 1700, 2500)
 times = PackedFloat32Array(10, 16, 22, 28, 34)

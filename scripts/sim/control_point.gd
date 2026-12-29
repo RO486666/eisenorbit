@@ -4,26 +4,28 @@ extends RefCounted
 
 enum Kind { REFINERY, REACTOR, TURRET, DOCK }
 const TITLES: Array[String] = ["Erzwelt", "Energiewelt", "Festungswelt", "Werftwelt"]
-const EFFECTS: Array[String] = ["+6 Erz/s", "+1 Erz/s, +0,8 Energie/s", "+1 Erz/s, schwere Geschütze", "+1 Erz/s, +8 Flottenlimit, repariert"]
-const ORE := 1.0             ## Erz pro Sekunde für jeden verbundenen Planeten
-const ORE_REFINERY := 6.0
+const EFFECTS: Array[String] = ["+9 Erz/s", "+2 Erz/s, +0,8 Energie/s", "+2 Erz/s, schwere Geschütze", "+2 Erz/s, +10 Flottenlimit, repariert"]
+const ORE := 2.0             ## Erz pro Sekunde für jeden verbundenen Planeten
+const ORE_REFINERY := 9.0
+const ORE_DIG := 4.0         ## je Bergwerk
 ## Aussehen je Art, siehe assets/world_*.webp
 const LOOKS: Array = [["lava", "rust"], ["gas", "storm"], ["moon", "ice"], ["terra", "ocean", "city"]]
-const SIZES := {"lava": 165.0, "rust": 175.0, "gas": 240.0, "storm": 225.0, "moon": 150.0, "ice": 170.0, "terra": 185.0, "ocean": 190.0, "city": 180.0}
+const SIZES := {"lava": 200.0, "rust": 215.0, "gas": 290.0, "storm": 275.0, "moon": 180.0, "ice": 205.0, "terra": 230.0, "ocean": 235.0, "city": 220.0}
 
 var kind := Kind.REFINERY
 var cell := 0
 var pos := Vector2.ZERO
 var name := ""
 var look := "lava"
-var r := 180.0            ## Radius des Planeten
-var ring := 310.0         ## so nah müssen Schiffe zum Erobern heran
+var r := 220.0            ## Radius des Planeten
+var ring := 370.0         ## so nah müssen Schiffe zum Erobern heran
 var owner := -1
 var linked := false       ## über eigene Planeten mit der Werft verbunden
 var fresh := false        ## eben erst eingenommen
 var progress := 0.0       ## -1 = ganz bei Team 1, +1 = ganz bei Team 0
 var presence := PackedFloat32Array([0.0, 0.0])
 var contested := false
+var dome := false         ## Ein Generator schirmt den Planeten ab, er ist nicht zu erobern.
 var cd := 0.0
 var burst := 0
 var target: Unit

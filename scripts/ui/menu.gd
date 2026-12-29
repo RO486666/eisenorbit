@@ -5,7 +5,10 @@ extends CanvasLayer
 signal play(cfg: Dictionary)
 signal resume
 
-const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]], ["Groß", [2, 3, 5, 1, 2, 1, 0, 0, 0, 0]]]
+const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4, 1, 1, 0, 0, 0, 0, 0]],
+	["Groß", [3, 4, 6, 2, 4, 2, 1, 1, 0, 0]], ["Riesig", [5, 5, 9, 3, 6, 5, 2, 2, 2, 1]]]
+## Zusätzliches Flottenlimit, damit neben der Startflotte noch gebaut werden kann.
+const ROOM := [0, 10, 44, 150]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
 	"Wer weniger Planeten hält, verliert Punkte. Bei null ist Schluss."]
@@ -15,6 +18,9 @@ const LEVEL_TEXT := ["Der Gegner wirtschaftet langsam und nutzt keine Fähigkeit
 	"Der Gegner bekommt 25 % mehr Erz und denkt schneller.",
 	"Der Gegner bekommt 55 % mehr Erz und reagiert fast sofort."]
 const POINT_ICONS := [Atlas.IC_ORE, Atlas.IC_ENERGY, Atlas.IC_ATTACK, Atlas.IC_SUPPLY]
+
+## Startwert für das Sonnensystem des nächsten Gefechts. Die Vorschau zeigt genau dieses.
+static var dice := randi() % 1000000
 
 var root := Control.new()
 var page := "start"
@@ -81,11 +87,12 @@ func open(p: String) -> void:
 ## Gefecht nach der gespeicherten Auswahl.
 static func make_config() -> Dictionary:
 	var s := App.settings
-	var f := PackedInt32Array(FLEETS[clampi(s.fleet, 0, 2)][1])
+	var size := clampi(s.fleet, 0, FLEETS.size() - 1)
+	var f := PackedInt32Array(FLEETS[size][1])
 	var ore: float = ORES[clampi(s.ore, 0, 2)][1]
 	var foe: int = randi() % 3 if s.foe == 0 else s.foe - 1
-	return {"map": Catalog.map(s.map), "seed": randi() % 9999, "warp_in": true, "fleets": [f, f.duplicate()],
-		"mods": [{"ore": ore}, {"ore": ore}], "level": clampi(s.level, 0, AiCommander.LEVELS.size() - 1),
+	return {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": [f, f.duplicate()],
+		"mods": [{"ore": ore, "supply": ROOM[size]}, {"ore": ore, "supply": ROOM[size]}], "level": clampi(s.level, 0, AiCommander.LEVELS.size() - 1),
 		"factions": [clampi(s.faction, 0, 2), foe], "domination": s.mode == 1, "profile": randi() % 3,
 		"title": "%s, %s" % [Catalog.map(s.map).title, AiCommander.LEVELS[clampi(s.level, 0, 3)].title]}
 
@@ -178,13 +185,16 @@ func _build_setup() -> void:
 	_btn("Zurück", Rect2(f.position.x, f.position.y + 10, 130, 50), open.bind("start"), Kit.LINE)
 	# Kartenreihe unter der Vorschau
 	var n := Catalog.MAPS.size()
-	var bw := (r.size.x - 24) / 4.0
+	var bw := (r.size.x - 32) / 5.0
 	for i in n:
 		var m := Catalog.MAPS[i]
-		_btn(m.title, Rect2(r.position.x + (i % 4) * (bw + 8), r.end.y + 82 + (i / 4) * 56, bw, 50), func() -> void:
+		_btn(m.title, Rect2(r.position.x + (i % 5) * (bw + 8), r.end.y + 82 + (i / 5) * 56, bw, 50), func() -> void:
 			App.settings.map = m.id
 			App.save_settings()
 			_build(), Kit.CYAN, App.settings.map == m.id)
+	_btn("Neu würfeln", Rect2(r.end.x - bw, r.end.y + 138, bw, 50), func() -> void:
+		dice = randi() % 1000000
+		_build(), Kit.GOLD)
 	var x := r.end.x + 36
 	var w := f.end.x - x
 	var y := f.position.y + 72
@@ -194,16 +204,17 @@ func _build_setup() -> void:
 	_choice("Gegner", "foe", ["Zufall"] + names, x, y + 134, w, [Kit.RED, Kit.RED, Kit.RED, Kit.RED], [-1] + emblems)
 	_choice("Schwierigkeit", "level", AiCommander.LEVELS.map(func(l: Dictionary) -> String: return l.title), x, y + 216, w, [Kit.GREEN, Kit.CYAN, Kit.GOLD, Kit.RED])
 	_choice("Sieg durch", "mode", MODES, x, y + 324, w)
-	var hw := (w - 20) * 0.5
+	var hw := (w - 20) * 0.56
 	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), x, y + 432, hw)
-	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x + hw + 20, y + 432, hw)
+	_choice("Startkapital", "ore", ORES.map(func(l: Array) -> String: return l[0]), x + hw + 20, y + 432, w - hw - 20)
 	_btn("Gefecht starten", Rect2(x, f.end.y - 104, w, 72), func() -> void: play.emit(make_config()), Kit.GREEN, true, "", true)
-	if _field_id != App.settings.map:
+	var id := "%s %d" % [App.settings.map, dice]
+	if _field_id != id:
 		if _field != null:
 			_field.dispose()
 		_field = BattleSim.new()
-		_field.setup({"map": Catalog.map(App.settings.map)})
-		_field_id = App.settings.map
+		_field.setup({"map": Catalog.map(App.settings.map), "layout": dice})
+		_field_id = id
 	_raise_globes()
 
 
@@ -238,7 +249,7 @@ func _paint_setup(s: Vector2) -> void:
 	_paint_map(r)
 	Kit.text(root, m.title, Vector2(r.position.x, r.end.y + 30), 22, Kit.TEXT, 0, Kit.BOLD)
 	var rec := App.record(m.id, App.settings.level)
-	var t := "Größe: " + m.size_name
+	var t := "Größe: %s, %d Welten" % [m.size_name, _field.system.spots.size()]
 	if rec.best > 0.0:
 		t = "Bestzeit " + Kit.clock(rec.best)
 	Kit.text(root, t, Vector2(r.end.x, r.end.y + 30), 17, Kit.GOLD if rec.best > 0.0 else Kit.DIM, 2)
@@ -292,8 +303,8 @@ func _raise_globes() -> void:
 		else:
 			var side := 0 if c == 0 else 1
 			look = Catalog.FACTIONS[clampi(App.settings.faction if side == 0 else App.settings.foe - 1, 0, 2)].home_look
-			r = 330.0 * k
-		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.map.field_seed))
+			r = 430.0 * k
+		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
 	for g in _globes:
 		_sky.add_child(g)
 

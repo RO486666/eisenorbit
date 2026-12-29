@@ -6,12 +6,15 @@ extends RefCounted
 
 const STEPS := 96             ## Winkelschritte der Gebietsgrenzen
 const TILE := 110.0
-const EDGE := Vector2(640, 520)
+const EDGE := Vector2(1080, 960)   ## Abstand der äußersten Bahn vom Rand
+## Größte Ausdehnung eines Gebiets. Dazwischen liegt leerer Raum.
+const GRIP := 860.0
+const GRIP_HOME := 1080.0
 
 var size := Vector2.ZERO
 var center := Vector2.ZERO
 var suns: Array = []                      ## [Ort, Radius]
-var orbits := PackedVector2Array()        ## Halbachsen, von innen nach außen
+var tracks := PackedVector2Array()        ## Halbachsen der Umlaufbahn jedes Planetenpaars
 var belt := Vector2.ZERO                  ## Halbachsen des Asteroidengürtels
 var spots := PackedVector2Array()
 var lanes: Array[PackedInt32Array] = []   ## Nachbarn jedes Planeten über Hyperraumrouten
@@ -30,17 +33,23 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 		suns = [[center - off, m.sun_size], [center + off, m.sun_size]]
 	else:
 		suns = [[center, m.sun_size]]
-	var n := m.rings.size()
+	# Planeten auf die Bahnen verteilen, manchmal rückt ein Paar eine Bahn nach innen.
+	var rings := m.rings.duplicate()
+	var n := rings.size()
+	if n > 1 and rings[n - 1] >= 6 and rng.randf() < 0.45:
+		rings[n - 1] -= 2
+		rings[n - 2] += 2
 	var outer := center - EDGE
-	var inner := Vector2(maxf(outer.x * 0.40, m.sun_size + 620.0), maxf(outer.y * 0.50, m.sun_size + 330.0))
+	var inner := Vector2(maxf(outer.x * 0.40, m.sun_size + 900.0), maxf(outer.y * 0.48, m.sun_size + 620.0))
 	if m.twin:
-		inner.y = maxf(inner.y, m.sun_size * 2.9 + 260.0)
+		inner.y = maxf(inner.y, m.sun_size * 2.9 + 420.0)
+	var orbits := PackedVector2Array()
 	for i in n:
 		orbits.append(outer if i == n - 1 else inner.lerp(outer, i / float(n - 1)))
 	belt = orbits[n - 1].lerp(orbits[n - 2], 0.5) if n > 1 else outer * 0.6
 	var half := PackedVector2Array()   # eine Hälfte, die andere ist gespiegelt
 	for i in range(n - 1, -1, -1):
-		half.append_array(_ring(orbits[i], m.rings[i], i == n - 1, half, rng))
+		half.append_array(_ring(orbits[i], rings[i], i == n - 1, half, rng))
 	for p in half:
 		spots.append(center + p)
 	if m.twin:
@@ -58,8 +67,8 @@ func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
 			_tiles.append(_nearest(Vector2((x + 0.5) * TILE, (y + 0.5) * TILE)))
 
 
-## Gleichmäßig nach Bogenlänge verteilte Plätze auf einer Ellipse. Von mehreren Drehungen
-## gewinnt die mit dem größten Abstand zu den schon gesetzten Planeten.
+## Zufällig, aber nicht zu eng verteilte Plätze auf einer Umlaufbahn. Der erste Wurf mit genug
+## Abstand gilt, sonst der luftigste.
 func _ring(axes: Vector2, count: int, homes: bool, have: PackedVector2Array, rng: RandomNumberGenerator) -> PackedVector2Array:
 	var way := PackedFloat32Array([0.0])
 	var last := Vector2(-axes.x, 0)
@@ -68,28 +77,35 @@ func _ring(axes: Vector2, count: int, homes: bool, have: PackedVector2Array, rng
 		way.append(way[-1] + p.distance_to(last))
 		last = p
 	var best := PackedVector2Array()
+	var lines := PackedVector2Array()
 	var bs := -1.0
-	for attempt in (1 if count == 2 and homes else 40):
-		var turn := 0.0 if homes else rng.randf() / count
+	var enough := clampf(way[-1] / count * 0.74, 1650.0, 2300.0)
+	for attempt in 140:
+		# Auch die Heimatwelten liegen mal weiter oben, mal weiter unten.
+		var turn := rng.randf_range(-0.075, 0.075) if homes else rng.randf() / count
 		var out := PackedVector2Array()
+		var axis := PackedVector2Array()
 		var worst := INF
 		for i in count / 2:
-			var f := turn + i / float(count)
-			if not (homes and i == 0):
-				f += rng.randf_range(-0.16, 0.16) / count
-			var k := way.bsearch(f * way[-1])
-			var p := _on(axes, k / 360.0)
-			if not (homes and i == 0):
-				p *= rng.randf_range(0.95, 1.05) if not homes else rng.randf_range(0.94, 1.02)
+			var first := homes and i == 0
+			var f := turn + i / float(count) + (0.0 if first else rng.randf_range(-0.26, 0.26) / count)
+			var k := way.bsearch(fposmod(f, 1.0) * way[-1])
+			var far := 1.0 if first else (rng.randf_range(0.84, 1.03) if homes else rng.randf_range(0.86, 1.14))
+			var p := _on(axes, k / 360.0) * far
 			for q in have + out:
 				worst = minf(worst, minf(p.distance_to(q), p.distance_to(-q)))
 			for s: Array in suns:
-				worst = minf(worst, p.distance_to(s[0] - center) - s[1] + 420.0)
+				worst = minf(worst, p.distance_to(s[0] - center) - s[1] + 700.0)
 			worst = minf(worst, p.length() * 2.0)
 			out.append(p)
+			axis.append(axes * far)
 		if worst > bs:
 			bs = worst
 			best = out
+			lines = axis
+		if bs > enough:
+			break
+	tracks.append_array(lines)
 	return best
 
 
@@ -160,7 +176,7 @@ func _spread() -> void:
 	for i in spots.size():
 		var r := PackedFloat32Array()
 		var c := spots[i]
-		var most := 1050.0 if i == 0 or i == spots.size() - 1 else 930.0
+		var most := GRIP_HOME if i == 0 or i == spots.size() - 1 else GRIP
 		for k in STEPS:
 			var u := Vector2.from_angle(k * TAU / STEPS)
 			var s := pow(most, -P)
@@ -216,7 +232,7 @@ func outline(c: int) -> PackedVector2Array:
 func around(p: Vector2, dest: Vector2) -> Vector2:
 	for s: Array in suns:
 		var c: Vector2 = s[0]
-		var r: float = s[1] + 95.0
+		var r: float = s[1] + 110.0
 		var from := p - c
 		if from.length_squared() < r * r:
 			return c + (from.normalized() if from != Vector2.ZERO else Vector2.UP) * (r + 160.0) + (dest - p).limit_length(120.0)

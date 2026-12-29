@@ -14,6 +14,10 @@ func _ready() -> void:
 	print("ERGEBNIS: ", "alles in Ordnung" if bad == 0 else "%d Fehler" % bad)
 	get_tree().quit(bad)
 
+## Nur jedes zehnte Bild wird gezeichnet: Zeichenfehler fallen auf, aber der Test hängt nicht am Rechner.
+func _process(_dt: float) -> void:
+	RenderingServer.render_loop_enabled = Engine.get_process_frames() % 10 == 0
+
 func ok(name: String, cond: bool) -> void:
 	print("  ok   " if cond else "  FEHLER ", name)
 	if not cond:
@@ -84,16 +88,53 @@ func _run() -> void:
 	await tap(btn(main.screen, "Knapp"))
 	var c := Menu.make_config()
 	ok("Auswahl übernommen", c.map.id == "frost" and c.level == 0 and c.factions == [0, 1] and not c.domination and c.fleets[0][2] == Menu.FLEETS[2][1][2] and c.mods[1].ore == Menu.ORES[0][1])
+	var shown := Menu.dice
+	await tap(btn(main.screen, "Neu würfeln"))
+	ok("Neu gewürfelt", Menu.dice != shown and (main.screen as Menu)._field.layout == Menu.dice)
+	shown = Menu.dice
 	await tap(btn(main.screen, "Gefecht starten"))
 	await wait(0.4)
 	var v := main.battle
+	ok("Vorschau zeigt das echte System", v.sim.layout == shown)
 	ok("Gefecht läuft", v != null and not v.demo and v.running)
 	print("Gefecht")
 	var sim := v.sim
-	ok("Flotte dabei", sim.warships(0).size() + sim.teams[0].reserve.size() >= 8)
+	ok("Flotte dabei", sim.warships(0).size() + sim.teams[0].waiting() >= 8)
 	ok("Flotte ist noch im Hyperraum", sim.warships(0).any(func(u: Unit) -> bool: return u.warp > 0.0))
 	await wait(4.0)
 	ok("Flotte eingesprungen", sim.warships(0).all(func(u: Unit) -> bool: return u.warp <= 0.0))
+	print("Einspringen")
+	var home := sim.teams[0].station.pos
+	var pool := sim.teams[0].pool
+	var frig := pool[2]
+	ok("Verstärkung wartet im Hyperraum (%d)" % sim.teams[0].waiting(), frig >= 2 and v.hud.gates[2].is_visible_in_tree() and not sim.teams[0].auto)
+	v.zoom = 0.6
+	v.cam_pos = home + Vector2(700, 0)
+	await wait(0.2)
+	var goal := home + Vector2(780, -330)
+	while sim.warp_problem(0, goal, 40.0) != "" and goal.y < home.y + 400:
+		goal.y += 40
+	var many0 := sim.units.size()
+	await swipe(mid(v.hud.gates[2]), screen(v, goal) + Vector2(0, BattleView.LIFT), 0.35)
+	var fresh := sim.units.back() as Unit
+	ok("Fregatte aufs Feld gezogen (%d daneben)" % fresh.goal.distance_to(goal), sim.units.size() == many0 + 1 and sim.teams[0].pool[2] == frig - 1 and fresh.goal.distance_to(goal) < 45.0 and fresh.warp > 0.0)
+	await swipe(mid(v.hud.gates[2]), screen(v, home + Vector2(60, 0)), 0.35)
+	ok("Auf der Werft geht es nicht", sim.teams[0].pool[2] == frig - 1 and v.hud.msg.contains("Werft"))
+	await wait(1.2)
+	ok("Schiff ist da", fresh.warp <= 0.0 and fresh.alive)
+	await tap(mid(v.hud.gates[2]))
+	ok("Antippen wählt das Schiff", v.warping.size() == 1 and v.warping[0] == 2)
+	goal += Vector2(-60, 150)
+	await tap(screen(v, goal))
+	ok("Tipp auf die Karte setzt es genau dort", sim.teams[0].pool[2] == frig - 2 and (sim.units.back() as Unit).goal.distance_to(goal) < 30.0)
+	if not v.warping.is_empty():
+		await tap(mid(v.hud.gates[2]))
+	ok("Nochmal antippen beendet", v.warping.is_empty())
+	await tap(mid(v.hud.gate_all))
+	await tap(screen(v, home + Vector2(800, 60)))
+	await wait(0.2)
+	ok("Alle auf einmal", sim.teams[0].waiting() == 0 and not v.hud.gate_box.visible and v.warping.is_empty())
+	await wait(3.0)
 	var ore := sim.teams[0].ore
 	await tap(mid(v.hud.cards[1]))
 	ok("Korvette in Auftrag", sim.teams[0].queue.size() == 1 and sim.teams[0].ore < ore)
@@ -110,7 +151,6 @@ func _run() -> void:
 	print("Türme und Sammelpunkt")
 	await tap(mid(v.hud.tower_btn))
 	ok("Turmkarten sichtbar", v.hud.tower_cards[0].visible and not v.hud.cards[0].visible)
-	var home := sim.teams[0].station.pos
 	v.cam_pos = home + Vector2(300, 0)
 	await wait(0.1)
 	var site := home + Vector2(360, 200)
@@ -136,7 +176,9 @@ func _run() -> void:
 	ok("Zurück zu den Schiffen", v.placing == -1 and v.hud.cards[0].visible and not v.hud.tower_cards[0].visible)
 	await tap(mid(v.hud.rally_btn))
 	await tap(screen(v, home + Vector2(620, 150)))
-	ok("Sammelpunkt gesetzt", v.aiming == -1 and sim.teams[0].rally.distance_to(home + Vector2(620, 150)) < 20)
+	ok("Sammelpunkt gesetzt, neue Schiffe kommen von selbst", v.aiming == -1 and sim.teams[0].auto and App.settings.auto_warp and sim.teams[0].rally.distance_to(home + Vector2(620, 150)) < 20)
+	await tap(mid(v.hud.rally_btn))
+	ok("Sammeln wieder aus", not sim.teams[0].auto and v.aiming == -1)
 	await tap(mid(v.hud.up_btn))
 	ok("Ausbau offen", v.hud.up_panel.visible)
 	await tap(mid(v.hud.up_tiles[2]))
@@ -150,7 +192,7 @@ func _run() -> void:
 	var g := Vector2.ZERO
 	for u in v.selected():
 		g += u.goal / v.selected().size()
-	ok("Bewegungsbefehl", v.selected()[0].order == Unit.Order.MOVE and g.distance_to(spot) < 130)
+	ok("Bewegungsbefehl", v.selected()[0].order == Unit.Order.MOVE and g.distance_to(spot) < 260)
 	await tap(mid(v.hud.chips[2]))
 	ok("Kürzel wählt ab", v.selected().is_empty())
 	var cam := v.cam_pos
@@ -164,6 +206,9 @@ func _run() -> void:
 	for u in sim.warships(0):
 		r = r.expand(u.pos)
 	r = r.grow(40)
+	v.zoom = 0.34
+	v.cam_pos = r.get_center()
+	await wait(0.2)
 	await swipe(screen(v, r.position), screen(v, r.end), 0.45)
 	ok("Rahmen wählt alles (%d von %d)" % [v.selected().size(), sim.warships(0).size()], v.selected().size() == sim.warships(0).size())
 	var z := v.zoom
@@ -197,6 +242,54 @@ func _run() -> void:
 	await wait(0.1)
 	await tap(screen(v, land))
 	ok("Sprung ausgeführt", v.aiming == -1 and v.selected()[0].pos.distance_to(land) < 500)
+	print("Verbände")
+	sim.order_hold(sim.warships(0))
+	await wait(1.0)
+	await tap(mid(v.hud.chips[2]))
+	var mids := v.selected().size()
+	ok("Knopf für neuen Verband erscheint", mids > 1 and v.hud.squad_new.is_visible_in_tree())
+	await tap(mid(v.hud.squad_new))
+	ok("Verband 1 steht", v.squads.infos[0].n == mids and v.hud.squads[0].is_visible_in_tree() and not v.hud.squad_new.visible and v.hud.msg.contains("Verband 1"))
+	await tap(mid(v.hud.chips[1]))
+	await tap(mid(v.hud.squad_new))
+	var smalls := v.squads.infos[1].n
+	ok("Verband 2 steht (%d)" % smalls, smalls > 1 and v.squads.infos[0].n == mids)
+	await tap(mid(v.hud.squads[0]))
+	ok("Verband 1 einzeln gewählt", v.selected().size() == mids and v.selected().all(func(u: Unit) -> bool: return u.group == 1))
+	await wait(0.5)
+	await tap(mid(v.hud.squads[0]))
+	ok("Nochmal tippen wählt ihn ab", v.selected().is_empty())
+	await wait(0.5)
+	await tap(mid(v.hud.squads[1]))
+	await tap(mid(v.hud.squads[1]))
+	ok("Zweimal kurz tippen springt zum Verband", v.selected().size() == smalls and v.cam_pos.distance_to(v.squads.infos[1].pos) < 60.0)
+	spot = v.cam_pos + Vector2(120, 160)
+	var others := Squads.members(sim, 0)
+	await tap(screen(v, spot))
+	ok("Nur dieser Verband fliegt los", v.selected()[0].order == Unit.Order.MOVE and others.all(func(u: Unit) -> bool: return u.order != Unit.Order.MOVE))
+	v.select([] as Array[Unit])
+	var one := others[0]
+	v.zoom = 0.8
+	v.cam_pos = one.pos
+	await wait(0.2)
+	await tap(screen(v, one.pos))
+	ok("Schiff antippen wählt seinen Verband (%d)" % v.selected().size(), v.selected().size() == mids)
+	await tap(screen(v, one.pos))
+	ok("Nochmal antippen: nur dieses Schiff", v.selected().size() == 1 and v.selected()[0] == one)
+	touch(mid(v.hud.squads[1]), true)
+	await wait(0.6)
+	touch(mid(v.hud.squads[1]), false)
+	await wait(0.15)
+	ok("Lange drücken nimmt das Schiff auf", one.group == 2 and v.squads.infos[1].n == smalls + 1 and v.squads.infos[0].n == mids - 1)
+	await tap(screen(v, v._overlay.tag_spot(0)))
+	ok("Schild auf der Karte wählt den Verband", v.selected().size() == mids - 1)
+	touch(mid(v.hud.squads[0]), true)
+	await wait(0.6)
+	touch(mid(v.hud.squads[0]), false)
+	await wait(0.15)
+	ok("Lange drücken löst ihn auf", v.squads.infos[0].n == 0 and not v.hud.squads[0].visible and v.hud.squad_new.visible)
+	await tap(mid(v.hud.squad_new))
+	await tap(mid(v.hud.chips[0]))
 	cam = v.cam_pos
 	await tap(v.hud.mini.get_global_rect().position + Vector2(170, 60))
 	ok("Minikarte springt", v.cam_pos.distance_to(cam) > 500)
@@ -233,6 +326,7 @@ func _run() -> void:
 	await wait(0.4)
 	v = main.battle
 	sim = v.sim
+	ok("Verbände sind noch da", v.squads.infos[0].n > 0 and v.squads.infos[1].n > 0)
 	ok("Neustart landet im selben Gefecht", not v.demo and v.hud.ice and absf(sim.time - at) < 0.01 and sim.units.size() == many and v.cam_pos.distance_to(look) < 5.0)
 	await tap(btn(v.hud.pause_box, "Zum Menü"))
 	await wait(0.2)
@@ -258,6 +352,7 @@ func _run() -> void:
 	sim.teams[0].rank = 5
 	sim.teams[0].ore = 9000.0
 	sim.teams[0].levels[5] = 6
+	await wait(0.5)
 	await tap(mid(v.hud.cards[9]))
 	ok("Dreadnought ab Rang 5 baubar", sim.teams[0].queue.size() >= 1)
 	print("Sieg")

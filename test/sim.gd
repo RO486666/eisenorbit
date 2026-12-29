@@ -15,7 +15,7 @@ func _init() -> void:
 		var map := Catalog.MAPS[g % Catalog.MAPS.size()]
 		var sim := BattleSim.new()
 		var fa := [g % 3, (g + 1 + g / 3) % 3]
-		sim.setup({"map": map, "seed": 500 + g, "fleets": [[1, 1, 2], [1, 1, 2]], "factions": fa, "domination": g % 4 == 3})
+		sim.setup({"map": map, "seed": 500 + g, "layout": 40 + g, "fleets": [[2, 3, 4, 1, 1], [2, 3, 4, 1, 1]], "factions": fa, "domination": g % 4 == 3})
 		var ai := [AiCommander.new(sim, 0, g / 2, l0, g), AiCommander.new(sim, 1, g / 2 + 1 + g % 2, l1, g + 9)]
 		var peak := 0
 		var shots := 0

@@ -4,17 +4,18 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 
 ## Spielaufbau
 
-- **Gefecht gegen die KI:** Echtzeit. Drohnen fördern Erz, die Werft baut Schiffe und Geschütztürme.
-- **Sonnensysteme:** Jede Karte ist ein System mit 8 bis 24 Planeten auf Umlaufbahnen um eine gelbe, rote oder blaue Sonne, ein Sonnenpaar oder ein schwarzes Loch. Wer Schiffe im Ring eines Planeten hält, erobert ihn und das Gebiet ringsum. Hyperraumrouten verbinden die Planeten. Nur was mit der eigenen Werft verbunden ist, zählt, Abgeschnittenes bringt nichts.
-- **Planetenschild:** Verbundene Planeten halten bis zu 70 % des Schadens von der Werft ab. Erst das System erobern, dann die Werft angreifen.
-- **Hyperraum:** Flotten springen ein. Verstärkung kommt direkt am Sammelpunkt an, wenn er im eigenen verbundenen Gebiet liegt und kein Gegner in der Nähe ist, sonst am nächsten sicheren Planeten.
+- **Gefecht gegen die KI:** Echtzeit. Drohnen und Bergwerke fördern Erz, die Werft baut Schiffe und Anlagen.
+- **Sonnensysteme:** Jede Karte ist ein weites System mit 8 bis 24 Planeten auf Umlaufbahnen um eine gelbe, rote oder blaue Sonne, ein Sonnenpaar oder ein schwarzes Loch. Lage und Art der Planeten, Asteroidengürtel und Nebel werden für jedes Gefecht neu gewürfelt, beide Seiten finden immer dasselbe vor. Bei „Unbekannt“ sind auch Sonne, Größe und Zahl der Welten zufällig. Wer Schiffe im Ring eines Planeten hält, erobert ihn und das Gebiet ringsum. Hyperraumrouten verbinden die Planeten. Nur was mit der eigenen Werft verbunden ist, zählt, Abgeschnittenes bringt nichts.
+- **Werftschild:** Verbundene Planeten halten bis zu 70 % des Schadens von der Werft ab. Erst das System erobern, dann die Werft angreifen.
+- **Hyperraum:** Fertige Schiffe warten im Hyperraum. Der Spieler zieht sie aufs Schlachtfeld, ein graues Geisterschiff zeigt den Platz, beim Loslassen springt das Schiff genau dort ein. Das geht überall, wo man Sicht hat, außer im Gebiet des Gegners, dicht bei ihm, im Asteroidengürtel und an Himmelskörpern (`BattleSim.warp_problem`). Mit „Sammeln“ kommen sie von selbst.
 - **Kampf:** Treffer ins Heck richten mehr Schaden an und legen oft den Antrieb lahm, der Bug ist gepanzert. Beschädigte Schiffe können Antrieb, Geschütze oder Schild für 14 Sekunden verlieren. Wer viel austeilt, bekommt bis zu drei Sterne und wird stärker.
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
-- **Türme:** Flak, Plasma und Raketen, höchstens 4 je eigenem Planeten.
+- **Anlagen:** Flak-, Plasma- und Raketenturm, höchstens 6 Anlagen je eigenem Planeten. Ein Schildgenerator legt eine Kuppel um den Planeten: Er fängt Treffer auf die Anlagen ab und verhindert die Eroberung, bis er überlastet oder zerstört ist. Bergwerke fördern Erz. Minenfelder treffen größere Schiffe, Korvetten räumen sie.
+- **Aufholen:** Wer viel weniger Planeten hält als der Gegner, bekommt von der Heimatwelt bis zu doppelt so viel Erz.
 - **Sieg:** „Zerstörung“ (feindliche Werft fällt) oder „Vorherrschaft“ (wer weniger Planeten hält, verliert Punkte).
-- **Auswahl vor dem Start:** Fraktionen, 8 Sonnensysteme, 4 Schwierigkeiten, Siegart, Startflotte und Startkapital. Bestzeiten je Karte und Stufe werden gespeichert.
+- **Auswahl vor dem Start:** Fraktionen, 9 Sonnensysteme, „Neu würfeln“, 4 Schwierigkeiten, Siegart, Startflotte und Startkapital. Bestzeiten je Karte und Stufe werden gespeichert.
 
 ## Updates
 
@@ -32,24 +33,29 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Schiff antippen, doppelt antippen | auswählen, alle sichtbaren desselben Typs auswählen |
 | Alle / Klein / Mittel / Groß (links) | ganze Gruppe auswählen, nochmal tippen hebt auf |
 | Lange drücken und ziehen, oder „Rahmen“ | Auswahlrahmen |
+| „+ Verband“ (rechts, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
+| Verband antippen (rechte Leiste, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
+| Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin und bekämpft Gegner unterwegs |
 | Gegner antippen | Fokusfeuer |
 | Angriff / Halten / Rückzug | gilt für die Auswahl, ohne Auswahl für die ganze Flotte |
 | Wischen, zwei Finger | Karte schieben, zoomen |
 | Baukarte lange drücken | letzten Auftrag abbrechen, sonst Schiffsdaten zeigen |
-| Türme (links unten) | Turm wählen, dann den Platz im eigenen Gebiet antippen |
-| Sammeln | Punkt antippen, an dem neue Schiffe aus dem Hyperraum kommen |
+| Schiff aus der Leiste „Im Hyperraum“ ziehen | Geisterschiff folgt dem Finger, Loslassen lässt es dort einspringen |
+| Schiff in dieser Leiste antippen | danach springt es beim Tippen auf die Karte ein, „Alle“ setzt die ganze Verstärkung |
+| Anlagen (links unten) | Anlage wählen, dann den Platz antippen |
+| Sammeln | Punkt antippen, an dem neue Schiffe von selbst einspringen, nochmal tippen schaltet es ab |
 | Rangfeld oben | zeigt, was für den nächsten Rang fehlt |
 
 ## Ordner
 
 ```
 data/            alle Spielwerte als .tres, im Godot-Inspektor änderbar
-  ships/         12 Schiffstypen (3 davon Spezialschiffe), 3 Türme, Drohne, Werft
+  ships/         12 Schiffstypen (3 davon Spezialschiffe), 6 Anlagen, Drohne, Werft
   factions/      3 Fraktionen mit ihren Vor- und Nachteilen
   upgrades/      6 Ausbauten der Werft
   abilities/     4 Kommandofähigkeiten
-  maps/          8 Sonnensysteme
+  maps/          9 Sonnensysteme
 scripts/
   model/         Datenmodelle (ShipDef, WeaponDef, UpgradeDef, AbilityDef, MapDef) und Catalog
   sim/           Gefechtslogik ohne Grafik: BattleSim, StarSystem, ControlPoint, Unit, TeamState, Formation, AiCommander
@@ -68,7 +74,7 @@ android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschl
 **WeaponDef**: Art (Laser, Plasma, Flak, Rakete, Strahl), Schaden, Salve, Nachladezeit, Reichweite, Turmpositionen und Faktoren gegen kleine, mittlere, große Ziele und Stationen. Daraus entsteht das Kontersystem.
 **UpgradeDef**: Kosten und Dauer je Stufe. Die Wirkung steht in `TeamState` und `BattleSim`.
 **FactionDef**: Faktoren auf alle Schiffe, Spezialschiff, Wappen. `Catalog.fleet(f)` rechnet daraus fertige Baupläne.
-**MapDef**: Größe, Planeten je Umlaufbahn, Sonnenart, Erzfelder, Nebel, Asteroidenfelder und Farbton. `StarSystem` rechnet daraus Plätze, Routen und Gebiete, spiegelbildlich für beide Seiten.
+**MapDef**: Größe, Planeten je Umlaufbahn, Sonnenart, Erzfelder, Nebel, Asteroidengürtel und Farbton. `StarSystem` rechnet daraus Plätze, Routen und Gebiete, spiegelbildlich für beide Seiten.
 
 Neue Schiffe: `.tres` anlegen, in `scripts/model/catalog.gd` eintragen, in `tools/build_art.py` für jede Fraktion als `u_<id>`, `d_<id>` und `v_<id>` zeichnen. Alles ist in Blau gezeichnet, Rot macht der Shader. Bauleiste und KI-Vorlieben sind auf zehn Typen ausgelegt und müssen dann mitwachsen.
 
@@ -79,8 +85,8 @@ Alle 0,5 bis 2,6 Sekunden, je nach Schwierigkeit:
 1. **Lage:** gesichtete Feinde zählen, deren Stärke und Mischung merken
 2. **Wirtschaft:** Ausbau oder Schiff wählen, Schiffstypen gegen die gesehene Mischung gewichten
 3. **Stoßtrupps:** bis zu drei kleine Gruppen erobern Planeten und jagen Drohnen
-4. **Türme** an der Front setzen
-5. **Hauptflotte:** Sammeln, Angriff, Verteidigung, Rückzug
+4. **Anlagen:** Geschütze, Schilde und Minen an der Front, Bergwerke im Hinterland
+5. **Hauptflotte:** Sammeln, Angriff, Verteidigung, Rückzug. Verstärkung springt beim Angriff gleich hinter der Flotte ein
 6. **Fähigkeiten** einsetzen, wenn sie sich lohnen (ab „Normal“)
 
 Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie der Spieler und sieht nur, was ihre Sensoren sehen. Schwierigkeit ändert Einkommen und Denkpause.
@@ -93,7 +99,7 @@ Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie d
 - Partikel liegen in Ringpuffern (1200 leuchtend, 520 Feuer und Rauch) und werden im Shader animiert.
 - Schäden, Bruchkanten der Wracks und die Teamfarbe Rot entstehen im Shader aus demselben Schiffsbild.
 - Zielsuche und Sichtprüfung sind über mehrere Schritte verteilt.
-- Planeten, Sonnen und schwarze Löcher sind je ein Rechteck mit eigenem Shader, gezeichnet wird nur, was im Bild ist.
+- Planeten, Sonnen, Schildkuppeln und schwarze Löcher sind je ein Rechteck mit eigenem Shader, gezeichnet wird nur, was im Bild ist.
 
 ## Schlanke Engine
 

@@ -15,6 +15,8 @@ const KEEP := ["cam_pos", "zoom", "speed", "formation", "clock", "sky_time", "_w
 const TAP_SLOP := 16.0
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
+## So viele Bildpunkte schwebt das Geisterschiff über dem Finger, damit man es sieht.
+const LIFT := 84.0
 
 var cfg := {}
 var demo := false
@@ -25,9 +27,11 @@ var running := false
 var speed := 1.0
 var acc := 0.0
 var selection: Array[Unit] = []
+var squads := Squads.new()
 var formation := Formation.Type.LINE
 var aiming := -1                ## Fähigkeit, die auf einen Zielpunkt wartet
 var placing := -1               ## Turmart, die gerade gesetzt wird
+var warping := PackedInt32Array() ## Schiffe im Hyperraum, für die gerade ein Platz gesucht wird
 var box_mode := false
 var zoom := 0.6
 var cam_pos := Vector2.ZERO
@@ -44,7 +48,9 @@ var _sectors := SectorLayer.new()
 var _sky := Node2D.new()         ## Sonnen und Planeten
 var _worlds: Array[Globe] = []   ## je Platz im System
 var _suns: Array[Globe] = []
-var _ground := SpriteBatch.new(460)
+var _domes: Array[Dome] = []     ## Planetenschilde, null bei den Heimatwelten
+var _dome_layer := Node2D.new()
+var _ground := SpriteBatch.new(900)
 var _clouds := SpriteBatch.new(120)
 var _glow := SpriteBatch.new(1100, true)
 var _ships := SpriteBatch.new(1000)
@@ -61,12 +67,15 @@ var _shake := 0.0
 var _touch := {}
 var _press := Vector2.ZERO
 var _press_at := 0
-var _mode := 0                  ## 0 nichts, 1 möglich Tippen, 2 Schieben, 3 Rahmen, 4 Zoomen
+var _mode := 0                  ## 0 nichts, 1 möglich Tippen, 2 Schieben, 3 Rahmen, 4 Zoomen, 6 Turm setzen, 7 Schiff setzen
 var _inertia := Vector2.ZERO
 var _tap_at := 0
+var _finger := Vector2.INF       ## Finger, der gerade ein Schiff aus dem Hyperraum setzt
+var _finger_at := 0
+var _ghosts: Array = []          ## Aufstellung am Finger: je Schiff [Bauplan, Ort]
 var _tap_unit: Unit
 var _ids := {}                  ## Bauplan -> Bildnummer
-var _stones: Array = []         ## Brocken der Asteroidenfelder [Ort, Drehung, Größe, Bild]
+var _stones: Array = []         ## Haufen von Asteroiden [Mitte, Umkreis, [[Ort, Drehung, Größe, Bild], ...]]
 var _wrecks: Array[Wreck] = []
 var _view_rect := Rect2()
 var _end_wait := 0.0
@@ -117,7 +126,7 @@ func _ready() -> void:
 	m.set_shader_parameter("nebula", preload("res://assets/nebula.webp"))
 	m.set_shader_parameter("stars_far", preload("res://assets/stars_0.png"))
 	m.set_shader_parameter("stars_near", preload("res://assets/stars_1.png"))
-	m.set_shader_parameter("tint", cfg.map.tint)
+	m.set_shader_parameter("tint", sim.map.tint)
 	_space.material = m
 	back.add_child(_space)
 	add_child(back)
@@ -147,13 +156,15 @@ func _ready() -> void:
 		add_child(fog)
 	_sectors.sim = sim
 	_raise_worlds()
-	for n: Node in [_sectors, _sky, _ground, _clouds, _glow, _ships, _veil, _smoke, _shots, _sparks, _bars, _overlay]:
+	for n: Node in [_sectors, _sky, _ground, _clouds, _glow, _ships, _veil, _smoke, _shots, _dome_layer, _sparks, _bars, _overlay]:
 		add_child(n)
 	_overlay.view = self
 	add_child(_cam)
 	_cam.make_current()
 	zoom = 0.62
 	cam_pos = sim.teams[0].station.pos + Vector2(420, 0)
+	if not demo and frozen.is_empty():
+		sim.teams[0].auto = App.settings.auto_warp
 	if demo:
 		zoom = 0.5
 		cam_pos = sim.size * 0.5
@@ -216,17 +227,22 @@ func _raise_worlds() -> void:
 				sun = s[0]
 		var cp: ControlPoint = sim.cells[c]
 		var look := ""
-		var r := 330.0
+		var r := 430.0
 		if cp != null:
 			look = cp.look
 			r = cp.r
 		else:
 			var t := sim.cell_owner(c)
 			look = sim.teams[t].fleet.faction.home_look
-			at += Vector2(-250, -50) * (1.0 if t == 0 else -1.0)
-		var g := Globe.planet(look, r, at, sun, kind, c * 7 + sim.map.field_seed)
+			at += Vector2(-350, -80) * (1.0 if t == 0 else -1.0)
+		var g := Globe.planet(look, r, at, sun, kind, c * 7 + sim.layout)
 		_worlds.append(g)
 		_sky.add_child(g)
+		var dome: Dome = null
+		if cp != null:
+			dome = Dome.over(cp.pos, sim.dome_radius(c))
+			_dome_layer.add_child(dome)
+		_domes.append(dome)
 	_paint_worlds()
 	_spare()
 
@@ -243,19 +259,26 @@ func _paint_worlds() -> void:
 
 func _scatter_stones() -> void:
 	var g := RandomNumberGenerator.new()
-	g.seed = sim.map.field_seed
-	# Asteroidengürtel zwischen den Umlaufbahnen, nur zur Zierde
-	var belt := sim.system.belt
-	for i in int((belt.x + belt.y) * 0.055):
-		var p := sim.system.center + StarSystem._on(belt * g.randf_range(0.94, 1.06), g.randf())
-		if sim.points.all(func(cp: ControlPoint) -> bool: return cp.pos.distance_to(p) > cp.r + 90.0):
-			_stones.append([p, g.randf_range(-0.25, 0.25), g.randf_range(9, 40), Atlas.STONE0 + g.randi() % 3])
+	g.seed = sim.layout
 	for z in sim.zones:
-		if z.kind == Zone.Kind.BELT:
-			for i in 34:
-				var far := sqrt(g.randf())
-				_stones.append([z.pos + Vector2.from_angle(g.randf() * TAU) * z.r * far, g.randf_range(-0.25, 0.25),
-					g.randf_range(26, 104) * (1.25 - far * 0.6), Atlas.STONE0 + g.randi() % 3])
+		if z.kind != Zone.Kind.BELT:
+			continue
+		var heap := []
+		for i in int(z.r / 10.0):
+			var far := pow(g.randf(), 0.6) * 1.12
+			heap.append([z.pos + Vector2.from_angle(g.randf() * TAU) * z.r * far, g.randf_range(-0.2, 0.2),
+				(g.randf_range(14, 40) if i % 4 != 0 else g.randf_range(60, 125)) * (1.2 - far * 0.45), Atlas.STONE0 + g.randi() % 3])
+		_stones.append([z.pos, z.r * 1.2 + 80.0, heap])
+	# Staub und Splitter entlang des ganzen Gürtels, nur zur Zierde
+	var belt := sim.system.belt
+	for k in 48:
+		var heap := []
+		var mid := sim.system.center + StarSystem._on(belt, (k + 0.5) / 48.0)
+		for i in int((belt.x + belt.y) * 0.0012):
+			var p := sim.system.center + StarSystem._on(belt * g.randf_range(0.91, 1.09), (k + g.randf()) / 48.0)
+			if sim.points.all(func(cp: ControlPoint) -> bool: return cp.pos.distance_to(p) > cp.r + 90.0):
+				heap.append([p, g.randf_range(-0.25, 0.25), g.randf_range(9, 36), Atlas.STONE0 + g.randi() % 3])
+		_stones.append([mid, (belt.x + belt.y) * 0.1 + 300.0, heap])
 
 
 # ------------------------------------------------------------------ Ablauf
@@ -285,7 +308,10 @@ func _process(dt: float) -> void:
 	_sparks.advance(fx_dt)
 	_smoke.advance(fx_dt)
 	_run_later(fx_dt)
+	_hover(dt)
 	_update_camera(dt)
+	if not demo:
+		squads.scan(sim)
 	_draw_world(clampf(acc / BattleSim.STEP, 0, 1), fx_dt)
 	_overlay.tick(dt)
 	if _mode == 1 and not demo and Time.get_ticks_msec() - _press_at > 330 and _touch.size() == 1:
@@ -345,8 +371,8 @@ func _finish(outcome: int) -> void:
 		part[Catalog.ship_index(u.def.id)] += 1
 	for i in left.size():
 		left[i] = ceili(part[i] / float(Catalog.SHIPS[i].count))
-	for i in sim.teams[0].reserve:
-		left[i] += 1
+	for i in left.size():
+		left[i] += sim.teams[0].pool[i]
 	var a := sim.teams[0]
 	ended.emit(outcome, left, {"time": sim.time, "built": a.built, "lost": a.lost, "kills": a.kills, "mined": a.mined, "damage": a.damage})
 
@@ -370,7 +396,7 @@ func _update_camera(dt: float) -> void:
 		cam_pos += _inertia * dt
 		_inertia *= pow(0.02, dt)
 	var zmin := maxf(vs.y / (sim.size.y + 500), vs.x / (sim.size.x + 500))
-	zoom = clampf(zoom, minf(zmin, 0.45), 1.7)
+	zoom = clampf(zoom, minf(zmin, 0.4), 1.7)
 	var half := vs * 0.5 / zoom
 	var low := Vector2(-160, -160) + half - Vector2(0, 40 / zoom)
 	var high := sim.size + Vector2(160, 160) - half + Vector2(0, 90 / zoom)
@@ -415,7 +441,7 @@ func to_world(p: Vector2) -> Vector2:
 
 func _zoom_at(p: Vector2, factor: float) -> void:
 	var before := to_world(p)
-	zoom = clampf(zoom * factor, 0.2, 1.7)
+	zoom = clampf(zoom * factor, 0.06, 1.7)
 	cam_pos += before - to_world(p)
 
 
@@ -438,10 +464,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			if _touch.size() == 1:
 				_press = e.position
 				_press_at = Time.get_ticks_msec()
-				_mode = 1 if placing < 0 else 6
+				_mode = 7 if not warping.is_empty() else (6 if placing >= 0 else 1)
 				_ghost(e.position)
+				if _mode == 7:
+					hold_warp(e.position)
 			else:
 				_mode = 4
+				_finger = Vector2.INF
 				_overlay.ghost = -1
 				_overlay.box_on = false
 		elif _touch.has(e.index):
@@ -453,6 +482,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					_end_box()
 				elif _mode == 6:
 					_place(e.position)
+				elif _mode == 7:
+					drop_warp(e.position)
 				_mode = 0
 			else:
 				_mode = 5   # nach dem Zoomen nicht ruckartig weiterschieben
@@ -477,6 +508,90 @@ func _unhandled_input(e: InputEvent) -> void:
 			_drag_box(e.position)
 		elif _mode == 6:
 			_ghost(e.position)
+		elif _mode == 7:
+			hold_warp(e.position)
+
+
+# ------------------------------------------------------------------ Schiffe einspringen lassen
+
+## Welche wartenden Schiffe als Nächstes gesetzt werden. Leer beendet die Auswahl.
+func aim_warp(list: PackedInt32Array) -> void:
+	warping = list
+	placing = -1
+	aiming = -1
+	_finger = Vector2.INF
+
+
+## Der Finger liegt mit einem Schiff aus dem Hyperraum auf der Karte. pulled: von der Leiste gezogen.
+func hold_warp(p: Vector2, pulled := false) -> void:
+	if _finger == Vector2.INF:
+		_finger_at = Time.get_ticks_msec() - (1000 if pulled else 0)
+	_finger = p
+
+
+## Zielort: Beim kurzen Tippen genau dort, beim Ziehen ein Stück über dem Finger.
+func _warp_spot() -> Vector2:
+	var held := clampf((Time.get_ticks_msec() - _finger_at - 130) / 170.0, 0.0, 1.0)
+	return to_world(_finger - Vector2(0, LIFT * held))
+
+
+## Finger losgelassen: Die Schiffe springen dort ein, wo die Geisterschiffe standen.
+func drop_warp(p: Vector2) -> void:
+	if _finger == Vector2.INF:
+		return
+	_finger = p
+	var at := _warp_spot()
+	_finger = Vector2.INF
+	if hud.covers(p):   # zurück auf die Leiste gezogen
+		return
+	var why := sim.warp_problem(0, at, _warp_size())
+	if why != "":
+		hud.toast(why, Kit.RED)
+		Sfx.play("deny", 0.7)
+		return
+	var ship := warping[0]
+	var one := warping.size() == 1
+	if sim.deploy(0, warping, at, formation):
+		Sfx.play("ability", 0.5, 1.3)
+		Sfx.buzz(25)
+	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
+	if not one or sim.teams[0].pool[ship] <= 0:
+		warping = PackedInt32Array()
+	hud.refresh()
+
+
+func _warp_size() -> float:
+	var r := 0.0
+	for i in warping:
+		r = maxf(r, sim.teams[0].ships[i].radius)
+	return r
+
+
+## Geisterschiffe folgen dem Finger. Am Bildrand wandert die Karte mit.
+func _hover(dt: float) -> void:
+	_ghosts.clear()
+	_overlay.gate = Vector2.INF
+	if _finger == Vector2.INF or warping.is_empty() or over:
+		return
+	var vs := get_viewport_rect().size
+	var push := Vector2(clampf((_finger.x - vs.x + 70.0) / 70.0, 0, 1) - clampf((70.0 - _finger.x) / 70.0, 0, 1),
+		clampf((_finger.y - vs.y + 40.0) / 40.0, 0, 1) - clampf((70.0 - _finger.y) / 70.0, 0, 1))
+	cam_pos += push * 900.0 / zoom * dt
+	if hud.covers(_finger):
+		return
+	var at := _warp_spot()
+	var rot := sim.warp_facing(0, at)
+	_ghosts = sim.warp_plan(0, warping, at, rot, formation)
+	_overlay.gate = at
+	_overlay.gate_rot = rot
+	_overlay.gate_why = sim.warp_problem(0, at, _warp_size())
+
+
+## Graues Abbild eines Schiffs, das noch im Hyperraum steckt.
+func _draw_ghost(d: ShipDef, p: Vector2, rot: float, alpha: float, bad := false) -> void:
+	var tone := Color(1.0, 0.42, 0.38) if bad else Color(0.90, 0.96, 1.0)
+	_glow.sprite(Atlas.GLOW, p, 0, d.length * 1.9, Color(tone, 0.20 * alpha))
+	_ships.sprite(_ids[d] + SpriteBatch.GHOST, p, rot, d.length * 1.12, Color(tone, 0.72 * alpha))
 
 
 ## Vorschau des Turms unter dem Finger.
@@ -527,8 +642,9 @@ func _tap(p: Vector2) -> void:
 	var w := to_world(p)
 	if aiming == AIM_RALLY:
 		sim.set_rally(0, w)
+		hud.set_auto(true)
 		_mark(sim.teams[0].rally, Kit.GREEN)
-		hud.toast("Neue Schiffe sammeln sich jetzt hier", Kit.GREEN, 2.0)
+		hud.toast("Fertige Schiffe springen ab jetzt von selbst hierher", Kit.GREEN, 3.0)
 		Sfx.play("click", 0.6)
 		aiming = -1
 		hud.refresh()
@@ -553,7 +669,18 @@ func _tap(p: Vector2) -> void:
 		if d < slop and d < bd:
 			bd = d
 			best = u
+	var tag := _tag_at(p)
+	if tag >= 0:
+		pick_squad(tag)
+		Sfx.play("click", 0.5, 1.2)
+		return
 	var sel := selected()
+	if best == null and not sel.is_empty():   # auf den Schild getippt: Der Generator ist gemeint
+		var c := sim.cell_at(w)
+		var gen := sim.domes[c]
+		if gen != null and gen.team == 1 and gen.seen and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
+			best = gen
+			hud.toast("Feuer auf den Schildgenerator!", Kit.RED, 2.0)
 	if best != null and best.team == 1:
 		if sel.is_empty():
 			hud.show_unit(best)
@@ -569,6 +696,12 @@ func _tap(p: Vector2) -> void:
 		hud.show_unit(best)
 		return
 	if best != null and best.def.role == ShipDef.Role.WARSHIP and (sel.is_empty() or bd < 4.0 / zoom):
+		if best.group > 0 and Squads.exactly(sim, sel) != best.group - 1 and not (sel.size() == 1 and sel[0].group == best.group):
+			# Erst der ganze Verband, nochmal tippen: nur dieses Schiff.
+			pick_squad(best.group - 1)
+			_tap_unit = null
+			Sfx.play("click", 0.5, 1.2)
+			return
 		var twice := _tap_unit != null and _tap_unit.def == best.def and Time.get_ticks_msec() - _tap_at < 420
 		_tap_unit = best
 		_tap_at = Time.get_ticks_msec()
@@ -600,6 +733,28 @@ func select(list: Array[Unit]) -> void:
 		u.selected = true
 	if hud != null:
 		hud.refresh()
+
+
+## Nummernschild eines Verbands unter dem Finger, sonst -1.
+func _tag_at(p: Vector2) -> int:
+	for i in Squads.MAX:
+		if squads.infos[i].n > 0 and _overlay.tag_spot(i).distance_to(to_world(p)) < 30.0 / zoom:
+			return i
+	return -1
+
+
+func pick_squad(i: int) -> void:
+	select(Squads.members(sim, i))
+
+
+## Macht aus der Auswahl einen Verband. Liefert seine Nummer ab 0 oder -1.
+func form_squad() -> int:
+	var list := selected()
+	var i := Squads.free_for(sim, list)
+	if i >= 0:
+		Squads.assign(list, i)
+		squads.scan(sim)
+	return i
 
 
 func selected() -> Array[Unit]:
@@ -729,8 +884,35 @@ func _consume() -> void:
 				Sfx.play("boom_l", 0.9)
 				Sfx.buzz(90)
 			E.JUMP:
-				if c > 0.5 or demo:
-					_arrived(p, a, int(b))
+				if c < 90.0 or demo:
+					_arrived(p, a, int(b), c if c < 90.0 else 0.0)
+			E.DOME:
+				_domes[int(b)].hit(a)
+				Sfx.play("beam", _loud(p) * 0.12, 1.7)
+			E.DOME_DOWN:
+				if on:
+					_sparks.emit(Atlas.SHOCK, p, 0, 1300, WARP_TINT[int(a)], 0.8, FxPool.Mode.WAVE)
+					_sparks.emit(Atlas.CORE, p, 0, 300, WARP_TINT[int(a)], 0.5, FxPool.Mode.FLASH)
+					for k in 22:
+						_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(randf() * TAU) * randf_range(60, 420), randf() * TAU, randf_range(30, 80), Color(0.6, 0.88, 1.0), randf_range(0.3, 0.9), FxPool.Mode.SPARK, randf_range(60, 220))
+				Sfx.play("boom_m", _loud(p) * 0.7, 1.3)
+				if not demo:
+					var name := sim.cell_name(sim.cell_at(p))
+					if int(a) == 0:
+						hud.alarm(p, "Der Schild von %s ist zusammengebrochen!" % name)
+					elif on:
+						hud.toast("Schild von %s ist unten: Jetzt erobern!" % name, Kit.GREEN, 3.0)
+			E.DOME_UP:
+				if on:
+					_sparks.emit(Atlas.RING, p, 0, 420, WARP_TINT[int(a)], 0.9, FxPool.Mode.WAVE)
+			E.MINE:
+				if b > 0.5:   # geräumt
+					_sparks.emit(Atlas.CORE, p, 0, 70, Color(1, 0.7, 0.4), 0.25, FxPool.Mode.FLASH)
+					Sfx.play("boom_s", _loud(p) * 0.3)
+				else:
+					_boom(p, 105, int(a))
+					_sparks.emit(Atlas.SHOCK, p, 0, 330, Color(1, 0.6, 0.3), 0.5, FxPool.Mode.WAVE)
+					Sfx.play("boom_m", _loud(p) * 0.8, 1.15)
 			E.LEAVE:
 				if c < 90.0:   # Blickrichtung; 99 heißt: der Spieler sieht es nicht
 					_streak(p + Vector2.from_angle(c) * 1300.0, c, 2600.0, a * 0.32, 0.5, int(b))
@@ -744,6 +926,7 @@ func _consume() -> void:
 			E.BUILT:
 				if int(b) == 0 and not demo:
 					Sfx.play("built", 0.4)
+					hud.ready_ship(int(a))
 			E.POINT:
 				_paint_worlds()
 				if not demo:
@@ -791,7 +974,7 @@ func _consume() -> void:
 					Sfx.play("built", 0.5)
 			E.ALARM:
 				if int(a) == 0 and not demo:
-					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Türme unter Beschuss!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
+					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
 			E.ABILITY:
 				if int(b) == 0 and int(a) < 2 and not demo:
 					Sfx.play("ability", 0.8)
@@ -870,6 +1053,8 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 
 ## Kurz vor der Ankunft: Der Hyperraum reißt auf, das Schiff schießt als Lichtstreifen heran.
 func _draw_warp(u: Unit, x: float, vr: Rect2) -> void:
+	if u.team == 0 and not demo and vr.has_point(u.pos):   # Platzhalter, bis das Schiff da ist
+		_draw_ghost(u.def, u.pos + Vector2.from_angle(u.rot) * BattleSim.GLIDE, u.rot, clampf(x * 2.0, 0.0, 1.0))
 	if x > 1.0:
 		return
 	var dir := Vector2.from_angle(u.rot)
@@ -895,8 +1080,10 @@ func _draw_warp(u: Unit, x: float, vr: Rect2) -> void:
 	_ships.put(idx, p - dir * size * 1.6 * y, u.rot, w * (1.0 + 3.6 * y), w * r.y / r.x * (1.0 - 0.45 * y), Color(1, 1, 1, 1.0 - 0.5 * y), 0.25 + 0.6 * y)
 
 
-func _arrived(p: Vector2, size: float, team: int) -> void:
+func _arrived(p: Vector2, size: float, team: int, rot: float) -> void:
 	var loud := _loud(p)
+	# Der Riss im Raum leuchtet noch nach, als hinge das Schiff an einem Lichtfaden.
+	_streak(p - Vector2.from_angle(rot) * 1500.0, rot, 3000.0, size * 0.34, 0.55, team)
 	if _view_rect.grow(size + 200.0).has_point(p):
 		var c: Color = WARP_TINT[team]
 		_sparks.emit(Atlas.CORE, p, 0, size * 1.9, c, 0.34, FxPool.Mode.FLASH)
@@ -947,7 +1134,19 @@ func _draw_world(k: float, dt: float) -> void:
 		_ground.sprite(Atlas.ROCK0 + r.look, r.pos, rot, 150.0 * r.size * (0.72 + 0.28 * f), Color(dim, dim, dim))
 		if f > 0.05:
 			_glow.sprite(Atlas.GLOW, r.pos, 0, 190.0 * r.size, Color(1.0, 0.45, 0.12, 0.16 * f))
+	for f in sim.fields:
+		if (f.team == 0 or f.seen or demo) and vr.grow(200).has_point(f.pos):
+			var ready := f.arm <= 0.0
+			for i in f.mines.size():
+				var q := f.mines[i] + Vector2.from_angle(clock * 0.4 + i * 1.7) * 5.0
+				_ground.sprite(Atlas.MINE + (SpriteBatch.RED if f.team == 1 else 0), q, clock * 0.25 + i, 38.0, Color(1, 1, 1, 1.0 if ready else 0.45))
+				if ready and fmod(clock + i * 0.23, 1.6) < 0.16:
+					_glow.sprite(Atlas.GLOW, q, 0, 62.0, Color(1.0, 0.25, 0.18, 0.9))
 	for cp in sim.points:
+		var dome := _domes[cp.cell]
+		var gen := sim.domes[cp.cell]
+		if gen != null or dome.show > 0.0:
+			dome.tick(gen if gen == null or gen.team == 0 or gen.seen or demo else null, clock, dt)
 		if vr.grow(300).has_point(cp.pos):
 			for i in cp.satellites():
 				var q := cp.satellite(i, sim.time - (1.0 - k) * BattleSim.STEP)
@@ -955,7 +1154,7 @@ func _draw_world(k: float, dt: float) -> void:
 				if cp.linked and fmod(sim.time + i * 0.5, 2.0) < 0.25:
 					_glow.sprite(Atlas.GLOW, q, 0, 46.0, Color(Kit.TEAM[cp.owner], 0.9))
 		if cp.owner == 0:
-			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 2100, 2100, Color.WHITE)
+			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 3100, 3100, Color.WHITE)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
 	var small_bars := zoom > 0.34
 	var fx: bool = _rich() and dt > 0.0
@@ -1031,6 +1230,8 @@ func _draw_world(k: float, dt: float) -> void:
 				_bars.put(Atlas.IC_STAR, top + Vector2((i - (u.stars - 1) * 0.5) * tag, -bar_h - tag * 0.5), 0, tag, tag, Color(Kit.GOLD, u.fade))
 			if u.broke != Unit.Broke.NONE and fmod(clock, 0.7) < 0.5:
 				_bars.put([0, Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD][u.broke], top + Vector2(bw * 0.5 + tag, 0), 0, tag * 1.35, tag * 1.35, Color(1.0, 0.55, 0.3, u.fade))
+	for g: Array in _ghosts:
+		_draw_ghost(sim.teams[0].ships[g[0]], g[1], _overlay.gate_rot, 0.9 + 0.1 * sin(clock * 6.0), _overlay.gate_why != "")
 	var back := (1.0 - k) * BattleSim.STEP
 	for i in sim.shot_n:
 		var v := sim.shot_vel[i]
@@ -1085,9 +1286,12 @@ func _draw_zones(vr: Rect2) -> void:
 			var size := z.r * (1.25 - 0.045 * k)
 			var c := tone.lerp(Color(0.75, 0.55, 0.85), 0.25 * (k % 3))
 			(_clouds if k % 3 != 2 else _veil).put(Atlas.CLOUD0 + k % 2, q, a + clock * 0.015 * (1 if k % 2 == 0 else -1), size, size, Color(c, 0.62 if k % 3 != 2 else 0.42))
-	for b: Array in _stones:
-		if vr.has_point(b[0]):
-			_ground.sprite(b[3], b[0], b[1] * clock + b[2], b[2])
+	var least := 5.0 / zoom   # was kleiner als ein paar Bildpunkte wäre, fällt weg
+	for heap: Array in _stones:
+		if vr.grow(heap[1]).has_point(heap[0]):
+			for b: Array in heap[2]:
+				if b[2] > least and vr.has_point(b[0]):
+					_ground.sprite(b[3], b[0], b[1] * clock + b[2], b[2])
 
 
 func _draw_wrecks(vr: Rect2, dt: float) -> void:
@@ -1122,13 +1326,32 @@ func _burn(p: Vector2, length: float) -> void:
 	_smoke.emit(Atlas.FIRE00, p, randf() * TAU, s, Color.WHITE, randf_range(0.5, 0.9), FxPool.Mode.FIRE)
 
 
+## Bergwerk: Ein Strahl holt Erz vom Planeten herauf.
+func _dig(u: Unit, p: Vector2, rot: float) -> void:
+	var c := sim.cell_at(p)
+	var at := sim.center_of(c)
+	var q := at - p
+	if sim.cells[c] == null or sim.cells[c].owner != u.team:
+		return
+	var far: float = q.length() - sim.cells[c].r * 0.72
+	var dir := q.normalized()
+	_glow.put(Atlas.BEAM, p + dir * far * 0.5, dir.angle(), far, 15.0, Color(1, 0.6, 0.2, (0.45 + 0.2 * sin(clock * 9.0 + u.id)) * u.fade))
+	for i in 3:
+		_glow.sprite(Atlas.GLOW, p + dir * far * (1.0 - fmod(clock * 0.45 + i / 3.0, 1.0)), 0, 26.0, Color(1, 0.72, 0.35, 0.9 * u.fade))
+
+
 func _draw_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: float) -> void:
 	var red := SpriteBatch.RED if u.team == 1 else 0
 	var d := u.def
 	var done := u.building <= 0.0
 	_ships.sprite(Atlas.TW_BASE + red, p, 0.0, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.55)), u.flash * 0.5, harm if done else 0.0)
 	if done:
-		_ships.sprite(idx, p, rot, d.length * 1.2, Color(1, 1, 1, u.fade), u.flash * 0.6)
+		_ships.sprite(idx, p, rot, d.length * (1.2 if d.duty == ShipDef.Duty.GUN else 1.35), Color(1, 1, 1, u.fade), u.flash * 0.6)
+		if d.duty == ShipDef.Duty.SHIELD:
+			var beat := 0.75 + 0.25 * sin(clock * 5.0)
+			_glow.sprite(Atlas.GLOW, p, 0, 190.0 * beat, Color(WARP_TINT[u.team] if not u.down else Color(1, 0.35, 0.2), 0.75 * u.fade))
+		elif d.duty == ShipDef.Duty.DIG:
+			_dig(u, p, rot)
 	var c: Color = BAR_TINT[u.team]
 	c.a = u.fade
 	if not done:

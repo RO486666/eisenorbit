@@ -19,6 +19,9 @@ const TOWERS: Array[ShipDef] = [
 	preload("res://data/ships/tower_flak.tres"),
 	preload("res://data/ships/tower_plasma.tres"),
 	preload("res://data/ships/tower_rocket.tres"),
+	preload("res://data/ships/tower_shield.tres"),
+	preload("res://data/ships/tower_mines.tres"),
+	preload("res://data/ships/tower_drill.tres"),
 ]
 const FACTIONS: Array[FactionDef] = [
 	preload("res://data/factions/union.tres"),
@@ -107,6 +110,7 @@ const MAPS: Array[MapDef] = [
 	preload("res://data/maps/route.tres"),
 	preload("res://data/maps/krone.tres"),
 	preload("res://data/maps/thron.tres"),
+	preload("res://data/maps/zufall.tres"),
 ]
 
 static func map(id: String) -> MapDef:

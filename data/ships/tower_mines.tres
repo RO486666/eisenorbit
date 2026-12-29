@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tower_mines"
+title = "Minenfeld"
+hint = "Neun Minen für schwere Treffer. Der Gegner sieht sie erst aus der Nähe, Korvetten räumen sie."
+sprite = "mine"
+duty = 2
+cost = 240
+build_time = 6.0
+hull = 100.0
+length = 60.0
+radius = 150.0
+role = 3
+tier = 1
+speed = 0.0
+row = 4
+supply = 0

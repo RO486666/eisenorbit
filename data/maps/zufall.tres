@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zufall"
+title = "Unbekannt"
+size_name = "Zufall"
+about = "Niemand war je hier. Sonne, Größe und Welten werden jedes Mal neu gewürfelt."
+field_seed = 5
+wild = true
+extent = Vector2(14200, 9200)
+rings = PackedInt32Array(2, 6, 10)
+sun = "blau"
+sun_size = 430.0
+twin = false
+ore_fields = 18
+ore_amount = 3400
+nebulas = 3
+belts = 3
+tint = Color(0.85, 0.95, 1.15, 1)

@@ -23,7 +23,7 @@ const BIG := [3, 4, 9, 3, 4, 4, 2, 1, 2, 1]
 var RICH := {"ore": 3000.0, "levels": PackedInt32Array([4, 3, 4, 2, 2, 5]), "supply": 60}
 
 func _battle(secs: float, fleets: Array, mods: Dictionary, map := "frost", fa := [0, 1], more := {}) -> BattleView:
-	var cfg := {"map": Catalog.map(map), "seed": 7, "fleets": fleets, "mods": [mods, mods.duplicate()], "level": 1, "profile": 1, "title": "Test", "first_wave": 999, "factions": fa}
+	var cfg := {"map": Catalog.map(map), "seed": 7, "fleets": fleets, "mods": [mods, mods.duplicate()], "level": 1, "profile": 1, "title": "Test", "first_wave": 1.0, "factions": fa}
 	cfg.merge(more)
 	main.start_battle(cfg)
 	var v := main.battle
@@ -77,7 +77,7 @@ func _process(_d: float) -> void:
 				if what == "info":
 					v.hud._card_held(6)
 			"towers":
-				v = _battle(200.0, [[1, 2, 3], [1, 2, 3]], RICH, "frost", [0, 1], {"domination": true})
+				v = _battle(30.0, [[1, 2, 3], [1, 2, 3]], RICH, "frost", [0, 1])
 				v.sim.teams[0].ore = 2000
 				var home := v.sim.teams[0].station.pos
 				for k in 5:
@@ -87,8 +87,8 @@ func _process(_d: float) -> void:
 				v.zoom = 0.62
 				v.cam_pos = home + Vector2(420, 0)
 				v.hud.toggle_towers()
-				v.placing = 1
-				v._overlay.ghost = 1
+				v.placing = int(num) if num >= 0 else 1
+				v._overlay.ghost = v.placing
 				v._overlay.ghost_pos = home + Vector2(620, 120)
 				v._overlay.ghost_ok = true
 			"map":
@@ -107,6 +107,71 @@ func _process(_d: float) -> void:
 					cp.progress = 1.0
 					v.sim._link()
 					v._paint_worlds()
+			"dome":   # Zahl: 0 heil, 1 unter Beschuss
+				v = _battle(1.0, [BIG, BIG], RICH, "frost", [0, 2])
+				var cp := v.sim.points[1]
+				cp.owner = 0
+				cp.progress = 1.0
+				cp.linked = true
+				v.sim.teams[0].ore = 9000.0
+				for u in v.sim.warships(0) + v.sim.warships(1):
+					u.pos = cp.pos + Vector2(3000, 3000 * u.team)
+					u.goal = u.pos
+				for q: Array in [[3, Vector2(-1, 0.55)], [5, Vector2(0.2, -1)], [5, Vector2(-0.9, -0.5)], [1, Vector2(1, 0.3)], [0, Vector2(0.9, -0.7)], [2, Vector2(0.3, 1)], [4, Vector2(2.6, 1.1)], [4, Vector2(2.9, -0.5)]]:
+					v.sim.build_tower(0, q[0], cp.pos + q[1].normalized() * (cp.r + 105.0) if q[0] != 4 else cp.pos + q[1] * 270.0)
+				for i in 30 * 18:
+					cp.owner = 0
+					cp.progress = 1.0
+					cp.linked = true
+					v.sim.step()
+				v.sim.events.clear()
+				if num == 1.0:
+					var k := 0
+					for u in v.sim.warships(1):
+						u.pos = cp.pos + Vector2(680 + (k % 4) * 130, -420 + (k / 4) * 150)
+						u.rot = PI
+						u.goal = u.pos
+						k += 1
+				for i in 75:
+					cp.linked = true
+					v.sim.step()
+					v._consume()
+				v.zoom = 0.6
+				v.cam_pos = cp.pos + Vector2(200, 0)
+				v._paint_worlds()
+				v._domes[cp.cell].show = 1.0
+				if OS.has_environment("EINFRIEREN"):   # Stand für die schlanke Engine
+					v.select(v.sim.warships(0))
+					v.form_squad()
+					v.freeze()
+			"gate":   # Zahl: 0 ein Zerstörer, 1 alle, 2 verbotener Platz
+				v = _battle(0.0, [[2, 3, 5, 1, 2, 1], BIG], {}, "helion", [0, 1])
+				v.sim.teams[0].auto = false
+				v.sim.teams[0].pool = PackedInt32Array([2, 0, 3, 0, 2, 1, 0, 0, 1, 0])
+				v.zoom = 0.55
+				v.cam_pos = v.sim.teams[0].station.pos + Vector2(900, 0)
+				v.hud.refresh()
+				v.hud._gate(10 if num == 1.0 else 4)
+				v.hud.msg_t = 0.0
+				if num == 2.0:
+					v.cam_pos = v.sim.system.suns[0][0] - Vector2(400, 0)
+				v._finger = Vector2(930, 380) if num != 0.0 else Vector2(838, 420)
+				v._finger_at = -2000
+			"squads":   # Zahl: Zoom in Prozent
+				v = _battle(1.0, [BIG, BIG], {}, "helion", [0, 1])
+				v.zoom = maxf(num, 30.0) / 100.0
+				v.cam_pos = v.sim.teams[0].station.pos + Vector2(1000, 0)
+				var all := v.sim.warships(0)
+				for t in 3:
+					v.select(all.filter(func(u: Unit) -> bool: return u.def.tier == t))
+					v.form_squad()
+				v.sim.order_move(Squads.members(v.sim, 0), v.cam_pos + Vector2(250, -400), 0)
+				v.sim.order_move(Squads.members(v.sim, 1), v.cam_pos + Vector2(250, 300), 0)
+				for k in 240:
+					v.sim.step()
+				v.sim.events.clear()
+				v.select(Squads.members(v.sim, 1) + Squads.members(v.sim, 2).slice(0, 2))
+				v.hud.toast("Verband 2 steht: 22 Schiffe. Tippe rechts auf die 2, um ihn zu wählen", Squads.TINT[1])
 			"ice", "parked":
 				v = _battle(150.0, [[2, 3, 5, 1, 2], [2, 3, 5, 1, 2]], RICH, "frost")
 				v.cam_pos = v.sim.points[0].pos
@@ -155,7 +220,7 @@ func _process(_d: float) -> void:
 				v.cam_pos = u.pos
 				v.zoom = 0.8
 				break
-	var last := 100 if what in ["fight", "menu", "boom"] else 40
+	var last := 100 if what in ["fight", "menu", "boom", "dome"] else 40
 	if what in ["warp", "warpwide"]:
 		last = 12
 	if what == "boom" and num > 14.0:

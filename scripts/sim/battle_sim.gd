@@ -5,24 +5,32 @@ extends RefCounted
 
 const STEP := 1.0 / 30.0
 const MAX_SHOTS := 800
-## Flottenlimit der ersten Welle, der Rest springt nach und nach ein.
-const FIRST_WAVE := 24
-## Sekunden je Limitpunkt, bis das nächste Schiff einspringt.
-const WAVE_GAP := 2.4
+## Anteil der Startflotte, der gleich auf dem Feld steht. Der Rest wartet im Hyperraum.
+const FIRST_WAVE := 0.6
 ## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
 const SIEGE_START := 420.0
 const CELL := 240.0
 ## Getarnte Schiffe und Schiffe im Nebel sieht man erst aus dieser Nähe.
 const HIDE_SIGHT := 300.0
-const TOWERS_PER_SECTOR := 4
+const TOWERS_PER_SECTOR := 6
+const DIGS_PER_SECTOR := 2
+const MINE_FIELDS := 10
+## Erz pro Sekunde, das die Heimatwelt immer liefert.
+const BASE_INCOME := 12.0
+const MINE_DAMAGE := 230.0
 ## Dauer des Anflugs aus dem Hyperraum.
 const WARP := 0.9
-const TICKETS := 400.0
+## So weit vor ihrem Platz fallen Schiffe aus dem Hyperraum und gleiten den Rest.
+const GLIDE := 80.0
+const TICKETS := 600.0
 ## Sekunden, die man die Planeten für den nächsten Rang halten muss (Index = jetziger Rang).
 const RANK_TIME: Array[float] = [0.0, 35.0, 70.0, 110.0, 150.0]
 const AURA := 340.0
+const PLANET_SIGHT := 1200.0
+## Abstand zwischen Schiffen, gemessen an ihrer Größe.
+const AIR := 1.24
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
-const CRUISE := 1.9
+const CRUISE := 3.4
 const WARD := 0.7
 ## Treffer von hinten auf mittlere und große Schiffe. Der Bug ist dafür besser gepanzert.
 const REAR := 1.4
@@ -30,7 +38,7 @@ const BOW := 0.88
 ## Schaden im Verhältnis zur eigenen Stärke, ab dem ein Schiff einen Stern bekommt.
 const STARS: Array[float] = [1.3, 3.2, 6.5]
 
-enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK }
+enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE }
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -46,6 +54,7 @@ var team_units: Array = [[], []]
 var by_id := {}
 var points: Array[ControlPoint] = []
 var map: MapDef
+var layout := 0              ## Startwert, aus dem dieses Sonnensystem gewürfelt ist
 var system: StarSystem
 var cells: Array = []        ## Planet je Platz im System, null bei den Heimatwelten
 var home := PackedInt32Array([0, 0])
@@ -71,14 +80,17 @@ var shot_target: Array[Unit] = []
 var shot_by: Array[Unit] = []
 
 var strikes: Array = []   ## [Zeit, Position, Team]
+var fields: Array[MineField] = []
+var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
 
 var _grid := {}
 
 
 func setup(cfg: Dictionary) -> void:
-	map = cfg.map
+	layout = cfg.get("layout", cfg.map.field_seed)
+	map = cfg.map.rolled(layout)
 	size = map.size()
-	siege_start = SIEGE_START + map.planets() * 20.0
+	siege_start = SIEGE_START + map.planets() * 24.0
 	domination = cfg.get("domination", false)
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
 	shot_pos.resize(MAX_SHOTS)
@@ -90,14 +102,15 @@ func setup(cfg: Dictionary) -> void:
 	shot_weapon.resize(MAX_SHOTS)
 	shot_target.resize(MAX_SHOTS)
 	shot_by.resize(MAX_SHOTS)
-	# Das Feld hängt nur von der Karte ab, alles Weitere vom Gefecht.
-	rng.seed = map.field_seed
+	# Das Sonnensystem hängt nur von Karte und Wurf ab, alles Weitere vom Gefecht.
+	rng.seed = layout
 	_build_field(map)
 	rng.seed = cfg.get("seed", map.field_seed)
 	for t in 2:
 		var ts := TeamState.new()
 		ts.fleet = Catalog.fleet(cfg.get("factions", [0, 1])[t])
 		ts.ships = ts.fleet.ships
+		ts.pool.resize(ts.ships.size())
 		var mods: Dictionary = cfg.get("mods", [{}, {}])[t]
 		ts.ore = mods.get("ore", 900.0)
 		ts.mod_damage = mods.get("damage", 1.0)
@@ -110,13 +123,16 @@ func setup(cfg: Dictionary) -> void:
 		teams.append(ts)
 		ts.station = _add(ts.fleet.station, t, center_of(home[t]), 0.0 if t == 0 else PI)
 		ts.station.seen = true
-		ts.rally = ts.station.pos + _forward(t) * 480.0
+		ts.rally = ts.station.pos + _forward(t) * 620.0
 		for i in ts.drones_max():
 			_spawn_drone(t)
 	var fleets: Array = cfg.get("fleets", [[], []])
 	for t in 2:
 		var list: Array[Unit] = []
-		var room: int = cfg.get("first_wave", FIRST_WAVE)
+		var room := 0.0
+		for i in fleets[t].size():
+			room += int(fleets[t][i]) * teams[t].ships[i].supply
+		room *= cfg.get("first_wave", FIRST_WAVE)
 		# Reihum von jedem Typ eines, damit die erste Welle gemischt ist.
 		for k in 60:
 			for i in fleets[t].size():
@@ -127,7 +143,7 @@ func setup(cfg: Dictionary) -> void:
 					room -= need
 					list.append_array(_spawn_ship(i, t, teams[t].station.pos))
 				else:
-					teams[t].reserve.append(i)
+					teams[t].pool[i] += 1
 		Formation.assign(list, teams[t].rally, _forward(t), Formation.Type.LINE, bounds)
 		# Die Flotte springt nacheinander ein, die größten Schiffe zuletzt.
 		list.sort_custom(func(a: Unit, b: Unit) -> bool: return a.def.length < b.def.length)
@@ -135,6 +151,7 @@ func setup(cfg: Dictionary) -> void:
 			var u := list[i]
 			_place(u, u.goal, u.goal_rot)
 			if cfg.get("warp_in", false):
+				_place(u, u.goal - Vector2.from_angle(u.goal_rot) * GLIDE, u.goal_rot)
 				u.warp = WARP + 0.4 + 2.4 * i / list.size()
 				u.warp_seen = t == 0
 		_count_supply(t)
@@ -144,8 +161,9 @@ func setup(cfg: Dictionary) -> void:
 
 ## Nach dem Auftauen: Geometrie des Systems, die nicht im Spielstand steht.
 func rebuild() -> void:
+	map = map.rolled(layout)
 	var g := RandomNumberGenerator.new()
-	g.seed = map.field_seed
+	g.seed = layout
 	system = StarSystem.new(map, g)
 
 
@@ -155,6 +173,7 @@ func _build_field(m: MapDef) -> void:
 	home = PackedInt32Array([0, n - 1])
 	# Planeten immer paarweise, damit beide Seiten dasselbe vorfinden.
 	cells.resize(n)
+	domes.resize(n)
 	var bag := []
 	for c in range(1, n / 2):
 		bag.append([0, 1, 0, 3, 2, 0, 3, 1, 0, 2][bag.size() % 10])
@@ -186,37 +205,77 @@ func _build_field(m: MapDef) -> void:
 	while pairs > 0 and tries < 900:
 		tries += 1
 		var cp: ControlPoint = points[rng.randi_range(0, points.size() - 1)]
-		var p := cp.pos + Vector2.from_angle(rng.randf() * TAU) * (cp.r + rng.randf_range(170, 400))
+		var p := cp.pos + Vector2.from_angle(rng.randf() * TAU) * (cp.r + rng.randf_range(190, 520))
 		if p.x > 130 and p.y > 130 and p.x < size.x - 130 and p.y < size.y - 130 and _free_spot(p, 260 if tries < 500 else 190):
 			_mirror_rock(p, m.ore_amount * rng.randf_range(0.8, 1.4))
 			pairs -= 1
-	for kind: int in [Zone.Kind.NEBULA, Zone.Kind.BELT]:
-		var left := m.nebulas if kind == Zone.Kind.NEBULA else m.belts
-		tries = 0
-		while left > 0 and tries < 500:
-			tries += 1
-			var r := rng.randf_range(340, 520)
-			var p := Vector2(rng.randf_range(300, size.x - 300), rng.randf_range(200, size.y - 200))
-			if kind == Zone.Kind.BELT:   # Asteroidenfelder liegen auf dem Gürtel
-				p = system.center + StarSystem._on(system.belt, rng.randf())
-			if p.distance_to(st) < r + 620 or p.distance_to(size - st) < r + 620 or p.distance_to(size - p) < r * 1.7:
+	for i in m.belts:
+		_lay_belt()
+	_lay_clouds(Zone.Kind.NEBULA, m.nebulas, 420.0, 700.0)
+	_lay_clouds(Zone.Kind.BELT, 1, 330.0, 470.0)
+
+
+## Ein Stück Asteroidengürtel zwischen zwei Umlaufbahnen, dazu sein Spiegelbild.
+func _lay_belt() -> void:
+	for attempt in 30:
+		var axes := system.belt * rng.randf_range(0.9, 1.1)
+		var f := rng.randf()
+		var chain: Array = []
+		var want := rng.randi_range(4, 9)
+		var last := Vector2.INF
+		for k in 400:
+			var p := system.center + StarSystem._on(axes, f + k / 400.0)
+			if last != Vector2.INF and p.distance_to(last) < 330.0:
 				continue
-			var free := true
-			for z in zones:
-				if z.pos.distance_to(p) < z.r + r * 0.9:
-					free = false
-			for s: Array in system.suns:
-				if p.distance_to(s[0]) < r * 0.7 + s[1]:
-					free = false
-			if free:
-				zones.append(Zone.new(kind, p, r, zones.size()))
-				zones.append(Zone.new(kind, size - p, r, zones.size()))
-				left -= 1
+			var r := rng.randf_range(215, 290)
+			if not _roomy(p, r, 0.8):
+				break
+			chain.append([p, r])
+			last = p
+			if chain.size() >= want:
+				break
+		if chain.size() < 3:
+			continue
+		for e: Array in chain:
+			zones.append(Zone.new(Zone.Kind.BELT, e[0], e[1], zones.size()))
+			zones.append(Zone.new(Zone.Kind.BELT, size - e[0], e[1], zones.size()))
+		return
+
+
+func _lay_clouds(kind: int, left: int, r0: float, r1: float) -> void:
+	var tries := 0
+	while left > 0 and tries < 500:
+		tries += 1
+		var r := rng.randf_range(r0, r1)
+		var p := Vector2(rng.randf_range(500, size.x - 500), rng.randf_range(400, size.y - 400))
+		if p.distance_to(size - p) > r * 1.7 and _roomy(p, r, 0.9, kind == Zone.Kind.NEBULA):
+			zones.append(Zone.new(kind, p, r, zones.size()))
+			zones.append(Zone.new(kind, size - p, r, zones.size()))
+			left -= 1
+
+
+## Platz für einen Nebel oder Asteroiden: Heimat, Sonnen und Planeten bleiben frei.
+func _roomy(p: Vector2, r: float, near: float, over_planets := false) -> bool:
+	for h in home:
+		if p.distance_to(center_of(h)) < r + 900.0:
+			return false
+	for z in zones:
+		if z.pos.distance_to(p) < z.r + r * near:
+			return false
+	for s: Array in system.suns:
+		if p.distance_to(s[0]) < r * 0.7 + s[1] + 120.0:
+			return false
+	if not over_planets:
+		for cp in points:
+			if p.distance_to(cp.pos) < cp.r + r + 60.0:
+				return false
+	return Rect2(Vector2(200, 200), size - Vector2(400, 400)).has_point(p)
 
 
 const NAMES: Array[String] = ["Korven", "Ashari", "Velmora", "Drun", "Ostara", "Kesh", "Myrrha", "Tolvan", "Sarn", "Ibexa",
 	"Quor", "Nerith", "Halvar", "Zephra", "Orune", "Brakk", "Cindal", "Lumae", "Vexis", "Thorne", "Eldur", "Pallas",
-	"Rhune", "Sovar", "Tamsin", "Ulgar", "Wyrd", "Yorrik", "Zadok", "Isolde"]
+	"Rhune", "Sovar", "Tamsin", "Ulgar", "Wyrd", "Yorrik", "Zadok", "Isolde", "Arkon", "Belisar", "Caldur", "Dessia",
+	"Fenra", "Gorran", "Hexa", "Jorun", "Krait", "Lazul", "Morvan", "Nyx", "Ophira", "Pyrrh", "Skarn", "Talos"]
 
 
 func _add_point(c: int, kind: int, look: int, title: String) -> void:
@@ -227,7 +286,7 @@ func _add_point(c: int, kind: int, look: int, title: String) -> void:
 	cp.name = title
 	cp.look = ControlPoint.LOOKS[kind][look]
 	cp.r = ControlPoint.SIZES[cp.look]
-	cp.ring = cp.r + 130.0
+	cp.ring = cp.r + 150.0
 	cells[c] = cp
 	points.append(cp)
 
@@ -388,21 +447,29 @@ func _count_supply(t: int) -> void:
 	var ts := teams[t]
 	var s := 0.0
 	var dr := 0
+	var digs := 0
 	for u: Unit in team_units[t]:
 		if u.def.role == ShipDef.Role.DRONE:
 			dr += 1
 		elif u.home == null and u.def.role == ShipDef.Role.WARSHIP:
 			s += u.def.supply / float(u.def.count)
+		elif u.def.duty == ShipDef.Duty.DIG and u.building <= 0.0 and holds(t, cell_at(u.pos)):
+			digs += 1
+	ts.digs = digs
 	ts.supply_used = ceili(s)
 	ts.drones = dr
 	var q := 0
 	for j in ts.queue:
 		q += ts.ships[j.ship].supply
 	ts.supply_queued = q
-	var m := 44 + 18 * ts.levels[Catalog.Up.COMMAND] + ts.mod_supply
+	q = 0
+	for i in ts.pool.size():
+		q += ts.pool[i] * ts.ships[i].supply
+	ts.supply_pool = q
+	var m := 58 + 24 * ts.levels[Catalog.Up.COMMAND] + ts.mod_supply
 	for cp in points:
 		if cp.owner == t and cp.linked and cp.kind == ControlPoint.Kind.DOCK:
-			m += 8
+			m += 10
 	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX)
 
 
@@ -421,7 +488,12 @@ func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var d := ts.ships[ship]
 	return winner < 0 and ts.rank >= d.rank and ts.ore >= d.cost \
-		and ts.queue.size() < TeamState.QUEUE_MAX and ts.supply_used + ts.supply_queued + d.supply <= ts.supply_max
+		and ts.queue.size() < TeamState.QUEUE_MAX and supply(t) + d.supply <= ts.supply_max
+
+
+## Belegtes Flottenlimit: auf dem Feld, im Hyperraum und in Bau.
+func supply(t: int) -> int:
+	return teams[t].supply_used + teams[t].supply_pool + teams[t].supply_queued
 
 
 func build(t: int, ship: int) -> bool:
@@ -455,30 +527,72 @@ func tower_problem(t: int, kind: int, p: Vector2) -> String:
 	if winner >= 0 or ts.ore < ts.fleet.towers[kind].cost:
 		return "Zu wenig Erz für %s" % ts.fleet.towers[kind].title
 	var c := cell_at(p)
+	var duty := ts.fleet.towers[kind].duty
+	if duty == ShipDef.Duty.MINES:
+		return _mine_problem(t, c, p)
 	if not bounds.has_point(p) or not holds(t, c) or not system.inside(c, p):
-		return "Türme gehen nur ins Gebiet eigener, verbundener Planeten"
+		return "Anlagen gehen nur ins Gebiet eigener, verbundener Planeten"
 	if towers_in(t, c) >= TOWERS_PER_SECTOR:
-		return "Bei %s stehen schon %d Türme" % [cell_name(c), TOWERS_PER_SECTOR]
+		return "Bei %s stehen schon %d Anlagen" % [cell_name(c), TOWERS_PER_SECTOR]
+	if duty == ShipDef.Duty.SHIELD:
+		if cells[c] == null:
+			return "Die Werft hat schon ihren Planetenschild"
+		if towers_in(t, c, duty) > 0:
+			return "%s hat schon einen Schildgenerator" % cell_name(c)
+		if p.distance_to(cells[c].pos) > cells[c].ring + 60.0:
+			return "Der Generator muss näher an den Planeten"
+	if duty == ShipDef.Duty.DIG and towers_in(t, c, duty) >= DIGS_PER_SECTOR:
+		return "Bei %s stehen schon %d Bergwerke" % [cell_name(c), DIGS_PER_SECTOR]
 	if p.distance_to(ts.station.pos) < 290.0:
 		return "Zu nah an der Werft"
 	if cells[c] != null and p.distance_to(cells[c].pos) < cells[c].r + 40.0:
-		return "Türme brauchen Platz neben dem Planeten"
+		return "Anlagen brauchen Platz neben dem Planeten"
 	for r in rocks:
 		if r.pos.distance_to(p) < 85.0 * r.size + 45.0:
 			return "Hier liegt ein Asteroid"
 	for u: Unit in team_units[t]:
 		if u.def.role == ShipDef.Role.TOWER and u.pos.distance_to(p) < 100.0:
-			return "Zu nah an einem anderen Turm"
+			return "Zu nah an einer anderen Anlage"
 	for u: Unit in team_units[1 - t]:
 		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
 			return "Der Gegner ist zu nah"
 	return ""
 
 
-func towers_in(t: int, c: int) -> int:
+## Minen dürfen überall hin, wo man Sicht hat, nur nicht ins Gebiet des Gegners.
+func _mine_problem(t: int, c: int, p: Vector2) -> String:
+	if not bounds.has_point(p):
+		return "Das liegt außerhalb des Systems"
+	if cell_owner(c) == 1 - t and system.inside(c, p):
+		return "%s gehört dem Gegner" % cell_name(c)
+	if not lit(t, p):
+		return "Dort hast du keine Sicht"
+	if p.distance_to(teams[t].station.pos) < 420.0:
+		return "Zu nah an der Werft"
+	if cells[c] != null and p.distance_to(cells[c].pos) < cells[c].r + MineField.R * 0.8:
+		return "Minen brauchen Platz neben dem Planeten"
+	for s: Array in system.suns:
+		if p.distance_to(s[0]) < s[1] + 200.0:
+			return "Zu nah an der Sonne"
+	var n := 0
+	for f in fields:
+		if f.team == t:
+			n += 1
+			if f.pos.distance_to(p) < MineField.R * 1.8:
+				return "Hier liegen schon Minen"
+	if n >= MINE_FIELDS:
+		return "Mehr als %d Minenfelder gehen nicht" % MINE_FIELDS
+	for u: Unit in team_units[1 - t]:
+		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
+			return "Der Gegner ist zu nah"
+	return ""
+
+
+## Anlagen einer Seite bei diesem Planeten, auf Wunsch nur mit einer Aufgabe.
+func towers_in(t: int, c: int, duty := -1) -> int:
 	var n := 0
 	for u: Unit in team_units[t]:
-		if u.def.role == ShipDef.Role.TOWER and cell_at(u.pos) == c:
+		if u.def.role == ShipDef.Role.TOWER and (duty < 0 or u.def.duty == duty) and cell_at(u.pos) == c:
 			n += 1
 	return n
 
@@ -489,12 +603,26 @@ func build_tower(t: int, kind: int, p: Vector2) -> bool:
 	var ts := teams[t]
 	var d := ts.fleet.towers[kind]
 	ts.ore -= d.cost
+	if d.duty == ShipDef.Duty.MINES:
+		_lay_mines(t, p, d.build_time)
+		return true
 	var u := _add(d, t, p, _forward(t).angle())
 	u.building = d.build_time
 	u.hull = u.hull_max * 0.2
 	u.shield = 0.0
 	u.seen = false
 	return true
+
+
+func _lay_mines(t: int, p: Vector2, time_to_arm: float) -> void:
+	var f := MineField.new()
+	f.pos = p
+	f.team = t
+	f.arm = time_to_arm
+	var turn := rng.randf() * TAU
+	for k in MineField.COUNT:   # gleichmäßig in Sonnenblumenform
+		f.mines.append(p + Vector2.from_angle(turn + k * 2.39996) * MineField.R * sqrt((k + 0.4) / MineField.COUNT))
+	fields.append(f)
 
 
 ## Neue Schiffe sammeln sich ab jetzt hier.
@@ -563,7 +691,7 @@ func order_retreat(list: Array[Unit], type: Formation.Type) -> void:
 	if list.is_empty():
 		return
 	var t := list[0].team
-	Formation.assign(list, teams[t].station.pos + _forward(t) * 330.0, _forward(t), type, bounds)
+	Formation.assign(list, teams[t].station.pos + _forward(t) * 420.0, _forward(t), type, bounds)
 	for u in list:
 		u.order = Unit.Order.RETREAT
 		u.forced = null
@@ -600,8 +728,8 @@ func ability(t: int, i: int, p := Vector2.ZERO, list: Array[Unit] = []) -> bool:
 			for i2 in list.size():
 				var u := list[i2]
 				ev(Ev.LEAVE, u.pos, u.def.length, t, (u.goal - u.pos).angle() if t == 0 or u.seen else 99.0)
-				_warp_to(u, system.off_sun(u.goal), u.goal_rot, 0.35 + 0.5 * i2 / list.size())
-				u.goal = u.pos
+				u.goal = system.off_sun(u.goal)
+				_warp_to(u, u.goal, u.goal_rot, 0.35 + 0.5 * i2 / list.size())
 				u.order = Unit.Order.IDLE
 	ts.energy -= Catalog.ABILITIES[i].energy
 	ts.ability_cd[i] = Catalog.ABILITIES[i].cooldown
@@ -639,13 +767,17 @@ func step() -> void:
 			_step_unit(u)
 	_step_shots()
 	_step_strikes()
+	if tick % 5 == 3:
+		_step_mines()
 	_sweep()
 
 
 func _economy(t: int) -> void:
 	var ts := teams[t]
 	var f := ts.income_factor * ts.mod_income
-	ts.ore += 6.0 * f * STEP
+	# Wer zurückliegt, dem hilft die Heimat: bis zu doppelt so viel Erz.
+	var behind := clampf((teams[1 - t].sectors - ts.sectors) / (0.6 * points.size()), 0.0, 1.0)
+	ts.ore += BASE_INCOME * (1.0 + behind) * f * STEP
 	ts.energy = minf(ts.energy_max(), ts.energy + (0.9 + 0.45 * ts.levels[Catalog.Up.REACTOR]) * STEP)
 	ts.volley_t = maxf(0.0, ts.volley_t - STEP)
 	ts.alarm_t = maxf(0.0, ts.alarm_t - STEP)
@@ -658,6 +790,9 @@ func _economy(t: int) -> void:
 			ts.mined += got
 			if cp.kind == ControlPoint.Kind.REACTOR:
 				ts.energy = minf(ts.energy_max(), ts.energy + 0.8 * STEP)
+	var dug := ts.digs * ControlPoint.ORE_DIG * f * STEP
+	ts.ore += dug
+	ts.mined += dug
 	for i in 6:
 		if ts.up_left[i] > 0.0:
 			ts.up_left[i] -= STEP
@@ -671,16 +806,16 @@ func _economy(t: int) -> void:
 			ts.drone_t = 0.0
 			ts.drones += 1
 			_spawn_drone(t)
-	if not ts.reserve.is_empty():
-		ts.reserve_t += STEP
-		if ts.reserve_t >= reserve_time(t) and ts.supply_used + ts.supply_queued + ts.ships[ts.reserve[0]].supply <= ts.supply_max:
-			ts.reserve_t = 0.0
-			_reinforce(t, ts.reserve.pop_front())
+	if ts.auto and tick % 24 == t * 12:   # nacheinander, nicht alle auf einmal
+		for i in ts.pool.size():
+			if ts.pool[i] > 0:
+				arrive(t, i)
+				break
 	if ts.queue.is_empty():
 		return
-	# Ab Werftstufe 3 laufen zwei Aufträge gleichzeitig.
+	# Zwei Aufträge laufen gleichzeitig, ab Werftstufe 3 drei.
 	var yard := ts.levels[Catalog.Up.YARD]
-	var slots := 2 if yard >= 3 else 1
+	var slots := 3 if yard >= 3 else 2
 	var speed := 1.0 + 0.18 * (yard - 1)
 	var i := 0
 	while i < mini(slots, ts.queue.size()):
@@ -709,51 +844,148 @@ func _finish_upgrade(t: int, i: int) -> void:
 	ev(Ev.UPGRADE, st.pos, i, t, ts.levels[i])
 
 
-func reserve_time(t: int) -> float:
-	return WAVE_GAP * teams[t].ships[teams[t].reserve[0]].supply
-
-
-func _reinforce(t: int, ship: int) -> void:
-	_arrive(t, ship)
-
-
 func _finish_ship(t: int, ship: int) -> void:
 	teams[t].built += 1
-	_arrive(t, ship)
+	teams[t].pool[ship] += 1
+	_count_supply(t)
 	ev(Ev.BUILT, teams[t].station.pos, ship, t)
 
 
-## Neue Schiffe springen am Sammelpunkt ein. Liegt der nicht im sicheren eigenen Gebiet,
-## kommen sie am nächsten eigenen Planeten an und fliegen den Rest.
-func _arrive(t: int, ship: int) -> void:
+## Ruft ein wartendes Schiff an den Sammelpunkt. Liegt der nicht im sicheren eigenen Gebiet,
+## kommt es am nächsten eigenen Planeten an und fliegt den Rest.
+func arrive(t: int, ship: int) -> bool:
+	var ts := teams[t]
+	if ts.pool[ship] <= 0 or winner >= 0:
+		return false
+	ts.pool[ship] -= 1
 	var gate := arrival(t)
-	var direct := gate.distance_squared_to(teams[t].rally) < 1.0
+	var direct := gate.distance_squared_to(ts.rally) < 1.0
 	var i := 0
 	for u in _spawn_ship(ship, t, gate):
 		var spot := _rally_spot(u)
-		var rot := (gate - teams[t].station.pos).angle() if gate.distance_to(teams[t].station.pos) > 700.0 else _forward(t).angle()
-		_warp_to(u, spot if direct else system.off_sun(gate + (spot - teams[t].rally).limit_length(320.0)), rot, 0.12 * i)
+		var rot := (gate - ts.station.pos).angle() if gate.distance_to(ts.station.pos) > 900.0 else _forward(t).angle()
+		_warp_to(u, spot if direct else system.off_sun(gate + (spot - ts.rally).limit_length(320.0)), rot, 0.12 * i)
 		u.goal = spot
 		u.goal_rot = rot
 		u.order = Unit.Order.MOVE
 		u.engage = true
 		i += 1
 	_count_supply(t)
+	return true
+
+
+## Warum hier kein Schiff einspringen kann. Leer heißt: Platz ist frei.
+func warp_problem(t: int, p: Vector2, r := 60.0) -> String:
+	if winner >= 0:
+		return "Das Gefecht ist vorbei"
+	if not bounds.has_point(p):
+		return "Das liegt außerhalb des Systems"
+	for s: Array in system.suns:
+		if p.distance_to(s[0]) < s[1] + 150.0 + r:
+			return "Zu nah an der Sonne"
+	for cp in points:
+		if p.distance_to(cp.pos) < cp.r + r * 0.7 + 15.0:
+			return "Da ist ein Planet im Weg"
+	for h in home.size():
+		if p.distance_to(teams[h].station.pos) < 230.0 + r * 0.7:
+			return "Zu nah an der Werft"
+	if zone_at(p) == Zone.Kind.BELT:
+		return "Im Asteroidengürtel kann niemand einspringen"
+	var c := cell_at(p)
+	if cell_owner(c) == 1 - t and system.inside(c, p):
+		return "%s gehört dem Gegner und stört den Sprung" % cell_name(c)
+	if not lit(t, p):
+		return "Dort hast du keine Sicht. Schicke erst ein Schiff hin"
+	for u: Unit in team_units[1 - t]:
+		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_squared_to(p) < 600.0 * 600.0:
+			return "Der Gegner ist zu nah"
+	return ""
+
+
+## Sieht diese Seite den Ort?
+func lit(t: int, p: Vector2) -> bool:
+	for u: Unit in team_units[t]:
+		if u.warp <= 0.0 and u.pos.distance_squared_to(p) < u.sight2:
+			return true
+	for cp in points:
+		if cp.owner == t and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
+			return true
+	return false
+
+
+## Aufstellung wartender Schiffe um einen Ort: je Schiff [Bauplan, Ort].
+func warp_plan(t: int, list: PackedInt32Array, p: Vector2, rot: float, type := Formation.Type.LINE) -> Array:
+	var defs: Array[ShipDef] = []
+	var kinds := PackedInt32Array()
+	for i in list:
+		for k in teams[t].ships[i].count:
+			defs.append(teams[t].ships[i])
+			kinds.append(i)
+	var spots := Formation.layout(defs, p, Vector2.from_angle(rot), type)
+	var out := []
+	for i in spots.size():
+		var q := system.off_sun(spots[i].clamp(bounds.position, bounds.end))
+		for cp in points:
+			var d := q - cp.pos
+			var need := cp.r + defs[i].radius + 20.0
+			if d.length() < need:
+				q = cp.pos + (d.normalized() if d != Vector2.ZERO else Vector2.UP) * need
+		out.append([kinds[i], q])
+	return out
+
+
+## Blickrichtung für Neuankömmlinge: zum nächsten sichtbaren Gegner, sonst zu seiner Werft.
+func warp_facing(t: int, p: Vector2) -> float:
+	var at := teams[1 - t].station.pos
+	var bd := 1400.0 * 1400.0
+	for u: Unit in team_units[1 - t]:
+		if u.seen and u.def.role != ShipDef.Role.DRONE:
+			var d := u.pos.distance_squared_to(p)
+			if d < bd:
+				bd = d
+				at = u.pos
+	return (at - p).angle()
+
+
+## Holt wartende Schiffe genau hier aus dem Hyperraum.
+func deploy(t: int, list: PackedInt32Array, p: Vector2, type := Formation.Type.LINE) -> bool:
+	var ts := teams[t]
+	var big := 0.0
+	for i in list:
+		big = maxf(big, ts.ships[i].radius)
+	if list.is_empty() or warp_problem(t, p, big) != "":
+		return false
+	for i in list:
+		if ts.pool[i] < list.count(i):
+			return false
+	var rot := warp_facing(t, p)
+	var plan := warp_plan(t, list, p, rot, type)
+	# Kleine zuerst, die größten Schiffe zuletzt.
+	plan.sort_custom(func(a: Array, b: Array) -> bool: return ts.ships[a[0]].length < ts.ships[b[0]].length)
+	for i in plan.size():
+		var u := _add(ts.ships[plan[i][0]], t, plan[i][1], rot)
+		_warp_to(u, plan[i][1], rot, minf(2.6, 0.13 * i))
+		u.goal = plan[i][1]
+		u.goal_rot = rot
+	for i in list:
+		ts.pool[i] -= 1
+	_count_supply(t)
+	return true
 
 
 ## Wo Verstärkung aus dem Hyperraum kommt.
 func arrival(t: int) -> Vector2:
 	var ts := teams[t]
 	var c := cell_at(ts.rally)
-	if holds(t, c) and system.inside(c, ts.rally) and not _foe_near(t, ts.rally, 620.0):
+	if holds(t, c) and system.inside(c, ts.rally) and not _foe_near(t, ts.rally, 760.0):
 		return ts.rally
-	var out := ts.station.pos + _forward(t) * 480.0
+	var out := ts.station.pos + _forward(t) * 620.0
 	var bd := out.distance_to(ts.rally)
 	for cp in points:
 		if cp.owner == t and cp.linked:
 			var p := cp.pos + (ts.station.pos - cp.pos).normalized() * (cp.r + 120.0)
 			var d := p.distance_to(ts.rally)
-			if d < bd and not _foe_near(t, cp.pos, 700.0):
+			if d < bd and not _foe_near(t, cp.pos, 850.0):
 				bd = d
 				out = p
 	return out
@@ -777,7 +1009,7 @@ func _place(u: Unit, p: Vector2, r: float) -> void:
 
 ## Schickt ein Schiff durch den Hyperraum an einen Ort. Es ist dort nach WARP Sekunden da.
 func _warp_to(u: Unit, p: Vector2, r: float, delay := 0.0) -> void:
-	_place(u, p, r)
+	_place(u, p - Vector2.from_angle(r) * GLIDE, r)
 	u.warp = WARP + delay
 	u.target = null
 	u.target2 = null
@@ -799,7 +1031,7 @@ func _rally_spot(u: Unit) -> Vector2:
 	for col in 14:
 		for k in 15:
 			var lane := (k + 1) / 2 * (1 if k % 2 == 0 else -1)
-			var p := ts.rally + Vector2(0, lane * 62.0) + f * (3 - u.def.row - col * 1.1) * 95.0
+			var p := ts.rally + Vector2(0, lane * 76.0) + f * (3 - u.def.row - col * 1.1) * 115.0
 			if not bounds.has_point(p) or system.off_sun(p) != p:
 				continue
 			var free := true
@@ -824,7 +1056,11 @@ func _points(dt: float) -> void:
 			var cp: ControlPoint = cells[cell_at(u.pos)]
 			if cp != null and u.pos.distance_squared_to(cp.pos) < cp.ring * cp.ring:
 				cp.presence[u.team] += u.def.supply / float(u.def.count)
+	_raise_domes()
 	for cp in points:
+		cp.dome = domes[cp.cell] != null
+		if cp.dome:   # Schild oben: Der Angreifer kommt nicht heran.
+			cp.presence[1 - cp.owner] = 0.0
 		var w0 := cp.presence[0]
 		var w1 := cp.presence[1]
 		cp.contested = w0 > 0.0 and w1 > 0.0
@@ -868,9 +1104,60 @@ func _points(dt: float) -> void:
 	if domination and winner < 0:
 		var lead := (teams[0].sectors - teams[1].sectors) / float(cells.size())
 		var loser := 1 if lead > 0.0 else 0
-		tickets[loser] = maxf(0.0, tickets[loser] - absf(lead) * 4.0 * dt)
+		tickets[loser] = maxf(0.0, tickets[loser] - absf(lead) * 3.0 * dt)
 		if tickets[loser] <= 0.0:
 			winner = 1 - loser
+
+
+## Welche Planeten gerade unter einem Schild liegen.
+func _raise_domes() -> void:
+	domes.fill(null)
+	for t in 2:
+		for u: Unit in team_units[t]:
+			if u.def.duty == ShipDef.Duty.SHIELD and u.building <= 0.0 and u.alive and not u.down:
+				var c := cell_at(u.pos)
+				if cells[c] != null and cells[c].owner == t:
+					domes[c] = u
+
+
+func dome_radius(c: int) -> float:
+	return cells[c].ring + 70.0
+
+
+## Minen zünden unter größeren Schiffen. Korvetten räumen sie ungefährlich.
+func _step_mines() -> void:
+	for i in range(fields.size() - 1, -1, -1):
+		var f := fields[i]
+		if f.arm > 0.0:
+			f.arm -= STEP * 5.0
+			continue
+		var foes: Array = team_units[1 - f.team]
+		for u: Unit in foes:
+			if u.def.role != ShipDef.Role.WARSHIP or u.warp > 0.0 or not u.alive:
+				continue
+			var d := u.pos.distance_to(f.pos)
+			if d > MineField.R + 260.0:
+				continue
+			f.seen = true
+			var small := u.def.tier == ShipDef.Tier.SMALL
+			if small and u.def.row == 0:
+				continue
+			var trip := 210.0 if small else u.radius + 34.0
+			if small and rng.randf() > 0.22:
+				continue
+			for k in f.mines.size():
+				var p := f.mines[k]
+				if p.distance_squared_to(u.pos) < trip * trip:
+					f.mines.remove_at(k)
+					ev(Ev.MINE, p, f.team, 1.0 if small else 0.0)
+					if not small:
+						for o: Unit in foes:
+							var far := maxf(0.0, o.pos.distance_to(p) - o.radius)
+							if o.alive and o.warp <= 0.0 and o.def.role != ShipDef.Role.STATION and far < 110.0:
+								_damage(o, MINE_DAMAGE * (1.0 - 0.6 * far / 110.0), f.team, p)
+					break
+		if f.mines.is_empty():
+			fields.remove_at(i)
 
 
 const _GUN_LIGHT: WeaponDef = preload("res://data/guard_light.tres")
@@ -928,7 +1215,7 @@ func _update_sight(phase := -1) -> void:
 				break
 		if not vis and not u.hidden:
 			for cp in points:
-				if cp.owner == t and cp.pos.distance_squared_to(p) < 640000.0:
+				if cp.owner == t and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
 					vis = true
 					break
 		u.seen = vis
@@ -976,10 +1263,10 @@ func _separate() -> void:
 
 func _push_pair(a: Unit, b: Unit) -> void:
 	var d := a.pos - b.pos
-	var room := a.reach_own + b.reach_own
+	var room := (a.reach_own + b.reach_own) * AIR
 	if d.length_squared() >= room * room:
 		return
-	var r := a.radius + b.radius
+	var r := (a.radius + b.radius) * AIR
 	# Lange Schiffe brauchen nach vorn und hinten mehr Platz als zur Seite.
 	var e := d.rotated(-a.rot)
 	e.x *= r / maxf(r, room)
@@ -1009,7 +1296,7 @@ func _step_unit(u: Unit) -> void:
 		if u.warp <= 0.0:
 			u.warp = 0.0
 			u.vel = Vector2.from_angle(u.rot) * minf(160.0, u.def.speed)
-			ev(Ev.JUMP, u.pos, u.def.length, u.team, 1.0 if u.warp_seen else 0.0)
+			ev(Ev.JUMP, u.pos, u.def.length, u.team, u.rot if u.warp_seen else 99.0)
 		return
 	u.flash = maxf(0.0, u.flash - STEP * 5.0)
 	u.reveal = maxf(0.0, u.reveal - STEP)
@@ -1053,12 +1340,19 @@ func _step_tower(u: Unit) -> void:
 		if u.building <= 0.0:
 			ev(Ev.TOWER, u.pos, Catalog.TOWERS.find_custom(func(d: ShipDef) -> bool: return d.id == u.def.id), u.team)
 		return
+	if u.shield_wait <= 0.0 and u.hull < u.hull_max:
+		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.006 * STEP)
+	if u.def.duty != ShipDef.Duty.GUN:
+		if u.def.duty == ShipDef.Duty.SHIELD:
+			u.rot = wrapf(u.rot + u.def.turn * (0.1 if u.down else 0.5) * STEP, -PI, PI)
+		if u.down and u.shield > u.shield_max * 0.35:
+			u.down = false
+			ev(Ev.DOME_UP, u.pos, u.team)
+		return
 	_acquire(u)
 	if u.target != null:
 		u.rot += clampf(wrapf((u.target.pos - u.pos).angle() - u.rot, -PI, PI), -u.def.turn * STEP, u.def.turn * STEP)
 	_weapons(u)
-	if u.shield_wait <= 0.0 and u.hull < u.hull_max:
-		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.006 * STEP)
 
 
 func _step_ship(u: Unit) -> void:
@@ -1289,7 +1583,7 @@ func _acquire(u: Unit) -> void:
 	if u.def.speed <= 0.0:
 		look = u.def.reach() + 60.0
 	elif u.home != null:
-		look = 620.0
+		look = 740.0
 	_find(u, look)
 
 
@@ -1309,7 +1603,7 @@ func _find(u: Unit, look: float) -> void:
 	var best: Unit = null
 	var bs := INF
 	var best2: Unit = null
-	var bs2 := 340.0 * 340.0
+	var bs2 := 410.0 * 410.0
 	var main := u.def.weapons[0]
 	var p := u.pos
 	var look2 := look + 100.0
@@ -1471,6 +1765,13 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 		dmg *= 1.0 - ward(t.team)
 		if time > siege_start:
 			dmg *= 1.0 + (time - siege_start) / 60.0 * 0.25   # lange Belagerungen enden
+	if t.def.role == ShipDef.Role.TOWER:
+		# Ein Planetenschild fängt alles ab, was die Anlagen darunter trifft.
+		var c := cell_at(t.pos)
+		var d := domes[c]
+		if d != null and d.team == t.team and d.alive and not d.down and t.pos.distance_to(cells[c].pos) < dome_radius(c):
+			t = d
+			ev(Ev.DOME, cells[c].pos, (from - cells[c].pos).angle(), c, t.team)
 	t.shield_wait = 4.0
 	t.hit_dir = (from - t.pos).angle()
 	var rear := false
@@ -1487,7 +1788,11 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 		var s := minf(t.shield, dmg)
 		t.shield -= s
 		dmg -= s
-		ev(Ev.SHIELD_HIT, t.pos, t.def.radius * 1.35, t.hit_dir, t.team)
+		if t.def.duty != ShipDef.Duty.SHIELD or t.down:
+			ev(Ev.SHIELD_HIT, t.pos, t.def.radius * 1.35, t.hit_dir, t.team)
+		elif t.shield <= 0.0:
+			t.down = true
+			ev(Ev.DOME_DOWN, t.pos, t.team)
 	if dmg > 0.0:
 		t.hull -= dmg
 		t.flash = 1.0
@@ -1510,7 +1815,9 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 ## Planetenschild: Verbundene Planeten schirmen die Werft ab. Erst wer das System erobert,
 ## kommt an sie heran. Liefert den abgewehrten Anteil 0..WARD.
 func ward(t: int) -> float:
-	return WARD * clampf((teams[t].sectors - 1) / (0.38 * points.size()), 0.0, 1.0)
+	# Am Anfang hält der Schild auch allein, bis zur Belagerungszeit lässt er nach.
+	var alone := lerpf(1.0, 0.25, clampf(time / siege_start, 0.0, 1.0))
+	return WARD * clampf(maxf(alone, (teams[t].sectors - 1) / (0.38 * points.size())), 0.0, 1.0)
 
 
 ## Erfahrung sammeln. Jäger lernen für ihr Trägerschiff mit.

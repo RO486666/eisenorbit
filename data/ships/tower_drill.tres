@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tower_drill"
+title = "Bergwerk"
+hint = "Fördert 4 Erz pro Sekunde. Höchstens zwei je Planet."
+sprite = "tw_drill"
+duty = 3
+cost = 420
+build_time = 14.0
+hull = 1200.0
+shield = 300.0
+turn = 1.0
+length = 88.0
+radius = 44.0
+sight = 620.0
+role = 3
+tier = 1
+speed = 0.0
+row = 4
+supply = 0

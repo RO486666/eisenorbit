@@ -56,6 +56,8 @@ var order_t := 0.0
 var raid_t := PackedFloat32Array([0, 0, 0, 0])
 var raid_cell := PackedInt32Array([-1, -1, -1, -1])
 var state_t := 0.0
+var first_power := 0.0         ## Stärke der Startflotte
+var hold_t := 0.0             ## so lange wartet Verstärkung schon im Hyperraum
 
 
 func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_value := 1) -> void:
@@ -67,6 +69,10 @@ func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_valu
 	level = clampi(difficulty, 0, LEVELS.size() - 1)
 	rng.seed = seed_value * 31 + t
 	sim.teams[t].income_factor = LEVELS[level].income
+	sim.teams[t].auto = false   # setzt ihre Schiffe selbst ein
+	first_power = _power(sim.warships(t))
+	for i in sim.teams[t].pool.size():
+		first_power += sim.teams[t].pool[i] * sim.teams[t].ships[i].cost
 	squads = clampi(sim.cells.size() / 6, 1, 3)
 
 
@@ -84,6 +90,7 @@ func step(dt: float) -> void:
 	_spend()
 	_raid()
 	_command()
+	_deploy()
 	if LEVELS[level].skills:
 		_skills()
 
@@ -99,6 +106,20 @@ func _power(list: Array) -> float:
 	return s
 
 
+## Wert der Schiffe, die im Hyperraum warten.
+func _reserve() -> float:
+	var ts := sim.teams[team]
+	var s := 0.0
+	for i in ts.pool.size():
+		s += ts.pool[i] * ts.ships[i].cost
+	return s
+
+
+## Klar unterlegen: nichts einzeln verheizen, an der Werft sammeln.
+func _weak() -> bool:
+	return sim.time > 60.0 and _power(sim.warships(team)) < known_foe * 0.6
+
+
 func _foes_near(at: Vector2, r: float) -> Array[Unit]:
 	var out: Array[Unit] = []
 	for u: Unit in sim.team_units[1 - team]:
@@ -111,8 +132,10 @@ func _foes_near(at: Vector2, r: float) -> Array[Unit]:
 func _front() -> Vector2:
 	var st := sim.teams[team].station.pos
 	var foe := sim.teams[1 - team].station.pos
-	var best := st + (foe - st).normalized() * 560.0
+	var best := st + (foe - st).normalized() * 700.0
 	var bd := INF
+	if _weak():
+		return best
 	for cp in sim.points:
 		if cp.owner == team and cp.linked:
 			var d := cp.pos.distance_to(foe) + cp.pos.distance_to(st) * 0.45
@@ -166,9 +189,9 @@ func _spend() -> void:
 			else:
 				break
 		elif want_ship >= 0:
-			if ts.supply_used + ts.supply_queued + ts.ships[want_ship].supply > ts.supply_max or ts.queue.size() >= 4:
+			if sim.supply(team) + ts.ships[want_ship].supply > ts.supply_max or ts.queue.size() >= 5:
 				want_ship = -1
-				if ts.levels[Catalog.Up.COMMAND] < 6 and ts.queue.size() < 4 and ts.up_left[Catalog.Up.COMMAND] <= 0.0:
+				if ts.levels[Catalog.Up.COMMAND] < 6 and ts.queue.size() < 5 and ts.up_left[Catalog.Up.COMMAND] <= 0.0:
 					want_up = Catalog.Up.COMMAND
 				else:
 					break
@@ -181,23 +204,44 @@ func _spend() -> void:
 		want_up = -1
 
 
-## Türme stehen an der Grenze, neben dem Planeten und zum Gegner hin.
+## Anlagen: Geschütze und Schilde an die Grenze, Bergwerke ins Hinterland, Minen auf den Weg des Gegners.
 func _place_tower(kind: int) -> void:
 	var foe := sim.teams[1 - team].station.pos
+	var duty := sim.teams[team].fleet.towers[kind].duty
 	var best := -1
 	var bs := 0.4
 	for cp in sim.points:
 		if cp.owner != team or not cp.linked:
 			continue
-		var s := _borders(cp.cell, 1 - team) * 1.5 + _borders(cp.cell, -1) * 0.4 + (1.0 if cp.kind != ControlPoint.Kind.REACTOR else 0.3)
-		s -= sim.towers_in(team, cp.cell) * 1.3 + rng.randf() * 0.8
+		var edge := _borders(cp.cell, 1 - team) * 1.5 + _borders(cp.cell, -1) * 0.4
+		var s := edge + (1.0 if cp.kind != ControlPoint.Kind.REACTOR else 0.3)
+		match duty:
+			ShipDef.Duty.DIG:
+				s = 4.0 - edge - sim.towers_in(team, cp.cell, duty) * 0.5
+				if sim.towers_in(team, cp.cell, duty) >= BattleSim.DIGS_PER_SECTOR:
+					continue
+			ShipDef.Duty.SHIELD:
+				if sim.towers_in(team, cp.cell, duty) > 0:
+					continue
+				s += sim.towers_in(team, cp.cell) * 0.6
+			_:
+				s -= sim.towers_in(team, cp.cell) * 0.9
+		s += rng.randf() * 0.8
 		if s > bs:
 			bs = s
 			best = cp.cell
-	var at: Vector2 = sim.cells[best].pos if best >= 0 else sim.teams[team].station.pos
-	for i in 10:
-		var p: Vector2 = at + (foe - at).normalized().rotated(rng.randf_range(-1.3, 1.3)) * (rng.randf_range(60, 260) + sim.cells[best].r if best >= 0 else rng.randf_range(320, 440))
-		if sim.build_tower(team, kind, p):
+	if best < 0 and duty == ShipDef.Duty.SHIELD:
+		return
+	var home := sim.teams[team].station.pos
+	var at: Vector2 = sim.cells[best].pos if best >= 0 else home
+	for i in 12:
+		var dir := (foe - at).normalized().rotated(rng.randf_range(-1.3, 1.3))
+		var far: float = rng.randf_range(420, 560) if best < 0 else sim.cells[best].r + rng.randf_range(70, 200)
+		if duty == ShipDef.Duty.MINES:
+			far = rng.randf_range(560, 900)
+		elif duty == ShipDef.Duty.DIG:
+			dir = Vector2.from_angle(rng.randf() * TAU)
+		if sim.build_tower(team, kind, at + dir * far):
 			return
 
 
@@ -229,16 +273,25 @@ func _plan(ts: TeamState) -> void:
 			if ts.levels[i] < Catalog.UPGRADES[i].max_level() and ts.up_left[i] <= 0.0 and due[i] - ts.levels[i] > gap:
 				gap = due[i] - ts.levels[i]
 				best = i
-		if best >= 0 and (army > 250.0 + minutes * 130.0 or (danger and state != State.DEFEND)):
+		if best >= 0 and (army > 500.0 + minutes * 260.0 or (danger and state != State.DEFEND and not _weak())):
 			want_up = best
 			return
-	var want := minf(3.0 + sim.points.size() * 0.4, (minutes - 1.5) * (0.35 + p.greed * 0.7) * (0.4 if level == 0 else 1.0))
-	if _tower_count() < want and army > 200.0 + minutes * 60.0 and rng.randf() < 0.45:
-		var a := foe_mix[0] * 1.3
-		var b := foe_mix[1]
-		var c := foe_mix[2] * 1.2
-		var x := rng.randf() * (a + b + c)
-		want_tower = 0 if x < a else (1 if x < a + b else 2)
+	var want := minf(4.0 + sim.points.size() * 0.75, (minutes - 1.0) * (0.5 + p.greed * 1.1) * (0.4 if level == 0 else 1.0))
+	if _tower_count() < want and army > 400.0 + minutes * 130.0 and rng.randf() < 0.5:
+		var x := rng.randf()
+		var digs := mini(ts.sectors - 1, 6) * 0.8
+		if x < 0.30 and ts.digs < digs:
+			want_tower = 5
+		elif x < 0.48 and minutes > 3.0 and ts.sectors > 2:
+			want_tower = 3
+		elif x < 0.62 and minutes > 2.0 and sim.fields.filter(func(f: MineField) -> bool: return f.team == team).size() < 5:
+			want_tower = 4
+		else:
+			var a := foe_mix[0] * 1.3
+			var b := foe_mix[1]
+			var c := foe_mix[2] * 1.2
+			x = rng.randf() * (a + b + c)
+			want_tower = 0 if x < a else (1 if x < a + b else 2)
 		return
 	# Schiffstyp: Vorliebe, Konter und Erschwinglichkeit
 	var total := 0.0
@@ -273,7 +326,7 @@ func _plan(ts: TeamState) -> void:
 
 func _raid() -> void:
 	var all := sim.warships(team)
-	for g in range(1, squads + 1):
+	for g in range(1, (1 if _weak() else squads) + 1):
 		_squad(g, all)
 
 
@@ -293,7 +346,7 @@ func _squad(g: int, all: Array[Unit]) -> void:
 	for u in raid:
 		c += u.pos
 	c /= raid.size()
-	if _power(_foes_near(c, 650.0)) > _power(raid) * 0.9:
+	if _power(_foes_near(c, 750.0)) > _power(raid) * 0.9:
 		sim.order_move(raid, _front(), Formation.Type.LINE, false)
 		raid_cell[g] = -1
 		raid_t[g] = 9.0
@@ -304,13 +357,13 @@ func _squad(g: int, all: Array[Unit]) -> void:
 		if cp.owner == team or raid_cell.find(cp.cell) not in [-1, g]:
 			continue
 		var s := cp.pos.distance_to(c) + cp.pos.distance_to(sim.teams[team].station.pos) * 0.35
-		s += _power(_foes_near(cp.pos, 650.0)) * 3.0
+		s += _power(_foes_near(cp.pos, 850.0)) * 3.0
 		if _borders(cp.cell, team) == 0:
-			s += 1300.0   # ohne Verbindung bringt er nichts
+			s += 2100.0   # ohne Verbindung bringt er nichts
 		if cp.owner >= 0:
-			s += 600.0 if cp.kind == ControlPoint.Kind.TURRET else 200.0
+			s += 900.0 if cp.kind == ControlPoint.Kind.TURRET else 350.0
 		if cp.cell == raid_cell[g]:
-			s -= 500.0
+			s -= 800.0
 		if s < bs:
 			bs = s
 			best = cp
@@ -348,14 +401,14 @@ func _command() -> void:
 	# Bedrohung eigener Anlagen
 	var threat := Vector2.ZERO
 	var tp := 0.0
-	var at_home := _foes_near(ts.station.pos, 1050.0)
+	var at_home := _foes_near(ts.station.pos, 1300.0)
 	if not at_home.is_empty():
 		tp = _power(at_home)
 		threat = at_home[0].pos
 	else:
 		for cp in sim.points:
-			if cp.owner == team and cp.pos.distance_to(c) < 3000.0:
-				var near := _foes_near(cp.pos, 640.0)
+			if cp.owner == team and cp.pos.distance_to(c) < 4600.0:
+				var near := _foes_near(cp.pos, 800.0)
 				if _power(near) > tp:
 					tp = _power(near)
 					threat = cp.pos
@@ -370,16 +423,16 @@ func _command() -> void:
 
 	match state:
 		State.GATHER:
-			var need := maxf(500.0 + sim.time * 2.2 * (1.2 - p.aggression), known_foe * (1.45 - p.aggression * 0.6))
+			var need := maxf(600.0 + first_power * 1.25 + sim.time * 4.0 * (1.2 - p.aggression), known_foe * (1.45 - p.aggression * 0.6))
 			var full := ts.supply_used > ts.supply_max * 0.86
 			if sim.time > LEVELS[level].start + 45.0 and (own > need or full or state_t > 170.0 - p.aggression * 70.0):
-				if own > 350.0 and (own > known_foe * 0.75 or sim.time > 900.0):
+				if own > 700.0 and (own > known_foe * 0.75 or sim.time > 900.0):
 					_enter(State.ATTACK)
 					_pick_objective(c)
 					_go(main, objective, 6.0)
 					return
 			var stage := _front()
-			if own > 220.0 and own > known_foe * 0.6 and sim.time > LEVELS[level].start:
+			if own > 350.0 and own > known_foe * 0.6 and sim.time > LEVELS[level].start:
 				stage = _next_free(c, stage)
 			if c.distance_to(stage) > 300.0 and order_t <= 0.0:
 				_go(main, stage, 9.0)
@@ -389,7 +442,7 @@ func _command() -> void:
 			var st := sim.teams[1 - team].station
 			if c.distance_to(st.pos) < 900.0:
 				fp += 900.0 * (st.hull / st.hull_max)
-			if fp > own * (1.5 + p.aggression * 0.6) and own < fp:
+			if fp > own * (1.25 + p.aggression * 0.5):
 				_enter(State.RETREAT)
 				sim.order_retreat(main, Formation.Type.LINE)
 				return
@@ -415,6 +468,40 @@ func _command() -> void:
 				_enter(State.GATHER)
 
 
+## Verstärkung springt beim Angriff gleich hinter der Flotte ein, sonst an der Front.
+func _deploy() -> void:
+	var ts := sim.teams[team]
+	if ts.waiting() == 0:
+		return
+	var main := _main()
+	# Unterlegen: im Hyperraum sammeln und dann alles auf einmal bringen.
+	if _weak() and hold_t < 75.0 and ts.supply_used < ts.supply_max * 0.9:
+		hold_t += LEVELS[level].think
+		var all := _power(main) + _reserve()
+		var near := _power(_foes_near(ts.station.pos, 1500.0))
+		if all < known_foe * 0.75 and (near < 80.0 or all < near * 0.8):
+			return
+	hold_t = 0.0 if ts.waiting() <= 2 else hold_t
+	var c := Vector2.ZERO
+	for u in main:
+		c += u.pos
+	c /= maxi(1, main.size())
+	var push := state == State.ATTACK and main.size() > 2 and c.distance_to(ts.rally) > 1300.0
+	var dir := (objective - c).normalized()
+	var left := 8
+	for i in range(ts.pool.size() - 1, -1, -1):
+		while ts.pool[i] > 0 and left > 0:
+			left -= 1
+			var done := false
+			for k in 5 if push else 0:
+				var at := c - dir * rng.randf_range(120, 460) + dir.orthogonal() * rng.randf_range(-420, 420)
+				if sim.deploy(team, PackedInt32Array([i]), at):
+					done = true
+					break
+			if not done:
+				sim.arrive(team, i)
+
+
 func _enter(s: State) -> void:
 	if state != s:
 		state = s
@@ -429,7 +516,7 @@ func _go(list: Array[Unit], at: Vector2, wait: float) -> void:
 
 ## Freier Planet an der eigenen Grenze, den kein Stoßtrupp nimmt.
 func _next_free(c: Vector2, otherwise: Vector2) -> Vector2:
-	var bs := 3000.0
+	var bs := 4600.0
 	var out := otherwise
 	for cp in sim.points:
 		if cp.owner == -1 and raid_cell.find(cp.cell) < 0 and _borders(cp.cell, team) > 0:
@@ -456,9 +543,9 @@ func _pick_objective(c: Vector2) -> void:
 		if cp.owner != team:
 			var s := cp.pos.distance_to(c) + cp.pos.distance_to(ts.station.pos) * 0.15
 			if _borders(cp.cell, team) == 0:
-				s += 700.0
+				s += 1100.0
 			if cp.pos == objective:
-				s -= 300.0
+				s -= 500.0
 			if s < bs:
 				bs = s
 				objective = cp.pos

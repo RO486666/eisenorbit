@@ -11,6 +11,10 @@ var box_on := false
 var ghost := -1            ## Turm, der gerade unter dem Finger liegt
 var ghost_pos := Vector2.ZERO
 var ghost_ok := false
+var gate := Vector2.INF    ## hier soll gleich ein Schiff aus dem Hyperraum kommen
+var gate_rot := 0.0
+var _tags := PackedVector2Array([Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF])
+var gate_why := ""         ## warum es dort nicht geht
 
 func tick(dt: float) -> void:
 	for i in range(marks.size() - 1, -1, -1):
@@ -48,6 +52,8 @@ func _draw() -> void:
 	var seen := view._view_rect.grow(300)
 	if view.placing >= 0:
 		_draw_sites(sim, z)
+	if not view.warping.is_empty():
+		_draw_gates(sim, z)
 	for cp in sim.points:
 		if not seen.has_point(cp.pos):
 			continue
@@ -70,11 +76,17 @@ func _draw() -> void:
 		draw_set_transform(Vector2(left + 42.0 * n, at.y + 9.0 * n), 0.0, Vector2(n, n))
 		Kit.text(self, cp.name, Vector2.ZERO, 24, col.lightened(0.55), 0, Kit.BOLD)
 		draw_set_transform(Vector2.ZERO)
+		if cp.dome:
+			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * n, at.y), 36.0 * n, BattleView.WARP_TINT[cp.owner].lightened(0.35))
 		if cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * n, at.y), 38.0 * n, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
 	if view.zoom < 0.34 and not view.demo:
 		_draw_fleets(sim, z)
-	if view.hud != null:
+	if not view.demo:
+		_draw_tags(z)
+	if gate != Vector2.INF:
+		_draw_gate(z)
+	if view.hud != null and sim.teams[0].auto:
 		var flag := sim.teams[0].rally
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
 		Kit.icon(self, Atlas.IC_FLAG, flag + Vector2(12, -20), 44, Color(Kit.GREEN, 0.75))
@@ -114,6 +126,8 @@ func _draw_fleets(sim: BattleSim, z: float) -> void:
 	for u in sim.units:
 		if u.def.role != ShipDef.Role.WARSHIP or u.home != null or u.warp > 0.0 or (u.team == 1 and not u.seen):
 			continue
+		if u.team == 0 and u.group > 0:
+			continue   # Verbände tragen ihr eigenes Schild
 		var k := sim.cell_at(u.pos) * 2 + u.team
 		var g: Array = groups.get(k, [Vector2.ZERO, 0, 0, false])
 		g[0] += u.pos
@@ -132,6 +146,45 @@ func _draw_fleets(sim: BattleSim, z: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+## Mitte des Schilds eines Verbands: über dem obersten Schiff, weit draußen auf der Gruppe.
+func tag_spot(i: int) -> Vector2:
+	return _tags[i]
+
+
+## Schilder dicht beieinander stehender Verbände rücken nebeneinander.
+func _place_tags(z: float) -> void:
+	for i in Squads.MAX:
+		var f := view.squads.infos[i]
+		_tags[i] = Vector2.INF
+		if f.n == 0:
+			continue
+		var p := Vector2(f.pos.x, minf(f.top, f.pos.y) - 44.0 * z)
+		for k in i:
+			for j in i:
+				if _tags[j] != Vector2.INF and absf(_tags[j].x - p.x) < 67.0 * z and absf(_tags[j].y - p.y) < 38.0 * z:
+					p.x = _tags[j].x + 68.0 * z
+		_tags[i] = p
+
+
+## Nummern der Verbände. Antippen wählt den Verband.
+func _draw_tags(z: float) -> void:
+	_place_tags(z)
+	for i in Squads.MAX:
+		var f := view.squads.infos[i]
+		if f.n == 0:
+			continue
+		var col := Squads.TINT[i]
+		draw_set_transform(tag_spot(i), 0.0, Vector2(z, z))
+		var on := f.picked == f.n
+		draw_colored_polygon(PackedVector2Array([Vector2(-8, 13), Vector2(8, 13), Vector2(0, 22)]), Color(col, 0.9))
+		draw_rect(Rect2(-32, -15, 64, 29), Color(0.02, 0.22, 0.14, 0.9) if on else Color(0.01, 0.04, 0.08, 0.85))
+		draw_rect(Rect2(-32, -15, 26, 29), col)
+		draw_rect(Rect2(-32, -15, 64, 29), Kit.GREEN if on else Color(col, 0.9), false, 2.0)
+		Kit.text(self, str(i + 1), Vector2(-19, 7), 21, Color("0b2338"), 1, Kit.BOLD)
+		Kit.text(self, str(f.n), Vector2(13, 6), 18, Color.WHITE, 1, Kit.BOLD)
+	draw_set_transform(Vector2.ZERO)
+
+
 ## Eroberungsring: dreht sich langsam, vier Bögen mit Lücken.
 func _ring(c: Vector2, r: float, col: Color, w: float) -> void:
 	for i in 6:
@@ -142,21 +195,78 @@ func _ring(c: Vector2, r: float, col: Color, w: float) -> void:
 ## Beim Turmbau: erlaubte Gebiete hervorheben, Reichweite des Turms zeigen.
 func _draw_sites(sim: BattleSim, z: float) -> void:
 	var pulse := 0.10 + 0.05 * sin(view.clock * 5.0)
+	var mines := sim.teams[0].fleet.towers[view.placing].duty == ShipDef.Duty.MINES
+	for f in sim.fields:
+		if f.team == 0:
+			draw_arc(f.pos, MineField.R + 20.0, 0, TAU, 40, Color(Kit.GOLD, 0.6), 2 * z, true)
 	for c in sim.cells.size():
-		if sim.holds(0, c) and sim.towers_in(0, c) < BattleSim.TOWERS_PER_SECTOR:
+		if not mines and sim.holds(0, c) and sim.towers_in(0, c) < BattleSim.TOWERS_PER_SECTOR:
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.GREEN, pulse))
 			line.append(line[0])
 			draw_polyline(line, Color(Kit.GREEN, 0.7), 3 * z)
 	for u: Unit in sim.team_units[0]:
-		if u.def.role == ShipDef.Role.TOWER:
+		if u.def.role == ShipDef.Role.TOWER and u.def.duty == ShipDef.Duty.GUN:
 			draw_arc(u.pos, u.def.reach(), 0, TAU, 64, Color(Kit.CYAN, 0.35), 2 * z, true)
 	if ghost < 0:
 		return
 	var d := sim.teams[0].fleet.towers[ghost]
 	var col := Kit.GREEN if ghost_ok else Kit.RED
-	draw_circle(ghost_pos, d.reach(), Color(col, 0.07))
-	draw_arc(ghost_pos, d.reach(), 0, TAU, 72, Color(col, 0.8), 3 * z, true)
+	if d.duty == ShipDef.Duty.MINES:
+		draw_circle(ghost_pos, MineField.R, Color(col, 0.10))
+		draw_arc(ghost_pos, MineField.R + 20.0, 0, TAU, 56, Color(col, 0.8), 3 * z, true)
+		for k in MineField.COUNT:
+			Kit.icon(self, Atlas.MINE, ghost_pos + Vector2.from_angle(k * 2.39996) * MineField.R * sqrt((k + 0.4) / MineField.COUNT), 40.0, Color(0.85, 0.9, 0.95, 0.75))
+		return
+	var r := d.reach()
+	var mid := ghost_pos
+	var c := sim.cell_at(ghost_pos)
+	if d.duty == ShipDef.Duty.SHIELD and sim.cells[c] != null:   # zeigt die Kuppel, die daraus wird
+		r = sim.dome_radius(c)
+		mid = sim.cells[c].pos
+	if r > 0.0:
+		draw_circle(mid, r, Color(col, 0.07))
+		draw_arc(mid, r, 0, TAU, 72, Color(col, 0.8), 3 * z, true)
 	Kit.icon(self, Atlas.TW_BASE, ghost_pos, d.length * 1.5, Color(1, 1, 1, 0.85))
 	Kit.icon(self, Atlas.NAMES[d.sprite], ghost_pos, d.length * 1.2, Color(1, 1, 1, 0.9))
 	draw_arc(ghost_pos, 74, 0, TAU, 40, col, 5, true)
+
+
+## Beim Einspringen: rot, wo es nicht geht.
+func _draw_gates(sim: BattleSim, z: float) -> void:
+	var pulse := 0.09 + 0.04 * sin(view.clock * 5.0)
+	for c in sim.cells.size():
+		if sim.cell_owner(c) == 1:
+			var line := sim.system.shapes[c].duplicate()
+			draw_colored_polygon(line, Color(Kit.RED, pulse))
+			line.append(line[0])
+			draw_polyline(line, Color(Kit.RED, 0.75), 3 * z)
+	for s: Array in sim.system.suns:
+		draw_arc(s[0], s[1] + 170.0, 0, TAU, 72, Color(Kit.RED, 0.55), 3 * z)
+	for a in sim.zones:
+		if a.kind == Zone.Kind.BELT:
+			draw_circle(a.pos, a.r, Color(Kit.RED, pulse * 0.7))
+
+
+## Zielkreuz am Ankunftsort, dahinter die Bahn, auf der das Schiff aus dem Hyperraum kommt.
+func _draw_gate(z: float) -> void:
+	var good := gate_why == ""
+	var col := Color(0.85, 0.95, 1.0) if good else Kit.RED
+	var r := 60.0
+	for g: Array in view._ghosts:
+		r = maxf(r, gate.distance_to(g[1]) + view.sim.teams[0].ships[g[0]].length * 0.62)
+	var spin := view.clock * 0.7
+	for i in 4:
+		draw_arc(gate, r + 14 * z, spin + i * TAU / 4, spin + i * TAU / 4 + 0.95, 16, Color(col, 0.9), 2.5 * z, true)
+	draw_arc(gate, r + 6 * z, 0, TAU, 64, Color(col, 0.25), 1.5 * z, true)
+	var back := -Vector2.from_angle(gate_rot)
+	for i in 7:
+		var a := r + (30 + i * 34 + fmod(-view.clock * 90.0, 34.0)) * z
+		draw_line(gate + back * (a + 18 * z), gate + back * a, Color(col, 0.55 * (1.0 - i / 7.0)), 3 * z)
+	var say := "Loslassen: Schiff springt hier ein" if good else gate_why
+	var top := maxf(gate.y - r - 30 * z, view._view_rect.position.y + 130 * z)
+	draw_set_transform(Vector2(gate.x, top), 0.0, Vector2(z, z))
+	var w := Kit.text_w(say, 17, Kit.BOLD)
+	draw_rect(Rect2(-w * 0.5 - 10, -19, w + 20, 27), Color(0.01, 0.04, 0.08, 0.8))
+	Kit.text(self, say, Vector2.ZERO, 17, col, 1, Kit.BOLD)
+	draw_set_transform(Vector2.ZERO)

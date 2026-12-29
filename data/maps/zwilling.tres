@@ -5,17 +5,17 @@
 [resource]
 script = ExtResource("1")
 id = "zwilling"
-title = "Zwillingssonnen"
+title = "Zwillinge"
 size_name = "Mittel"
 about = "Zwischen zwei Sonnen liegt eine Festungswelt, die alle wollen."
 field_seed = 47
-extent = Vector2(7200, 4800)
+extent = Vector2(12000, 8200)
 rings = PackedInt32Array(4, 8)
 sun = "gelb"
-sun_size = 240.0
+sun_size = 310.0
 twin = true
-ore_fields = 11
+ore_fields = 12
 ore_amount = 3000
 nebulas = 2
-belts = 1
+belts = 2
 tint = Color(1.15, 1.0, 0.8, 1)

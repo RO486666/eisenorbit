@@ -4,6 +4,8 @@ extends Resource
 
 enum Tier { SMALL, MID, LARGE, STATION }
 enum Role { WARSHIP, DRONE, STATION, TOWER }
+## Aufgabe einer Anlage: Geschütz, Schildgenerator, Minenfeld oder Bergwerk.
+enum Duty { GUN, SHIELD, MINES, DIG }
 
 @export var id := ""
 @export var title := ""
@@ -11,6 +13,7 @@ enum Role { WARSHIP, DRONE, STATION, TOWER }
 ## Name im Atlas. Schiffe bekommen ihn von Catalog.fleet(), Türme haben einen eigenen.
 @export var sprite := ""
 @export var role := Role.WARSHIP
+@export var duty := Duty.GUN
 @export var tier := Tier.SMALL
 ## Reihe in der Formation: 0 ganz vorn, 4 ganz hinten.
 @export_range(0, 4) var row := 0

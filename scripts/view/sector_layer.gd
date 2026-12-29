@@ -21,11 +21,11 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 	var shapes := sys.shapes
 	on.draw_set_transform(o, 0.0, Vector2(k, k))
 	var thin := 3.0 if full else 1.2 / k
-	for a in sys.orbits:
+	for a in sys.tracks:
 		var line := ellipse(a)
 		for i in line.size():
 			line[i] += sys.center
-		on.draw_polyline(line, Color(0.55, 0.75, 0.95, 0.11 if full else 0.16), thin, full)
+		on.draw_polyline(line, Color(0.55, 0.75, 0.95, 0.09 if full else 0.13), thin, full)
 	for c in sim.cells.size():
 		var own := sim.cell_owner(c)
 		if own < 0:
@@ -63,4 +63,4 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 
 
 static func _pad(sim: BattleSim, c: int) -> float:
-	return 360.0 if sim.cells[c] == null else sim.cells[c].r + 40.0
+	return 460.0 if sim.cells[c] == null else sim.cells[c].r + 40.0

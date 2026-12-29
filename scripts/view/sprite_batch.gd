@@ -6,6 +6,8 @@ const STRIDE := 16
 const BAR := 900.0
 ## Auf die Bildnummer addiert: Schiffe in Rot.
 const RED := 256
+## Graues, durchscheinendes Bild eines Schiffs, das noch im Hyperraum wartet.
+const GHOST := 512
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()

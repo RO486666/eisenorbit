@@ -1,6 +1,6 @@
 shader_type canvas_item;
 // Zeichnet beliebig viele Atlasbilder in einem Aufruf.
-// INSTANCE_CUSTOM.x = Bildnummer, +256 für Team Rot, 900 = Balken
+// INSTANCE_CUSTOM.x = Bildnummer, +256 für Team Rot, +512 graues Geisterbild, 900 = Balken
 //   Bild:   y = Aufblitzen 0..1, z = Schaden 0..1
 //   Wrack:  y = -(Glut + 0.01), z..w = sichtbarer Abschnitt der Länge
 //   Balken: y = Anteil Schildstreifen, z = Schild, w = Hülle
@@ -9,6 +9,7 @@ uniform vec2 atlas_size = vec2(4096.0, 2048.0);
 uniform vec4 grime;
 varying flat float kind;   // 0 Bild, 1 Balken, 2 Wrack
 varying flat float red;
+varying flat float ghost;
 varying flat vec3 val;
 varying vec2 quad;
 varying flat vec4 tint;
@@ -17,8 +18,9 @@ void vertex() {
 	float idx = INSTANCE_CUSTOM.x;
 	val = INSTANCE_CUSTOM.yzw;
 	kind = idx > 899.0 ? 1.0 : (val.x < 0.0 ? 2.0 : 0.0);
-	red = kind != 1.0 && idx > 255.5 ? 1.0 : 0.0;
-	vec4 r = rects[kind == 1.0 ? 0 : int(idx - 256.0 * red + 0.5)];
+	ghost = kind != 1.0 && idx > 511.5 ? 1.0 : 0.0;
+	red = kind != 1.0 && ghost == 0.0 && idx > 255.5 ? 1.0 : 0.0;
+	vec4 r = rects[kind == 1.0 ? 0 : int(idx - 256.0 * red - 512.0 * ghost + 0.5)];
 	quad = UV;
 	UV = (r.xy + UV * r.zw) / atlas_size;
 	tint = COLOR;
@@ -41,7 +43,12 @@ void fragment() {
 	} else {
 		vec4 t = texture(TEXTURE, UV);
 		if (red > 0.5) t.rgb = vec3(t.b, mix(t.r, t.g, 0.12), mix(t.r, t.g, 0.22));
-		if (kind == 2.0) {
+		if (ghost > 0.5) {
+			// Hologramm eines Schiffs, das noch im Hyperraum ist: grau, durchscheinend, mit Zeilen.
+			float l = dot(t.rgb, vec3(0.30, 0.55, 0.15));
+			t.rgb = mix(vec3(0.62, 0.66, 0.70), vec3(1.0), l) * tint.rgb * (0.55 + 0.75 * l);
+			t.a *= 0.80 + 0.20 * sin(FRAGCOORD.y * 1.25 - TIME * 5.0);
+		} else if (kind == 2.0) {
 			// Trümmerstück: gezackte Bruchkante, verkohlt, die Kante glüht aus.
 			float n = rough(quad * vec2(1.3, 0.8), TEXTURE);
 			float x = quad.x + (n - 0.5) * 0.26;

@@ -1,6 +1,7 @@
 class_name Zone
 extends RefCounted
-## Gelände: Nebel verbirgt Schiffe, Asteroidenfelder bremsen große und schützen kleine.
+## Gelände: Nebel verbirgt Schiffe, Asteroiden bremsen große und schützen kleine.
+## Ein Asteroidengürtel ist eine Kette solcher Kreise.
 
 enum Kind { NEBULA, BELT }
 const TITLES: Array[String] = ["Nebel", "Asteroidenfeld"]

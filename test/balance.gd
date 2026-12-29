@@ -16,7 +16,7 @@ func _init() -> void:
 	for g in 8:
 		var flip := (g + s) % 2
 		var sim := BattleSim.new()
-		sim.setup({"map": Catalog.MAPS[g], "seed": 900 + g + s * 17, "fleets": [[1, 1, 2], [1, 1, 2]], "factions": [fb, fa] if flip else [fa, fb], "domination": (g + s) % 4 >= 2})
+		sim.setup({"map": Catalog.MAPS[g], "seed": 900 + g + s * 17, "layout": 700 + g + s * 31, "fleets": [[2, 3, 4, 1, 1], [2, 3, 4, 1, 1]], "factions": [fb, fa] if flip else [fa, fb], "domination": (g + s) % 4 >= 2})
 		var ai := [AiCommander.new(sim, 0, (g + s) % 3, lb if flip else l, g + s), AiCommander.new(sim, 1, (g + s) % 3, l if flip else lb, g + s + 40)]
 		while sim.winner < 0 and sim.time < 2400:
 			for c: AiCommander in ai:

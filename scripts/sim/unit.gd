@@ -55,7 +55,8 @@ var cruise := 0.0         ## Reiseantrieb 0..1
 var warp := 0.0           ## Sekunden bis zur Ankunft aus dem Hyperraum, bis dahin unverwundbar
 var warp_seen := false    ## Ankunft liegt im Sichtfeld des Gegners
 var building := 0.0       ## Türme: Restzeit bis zur Fertigstellung
-var group := 0            ## KI: 0 Hauptflotte, ab 1 Stoßtrupps
+var down := false         ## Schildgenerator: überlastet, lädt erst wieder auf
+var group := 0            ## Spieler: Verband 1..6 (Squads), 0 frei. KI: 0 Hauptflotte, ab 1 Stoßtrupps
 
 var home: Unit            ## Trägerschiff eines gestarteten Jägers
 var wing_n := 0

@@ -505,6 +505,33 @@ def towers():
         for x in (4, 20):
             s.dot(x, y, 4.6, "dark", 1, True, "line"); s.dot(x + 1, y, 2.2, "light")
     S["tw_rocket"] = s
+    s = Ship(120, 120, p, 75)  # Schildgenerator: Kuppel zwischen vier Spulen
+    for a in range(0, 360, 90):
+        t = math.radians(a); c, q = math.cos(t), math.sin(t)
+        turn = lambda pp: [(x * c - y * q, x * q + y * c) for x, y in pp]
+        s.poly(turn([(18, -9), (46, -6), (52, 0), (46, 6), (18, 9)]), "plate", "line", 2)
+        for x in (26, 33, 40):
+            s.poly(turn([(x, -8), (x + 3, -8), (x + 3, 8), (x, 8)]), "glow")
+    s.poly(oct_(25), "hull", "line", 2.4); s.dot(0, 0, 18, "dark", 1, False, "line"); s.dot(0, 0, 13, "hi", 1, False); s.dot(0, 0, 8, "light", 1, False)
+    S["tw_shield"] = s
+    s = Ship(130, 100, p, 76)  # Bergwerk: Fördertürme, Erzbunker und Kran
+    s.poly([(-42, -30), (-8, -30), (-8, 30), (-42, 30)], "plate", "line", 2.2)
+    for y in (-20, -7, 6, 19):
+        s.poly([(-38, y - 4), (-12, y - 4), (-12, y + 5), (-38, y + 5)], "#a4521a", "dark", 1.4)
+        s.dot(-30, y, 2.4, "#ffb35c", 1, False); s.dot(-20, y + 1, 1.8, "#ffd9a0", 1, False)
+    s.full([(44, 0), (30, 10), (-2, 13), (-6, 0)], "hull", "line", 2, 4)
+    for x in (4, 13, 22):
+        s.line(x, -10, x + 5, 10, "light", 2, .8, False)
+    s.poly([(40, -7), (58, 0), (40, 7)], "light", "dark", 1.4)
+    s.dot(2, 24, 7, "dark", 1, True, "line"); s.dot(2, 24, 3.4, "glow")
+    S["tw_drill"] = s
+    s = Ship(76, 76, p, 77)  # Mine: Kugel mit Zündern
+    for a in range(0, 360, 45):
+        t = math.radians(a); c, q = math.cos(t), math.sin(t)
+        s.poly([(x * c - y * q, x * q + y * c) for x, y in [(18, -3.2), (31, -2), (31, 2), (18, 3.2)]], "light", "dark", 1)
+        s.dot(32 * c, 32 * q, 3.4, "glow", 1, False)
+    s.poly(oct_(21), "dark", "line", 2.4); s.poly(oct_(13), "plate", "line", 1.6); s.dot(0, 0, 6, "light", 1, False)
+    S["mine"] = s
     s = Ship(120, 60, p, 74)  # Satellit: zwei Solarflügel in Teamfarbe
     for a, b in ((-54, -16), (16, 54)):
         s.poly([(a, -13), (b, -13), (b, 13), (a, 13)], "plate", "line", 2)
@@ -697,6 +724,8 @@ def icons(I):
         "supply": f'<path {L} d="M14 34 L48 16 L82 34 V66 L48 84 L14 66 Z M14 34 L48 52 L82 34 M48 52 V84"/>',
         "flag": f'<path {L} d="M26 12 V86"/><path {F} d="M26 14 H78 L64 32 L78 50 H26 Z"/>',
         "tower": f'<path {L} d="M20 84 H76 L68 62 H28 Z M30 62 V44 H60 V62 M60 48 H86 M60 56 H86"/><circle {F} cx="45" cy="30" r="8"/>',
+        "mine": f'<circle {F} cx="48" cy="48" r="20"/><path {L} d="M48 10 V24 M48 72 V86 M10 48 H24 M72 48 H86 M21 21 L31 31 M65 65 L75 75 M75 21 L65 31 M31 65 L21 75"/>',
+        "dome": f'<path {L} d="M12 70 A36 40 0 0 1 84 70 M8 82 H88"/><circle {F} cx="48" cy="66" r="9"/><path {L} d="M48 44 V52"/>',
         "planet": f'<circle {L} cx="48" cy="48" r="24"/><path {L} d="M27 58 Q4 74 10 80 Q22 88 62 58 Q92 34 86 18 Q80 10 62 26"/>',
         "star": f'<path {F} d="M48 8 L60 36 L90 38 L67 58 L75 88 L48 71 L21 88 L29 58 L6 38 L36 36 Z"/>',
         "engine": f'<path {L} d="M30 12 H66 L74 44 H22 Z"/><path {F} d="M32 54 Q48 60 64 54 Q62 74 48 90 Q34 74 32 54 Z"/>',

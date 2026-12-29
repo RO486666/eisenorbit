@@ -8,7 +8,7 @@ class Job:
 	var total := 1.0
 
 const QUEUE_MAX := 10
-const SUPPLY_HARD_MAX := 200
+const SUPPLY_HARD_MAX := 260
 
 var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
@@ -21,14 +21,16 @@ var energy := 40.0
 var levels := PackedInt32Array([1, 1, 1, 1, 1, 1])
 var up_left := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var queue: Array[Job] = []
-## Schiffe der Feldzugsflotte, die noch unterwegs sind (Index in ships).
-var reserve: Array[int] = []
-var reserve_t := 0.0
+## Fertige Schiffe warten im Hyperraum, bis sie jemand aufs Feld ruft. Anzahl je Bauplan.
+var pool := PackedInt32Array()
+var auto := true                 ## Neue Schiffe springen von selbst am Sammelpunkt ein.
 var ability_cd := PackedFloat32Array([0, 0, 0, 0])
 var volley_t := 0.0
 var supply_used := 0
 var supply_queued := 0
-var supply_max := 48
+var supply_pool := 0             ## davon im Hyperraum
+var supply_max := 82
+var digs := 0                    ## Bergwerke bei verbundenen Planeten
 var drones := 0
 var drone_t := 0.0
 var station: Unit
@@ -47,6 +49,12 @@ var lost := 0
 var kills := 0
 var mined := 0.0
 var damage := 0.0
+
+func waiting() -> int:
+	var n := 0
+	for k in pool:
+		n += k
+	return n
 
 func energy_max() -> float:
 	return 70.0 + 30.0 * levels[Catalog.Up.REACTOR]
