@@ -16,7 +16,7 @@ class Kern : public RefCounted {
 	GDCLASS(Kern, RefCounted);
 
 public:
-	static const int VERSION = 1;
+	static const int VERSION = 2;
 
 private:
 	struct Weapon {
@@ -73,11 +73,11 @@ private:
 	struct Meet {   // was sich beim Ausweichen schnell lesen lassen muss
 		Vector2 p, v, fore, keel;
 		float spine, reach, beam, w, slow;
-		bool fixed, moored, asleep, slip, still, fighter;
-		int id;
+		bool fixed, moored, asleep, still, fighter, touch = false, stuck = false;
+		int id, deck = 0, quarter = 0, busy = 0, soft = 0, over = 0;
 		Ent *e;
 		Vector2 push, dodge;
-		double room;
+		double room, rot = 0, helm = 0, turn = 0, lift = 0;
 	};
 	struct Berth {   // ein Schiff, das still liegt
 		Vector2 p, keel;
@@ -159,7 +159,7 @@ private:
 	LocalVector<Berth *> _near;
 	LocalVector<float> _need;
 
-	double k_space, k_look, k_ease_in, k_ease_out, k_wish, k_helm, k_around, k_aside, k_pilot, k_bend, k_surface, k_wide, k_drift, k_cruise, k_aura, k_rear, k_bow, k_hide, k_cell, k_sight;
+	double k_space, k_look, k_ease_in, k_ease_out, k_wish, k_helm, k_around, k_aside, k_pilot, k_bend, k_far, k_clear, k_lift, k_sidle, k_decks, k_few, k_drift, k_cruise, k_aura, k_rear, k_bow, k_hide, k_cell, k_sight;
 	double k_stars[3];
 	int e_shot, e_hit, e_shield, e_beam, e_jump, e_star, e_break;
 
@@ -171,7 +171,8 @@ private:
 	Color c_gold;
 	int a_bolt = 0, a_core = 0, a_glow = 0, a_ring = 0, a_trail = 0, a_star = 0, a_engine = 0, a_weapon = 0, a_shield = 0, rocket = 0, ghost = 1024, skin = 100;
 	Pen pen[PENS];
-	LocalVector<Object *> layer[5];   // zuletzt, wer untertaucht
+	static constexpr int LAYERS = 29;   // sieben Höhen mit je vier Größen, darüber die Jäger
+	LocalVector<Object *> layer[LAYERS];
 	LocalVector<uint8_t> _haze;
 	bool inked = false;
 
@@ -205,9 +206,12 @@ private:
 	void _fly(Ent &u, Vector2 dest, double cap, double dist, bool arrive);
 	void _brake(Ent &u, double face);
 	void _advance(Ent &u);
-	bool _pilot(Ent &u, Vector2 dest, double dist);
-	void _dive(Ent &u, Vector2 dest, bool open, double dt);
-	bool _covered_up(const Ent &u) const;
+	void _pilot(Ent &u, Vector2 dest, double dist);
+	void _meet(Meet &a, Meet &b, bool ahead);
+	double _hulls(const Meet &a, const Meet &b, Vector2 p, double t) const;
+	void _climb(Meet &x);
+	bool _march(Ent &u, Vector2 dest, double tempo);
+	int settled = 0;
 	double _run_free(const Ent &u, Vector2 dir, double far, double least);
 	Vector2 _berth(Ent &u);
 	bool _homeward(Ent &u);

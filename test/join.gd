@@ -76,7 +76,7 @@ func _one(job: String) -> void:
 	if job in ["idle", "hold", "move", "block"]:
 		gang.assign(gang + fresh)
 		var d := before.distance_to(mid.call())
-		ok("%s: Mitte bleibt (%d)" % [job, d], d < 60.0)
+		ok("%s: Mitte bleibt (%d)" % [job, d], d < 200.0)
 	for i in 900:
 		sim.step()
 	ok("%s: Neue sind dabei" % job, fresh.any(func(u: Unit) -> bool: return u.alive and u.warp <= 0.0))

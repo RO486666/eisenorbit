@@ -29,9 +29,17 @@ var room := 1.0           ## freie Bahn voraus: 1 volle Fahrt, 0 anhalten
 var moored := false        ## liegt still auf seinem Platz: Wer fährt, muss außen herum
 var asleep := false        ## dazu ohne Berührung mit anderen, siehe BattleSim._separate
 var lane := 0.0            ## Umweg um Liegende, Winkel neben dem geraden Weg
-var jam := 0.0             ## so lange kommt es schon nicht durch
-var slip := 0.0            ## taucht noch so lange unter den anderen durch
-var deep := 0.0            ## so tief ist es gerade, 0 bis 1
+var helm := 0.0            ## dahin dreht es gerade
+var quarter := 0           ## Himmelsrichtung davon, 0 bis 3: entscheidet über die Vorfahrt
+var deck := 0              ## Flughöhe, die es will: 0 ist die Ebene, siehe BattleSim._climb
+var lift := 0.0            ## Höhe, auf der es gerade ist
+var busy := 0              ## Höhen, die andere mit Vorfahrt gleich brauchen, als Bits
+var soft := 0              ## und die, auf denen jemand ist, der ausweichen müsste
+var over := 0              ## Höhen, auf denen gerade einer genau darüber oder darunter ist
+var calm := 0.0            ## so lange ist die Ebene schon frei
+var touch := false         ## es ist über oder unter einem, der liegt
+var stuck := false         ## keine Höhe ist frei
+var jam := 0.0             ## so lange schwebt es schon im Stillstand über einem anderen
 
 var hull := 1.0
 var hull_max := 1.0
@@ -44,6 +52,9 @@ var hit_dir := 0.0
 var order := Order.IDLE
 var goal := Vector2.ZERO
 var goal_rot := 0.0
+var march := 0.0          ## so weit hat es die Aufstellung noch, in der es fliegt. 0: geradewegs zum Ziel
+var bear := Vector2.RIGHT ## in diese Richtung
+var gait := 1.0           ## sie setzt sich langsam in Gang
 var pace := INF           ## Tempolimit, damit Verbände zusammenbleiben
 var engage := true        ## unterwegs auf Gegner eingehen
 var target: Unit
@@ -121,6 +132,7 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	prev_rot = r
 	goal = p
 	goal_rot = r
+	helm = r
 	cds.resize(d.weapons.size())
 	bursts.resize(d.weapons.size())
 	mod_cd.resize(d.modules.size())

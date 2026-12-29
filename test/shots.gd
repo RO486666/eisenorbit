@@ -775,6 +775,42 @@ func _process(_d: float) -> void:
 					v.cam_pos = v.sim.by_id[id].pos
 				v.hud.visible = false
 				v.set_process(true)
+			"cross":   # Zwei Flotten fliegen quer durcheinander, Zahl: Sekunden. SCHIFFE= je Flotte
+				v = _battle(1.0, [[], []], RICH, "frost")
+				v.set_process(false)
+				v.ais.clear()
+				var many := maxi(1, int(OS.get_environment("SCHIFFE")) / 21)
+				var mid := v.sim.size * 0.5 + Vector2(0, 1100)
+				var parts: Array = []
+				for at: Vector2 in [Vector2(-1500, 0), Vector2(0, 1500)]:
+					var had := v.sim.warships(0)
+					var list := PackedInt32Array([0, 4, 5, 3, 3, 2, 1, 1, 1, 1])
+					for i in list.size():
+						list[i] *= many
+					v.sim.conjure(0, mid + at, list, -at.angle())
+					var part: Array[Unit] = []
+					for u in v.sim.warships(0):
+						if not had.has(u):
+							part.append(u)
+					parts.append(part)
+				for i in 150:
+					v.sim.step()
+				v.sim.order_move(parts[0], mid + Vector2(1500, 0), Formation.Type.RANKS)
+				v.sim.order_move(parts[1], mid + Vector2(0, -1500), Formation.Type.RANKS)
+				for i in 30 * int(num):
+					v.sim.step()
+					v._consume()
+					v.sim.events.clear()
+				v.zoom = maxf(0.5, float(OS.get_environment("NAH")))
+				var c := Vector2.ZERO
+				var n := 0
+				for u in v.sim.warships(0):
+					if absf(u.lift) > 0.6 and u.pos.distance_to(mid) < 900.0:
+						c += u.pos
+						n += 1
+				v.cam_pos = c / n if n > 0 else mid
+				v.hud.visible = false
+				v.set_process(true)
 			"guns":   # Geschütztürme. Zahl: Fraktion * 10 + 0 in Ruhe, 1 Gegner darunter, 2 Gegner darüber
 				v = _battle(1.0, [[1], [1]], RICH, "frost", [int(num) / 10, (int(num) / 10 + 1) % 3])
 				var mid := v.sim.points[2].pos + Vector2(0, 900)

@@ -7,6 +7,8 @@ signal parked                    ## Spieler geht ins Menü, das Gefecht liegt ei
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 
 ## Was von der Anzeige mit eingefroren wird.
+const RISE := 11.0                  ## so viel höher auf dem Schirm steht ein Schiff je Flughöhe
+const SHADOW := Vector2(16, 24)     ## so weit daneben fällt sein Schatten auf den darunter
 const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
@@ -1589,11 +1591,15 @@ func _draw_world(k: float, dt: float) -> void:
 func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void:
 	var small_bars := zoom > 0.34
 	var beasts := sim.swarm != null
-	# Wer taucht, kommt unter alle, dann die Großen: Jäger und Korvetten fliegen sichtbar darüber.
-	for layer in 5:
-		for u in sim.units:
-			if not u.alive or layer != (0 if u.deep > 0.4 else 4 - u.def.tier):
-				continue
+	# Von unten nach oben, auf gleicher Höhe die Großen zuerst: Jäger fliegen sichtbar über allen.
+	var layers: Array = []
+	for i in BattleSim.DECKS * 8 + 5:
+		layers.append([])
+	for u in sim.units:
+		if u.alive:
+			layers[-1 if u.def.row == 0 else (roundi(u.lift) + BattleSim.DECKS) * 4 + 3 - mini(u.def.tier, 3)].append(u)
+	for layer: Array in layers:
+		for u: Unit in layer:
 			var tier := u.def.tier
 			if u.warp > 0.0:
 				if u.warp_seen:
@@ -1612,6 +1618,7 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 			var p := u.prev_pos.lerp(u.pos, k)
 			if not vr.has_point(p):
 				continue
+			p.y -= u.lift * RISE
 			var rot := lerp_angle(u.prev_rot, u.rot, k)
 			var idx: int = _ids[d] + Kit.SKIN[u.team]
 			var health := u.hull / u.hull_max
@@ -1634,8 +1641,8 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 			var veil := 1.0
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
-			var lit := 1.0 - 0.45 * u.deep
-			var width := d.length * 1.12 * (1.0 - 0.16 * u.deep)
+			var lit := 1.0 + (0.10 if u.lift > 0.0 else 0.17) * u.lift
+			var width := d.length * 1.12 * (1.0 + 0.05 * u.lift)
 			if beasts and (d.id == "pod" or d.id == "spore"):
 				_kern_odd(u, p, idx, veil, harm)
 			else:
@@ -1643,6 +1650,8 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 					var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
 					rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
 					width *= 1.0 + 0.012 * sin(beat * 0.6)
+				if u.over & ((1 << (roundi(u.lift) + BattleSim.DECKS)) - 1) != 0:   # Unter ihm ist einer: Auf den fällt sein Schatten.
+					_ships.put(idx, p + SHADOW, rot, width, width * HullBatch.ratio(idx), Color(0, 0, 0, 0.36 * u.fade * veil))
 				var at := _train(u, p, rot, k, dt, idx)
 				_ships.sprite(idx, p, rot, width, Color(lit, lit, lit, u.fade * veil), u.flash * 0.6, harm, rot + u.gaze, smoothstep(0.0, 1.0, u.trained), at)
 			if not u.mod_on.is_empty() or u.stun > sim.time or u.covered > 0.0 or d.aura > 0.0 or d.role == ShipDef.Role.DRONE or u.broke != Unit.Broke.NONE:

@@ -55,7 +55,7 @@ bool Kern::start(Object *p_sim) {
 		const char *name;
 		double *at;
 	} want[] = { { "SPACE", &k_space }, { "LOOK", &k_look }, { "EASE_IN", &k_ease_in }, { "EASE_OUT", &k_ease_out }, { "WISH", &k_wish }, { "HELM", &k_helm }, { "AROUND", &k_around },
-		{ "ASIDE", &k_aside }, { "PILOT", &k_pilot }, { "BEND", &k_bend }, { "SURFACE", &k_surface }, { "WIDE", &k_wide }, { "DRIFT", &k_drift }, { "CRUISE", &k_cruise }, { "AURA", &k_aura }, { "REAR", &k_rear }, { "BOW", &k_bow },
+		{ "ASIDE", &k_aside }, { "PILOT", &k_pilot }, { "BEND", &k_bend }, { "FAR", &k_far }, { "CLEAR", &k_clear }, { "LIFT", &k_lift }, { "SIDLE", &k_sidle }, { "DECKS", &k_decks }, { "FEW", &k_few }, { "DRIFT", &k_drift }, { "CRUISE", &k_cruise }, { "AURA", &k_aura }, { "REAR", &k_rear }, { "BOW", &k_bow },
 		{ "HIDE_SIGHT", &k_hide }, { "CELL", &k_cell }, { "PLANET_SIGHT", &k_sight }, { "STEP", &step } };
 	for (auto &w : want) {
 		if (!c.has(w.name)) {
@@ -482,9 +482,6 @@ Vector2 Kern::_between(Vector2 p, Vector2 ha, Vector2 hb) const {
 }
 
 void Kern::_pair(Meet &a, Meet &b) {
-	if ((a.asleep && b.asleep) || a.slip != b.slip) {   // schläft oder taucht unter dem anderen durch
-		return;
-	}
 	Vector2 p = b.p - a.p;
 	Vector2 v = a.v - b.v;
 	float reach = a.reach + b.reach + k_space * 2.0;
@@ -495,11 +492,7 @@ void Kern::_pair(Meet &a, Meet &b) {
 		return;
 	}
 	float wide = a.beam + b.beam;
-	double give = a.fixed ? 0.0 : (b.fixed ? 1.0 : b.w / (a.w + b.w));
-	bool lies = a.moored != b.moored && !a.fixed && !b.fixed && !a.fighter;
-	if (lies) {
-		give = a.moored ? 0.0 : 1.0;
-	}
+	double give = b.w / (a.w + b.w);
 	if (p.length_squared() < reach * reach) {
 		Vector2 n = _between(p, a.keel, b.keel);
 		float l = n.length();
@@ -511,7 +504,7 @@ void Kern::_pair(Meet &a, Meet &b) {
 			b.push -= n * (f * (1.0 - give));
 		}
 	}
-	if (t < 0.05f || lies) {
+	if (t < 0.05f) {
 		return;
 	}
 	Vector2 m = _between(q, a.keel, b.keel);
@@ -521,11 +514,131 @@ void Kern::_pair(Meet &a, Meet &b) {
 		return;
 	}
 	double k = CLAMP(1.0 - gap / clear, 0.0, 1.5) * (1.0 - t / k_look * 0.6);
-	if (!a.fixed) {
-		_swerve(a, b, p, -q, k * MIN(1.0, give * 1.6), t);
+	_swerve(a, b, p, -q, k * MIN(1.0, give * 1.6), t);
+	_swerve(b, a, -p, q, k * MIN(1.0, (1.0 - give) * 1.6), t);
+}
+
+// Abstand der Kiele in t Sekunden, b dann bei p. Bis dahin drehen beide zu ihrem Kurs.
+double Kern::_hulls(const Meet &a, const Meet &b, Vector2 p, double t) const {
+	double ra = a.rot + CLAMP(wrap_pi(a.helm - a.rot), -a.turn * t, a.turn * t);
+	double rb = b.rot + CLAMP(wrap_pi(b.helm - b.rot), -b.turn * t, b.turn * t);
+	return _between(p, dir_of(ra) * a.spine, dir_of(rb) * b.spine).length();
+}
+
+// Zwei Große: Kommen sich die Rümpfe jetzt, gleich oder in FAR Sekunden zu nahe, brauchen sie verschiedene Höhen.
+void Kern::_meet(Meet &a, Meet &b, bool ahead) {
+	if (a.asleep && b.asleep) {
+		return;
 	}
-	if (!b.fixed) {
-		_swerve(b, a, -p, q, k * MIN(1.0, (1.0 - give) * 1.6), t);
+	const Vector2 p = b.p - a.p, v = a.v - b.v;
+	const float reach = a.reach + b.reach + k_clear;
+	float t = k_far;
+	if (!ahead) {
+		const float vv = v.length_squared();
+		t = vv > 16.0f ? CLAMP(p.dot(v) / vv, 0.0f, (float)k_far) : 0.0f;
+	}
+	const Vector2 q = p - v * t;
+	if (q.length_squared() >= reach * reach) {
+		return;
+	}
+	const double wide = a.beam + b.beam + k_clear;
+	const bool hit = !ahead && p.length_squared() < reach * reach && _hulls(a, b, p, 0.0) < wide;
+	if (!hit && _hulls(a, b, q, MAX(t, 0.9f)) >= wide && (ahead || t < 0.9f || _hulls(a, b, p - v * (t * 0.5f), t * 0.5) >= wide)) {
+		return;
+	}
+	bool first = a.id < b.id;
+	if (a.fixed != b.fixed) {
+		first = a.fixed;
+	} else if (a.moored != b.moored) {
+		first = a.moored;
+	} else if (!a.moored && a.quarter != b.quarter && Math::cos(a.helm - b.helm) < 0.6) {
+		first = a.quarter < b.quarter;
+	} else if (a.beam != b.beam) {
+		first = a.beam > b.beam;
+	}
+	Meet &u = first ? b : a, &o = first ? a : b;
+	const int D = k_decks;
+	const int um = 1 << (int(Math::round(u.lift)) + D), om = 1 << (int(Math::round(o.lift)) + D);
+	u.busy |= 1 << (o.deck + D) | om;
+	if (u.stuck && (hit || t < 1.2f) && Math::abs(u.lift - o.lift) < 0.6) {   // Letzter Ausweg im größten Gedränge: langsam seitlich vorbei
+		const Vector2 right(-u.fore.y, u.fore.x);
+		u.push += right * ((u.p - o.p).dot(right) > -2.0f ? k_sidle : -k_sidle);
+	}
+	if (u.stuck && !o.moored) {   // Der Kleine findet keine Höhe, also macht auch der Große Platz.
+		o.busy |= um;
+	} else {
+		o.soft |= 1 << (u.deck + D) | um;
+	}
+	if (hit) {
+		a.over |= 1 << (int(Math::floor(b.lift)) + D) | 1 << (int(Math::ceil(b.lift)) + D);
+		b.over |= 1 << (int(Math::floor(a.lift)) + D) | 1 << (int(Math::ceil(a.lift)) + D);
+		u.touch = u.touch || o.moored || o.fixed;
+	}
+}
+
+// Wählt die Höhe: weg von allen mit Vorfahrt, und zurück auf die Ebene, sobald dort eine Weile Platz ist.
+void Kern::_climb(Meet &x) {
+	Ent &u = *x.e;
+	if (x.fixed) {
+		return;
+	}
+	const int D = k_decks, all = x.busy | x.soft, at = Math::round(x.lift);
+	int64_t &deck = IN(u, deck);
+	auto shaft = [&](int a, int b) {   // Ist der Weg von Höhe a nach b frei?
+		while (a != b) {
+			a += b > a ? 1 : -1;
+			if (x.over >> (a + D) & 1) {
+				return false;
+			}
+		}
+		return true;
+	};
+	BO(u, stuck) = false;
+	if ((x.busy >> (deck + D) & 1) || !shaft(at, deck)) {
+		double best = 1e30;
+		int pick = 99, side = x.quarter < 2 ? 1 : -1;
+		for (int d = -D; d <= D; d++) {
+			if ((x.busy >> (d + D) & 1) || !shaft(at, d)) {
+				continue;
+			}
+			double way = Math::abs(d - x.lift) + Math::abs(d) * 0.6 + (all >> (d + D) & 1 ? 0.7 : 0.0) + (d * side < 0 ? 2.0 : 0.0);
+			for (int m = MIN(d, at) + 1; m < MAX(d, at); m++) {
+				way += 1.5 * (all >> (m + D) & 1);
+			}
+			if (way < best) {
+				best = way;
+				pick = d;
+			}
+		}
+		FL(u, calm) = 0.0;
+		if (pick < 99) {
+			deck = pick;
+		} else {   // überall besetzt: warten
+			deck = at;
+			BO(u, stuck) = true;
+			FL(u, room) = MAX(0.1, FL(u, room) - 0.25);
+		}
+	} else if (deck != 0) {
+		bool free = true;
+		for (int m = MIN((int64_t)0, deck); m <= MAX((int64_t)0, deck); m++) {
+			free = free && (m == deck || !(all >> (m + D) & 1));
+		}
+		double &calm = FL(u, calm);
+		calm = free ? calm + step * 3.0 : 0.0;
+		if (calm > k_far) {
+			deck = 0;
+			calm = 0.0;
+		}
+	}
+	if (x.touch && x.moored && !OB(u, target) && !OB(u, mission) && (IN(u, order) == IDLE || IN(u, order) == MOVE)) {
+		double &jam = FL(u, jam);
+		jam += step * 3.0;
+		if (jam > 1.0 && settled < 2) {   // liegt über einem anderen: daneben ist auch noch Platz
+			settled++;
+			jam = -2.0;
+			static const StringName s_settle("_settle");
+			_script(s_settle, Variant(u.o));
+		}
 	}
 }
 
@@ -556,6 +669,7 @@ void Kern::separate() {
 	static thread_local LocalVector<uint32_t> order;
 	all.clear();
 	lying.clear();
+	settled = 0;
 	bool rouse = tick % 12 == 0;   // Wer still liegt und niemanden berührt, wird untereinander nur jedes vierte Mal geprüft.
 	for (Ent &u : ents) {
 		if (u.d->role == DRONE || FL(u, warp) > 0.0) {
@@ -579,16 +693,41 @@ void Kern::separate() {
 			lying.push_back(u.id);
 		}
 		x.fighter = u.d->row == 0;
-		x.slip = FL(u, slip) > 0.0;
 		x.still = vel.length_squared() < 225.0f;
 		x.push = V2(u, push);
-		x.asleep = x.moored && !x.fighter && !rouse && x.push.length_squared() < 0.01f;
+		if (!x.fighter) {
+			x.rot = FL(u, rot);
+			x.helm = FL(u, helm);
+			x.turn = u.d->turn;
+			x.deck = IN(u, deck);
+			x.lift = FL(u, lift);
+			x.stuck = BO(u, stuck);
+			x.quarter = int(Math::fposmod(x.helm - 0.6, Math::TAU) / (Math::PI * 0.5)) & 3;
+			IN(u, quarter) = x.quarter;
+			V2(u, wish) = x.v;
+			// Wer still und allein liegt, wird mit anderen Liegenden nur jedes vierte Mal geprüft.
+			x.asleep = x.moored && !rouse && x.deck == 0 && IN(u, busy) == 0 && Math::abs(wrap_pi(x.rot - x.helm)) < 0.02;
+			if (x.asleep) {
+				x.over = IN(u, over);
+			}
+		} else {
+			x.asleep = false;
+		}
 		BO(u, asleep) = x.asleep;
 		x.room = MIN(1.0, FL(u, room) + 0.08);
 		all.push_back(x);
 	}
 	Vector2 size = *VI::get_vector2(&S[SF.size]);
-	for (int pass = 0; pass < 2; pass++) {   // Jäger unter sich, alle anderen unter sich
+	// Jäger unter sich, alle anderen unter sich, dazu dort, wo sie in FAR Sekunden sind
+	for (int pass = 0; pass < (tick % 6 == 0 ? 3 : 2); pass++) {
+		const bool ahead = pass == 2;
+		auto pair = [&](Meet &a, Meet &b) {
+			if (pass == 0) {
+				_pair(a, b);
+			} else {
+				_meet(a, b, ahead);
+			}
+		};
 		float cell = pass == 0 ? 70.0f : k_cell;
 		int cols = MAX(1, int(size.x / cell) + 1), rows = MAX(1, int(size.y / cell) + 1);
 		_count.resize(cols * rows + 1);
@@ -600,7 +739,8 @@ void Kern::separate() {
 		for (uint32_t i = 0; i < all.size(); i++) {
 			_cellno[i] = -1;
 			if (all[i].fighter == (pass == 0)) {
-				_cellno[i] = CLAMP(int(all[i].p.x / cell), 0, cols - 1) + CLAMP(int(all[i].p.y / cell), 0, rows - 1) * cols;
+				const Vector2 at = ahead ? all[i].p + all[i].v * k_far : all[i].p;
+				_cellno[i] = CLAMP(int(at.x / cell), 0, cols - 1) + CLAMP(int(at.y / cell), 0, rows - 1) * cols;
 				_count[_cellno[i] + 1]++;
 				n++;
 			}
@@ -628,17 +768,17 @@ void Kern::separate() {
 			for (uint32_t i = a0; i < a1; i++) {
 				Meet &a = all[order[i]];
 				for (uint32_t j = i + 1; j < a1; j++) {
-					_pair(a, all[order[j]]);
+					pair(a, all[order[j]]);
 				}
 				if (cx + 1 < cols) {
 					for (uint32_t j = _count[c + 1]; j < _count[c + 2]; j++) {
-						_pair(a, all[order[j]]);
+						pair(a, all[order[j]]);
 					}
 				}
 				if (cy + 1 < rows) {
 					int left = MAX(0, cx - 1), right = MIN(cols - 1, cx + 1);
 					for (uint32_t j = _count[left + (cy + 1) * cols]; j < _count[right + (cy + 1) * cols + 1]; j++) {
-						_pair(a, all[order[j]]);
+						pair(a, all[order[j]]);
 					}
 				}
 			}
@@ -649,9 +789,23 @@ void Kern::separate() {
 		V2(u, push) = x.push;
 		V2(u, dodge) = x.dodge;
 		FL(u, room) = x.room;
+		if (!x.fighter) {
+			IN(u, busy) = x.busy;
+			IN(u, soft) = x.soft;
+			IN(u, over) = x.over;
+			BO(u, touch) = x.touch;
+		}
+	}
+	for (Meet &x : all) {
+		if (!x.fighter && ((x.busy | x.soft) || x.deck || x.stuck)) {
+			_climb(x);
+		}
 	}
 	// Weich ins Ausweichen hinein und noch weicher wieder heraus, sonst zappeln sie.
 	for (Ent &u : ents) {
+		if (u.d->row != 0) {
+			continue;
+		}
 		Vector2 dodge = V2(u, dodge), &steer = V2(u, steer);
 		if (dodge != Vector2() || steer != Vector2()) {
 			steer = steer.lerp(dodge, dodge.length_squared() > steer.length_squared() ? k_ease_in : k_ease_out);
@@ -1060,7 +1214,9 @@ void Kern::_ship(Ent &u) {
 				}
 			}
 			FL(u, cruise) = Math::move_toward(FL(u, cruise), calm ? 1.0 : 0.0, step * (calm ? 0.6 : 2.0));
-			_fly(u, dest, cap * (1.0 + k_cruise * FL(u, cruise)), dist, true);
+			if (!(FL(u, march) > 0.0 && order == MOVE && _march(u, dest, tempo))) {
+				_fly(u, dest, cap * (1.0 + k_cruise * FL(u, cruise)), dist, true);
+			}
 		}
 	}
 	if (fighting) {
@@ -1099,17 +1255,9 @@ void Kern::_fly(Ent &u, Vector2 dest, double cap, double dist, bool arrive) {
 	BO(u, moored) = false;
 	double &lane = FL(u, lane);
 	if (u.d->row != 0 && u.d->speed > 0.0) {
-		double &slip = FL(u, slip);
-		if (slip > 0.0) {
-			slip = MAX(0.0, slip - step);
-			if (slip <= 0.0 && _covered_up(u)) {
-				slip = 0.4;
-			}
-		}
 		int beat = moored.size() < 80 ? 6 : (moored.size() < 600 ? 12 : 18);   // sehr große Flotten schauen seltener voraus
-		if (FL(u, slip) <= 0.0 && (tick + u.id) % beat == 0) {
-			const bool open = _pilot(u, dest, MIN(dist, (double)dest.distance_to(pos)));
-			_dive(u, dest, open, beat * step);
+		if ((tick + u.id) % beat == 0) {
+			_pilot(u, dest, MIN(dist, (double)dest.distance_to(pos)));
 		}
 	} else {
 		lane = 0.0;
@@ -1130,11 +1278,12 @@ void Kern::_fly(Ent &u, Vector2 dest, double cap, double dist, bool arrive) {
 		} else {   // wer flieht, bremst für niemanden
 			way_on = dn + steer.limit_length(0.35);
 		}
-	} else if (lane != 0.0 && free) {
+	} else if (u.d->row != 0) {
 		cap *= FL(u, room);
 	}
 	double &rot = FL(u, rot);
-	double diff = wrap_pi(way_on.angle() - rot);
+	FL(u, helm) = way_on.angle();
+	double diff = wrap_pi(FL(u, helm) - rot);
 	double before = rot;
 	double turn = u.d->turn;
 	rot += CLAMP(diff * k_helm, -turn, turn) * step;
@@ -1144,11 +1293,15 @@ void Kern::_fly(Ent &u, Vector2 dest, double cap, double dist, bool arrive) {
 		v = MIN(v, dist * 1.3 + 4.0);
 		if (dist < u.d->length * 1.2 && Math::abs(diff) > 0.5) {
 			// Kurze Korrekturen seitlich treiben statt Kreise fliegen, der Bug dreht schon in die Endrichtung.
+			FL(u, helm) = FL(u, goal_rot);
 			rot = before + CLAMP(wrap_pi(FL(u, goal_rot) - before) * k_helm, -turn, turn) * step;
 			vel = vel.lerp(d / dist * MIN(cap * 0.45, dist * 1.5), 4.0 * step);
 			_advance(u);
 			return;
 		}
+	}
+	if (BO(u, stuck)) {
+		vel *= 1.0 - 3.0 * step;
 	}
 	vel = vel.lerp(dir_of(rot) * v + steer.limit_length(1.0) * (v * k_drift), CLAMP((u.d->tier == 0 ? 2.6 : 1.5) * step, 0.0, 1.0));
 	_advance(u);
@@ -1162,14 +1315,14 @@ void Kern::_brake(Ent &u, double face) {
 	vel *= 1.0 - 2.2 * step;
 	BO(u, moored) = vel.length_squared() < 400.0f;
 	FL(u, lane) = 0.0;
-	FL(u, jam) = 0.0;
-	FL(u, slip) = 0.0;
+	FL(u, helm) = face;
 	_advance(u);
 }
 
 void Kern::_advance(Ent &u) {
-	if (FL(u, slip) > 0.0 || FL(u, deep) > 0.0) {
-		FL(u, deep) = Math::move_toward(FL(u, deep), FL(u, slip) > 0.0 ? 1.0 : 0.0, step * 1.6);
+	double &lift = FL(u, lift);
+	if (lift != IN(u, deck)) {
+		lift = Math::move_toward(lift, (double)IN(u, deck), step * k_lift);
 	}
 	Vector2 &pos = V2(u, pos);
 	Vector2 from = pos;
@@ -1186,69 +1339,53 @@ void Kern::_advance(Ent &u) {
 	pos = pos.clamp(bounds.position, bounds.position + bounds.size);
 }
 
-// Kein Weg außen herum, oder es geht nicht voran, weil andere im Weg sind: unten durchtauchen statt schieben.
-// Händler tauchen sofort, alle anderen versuchen es erst eine Weile.
-void Kern::_dive(Ent &u, Vector2 dest, bool open, double dt) {
-	const Vector2 to = dest - V2(u, pos), fore = dir_of(FL(u, rot)), vel = V2(u, vel);
-	double &jam = FL(u, jam);
-	const bool held = to.length_squared() > u.d->length * u.d->length * 2.0 && fore.dot(to.normalized()) > 0.6 && vel.dot(fore) < u.d->speed * 0.3 && V2(u, steer).length_squared() + V2(u, push).length_squared() > 0.04;
-	if (u.d->role == FREIGHT) {
-		jam = held || !open ? jam + (open ? dt : dt * 4.0) : 0.0;
-	} else {
-		jam = held || !open ? jam + (held ? dt : dt * 0.5) : MAX(0.0, jam - dt);
+// Lange Wege fliegt eine Flotte in Aufstellung, siehe BattleSim._march().
+bool Kern::_march(Ent &u, Vector2 dest, double tempo) {
+	const double rush = (1.0 + k_cruise * FL(u, cruise)) * tempo * FL(u, swift), speed = FL(u, pace) * 0.85 * rush;
+	double &gait = FL(u, gait), &march = FL(u, march);
+	const Vector2 pos = V2(u, pos), bear = V2(u, bear);
+	gait = MIN(1.0, gait + step * 0.25);
+	march -= speed * gait * step;
+	if (march <= 0.0 || (dest - pos).dot(bear) < speed * 1.1 + 160.0) {
+		march = 0.0;
+		return false;
 	}
-	if (jam > 1.5) {
-		jam = 0.0;
-		FL(u, slip) = 2.0;
-		FL(u, lane) = 0.0;
-	}
+	const Vector2 d = dest - bear * march - pos;   // hier wäre jetzt sein Platz
+	const double behind = d.dot(bear), far = 260.0 + speed;
+	const Vector2 side = d - bear * behind;
+	const double cap = MIN(u.d->speed * rush, speed * CLAMP(gait + behind / 350.0, 0.2, 1.9)) * (IN(u, broke) == ENGINE ? 0.45 : 1.0) * (FL(u, held) > 0.0 || FL(u, stun) > now ? 0.1 : 1.0);
+	_fly(u, pos + bear * far + side.limit_length(far * 1.2), cap, Math::INF, false);
+	return true;
 }
 
-// Ist über u noch jemand, oder gleich voraus? Dann bleibt es unten.
-bool Kern::_covered_up(const Ent &u) const {
-	const Vector2 fore = dir_of(FL(u, rot)), h = fore * (FL(u, spine) + k_surface * 0.5), mid = V2(u, pos) + fore * (k_surface * 0.5);
-	for (const Ent &o : ents) {
-		if (o.o == u.o || o.d->row == 0 || o.d->role == DRONE || FL(o, slip) > 0.0 || FL(o, warp) > 0.0 || !BO(o, alive)) {
-			continue;
-		}
-		const double gap = u.d->beam + o.d->beam + k_space, far = gap + FL(o, spine) + FL(u, spine) + k_surface * 0.5;
-		const Vector2 p = V2(o, pos) - mid;
-		if (p.length_squared() < far * far && _between(p, h, dir_of(FL(o, rot)) * FL(o, spine)).length() < gap) {
-			return true;
-		}
-	}
-	return false;
-}
-
-// Sucht den kleinsten Umweg um alles, was still liegt. Das Ergebnis steht in lane. false: Es gibt keinen.
-bool Kern::_pilot(Ent &u, Vector2 dest, double dist) {
+// Liegen nur wenige im Weg, genügt ein kleiner Bogen. Das Ergebnis steht in lane. Sonst geht es geradeaus darüber oder darunter.
+void Kern::_pilot(Ent &u, Vector2 dest, double dist) {
 	const Vector2 pos = V2(u, pos);
 	double far = MIN(k_pilot, dist);
+	const bool close = FL(u, march) <= 0.0 && dist < u.d->length * 1.5 + 200.0 && IN(u, order) == MOVE && !OB(u, mission);
 	float around = (far + 260.0) * (far + 260.0);
 	Object *target = OB(u, target);
 	_near.clear();
 	for (Berth &o : moored) {
 		if (o.p.distance_squared_to(pos) < around && o.e != &u && o.e->o != target && BO(*o.e, moored)) {
 			_near.push_back(&o);
+			if (_near.size() > k_few && !close) {
+				break;
+			}
 		}
 	}
 	double &lane = FL(u, lane);
 	if (_near.is_empty()) {
 		lane = 0.0;
-		return true;
+		return;
 	}
-	if (_near.size() > 220) {   // Mitten in einer riesigen Flotte zählt nur, was nah ist.
-		struct Closer {
-			Vector2 p;
-			bool operator()(const Berth *a, const Berth *b) const { return a->p.distance_squared_to(p) < b->p.distance_squared_to(p); }
-		};
-		SortArray<Berth *, Closer> s{ Closer{ pos } };
-		s.nth_element(0, _near.size(), 160, _near.ptr());
-		_near.resize(160);
-	}
-	if (dist < u.d->length * 1.5 + 200.0 && IN(u, order) == MOVE && !OB(u, mission)) {
+	if (close) {
 		dest = _berth(u);
 		far = MIN(k_pilot, (double)pos.distance_to(dest));
+	}
+	if (_near.size() > k_few) {
+		lane = 0.0;
+		return;
 	}
 	double way = (dest - pos).angle();
 	_need.resize(_near.size());
@@ -1261,27 +1398,19 @@ bool Kern::_pilot(Ent &u, Vector2 dest, double dist) {
 		_need[i] = gap;
 	}
 	double side = lane >= 0.0 ? 1.0 : -1.0;
-	double best = -1.0, pick = 0.0;
-	for (int i = 0; i < 15; i++) {   // Die bisherige Seite hat Vorrang, sonst pendelt es.
+	for (int i = 0; i < 4; i++) {   // Die bisherige Seite hat Vorrang, sonst pendelt es.
 		for (int other = 0; other < 2; other++) {
-			if (other && i < 3) {
+			if (other && i == 0) {
 				continue;
 			}
-			double bend = (other ? 2 - i : i) * k_bend * side;
-			double free = _run_free(u, dir_of(way + bend), far, MIN(best + 40.0, far - 1.0));
-			if (free >= far) {
+			double bend = (other ? -i : i) * k_bend * side;
+			if (_run_free(u, dir_of(way + bend), far, far - 1.0) >= far) {
 				lane = bend;
-				return i <= k_wide;   // fast rückwärts ist kein Weg außen herum
-			}
-			if (free > best + 40.0) {
-				best = free;
-				pick = bend;
+				return;
 			}
 		}
 	}
-	lane = pick;
-	FL(u, room) = MIN(FL(u, room), CLAMP(best / (u.d->length * 1.5), 0.35, 1.0));
-	return false;
+	lane = 0.0;
 }
 
 double Kern::_run_free(const Ent &u, Vector2 dir, double far, double least) {

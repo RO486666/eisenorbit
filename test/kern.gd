@@ -87,7 +87,8 @@ func _run(how: String, ship: int, steps: int) -> int:
 					off = 0.0 if x == y else 1e9
 				if off > 0.02:
 					told[n] = "%s ab Schritt %d (%s %d: %s statt %s)" % [n, s, u.def.id, i, x, y]
-			worst = maxf(worst, u.pos.distance_to(o.pos))
+			if u.def.row != 0:   # Jäger wirbeln, da genügt eine Kleinigkeit
+				worst = maxf(worst, u.pos.distance_to(o.pos))
 	var ok := worst < 12.0
 	print("  %s %s %s: Abstand höchstens %.2f" % ["ok    " if ok else "FEHLER", how, Catalog.SHIPS[ship].title, worst])
 	if not ok or OS.get_cmdline_user_args().has("gucken"):

@@ -6,7 +6,7 @@ extends RefCounted
 const STEP := 1.0 / 30.0
 const MAX_SHOTS := 800
 const MANY_SHOTS := 6000   ## mit Rechenkern
-const KERN := 1            ## diese Fassung von tools/kern gehört zu den Regeln hier
+const KERN := 2            ## diese Fassung von tools/kern gehört zu den Regeln hier
 ## Anteil der Startflotte, der gleich auf dem Feld steht. Der Rest wartet im Hyperraum.
 const FIRST_WAVE := 0.6
 ## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
@@ -44,8 +44,12 @@ const AROUND := 1.4    ## Bogen um ein stehendes Schiff
 const ASIDE := 0.75    ## kleiner Schlenker vor einem, das selbst fährt
 const OUTPOST := 640.0  ## so weit repariert ein Vorposten
 const PILOT := 900.0    ## so weit voraus sucht ein Schiff seinen Weg um Liegende
-const SURFACE := 240.0  ## so viel Platz voraus braucht ein Schiff zum Auftauchen
-const WIDE := 7         ## so viele Schritte zur Seite gelten noch als Weg außen herum
+const DECKS := 3        ## so viele Höhen gibt es über und unter der Ebene
+const FAR := 2.6        ## so viele Sekunden im Voraus wechselt ein Schiff die Höhe
+const CLEAR := 7.0      ## Luft zwischen zwei Rümpfen auf gleicher Höhe
+const LIFT := 1.3       ## so schnell steigt es, in Höhen je Sekunde
+const SIDLE := 9.0      ## Schub der Steuerdüsen, wenn keine Höhe frei ist
+const FEW := 6          ## um so viele Liegende macht es einen Bogen, bei mehr geht es darüber
 const BEND := 0.17      ## Schritt, in dem es Umwege ausprobiert
 const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
@@ -980,9 +984,19 @@ func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := t
 	for u in list:
 		slow = minf(slow, u.def.speed)
 	var dir := Vector2.from_angle(move_facing(list, p) if is_nan(face) else face)
-	Formation.assign(list, p.clamp(bounds.position, bounds.end), dir, type, bounds)
+	_line_up(list, p.clamp(bounds.position, bounds.end), dir, type)
+	var from := Vector2.ZERO
+	var to := Vector2.ZERO
 	for u in list:
-		u.goal = system.off_sun(u.goal)
+		from += u.pos / list.size()
+		to += u.goal / list.size()
+	var going := true   # Schon unterwegs und nur ein neues Ziel: kein zweites Mal anlaufen
+	for u in list:
+		going = going and (u.def.row == 0 or u.march > 0.0 and u.bear.dot(to - from) > 0.7 * from.distance_to(to))
+	for u in list:
+		u.march = from.distance_to(to) if list.size() > 1 and from.distance_squared_to(to) > 500.0 * 500.0 else 0.0
+		u.bear = (to - from).normalized()
+		u.gait = u.gait if going else 0.5
 		u.order = Unit.Order.MOVE
 		u.engage = engage
 		u.forced = null
@@ -990,6 +1004,83 @@ func order_move(list: Array[Unit], p: Vector2, type: Formation.Type, engage := t
 		u.passing = false
 		if not engage:
 			u.target = null
+
+
+## Verteilt die Plätze. Liegen dort schon eigene Schiffe, eine Sonne oder der Kartenrand, rückt die ganze Aufstellung daneben.
+func _line_up(list: Array[Unit], p: Vector2, dir: Vector2, type: Formation.Type) -> void:
+	var plan := Formation.plan(list, p, dir, type)
+	var lo := p
+	var hi := p
+	for g: Array in plan:
+		lo = lo.min(g[1])
+		hi = hi.max(g[1])
+	var frame := bounds.grow(-40.0)
+	var off := Vector2.ZERO
+	for i in 2:
+		if hi[i] - lo[i] < frame.size[i]:
+			off[i] = maxf(0.0, frame.position[i] - lo[i]) - maxf(0.0, hi[i] - frame.end[i])
+	# Wo liegt schon wer? Kiele als Punktreihen in einem groben Raster.
+	var mine := {}
+	for u in list:
+		mine[u] = true
+	var taken := {}
+	for u: Unit in team_units[list[0].team]:
+		if u.def.row == 0 or mine.has(u) or u.def.role == ShipDef.Role.DRONE or u.def.role == ShipDef.Role.FREIGHT:
+			continue
+		for q in _keel(u, u.goal, u.goal_rot):
+			var k := Vector2i(q / 160.0)
+			if not taken.has(k):
+				taken[k] = []
+			taken[k].append([q, u.def.beam])
+	var turn := dir.angle()
+	var best := _crammed(plan, off, turn, taken, INF)
+	var pick := off
+	if best > plan.size() / 8:
+		var home := (list[0].pos - p).angle()   # am liebsten auf der Seite, von der sie kommen
+		for i in 48:
+			var ring := i / 8 + 1
+			var to := off + Vector2.from_angle(home + PI * 0.25 * ((i % 8 + 1) / 2) * (1 if i % 2 == 0 else -1)) * ring * 170.0
+			if not frame.encloses(Rect2(lo + to, hi - lo)):
+				continue
+			var n := _crammed(plan, to, turn, taken, best)
+			if n < best:
+				best = n
+				pick = to
+				if n == 0:
+					break
+	for g: Array in plan:
+		g[0].goal = system.off_sun((g[1] + pick).clamp(bounds.position, bounds.end))
+		g[0].goal_rot = turn
+
+
+static func _keel(u: Unit, p: Vector2, rot: float) -> PackedVector2Array:
+	var h := Vector2.from_angle(rot) * u.spine
+	return PackedVector2Array([p, p + h, p - h]) if u.spine > 30.0 else PackedVector2Array([p])
+
+
+## So viele Schiffe hätten dort keinen Platz. Zählt nur bis most.
+func _crammed(plan: Array, off: Vector2, rot: float, taken: Dictionary, most: float) -> float:
+	var out := 0.0
+	for g: Array in plan:
+		var u: Unit = g[0]
+		if u.def.row == 0:
+			continue
+		var bad: bool = system.off_sun(g[1] + off) != g[1] + off
+		if not bad and not taken.is_empty():
+			for q in _keel(u, g[1] + off, rot):
+				var c := Vector2i(q / 160.0)
+				for k: Vector2i in [c, c + Vector2i.RIGHT, c + Vector2i.LEFT, c + Vector2i.UP, c + Vector2i.DOWN]:
+					if taken.has(k):
+						for o: Array in taken[k]:
+							var far: float = u.def.beam + o[1]
+							bad = bad or q.distance_squared_to(o[0]) < far * far
+				if bad:
+					break
+		if bad:
+			out += 1.0
+			if out >= most:
+				break
+	return out
 
 
 ## Blickrichtung nach einem Flug dorthin.
@@ -1832,60 +1923,201 @@ func zone_at(p: Vector2) -> int:
 
 # ------------------------------------------------------------------ Bewegung
 
-## Schiffe machen einen Bogen umeinander und halten Abstand. Jäger fliegen über alles hinweg.
+## Großes fliegt auf Höhen: Bevor es eng wird, steigt oder sinkt der Kleinere rechtzeitig und gleitet vorbei. Ist jede
+## Höhe besetzt, wartet er. Geschoben wird nicht. Jäger fliegen über alles hinweg und halten nur untereinander Abstand.
 var _moored: Array[Unit] = []   ## alle, die still auf ihrem Platz liegen
+var _settled := 0               ## so viele suchten in diesem Schritt schon einen anderen Platz
+var _ahead := {}                ## Raster mit den Orten in FAR Sekunden
 
 func _separate() -> void:
 	if tick % 3 != 0:
 		return
 	_grid.clear()
 	_moored.clear()
+	_ahead.clear()
+	_settled = 0
+	var far := tick % 6 == 0
 	for u in units:
 		if u.def.role == ShipDef.Role.DRONE or u.warp > 0.0:
 			continue
 		u.asleep = false
-		if u.moored and u.def.row != 0:
-			_moored.append(u)
 		u.dodge = Vector2.ZERO
 		u.room = minf(1.0, u.room + 0.08)
 		var tiny := u.def.row == 0
+		if not tiny:
+			if u.moored:
+				_moored.append(u)
+				# Wer still und allein liegt, wird mit anderen Liegenden nur jedes vierte Mal geprüft.
+				u.asleep = tick % 12 != 0 and u.deck == 0 and u.busy == 0 and absf(angle_difference(u.rot, u.helm)) < 0.02
+			if not u.asleep:
+				u.busy = 0
+				u.over = 0
+			u.soft = 0
+			u.touch = false
+			u.wish = u.vel.lerp(u.wish, WISH)
+			u.quarter = int(fposmod(u.helm - 0.6, TAU) / (PI * 0.5)) & 3
+			if far:
+				var q := u.pos + u.wish * FAR
+				var c := int(q.x / CELL) + int(q.y / CELL) * 512
+				if _ahead.has(c):
+					_ahead[c].append(u)
+				else:
+					_ahead[c] = [u]
 		var cell := 70.0 if tiny else CELL
 		var k := int(u.pos.x / cell) + int(u.pos.y / cell) * 512 + (0 if tiny else 1 << 20)
 		if _grid.has(k):
 			_grid[k].append(u)
 		else:
 			_grid[k] = [u]
-	# Wer still liegt und niemanden berührt, wird untereinander nur jedes vierte Mal geprüft.
-	for u in _moored:
-		u.asleep = tick % 12 != 0 and u.push.length_squared() < 0.01
-	for k: int in _grid:
-		var a: Array = _grid[k]
+	_pairs(_grid, false)
+	_pairs(_ahead, true)
+	for u in units:
+		if u.def.row == 0:   # Weich ins Ausweichen hinein und noch weicher wieder heraus, sonst zappeln sie.
+			if u.dodge != Vector2.ZERO or u.steer != Vector2.ZERO:
+				u.steer = u.steer.lerp(u.dodge, EASE_IN if u.dodge.length_squared() > u.steer.length_squared() else EASE_OUT)
+				if u.steer.length_squared() < 0.0004:
+					u.steer = Vector2.ZERO
+		elif (u.busy | u.soft) != 0 or u.deck != 0 or u.stuck:
+			_climb(u)
+
+
+func _pairs(grid: Dictionary, ahead: bool) -> void:
+	for k: int in grid:
+		var a: Array = grid[k]
 		var n := a.size()
 		for i in n:
 			var u: Unit = a[i]
 			for j in range(i + 1, n):
 				var o: Unit = a[j]
 				if not (u.asleep and o.asleep):
-					_meet(u, o)
+					if u.def.row == 0:
+						_buzz(u, o)
+					else:
+						_meet(u, o, ahead)
 		for off: int in [1, 511, 512, 513]:
-			var b: Variant = _grid.get(k + off)
+			var b: Variant = grid.get(k + off)
 			if b != null:
 				for u: Unit in a:
 					for o: Unit in b:
 						if not (u.asleep and o.asleep):
-							_meet(u, o)
-	# Weich ins Ausweichen hinein und noch weicher wieder heraus, sonst zappeln sie.
-	for u in units:
-		if u.dodge != Vector2.ZERO or u.steer != Vector2.ZERO:
-			u.steer = u.steer.lerp(u.dodge, EASE_IN if u.dodge.length_squared() > u.steer.length_squared() else EASE_OUT)
-			if u.steer.length_squared() < 0.0004:
-				u.steer = Vector2.ZERO
+							if u.def.row == 0:
+								_buzz(u, o)
+							else:
+								_meet(u, o, ahead)
 
 
-## Zwei Schiffe begegnen sich. Das leichtere weicht aus, bei gleichen beide nach rechts.
-func _meet(a: Unit, b: Unit) -> void:
-	if (a.slip > 0.0) != (b.slip > 0.0):   # einer taucht unter dem anderen durch
+## Zwei Große: Kommen sich die Rümpfe jetzt, gleich oder in FAR Sekunden zu nahe, brauchen sie verschiedene Höhen.
+func _meet(a: Unit, b: Unit, ahead: bool) -> void:
+	var p := b.pos - a.pos
+	var v := a.wish - b.wish
+	var reach := a.reach_own + b.reach_own + CLEAR
+	var t := FAR
+	if not ahead:
+		var vv := v.length_squared()
+		t = clampf(p.dot(v) / vv, 0.0, FAR) if vv > 16.0 else 0.0
+	var q := p - v * t   # b von a aus gesehen, wenn sie sich am nächsten sind
+	if q.length_squared() >= reach * reach:
 		return
+	var wide := a.def.beam + b.def.beam + CLEAR
+	var hit := not ahead and p.length_squared() < reach * reach and _hulls(a, b, p, 0.0) < wide
+	if not hit and _hulls(a, b, q, maxf(t, 0.9)) >= wide and (ahead or t < 0.9 or _hulls(a, b, p - v * t * 0.5, t * 0.5) >= wide):
+		return
+	# Vorfahrt: was fest steht, dann wer liegt. Kreuzen sich Kurse, weicht immer dieselbe Seite aus, so bleibt jede Flotte
+	# für sich geordnet. Sonst hat der Größere Vorfahrt.
+	var first := a.id < b.id
+	if (a.def.speed <= 0.0) != (b.def.speed <= 0.0):
+		first = a.def.speed <= 0.0
+	elif a.moored != b.moored:
+		first = a.moored
+	elif not a.moored and a.quarter != b.quarter and cos(a.helm - b.helm) < 0.6:
+		first = a.quarter < b.quarter
+	elif a.def.beam != b.def.beam:
+		first = a.def.beam > b.def.beam
+	var u := b if first else a
+	var o := a if first else b
+	u.busy |= 1 << (o.deck + DECKS) | 1 << (roundi(o.lift) + DECKS)
+	if u.stuck and (hit or t < 1.2) and absf(u.lift - o.lift) < 0.6:   # Letzter Ausweg im größten Gedränge: langsam seitlich vorbei
+		var right := Vector2.from_angle(u.rot + PI * 0.5)
+		u.push += right * (SIDLE if (u.pos - o.pos).dot(right) > -2.0 else -SIDLE)
+	if u.stuck and not o.moored:   # Der Kleine findet keine Höhe, also macht auch der Große Platz.
+		o.busy |= 1 << (roundi(u.lift) + DECKS)
+	else:
+		o.soft |= 1 << (u.deck + DECKS) | 1 << (roundi(u.lift) + DECKS)
+	if hit:
+		a.over |= 1 << (floori(b.lift) + DECKS) | 1 << (ceili(b.lift) + DECKS)
+		b.over |= 1 << (floori(a.lift) + DECKS) | 1 << (ceili(a.lift) + DECKS)
+		u.touch = u.touch or o.moored or o.def.speed <= 0.0
+
+
+## Abstand der Kiele in t Sekunden, b dann bei p. Bis dahin drehen beide zu ihrem Kurs.
+func _hulls(a: Unit, b: Unit, p: Vector2, t: float) -> float:
+	var ra := a.rot + clampf(angle_difference(a.rot, a.helm), -a.def.turn * t, a.def.turn * t)
+	var rb := b.rot + clampf(angle_difference(b.rot, b.helm), -b.def.turn * t, b.def.turn * t)
+	return _between(p, Vector2.from_angle(ra) * a.spine, Vector2.from_angle(rb) * b.spine).length()
+
+
+## Wählt die Höhe: weg von allen mit Vorfahrt, und zurück auf die Ebene, sobald dort eine Weile Platz ist.
+func _climb(u: Unit) -> void:
+	if u.def.speed <= 0.0:
+		return
+	var all := u.busy | u.soft
+	u.stuck = false
+	var at := roundi(u.lift)
+	if u.busy >> (u.deck + DECKS) & 1 or not _shaft(u, at, u.deck):
+		var best := INF
+		var pick := 99
+		var side := 1 if u.quarter < 2 else -1   # Gegenverkehr verteilt sich: die einen oben, die anderen unten
+		for d in range(-DECKS, DECKS + 1):
+			if u.busy >> (d + DECKS) & 1 or not _shaft(u, at, d):
+				continue
+			var way := absf(d - u.lift) + absf(d) * 0.6 + (0.7 if all >> (d + DECKS) & 1 else 0.0) + (2.0 if d * side < 0 else 0.0)
+			for m in range(mini(d, at) + 1, maxi(d, at)):
+				way += 1.5 * (all >> (m + DECKS) & 1)
+			if way < best:
+				best = way
+				pick = d
+		u.calm = 0.0
+		if pick < 99:
+			u.deck = pick
+		else:   # überall besetzt: warten
+			u.deck = at
+			u.stuck = true
+			u.room = maxf(0.1, u.room - 0.25)
+	elif u.deck != 0:
+		var free := true
+		for m in range(mini(0, u.deck), maxi(0, u.deck) + 1):
+			free = free and (m == u.deck or all >> (m + DECKS) & 1 == 0)
+		u.calm = u.calm + STEP * 3.0 if free else 0.0
+		if u.calm > FAR:
+			u.deck = 0
+			u.calm = 0.0
+	if u.touch and u.moored and u.target == null and u.mission == null and (u.order == Unit.Order.IDLE or u.order == Unit.Order.MOVE):
+		u.jam += STEP * 3.0
+		if u.jam > 1.0 and _settled < 2:   # liegt über einem anderen: daneben ist auch noch Platz
+			_settled += 1
+			u.jam = -2.0
+			_settle(u)
+
+
+## Ist der Weg von Höhe a nach b frei, liegt also keiner genau dazwischen?
+func _shaft(u: Unit, a: int, b: int) -> bool:
+	while a != b:
+		a += signi(b - a)
+		if u.over >> (a + DECKS) & 1:
+			return false
+	return true
+
+
+func _settle(u: Unit) -> void:
+	var near: Array[Unit] = []
+	for o in units:
+		if o != u and o.def.row != 0 and o.def.role != ShipDef.Role.DRONE and o.warp <= 0.0 and o.goal.distance_squared_to(u.goal) < 1400.0 * 1400.0:
+			near.append(o)
+	_berth(u, near, 20)
+
+
+## Jäger machen einen Bogen umeinander und halten etwas Abstand.
+func _buzz(a: Unit, b: Unit) -> void:
 	var p := b.pos - a.pos
 	var v := a.vel.lerp(a.wish, WISH) - b.vel.lerp(b.wish, WISH)
 	var reach := a.reach_own + b.reach_own + SPACE * 2.0
@@ -1899,13 +2131,7 @@ func _meet(a: Unit, b: Unit) -> void:
 	var wide := a.def.beam + b.def.beam
 	var wa := a.def.radius * a.def.radius
 	var wb := b.def.radius * b.def.radius
-	var fixed_a := a.def.speed <= 0.0
-	var fixed_b := b.def.speed <= 0.0
-	# Anteil, mit dem a nachgibt. Wer steht, bleibt eher stehen.
-	var give := 0.0 if fixed_a else (1.0 if fixed_b else wb / (wa + wb))
-	var lies := a.moored != b.moored and not fixed_a and not fixed_b and a.def.row != 0
-	if lies:   # Einer liegt, einer fährt: Der Liegende rührt sich nicht.
-		give = 0.0 if a.moored else 1.0
+	var give := wb / (wa + wb)   # Anteil, mit dem a nachgibt
 	if p.length_squared() < reach * reach:
 		var n := _between(p, ha, hb)
 		var l := n.length()
@@ -1915,7 +2141,7 @@ func _meet(a: Unit, b: Unit) -> void:
 			f = minf(f, SPACE) * 1.2 + maxf(0.0, f - SPACE) * 3.0   # nah: sanft, überdeckt: kräftig
 			a.push += n * f * give
 			b.push -= n * f * (1.0 - give)
-	if t < 0.05 or lies:   # um Liegende führt _pilot herum
+	if t < 0.05:
 		return
 	var m := _between(q, ha, hb)
 	var gap := m.length() - wide
@@ -1923,10 +2149,8 @@ func _meet(a: Unit, b: Unit) -> void:
 	if gap >= clear:
 		return
 	var k := clampf(1.0 - gap / clear, 0.0, 1.5) * (1.0 - t / LOOK * 0.6)
-	if not fixed_a:
-		_dodge(a, b, p, -q, k * minf(1.0, give * 1.6), t)
-	if not fixed_b:
-		_dodge(b, a, -p, q, k * minf(1.0, (1.0 - give) * 1.6), t)
+	_dodge(a, b, p, -q, k * minf(1.0, give * 1.6), t)
+	_dodge(b, a, -p, q, k * minf(1.0, (1.0 - give) * 1.6), t)
 
 
 ## u macht einen Bogen um o, das bei to steht. off ist sein Platz neben dem anderen im engsten Moment.
@@ -1946,19 +2170,25 @@ func _dodge(u: Unit, o: Unit, to: Vector2, off: Vector2, k: float, t: float) -> 
 		u.room = minf(u.room, clampf(t / 1.5, 0.35, 1.0))
 
 
-## Sucht den kleinsten Umweg um alles, was still liegt. Das Ergebnis steht in lane. false: Es gibt keinen.
-func _pilot(u: Unit, dest: Vector2, dist: float) -> bool:
+## Liegen nur wenige im Weg, genügt ein kleiner Bogen. Das Ergebnis steht in lane. Sonst geht es geradeaus darüber oder darunter.
+func _pilot(u: Unit, dest: Vector2, dist: float) -> void:
 	var near: Array[Unit] = []
 	var far := minf(PILOT, dist)
+	var close := u.march <= 0.0 and dist < u.def.length * 1.5 + 200.0 and u.order == Unit.Order.MOVE and u.mission == null
 	for o in _moored:
 		if o != u and o != u.target and o.moored and o.pos.distance_squared_to(u.pos) < (far + 260.0) * (far + 260.0):
 			near.append(o)
+			if near.size() > FEW and not close:
+				break
 	if near.is_empty():
 		u.lane = 0.0
-		return true
-	if dist < u.def.length * 1.5 + 200.0 and u.order == Unit.Order.MOVE and u.mission == null:
+		return
+	if close:
 		dest = _berth(u, near)
 		far = minf(PILOT, u.pos.distance_to(dest))
+	if near.size() > FEW:
+		u.lane = 0.0
+		return
 	var way := (dest - u.pos).angle()
 	var need := PackedFloat32Array()
 	for o in near:   # Wer schon dicht dran steht, darf nur nicht noch näher kommen.
@@ -1967,55 +2197,15 @@ func _pilot(u: Unit, dest: Vector2, dist: float) -> bool:
 			gap = minf(gap, _between(o.pos - u.pos, Vector2.ZERO, Vector2.from_angle(o.rot) * o.spine).length() - 1.0)
 		need.append(gap)
 	var side := 1.0 if u.lane >= 0.0 else -1.0
-	var best := -1.0
-	var pick := 0.0
-	for i in 15:   # Die bisherige Seite hat Vorrang, sonst pendelt es.
+	for i in 4:   # Die bisherige Seite hat Vorrang, sonst pendelt es.
 		for other: bool in [false, true]:
-			if other and i < 3:
+			if other and i == 0:
 				continue
-			var bend := ((2 - i) if other else i) * BEND * side
-			var free := _run_free(u, near, need, Vector2.from_angle(way + bend), far, minf(best + 40.0, far - 1.0))
-			if free >= far:
+			var bend := (-i if other else i) * BEND * side
+			if _run_free(u, near, need, Vector2.from_angle(way + bend), far, far - 1.0) >= far:
 				u.lane = bend
-				return i <= WIDE   # fast rückwärts ist kein Weg außen herum
-			if free > best + 40.0:
-				best = free
-				pick = bend
-	u.lane = pick
-	u.room = minf(u.room, clampf(best / (u.def.length * 1.5), 0.35, 1.0))
-	return false
-
-
-## Kein Weg außen herum, oder es geht nicht voran, weil andere im Weg sind: unten durchtauchen statt schieben.
-## Händler tauchen sofort, alle anderen versuchen es erst eine Weile.
-func _dive(u: Unit, dest: Vector2, open: bool, dt: float) -> void:
-	var to := dest - u.pos
-	var fore := Vector2.from_angle(u.rot)
-	var held := to.length_squared() > u.def.length * u.def.length * 2.0 and fore.dot(to.normalized()) > 0.6 \
-		and u.vel.dot(fore) < u.def.speed * 0.3 and u.steer.length_squared() + u.push.length_squared() > 0.04
-	if u.def.role == ShipDef.Role.FREIGHT:
-		u.jam = u.jam + (dt * 4.0 if not open else dt) if held or not open else 0.0
-	else:
-		u.jam = u.jam + (dt if held else dt * 0.5) if held or not open else maxf(0.0, u.jam - dt)
-	if u.jam > 1.5:
-		u.jam = 0.0
-		u.slip = 2.0
-		u.lane = 0.0
-
-
-## Ist über u noch jemand, oder gleich voraus? Dann bleibt es unten.
-func _covered_up(u: Unit) -> bool:
-	var fore := Vector2.from_angle(u.rot)
-	var h := fore * (u.spine + SURFACE * 0.5)
-	var mid := u.pos + fore * SURFACE * 0.5
-	for o in units:
-		if o == u or o.def.row == 0 or o.slip > 0.0 or o.warp > 0.0 or not o.alive or o.def.role == ShipDef.Role.DRONE:
-			continue
-		var gap := u.def.beam + o.def.beam + SPACE
-		var far := gap + o.spine + u.spine + SURFACE * 0.5
-		if o.pos.distance_squared_to(mid) < far * far and _between(o.pos - mid, h, Vector2.from_angle(o.rot) * o.spine).length() < gap:
-			return true
-	return false
+				return
+	u.lane = 0.0
 
 
 ## So weit kommt u in Richtung dir, bevor ein Liegender im Weg ist. Bis least ist der Weg ohnehin zu kurz.
@@ -2037,9 +2227,9 @@ func _run_free(u: Unit, near: Array[Unit], need: PackedFloat32Array, dir: Vector
 
 
 ## Liegt auf dem Zielplatz schon einer, nimmt u den nächsten freien daneben.
-func _berth(u: Unit, near: Array[Unit]) -> Vector2:
+func _berth(u: Unit, near: Array[Unit], rings := 9) -> Vector2:
 	var h := Vector2.from_angle(u.goal_rot) * u.spine
-	for ring in 9:
+	for ring in rings:
 		var n := 1 if ring == 0 else 6 + ring * 2
 		for i in n:
 			var p := u.goal + Vector2.from_angle(u.goal_rot + TAU * i / n) * ring * (u.def.beam * 0.8 + 24.0)
@@ -2242,10 +2432,32 @@ func _step_ship(u: Unit) -> void:
 			var calm := (dist > 420.0 or (u.mission != null and u.mission.hurry)) and u.target == null and u.shield_wait <= 0.0 and u.home == null and u.def.tempo \
 				and not (u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL) and not _netted(u)
 			u.cruise = move_toward(u.cruise, 1.0 if calm else 0.0, STEP * (0.6 if calm else 2.0))
-			_fly(u, dest, cap * (1.0 + CRUISE * u.cruise), dist, true)
+			if u.march > 0.0 and u.order == Unit.Order.MOVE and _march(u, dest, tempo):
+				pass
+			else:
+				_fly(u, dest, cap * (1.0 + CRUISE * u.cruise), dist, true)
 	if fighting:
 		u.cruise = 0.0
 	_weapons(u)
+
+
+## Lange Wege fliegt eine Flotte in Aufstellung: Die Plätze wandern gemeinsam zum Ziel, jeder reiht sich gleich am Anfang
+## auf seiner Bahn ein und hält Schritt. false: Der Rest geht geradewegs auf den eigenen Platz.
+func _march(u: Unit, dest: Vector2, tempo: float) -> bool:
+	var rush := (1.0 + CRUISE * u.cruise) * tempo * u.swift
+	var speed := u.pace * 0.85 * rush
+	u.gait = minf(1.0, u.gait + STEP * 0.25)
+	u.march -= speed * u.gait * STEP
+	if u.march <= 0.0 or (dest - u.pos).dot(u.bear) < speed * 1.1 + 160.0:
+		u.march = 0.0
+		return false
+	var d := dest - u.bear * u.march - u.pos   # hier wäre jetzt sein Platz
+	var behind := d.dot(u.bear)
+	var side := d - u.bear * behind
+	var far := 260.0 + speed
+	var cap := minf(u.def.speed * rush, speed * clampf(u.gait + behind / 350.0, 0.2, 1.9)) * (0.45 if u.broke == Unit.Broke.ENGINE else 1.0) * (0.1 if u.held > 0.0 or u.stun > time else 1.0)
+	_fly(u, u.pos + u.bear * far + side.limit_length(far * 1.2), cap, INF, false)
+	return true
 
 
 ## Die Schiffe des Spielers stehen wie Festungen: Außer Jägern fliegt keines von selbst zum Gegner, auch unterwegs nicht.
@@ -2273,13 +2485,8 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 		dist = INF
 	u.moored = false
 	if u.def.row != 0 and u.def.speed > 0.0:
-		if u.slip > 0.0:
-			u.slip = maxf(0.0, u.slip - STEP)
-			if u.slip <= 0.0 and _covered_up(u):
-				u.slip = 0.4
-		var beat := 6 if _moored.size() < 80 else 12   # sehr große Flotten schauen seltener voraus
-		if u.slip <= 0.0 and (tick + u.id) % beat == 0:
-			_dive(u, dest, _pilot(u, dest, minf(dist, dest.distance_to(u.pos))), beat * STEP)
+		if (tick + u.id) % (6 if _moored.size() < 80 else 12) == 0:   # sehr große Flotten schauen seltener voraus
+			_pilot(u, dest, minf(dist, dest.distance_to(u.pos)))
 	else:
 		u.lane = 0.0
 	var d := (dest - u.pos).rotated(u.lane)
@@ -2291,9 +2498,10 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 			cap *= u.room
 		else:   # wer flieht, bremst für niemanden
 			way_on = d.normalized() + u.steer.limit_length(0.35)
-	elif u.lane != 0.0 and u.engage and u.order != Unit.Order.RETREAT:
+	elif u.def.row != 0:
 		cap *= u.room
-	var diff := wrapf(way_on.angle() - u.rot, -PI, PI)
+	u.helm = way_on.angle()
+	var diff := wrapf(u.helm - u.rot, -PI, PI)
 	var before := u.rot
 	u.rot += clampf(diff * HELM, -u.def.turn, u.def.turn) * STEP
 	var v := cap * clampf(1.15 - absf(diff) * 0.75, 0.0 if u.def.tier > 0 else 0.55, 1.0)
@@ -2302,9 +2510,12 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 		if dist < u.def.length * 1.2 and absf(diff) > 0.5:
 			# Kurze Korrekturen seitlich treiben statt Kreise fliegen, der Bug dreht schon in die Endrichtung.
 			u.rot = before + clampf(wrapf(u.goal_rot - before, -PI, PI) * HELM, -u.def.turn, u.def.turn) * STEP
+			u.helm = u.goal_rot
 			u.vel = u.vel.lerp(d / dist * minf(cap * 0.45, dist * 1.5), 4.0 * STEP)
 			_advance(u)
 			return
+	if u.stuck:
+		u.vel *= 1.0 - 3.0 * STEP
 	u.vel = u.vel.lerp(Vector2.from_angle(u.rot) * v + u.steer.limit_length(1.0) * v * DRIFT, clampf((2.6 if u.def.tier == 0 else 1.5) * STEP, 0, 1))
 	_advance(u)
 
@@ -2316,14 +2527,13 @@ func _brake(u: Unit, face: float) -> void:
 	u.vel *= 1.0 - 2.2 * STEP
 	u.moored = u.vel.length_squared() < 20.0 * 20.0
 	u.lane = 0.0
-	u.jam = 0.0
-	u.slip = 0.0
+	u.helm = face
 	_advance(u)
 
 
 func _advance(u: Unit) -> void:
-	if u.slip > 0.0 or u.deep > 0.0:
-		u.deep = move_toward(u.deep, 1.0 if u.slip > 0.0 else 0.0, STEP * 1.6)
+	if u.lift != u.deck:
+		u.lift = move_toward(u.lift, u.deck, STEP * LIFT)
 	var from := u.pos
 	u.pos += (u.vel + u.push * 3.0) * STEP
 	u.push *= 0.72

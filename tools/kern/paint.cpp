@@ -232,11 +232,13 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 	for (int i = 0; i < us.size(); i++) {
 		Variant *m = _raw(_obj(us[i]));
 		if (*VI::get_bool(&m[UF.alive])) {
-			layer[*VI::get_float(&m[UF.deep]) > 0.4 ? 4 : _def(_obj(m[UF.def]))->tier].push_back(_obj(us[i]));
+			const Def &d = *_def(_obj(m[UF.def]));
+			const int at = d.row == 0 ? LAYERS - 1 : (int(Math::round(*VI::get_float(&m[UF.lift]))) + int(k_decks)) * 4 + 3 - MIN(d.tier, 3);
+			layer[CLAMP(at, 0, LAYERS - 1)].push_back(_obj(us[i]));
 		}
 	}
-	// Wer taucht, kommt unter alle, dann die Großen: Jäger und Korvetten fliegen sichtbar darüber.
-	for (int row = 4; row >= 0; row--) {
+	// Von unten nach oben, auf gleicher Höhe die Großen zuerst: Jäger fliegen sichtbar über allen.
+	for (int row = 0; row < LAYERS; row++) {
 		for (Object *o : layer[row]) {
 			Ent u;
 			u.o = o;
@@ -275,10 +277,11 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 			if (fade <= 0.0 || d.pic < 0) {
 				continue;
 			}
-			const Vector2 p = V2(u, prev_pos).lerp(pos, k);
+			Vector2 p = V2(u, prev_pos).lerp(pos, k);
 			if (!vr.has_point(p)) {
 				continue;
 			}
+			p.y -= FL(u, lift) * 11.0;
 			double rot = Math::lerp_angle(FL(u, prev_rot), FL(u, rot), k);
 			const int pic = d.pic + skins[u.team];
 			const double health = FL(u, hull) / FL(u, hull_max);
@@ -314,9 +317,9 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 			if (BO(u, hidden)) {
 				veil = d.stealth ? 0.5 + 0.08 * Math::sin(clock * 3.0 + u.id) : 0.8;
 			}
-			const double deep = FL(u, deep);
-			const float lit = 1.0 - 0.45 * deep;
-			double width = d.length * 1.12 * (1.0 - 0.16 * deep);
+			const double lift = FL(u, lift);
+			const float lit = 1.0 + (lift > 0.0 ? 0.10 : 0.17) * lift;
+			double width = d.length * 1.12 * (1.0 + 0.05 * lift);
 			if (beasts && d.odd) {
 				static const StringName s_odd("_kern_odd");
 				Variant a(u.o), b(p), c(pic), e(veil), f(harm);
@@ -326,6 +329,9 @@ void Kern::paint(Object *view, const Array &pens, double k, double dt, double cl
 					double beat = clock * (tier == 0 ? 9.0 : 4.0 / tier) + u.id * 1.7;
 					rot += Math::sin(beat) * (tier == 0 ? 0.10 : 0.045 / tier) * CLAMP(speed / MAX(d.speed, 1.0), 0.15, 1.0);
 					width *= 1.0 + 0.012 * Math::sin(beat * 0.6);
+				}
+				if (IN(u, over) & ((1 << (int(Math::round(lift)) + int(k_decks))) - 1)) {   // Unter ihm ist einer: Auf den fällt sein Schatten.
+					_put(pen[SHIPS], pic, p + Vector2(16, 24), rot, width, width * models[pic % ghost % skin].ratio, Color(0, 0, 0, 0.36 * fade * veil));
 				}
 				// Geschütze drehen sich zum Ziel und danach langsam wieder in Ruhelage
 				double &gaze = FL(u, gaze), &trained = FL(u, trained);

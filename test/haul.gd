@@ -11,8 +11,8 @@ func _init() -> void:
 	var free := _run(0, false)
 	var still := _run(many, false)
 	var moving := _run(many, true)
-	print("Fahrzeit bis zur Werft: leer %.0f s, durch %d liegende %.0f s (getaucht %.0f s), durch kreuzende %.0f s (getaucht %.0f s)" % [free[0], many, still[0], still[1], moving[0], moving[1]])
-	_ok("ohne Flotte taucht keiner", free[1] == 0.0)
+	print("Fahrzeit bis zur Werft: leer %.0f s (auf anderer Höhe %.0f s), durch %d liegende %.0f s (auf anderer Höhe %.0f s), durch kreuzende %.0f s (auf anderer Höhe %.0f s)" % [free[0], free[1], many, still[0], still[1], moving[0], moving[1]])
+	_ok("ohne Flotte wechselt keiner die Höhe, höchstens im Geleit und über der Werft", free[1] < 60.0)
 	_ok("durch die liegende Flotte", still[0] < free[0] * 1.35 + 5.0)
 	_ok("durch die kreuzende Flotte", moving[0] < free[0] * 1.5 + 5.0)
 	_ok("Liegende bleiben liegen (%.0f)" % still[2], still[2] < 30.0)
@@ -70,12 +70,12 @@ func _run(many: int, moving: bool) -> Array:
 		began = began or trade.cargo.size() > 0
 		for id: int in trade.cargo:
 			var u: Unit = sim.by_id.get(id)
-			if u != null and u.slip > 0.0:
+			if u != null and u.deck != 0:
 				under += BattleSim.STEP
 		if OS.get_environment("SAG") != "" and roundi(t * 30.0) % 300 == 0:
 			for id: int in trade.cargo:
 				var u: Unit = sim.by_id.get(id)
-				print("%.0f s: %d noch %.0f, Tempo %.0f, Umweg %.2f, Stau %.2f, taucht %.1f, tief %.1f, Schub %.1f" % [t, id, u.pos.distance_to(home), u.vel.length(), u.lane, u.jam, u.slip, u.deep, u.push.length()])
+				print("%.0f s: %d noch %.0f, Tempo %.0f, Umweg %.2f, Höhe %d, gerade %.1f, Schub %.1f" % [t, id, u.pos.distance_to(home), u.vel.length(), u.lane, u.deck, u.lift, u.push.length()])
 		if began and trade.cargo.is_empty():
 			break
 	var far := 0.0
