@@ -33,6 +33,9 @@ func _ready() -> void:
 		if m == -3:   # Heimatverteidigung mit Wällen und einem Stück Dyson-Sphäre
 			ais = [preload("res://test/keeper.gd").new(sim, 0, 1, 2, 1)]
 			ais[0].prepare()
+			sim.teams[0].foreman = Foreman.new()   # Auto-Bau und Handel laufen mit
+			sim.teams[0].foreman.on = true
+			sim.teams[0].foreman.skip["tower_mines"] = true
 			sim.teams[0].ore = 9000.0
 		while sim.time < 200.0 and sim.winner < 0:
 			for a in ais:
@@ -41,7 +44,9 @@ func _ready() -> void:
 			sim.events.clear()
 			sim.fallen.clear()
 			if m == -3 and sim.time > 175.0:   # Der Ersatzspieler gehört nicht zum Spiel, ab hier führt die normale KI.
-				ok("Wälle stehen", sim.swarm.walls.size() > 1)
+				ok("Wälle stehen, Handel läuft", sim.swarm.walls.size() > 1 and sim.swarm.trade.gained > 0.0)
+				var far := sim.warships(0)
+				sim.order_mission(Mission.Kind.SECTORS, Mission.plan(sim, Mission.Kind.SECTORS, far.slice(0, 4), Siege.world(sim)))
 				ais = [AiCommander.new(sim, 0, 0, 2, 1)]
 				break
 			if m == -1 and sim.swarm.wave == 3 and sim.swarm.eggs.size() > 0:   # Asteroiden sind unterwegs

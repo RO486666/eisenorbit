@@ -52,6 +52,7 @@ var bonus_supply := 0             ## kommt auf das Limit obendrauf, auch über d
 
 ## So oft nutzen die Mannschaften ihre Module von selbst, wenn es sich lohnt. 1 heißt sofort.
 var wit := 1.0
+var foreman: Foreman             ## Auto-Bau, nur beim Spieler
 var manual := {}                 ## Module, die nur auf Knopfdruck auslösen: Kennung -> true
 ## Nur zum Testen, siehe Cheats: welche Schummeleien gerade gelten.
 var cheats := {}

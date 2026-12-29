@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 2
+damage = 16.0
+cooldown = 0.70
+burst = 4
+burst_gap = 0.08
+reach = 620.0
+shot_speed = 1010.0
+versus = PackedFloat32Array(1.5, 0.8, 0.4, 0.3)
+mounts = PackedVector2Array(0.3, 0.1, 0.3, -0.1)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "tower_outpost"
+title = "Vorposten"
+hint = "Repariert Schiffe ringsum, sieht weit und eröffnet einen Handelsweg: Je weiter draußen er steht, desto mehr Erz bringt der."
+sprite = "n_outpost"
+duty = 6
+cost = 950
+build_time = 22.0
+hull = 4200.0
+shield = 2200.0
+turn = 0.0
+length = 250.0
+radius = 105.0
+beam = 95.0
+sight = 1400.0
+role = 3
+tier = 2
+speed = 0.0
+row = 4
+supply = 0
+weapons = Array[ExtResource("2")]([SubResource("w0")])

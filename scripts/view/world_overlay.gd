@@ -165,6 +165,8 @@ func _draw_home(sim: BattleSim, w: Siege, z: float, n: float, big: float) -> voi
 		draw_arc(at, r, 0, TAU, 96, Color(0, 0.02, 0.05, 0.65), 20.0 * n, true)
 		draw_arc(at, r, -PI / 2, -PI / 2 + TAU * w.life, 96, Kit.RED if hot else Kit.health(w.life), 15.0 * n, true)
 		_tag(at + Vector2(0, r + 30.0 + 30.0 * g), "Heimatwelt %d %%" % ceili(w.life * 100.0), Kit.RED if w.gnawed else Kit.TEXT, g)
+	if w.trade != null:
+		_draw_trade(w, z, big)
 	if w.around:
 		return
 	var out := Vector2.from_angle(w.side)
@@ -175,6 +177,44 @@ func _draw_home(sim: BattleSim, w: Siege, z: float, n: float, big: float) -> voi
 		var q := rim - out * (70.0 + i * 26.0) * big
 		var l := 20.0 * big
 		draw_polyline(PackedVector2Array([q + out.rotated(2.4) * l, q, q + out.rotated(-2.4) * l]), Color(acid, 0.75 - i * 0.2), 4.0 * big, true)
+
+
+## Handelswege als goldene Striche, vorn steht die Stufe, und was die Händler gerade abliefern.
+func _draw_trade(w: Siege, z: float, big: float) -> void:
+	for r: Dictionary in w.trade.routes.values():
+		var way: PackedVector2Array = r.way
+		var busy: bool = r.out > 0
+		for i in way.size() - 1:
+			var d := way[i + 1] - way[i]
+			var far := d.length() - Trade.DOCK
+			var dir := d.normalized()
+			var gap := 150.0 * maxf(1.0, big * 0.12)
+			var x := fmod(view.clock * 90.0, gap)
+			while x < far:
+				var p := way[i] + dir * x
+				draw_line(p, p + dir * gap * 0.42, Color(Kit.AMBER, 0.55 if busy else 0.22), 3.0 * z, true)
+				x += gap
+		_tag(way[0].lerp(way[1], 0.4) if r.post < 0 else way[0] + Vector2(0, 190.0 + 20.0 * big), "Handel Stufe %d" % (r.level + 1), Kit.AMBER, big * 0.8)
+	for i in range(view._paid.size() - 1, -1, -1):
+		var e: Array = view._paid[i]
+		var t: float = view.clock - e[2]
+		if t > 2.2:
+			view._paid.remove_at(i)
+			continue
+		draw_set_transform(e[0] - Vector2(0, (60.0 + 60.0 * t) * z), 0.0, Vector2(z, z) * 1.2)
+		Kit.text(self, e[1], Vector2(2, 2), 26, Color(0, 0, 0, 0.7 * minf(1.0, 2.2 - t)), 1, Kit.BOLD)
+		Kit.text(self, e[1], Vector2.ZERO, 26, Color(Kit.AMBER, minf(1.0, 2.2 - t)), 1, Kit.BOLD)
+		draw_set_transform(Vector2.ZERO)
+
+
+## Bereich, den ein Verband hält. Wo gerade gekämpft wird, leuchtet er rot.
+func _zone(at: Vector2, r: float, col: Color, hot: bool, n: float) -> void:
+	var c := Kit.RED if hot else col
+	draw_circle(at, r, Color(c, 0.05))
+	draw_arc(at, r, 0, TAU, 96, Color(c, col.a * 0.5), 2.5 * n, true)
+	for i in 4:
+		var q := i * TAU / 4.0 + view.clock * 0.05
+		draw_arc(at, r, q, q + 0.5, 16, Color(c, col.a), 7.0 * n, true)
 
 
 ## Beim Bauen in der Heimatverteidigung: kein Gebiet, nur was schon steht und wo der Finger ist.
@@ -191,6 +231,9 @@ func _draw_free(sim: BattleSim, w: Siege, z: float) -> void:
 		if next >= 0:
 			draw_arc(Siege.panel_at(sim, next), 150.0 + 12.0 * beat, 0, TAU, 48, Color(Kit.GREEN, 0.9), 4.0 * z, true)
 		return
+	if duty == ShipDef.Duty.OUTPOST and ghost >= 0:
+		draw_arc(ghost_pos, BattleSim.OUTPOST, 0, TAU, 96, Color(Kit.GREEN if ghost_ok else Kit.RED, 0.5), 3.0 * z, true)
+		draw_dashed_line(ghost_pos, sim.teams[0].station.pos, Color(Kit.AMBER, 0.6), 3.0 * z, 40.0 * z)
 	if duty != ShipDef.Duty.WALL:
 		return
 	for u: Unit in sim.team_units[0]:   # Hier lässt sich anschließen.
@@ -619,6 +662,13 @@ func _draw_missions(z: float, n: float) -> void:
 			Mission.Kind.PATROL:
 				if mine:
 					_beat(m.a, m.b, Color(Kit.GREEN, 0.7 if on else 0.28), z)
+			_:
+				if mine and (on or m.duty >= 0):
+					for i in m.areas.size():
+						_zone(m.areas[i][0], m.areas[i][1], Color(Kit.ICE, 0.8 if on else 0.3), i == m.duty, n)
+					if m.kind == Mission.Kind.SECTORS and on:
+						for i in m.areas.size() - 1:
+							draw_dashed_line(m.areas[i][0], m.areas[i + 1][0], Color(Kit.ICE, 0.3), 2.0 * n, 40.0 * n)
 
 
 func _ring_of(c: int) -> float:
@@ -730,4 +780,9 @@ func _draw_plan(z: float, n: float) -> void:
 			_beat(p.a, p.b, Color(col, 0.9), z)
 			if good:
 				say = "Loslassen: zwischen hier und dort patrouillieren"
+		BattleInput.Aim.PLANET, BattleInput.Aim.SECTORS:
+			for a: Array in p.areas:
+				_zone(a[0], a[1], Color(col, 0.8), false, n)
+			if good:
+				say = "Loslassen: hier Wache halten" if aim.aim == BattleInput.Aim.PLANET else "Loslassen: %d %s verteidigen" % [p.areas.size(), "Sektor" if p.areas.size() == 1 else "Sektoren"]
 	_say(p.spot, r, say, Kit.GOLD if good else Kit.TEXT, z)

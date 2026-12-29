@@ -244,6 +244,52 @@ func _process(_d: float) -> void:
 							v._overlay.ghost_from = v.cam_pos + Vector2(-300, 300)
 							v._overlay.ghost_pos = v.cam_pos + Vector2(700, 100)
 					5: v.hud._show_tray(Hud.Tray.UPGRADES)
+			"post":   # Auto-Bau und Handel. Zahl: Sekunden * 10 + 0 Vorposten, 1 Übersicht, 2 Sektoren, 3 Auto-Bau, 4 Aufträge, 5 Frachter, 6 Vorposten setzen
+				var mode := int(num) % 10
+				main.start_battle(Siege.setting(0, 1, 10, 60.0, false, 3))
+				v = main.battle
+				v.hud._tip_wait = 999.0
+				var ts := v.sim.teams[0]
+				ts.income_factor = 3.0
+				ts.auto = true
+				ts.foreman.on = true
+				var tr: Trade
+				while v.sim.time < int(num) / 10.0 and v.sim.winner < 0:
+					if v.sim.tick % 60 == 0:
+						v.sim.build(0, [0, 1, 2, 4][v.sim.tick / 60 % 4])
+					v.sim.step()
+					v.sim.events.clear()
+					v.sim.fallen.clear()
+				tr = (v.sim.swarm as Siege).trade
+				v._paint_worlds()
+				v.zoom = 0.6
+				var posts: Array = v.sim.team_units[0].filter(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.OUTPOST)
+				v.cam_pos = posts[0].pos if not posts.is_empty() else v.cam_pos
+				ts.ore = 3000.0
+				match mode:
+					1: v.overview()
+					2, 4:
+						v.zoom = 0.24
+						v.cam_pos = Siege.world(v.sim) + ts.front * 1200.0
+						v.select(v.sim.warships(0))
+						var held := []
+						for k in 3:
+							var plan := Mission.plan(v.sim, Mission.Kind.SECTORS, v.selected(), Siege.world(v.sim) + Vector2.from_angle(v.sim.system.front + (k - 1) * 0.9) * 2400.0, NAN, [] as Array[Unit], 0, held)
+							v.sim.order_mission(Mission.Kind.SECTORS, plan)
+							held = plan.areas
+						if mode == 4:
+							v.hud._fold(v.hud.job_box)
+					3: v.hud._show_tray(Hud.Tray.TOWERS)
+					5:
+						for id: int in tr.cargo:
+							v.cam_pos = v.sim.by_id[id].pos
+					6:
+						v.hud._show_tray(Hud.Tray.TOWERS)
+						v.zoom = 0.25
+						v.hud._tower(8)
+						v._overlay.ghost = 8
+						v._overlay.ghost_pos = Siege.world(v.sim) + Vector2.from_angle(v.sim.system.front - 0.6) * 2600.0
+						v._overlay.ghost_ok = v.sim.tower_problem(0, 8, v._overlay.ghost_pos) == ""
 			"clean":
 				main.screen.open("purge")
 			"purge":   # Säuberung. Zahl: Sekunden * 10 + 0 Mutterschiff, 1 Übersicht, 2 alte Station, 3 befallener Planet, 4 Brutplanet, 5 Signal, 6 Bauschiff in der Leiste, 7 Spore

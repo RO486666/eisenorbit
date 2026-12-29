@@ -53,7 +53,8 @@ const SWARM_SHIPS: Array[ShipDef] = [
 const DRONE: ShipDef = preload("res://data/ships/drone.tres")
 const BUILDER: ShipDef = preload("res://data/ships/builder.tres")
 ## Nur in der Heimatverteidigung: Ionenwall und Dyson-Sphäre, dazu ein Kommando, das bis 999 geht.
-const WORKS: Array[ShipDef] = [preload("res://data/ships/tower_wall.tres"), preload("res://data/ships/tower_dyson.tres")]
+const WORKS: Array[ShipDef] = [preload("res://data/ships/tower_wall.tres"), preload("res://data/ships/tower_dyson.tres"), preload("res://data/ships/tower_outpost.tres")]
+const FREIGHTER: ShipDef = preload("res://data/ships/freighter.tres")
 const COMMAND_LONG: UpgradeDef = preload("res://data/upgrades/command_long.tres")
 const STATION: ShipDef = preload("res://data/ships/station.tres")
 
@@ -63,6 +64,7 @@ class Fleet:
 	var ships: Array[ShipDef] = []
 	var towers: Array[ShipDef] = []
 	var works: Array[ShipDef] = []   ## Anlagen der Heimatverteidigung
+	var freighter: ShipDef           ## Händler auf den Handelswegen
 	var drone: ShipDef
 	var builder: ShipDef       ## Bauschiff, nur in der Säuberung
 	var station: ShipDef
@@ -98,6 +100,7 @@ static func fleet(f: int) -> Fleet:
 	out.drone = _tuned(DRONE, fd)
 	out.drone.sprite = fd.id.left(1) + "_drone"
 	out.builder = _tuned(BUILDER, fd)
+	out.freighter = _tuned(FREIGHTER, fd)
 	out.station = STATION.duplicate()
 	out.station.sprite = fd.id.left(1) + "_station"
 	_fleets[f] = out

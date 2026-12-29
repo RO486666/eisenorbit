@@ -21,6 +21,8 @@ const LANCE := 38.0          ## Sekunden zwischen zwei Schlägen der fertigen So
 const SITES := 160           ## mehr Anlagen gibt es nie
 const FIELDS := 40           ## und mehr Minenfelder
 const POWER: Array[float] = [0.6, 1.5, 2.15, 2.6]   ## Größe der Wellen je Schwierigkeit
+const CARGO := -5            ## Ziel eines Rudels: der nächste Frachter
+const SIGHT := 1900.0        ## so weit sieht die Werft, auch hinter ihren Planeten
 const HOME := -4             ## Ziel eines Rudels: die Heimatwelt
 const NOTHING: Array = []
 
@@ -34,6 +36,8 @@ var walls: Array = []        ## stehende Wälle: [Pfeiler, Pfeiler, Ort, Ort]
 var beside := {}             ## Unit.id -> Wall in der Nähe
 var panels := 0              ## fertige Segmente der Dyson-Sphäre
 var lance := LANCE
+var _hunter := Vector2.ZERO  ## Rudel, das gerade sein Ziel sucht
+var trade: Trade             ## Handelswege, null in Ständen von 1.0.0.17
 
 
 static var push := 1.0        ## nur zum Eichen in test/siege.gd
@@ -76,6 +80,14 @@ func field() -> int:
 
 func step(sim: BattleSim) -> void:
 	super.step(sim)
+	if trade == null:
+		trade = Trade.new()
+		trade.setup(sim, sim.rng.randf() * TAU if around else side + PI + sim.rng.randf_range(-0.5, 0.5))
+	if sim.tick % 10 == 9:
+		trade.step(sim, BattleSim.STEP * 10.0)
+	if sim.tick % 8 == 6:
+		sim.teams[0].station.sight2 = SIGHT * SIGHT
+		sim.fog._mark(sim.teams[0].station.pos, SIGHT)
 	if sim.tick % 6 == 2:
 		_gnaw(sim, BattleSim.STEP * 6.0)
 	if sim.tick % 10 == 4:
@@ -141,6 +153,17 @@ func site_problem(sim: BattleSim, kind: int, p: Vector2) -> String:
 			if p.distance_to(sim.system.suns[0][0]) > sim.system.suns[0][1] + 900.0:
 				return "Die Dyson-Sphäre entsteht um die Sonne. Tippe auf die Sonne"
 			return "Die Dyson-Sphäre ist fertig" if _slot(sim) < 0 else ""
+		ShipDef.Duty.OUTPOST:
+			var n := 0
+			for u: Unit in sim.team_units[0]:
+				if u.def.duty == ShipDef.Duty.OUTPOST:
+					n += 1
+					if u.pos.distance_to(p) < 1500.0:
+						return "Zu nah am anderen Vorposten"
+			if n >= Trade.POSTS:
+				return "Mehr als %d Vorposten gehen nicht" % Trade.POSTS
+			if p.distance_to(world(sim)) < 1900.0:
+				return "Ein Vorposten gehört weiter hinaus"
 		ShipDef.Duty.SHIELD:
 			var c := sim.cell_at(p)
 			if sim.domes[c] != null or sim.towers_in(0, c, ShipDef.Duty.SHIELD) > 0:
@@ -394,6 +417,8 @@ func _marks(sim: BattleSim) -> PackedVector2Array:
 
 
 func _prey(sim: BattleSim, g: int, mid: Vector2) -> int:
+	if g < EATERS and g % 4 == 2 and trade != null and trade.prey(sim, mid) != null:
+		return CARGO
 	if g >= EATERS or g % 3 == 0:
 		var best := HOME
 		var bd := world(sim).distance_to(mid) * (1.0 if g >= EATERS else 1.3)
@@ -405,7 +430,18 @@ func _prey(sim: BattleSim, g: int, mid: Vector2) -> int:
 	return YARD if g % 5 == 1 else HOME
 
 
+## Rudel auf der Jagd nach Händlern setzen jedes Mal neu an, denn die fahren weiter.
+func _lead(sim: BattleSim, g: int, crew: Array[Unit]) -> void:
+	if packs.get(g, NONE) == CARGO:
+		packs[g] = NONE
+	_hunter = crew[0].pos
+	super._lead(sim, g, crew)
+
+
 func _aim(sim: BattleSim, goal: int) -> Array:
+	if goal == CARGO:
+		var u := trade.prey(sim, _hunter)
+		return [u.pos + u.vel * 2.0, 0.0, 160.0, null]
 	if goal != HOME:
 		return super._aim(sim, goal)
 	return [world(sim), PLANET * 0.7, PLANET + 210.0, sim.domes[0]]

@@ -1,19 +1,23 @@
 class_name Mission
 extends RefCounted
 ## Dauerauftrag eines Verbands: Blockade, Sperrkreis, Begleitschutz oder Patrouille.
+## In der Heimatverteidigung statt der ersten beiden: einen Planeten halten, mehrere Sektoren halten, überall eingreifen.
 ##
 ## plan() liefert die Aufstellung, einmal je Bild für die Geisterschiffe unter dem Finger und
 ## noch einmal für den Befehl selbst. step() hält den Auftrag danach am Laufen, bis die Schiffe
 ## etwas anderes befohlen bekommen.
 
-enum Kind { BLOCK, RING, GUARD, PATROL }
-const TITLES: Array[String] = ["Blockade", "Sperrkreis", "Begleitschutz", "Patrouille"]
+enum Kind { BLOCK, RING, GUARD, PATROL, PLANET, SECTORS, REACT }
+const TITLES: Array[String] = ["Blockade", "Sperrkreis", "Begleitschutz", "Patrouille", "Planet verteidigen", "Sektoren verteidigen", "Eingreifen"]
 const SNAP := 800.0      ## so nah an einer Hyperraumroute rastet die Blockade auf ihr ein
 const AIR := 36.0        ## Luft zwischen zwei Schiffen im Kreis
 const CREW := 5.0        ## so viel Flottenlimit muss auf Posten sein, damit die Sperre steht
 const POST := 340.0      ## so weit darf ein Schiff von seinem Platz weg sein
 const NET := 620.0       ## so weit wirkt eine Sperre auf den Reiseantrieb des Gegners
 const HOME_RING := 640.0
+const SECTOR := 1150.0   ## Radius eines Sektors, den man auf die Karte tippt
+const SECTORS := 6       ## mehr hält ein Verband nicht
+const WATCH := 900.0     ## Beim Eingreifen zählt, was so nah an etwas Eigenes herankommt.
 
 var kind := Kind.BLOCK
 var team := 0
@@ -30,6 +34,11 @@ var firm := false                 ## Die Sperre steht und wirkt.
 var age := 0.0
 var form := Formation.Type.RANKS
 var hurry := false                ## Die Begleiteten fliegen mit Reiseantrieb.
+var areas: Array = []             ## Planet und Sektoren: je [Mitte, Radius]
+var duty := -1                    ## Bereich, in dem gerade gekämpft wird. Beim Eingreifen 0 für irgendwo.
+var mark := Vector2.ZERO          ## dorthin sind sie gerade unterwegs
+var _sent := 0.0                  ## Sekunden seit dem letzten Aufbruch
+var _calm := 0.0                  ## und seit dem letzten Gegner
 var _back := false                ## Patrouille: gerade auf dem Rückweg
 var _wait := 0.0
 
@@ -38,8 +47,8 @@ var _wait := 0.0
 
 ## Alles, was zum Auftrag an diesem Ort gehört: why (Grund, warum es nicht geht), spots als Liste
 ## aus [Schiff, Ort, Blickrichtung], dazu spot, rot, a, b, lane, cell und weak (zu schwach zum Sperren).
-static func plan(sim: BattleSim, k: Kind, list: Array[Unit], p: Vector2, face := NAN, guarded: Array[Unit] = [], type := Formation.Type.RANKS) -> Dictionary:
-	var out := {"why": "", "spots": [], "spot": p, "rot": 0.0, "a": p, "b": p, "lane": Vector2i(-1, -1), "cell": -1, "form": type,
+static func plan(sim: BattleSim, k: Kind, list: Array[Unit], p: Vector2, face := NAN, guarded: Array[Unit] = [], type := Formation.Type.RANKS, held: Array = []) -> Dictionary:
+	var out := {"why": "", "spots": [], "spot": p, "rot": 0.0, "a": p, "b": p, "lane": Vector2i(-1, -1), "cell": -1, "form": type, "areas": [],
 		"weak": strength(list) < CREW}
 	if list.is_empty():
 		out.why = "Wähle erst Schiffe aus"
@@ -55,6 +64,8 @@ static func plan(sim: BattleSim, k: Kind, list: Array[Unit], p: Vector2, face :=
 			_plan_guard(sim, list, guarded, out)
 		Kind.PATROL:
 			_plan_patrol(sim, list, p, out)
+		Kind.PLANET, Kind.SECTORS, Kind.REACT:
+			_plan_watch(sim, k, list, p, out, held)
 	for s: Array in out.spots:
 		s[1] = sim.system.off_sun(s[1].clamp(sim.bounds.position, sim.bounds.end))
 	return out
@@ -188,6 +199,58 @@ static func _plan_patrol(sim: BattleSim, list: Array[Unit], p: Vector2, out: Dic
 		out.spots.append([g[0], g[1], out.rot])
 
 
+## Mitte und Radius des Planeten an diesem Ort, leer wenn dort keiner ist.
+static func planet_at(sim: BattleSim, p: Vector2) -> Array:
+	var best := []
+	var bd := 900.0
+	var home := Siege.world(sim)
+	if home.distance_to(p) - Siege.PLANET < bd:
+		bd = home.distance_to(p) - Siege.PLANET
+		best = [home, Siege.PLANET + 1000.0]
+	for cp in sim.points:
+		if cp.pos.distance_to(p) - cp.r < bd:
+			bd = cp.pos.distance_to(p) - cp.r
+			best = [cp.pos, cp.ring + 750.0]
+	return best
+
+
+## Wo der Verband wartet, solange nichts los ist: vor dem gefährlichsten Bereich, dem Schwarm entgegen.
+static func _plan_watch(sim: BattleSim, k: Kind, list: Array[Unit], p: Vector2, out: Dictionary, held: Array) -> void:
+	var front := Vector2.from_angle(sim.system.front)
+	var home := Siege.world(sim)
+	match k:
+		Kind.PLANET:
+			var a := planet_at(sim, p)
+			if a.is_empty():
+				out.why = "Tippe auf einen Planeten"
+				return
+			out.areas = [a]
+		Kind.SECTORS:
+			out.areas = held.duplicate()
+			if p != Vector2.INF:
+				var again := out.areas.find_custom(func(a: Array) -> bool: return a[0].distance_to(p) < SECTOR * 0.7) as int
+				if again >= 0 and out.areas.size() > 1:
+					out.areas.remove_at(again)   # noch einmal angetippt: wieder weg
+				elif again < 0:
+					if out.areas.size() >= SECTORS:
+						out.why = "Mehr als %d Sektoren schafft ein Verband nicht" % SECTORS
+						return
+					out.areas.append([p, SECTOR])
+	var spot := home + front * (Siege.PLANET + 760.0)
+	if not out.areas.is_empty():
+		var a: Array = out.areas[0]
+		for o: Array in out.areas:
+			if (o[0] - home).dot(front) > (a[0] - home).dot(front):
+				a = o
+		spot = a[0] if k == Kind.SECTORS else a[0] + front * (a[1] - 300.0 if a[0] != home else Siege.PLANET + 760.0)
+	out.spot = sim.system.off_sun(spot.clamp(sim.bounds.position, sim.bounds.end))
+	out.rot = front.angle()
+	out.a = out.spot
+	out.b = out.spot
+	for g: Array in Formation.plan(list, out.spot, front, out.form):
+		out.spots.append([g[0], g[1], out.rot])
+
+
 ## Hyperraumroute, die hier entlangführt, sonst (-1, -1).
 static func lane_near(sim: BattleSim, p: Vector2, foggy := false) -> Vector2i:
 	var best := Vector2i(-1, -1)
@@ -223,6 +286,8 @@ func start(sim: BattleSim, k: Kind, p: Dictionary, guarded: Array[Unit]) -> void
 	lane = p.lane
 	cell = p.cell
 	form = p.form
+	areas = p.areas
+	mark = spot
 	ward.assign(guarded)
 	var slow := INF
 	for g: Array in p.spots:
@@ -261,6 +326,12 @@ func join(sim: BattleSim, fresh: Array[Unit]) -> bool:
 			u.pace = slow * 1.12
 		_send(sim)
 		return true
+	if kind >= Kind.PLANET:   # fliegt dorthin, wo die anderen gerade sind
+		crew = all
+		for u in crew:
+			u.mission = self
+		_go(sim, mark)
+		return true
 	var guarded := ward.filter(func(u: Unit) -> bool: return u.alive)
 	var p := plan(sim, kind, all, spot, rot if kind == Kind.BLOCK else NAN, guarded, form)
 	if p.why != "":
@@ -283,6 +354,9 @@ func step(sim: BattleSim) -> bool:
 		Kind.PATROL:
 			if sim.tick % 10 == 0:
 				_step_patrol(sim)
+		Kind.PLANET, Kind.SECTORS, Kind.REACT:
+			if sim.tick % 15 == 0:
+				_step_watch(sim, BattleSim.STEP * 15.0)
 		_:
 			if sim.tick % 10 == 0:
 				_step_net(sim)
@@ -346,6 +420,94 @@ func _step_patrol(sim: BattleSim) -> void:
 	_wait = 0.0
 	_back = not _back
 	_send(sim)
+
+
+## Wo ist es gerade am schlimmsten? Dorthin geht der Verband, danach zurück auf seinen Posten.
+func _step_watch(sim: BattleSim, dt: float) -> void:
+	_sent += dt
+	var mid := Vector2.ZERO
+	for u in crew:
+		mid += u.pos / crew.size()
+	var spots := {}   # Bereich oder Feld -> [Stärke, Summe der Orte mal Stärke]
+	var near := _around(sim) if kind == Kind.REACT else {}
+	for o: Unit in sim.foes[side]:
+		if not o.alive or not o.seen_by(side) or o.def.role == ShipDef.Role.DRONE or o.def.role == ShipDef.Role.STATION:
+			continue
+		var key: Variant = null
+		if kind == Kind.REACT:
+			var c := Vector2i((o.pos / WATCH).floor())
+			if near.has(c):
+				key = c
+		else:
+			for i in areas.size():
+				if o.pos.distance_squared_to(areas[i][0]) < areas[i][1] * areas[i][1]:
+					key = i
+					break
+		if key == null:
+			continue
+		var w := o.strength()
+		var e: Array = spots.get(key, [0.0, Vector2.ZERO])
+		e[0] += w
+		e[1] += o.pos * w
+		spots[key] = e
+	var best := Vector2.INF
+	var bs := 0.0
+	var which := -1
+	for key: Variant in spots:
+		var at: Vector2 = spots[key][1] / spots[key][0]
+		var s: float = spots[key][0] / (1.0 + at.distance_to(mid) / 1800.0)
+		if at.distance_to(mark) < 700.0:   # nicht hin und her
+			s *= 1.6
+		if s > bs:
+			bs = s
+			best = at
+			which = key if key is int else 0
+	if best == Vector2.INF:
+		_calm += dt
+		if duty >= 0 and _calm > 3.0:
+			duty = -1
+			_go(sim, spot)
+		return
+	_calm = 0.0
+	var fresh := duty != which
+	duty = which
+	if fresh or (best.distance_to(mark) > 420.0 and _sent > 2.0):
+		_go(sim, best)
+
+
+## Felder rund um alles, was einem gehört: Planeten, Werft, Anlagen und Frachter.
+func _around(sim: BattleSim) -> Dictionary:
+	var out := {}
+	var spots := PackedVector2Array([Siege.world(sim)])
+	for cp in sim.points:
+		if not cp.dead:
+			spots.append(cp.pos)
+	for u: Unit in sim.team_units[team]:
+		if u.def.role >= ShipDef.Role.STATION and u.warp <= 0.0:
+			spots.append(u.pos)
+	for p in spots:
+		var c := Vector2i((p / WATCH).floor())
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				out[c + Vector2i(x, y)] = true
+	return out
+
+
+func _go(sim: BattleSim, to: Vector2) -> void:
+	mark = sim.system.off_sun(to)
+	_sent = 0.0
+	var mid := Vector2.ZERO
+	var slow := INF
+	for u in crew:
+		mid += u.pos / crew.size()
+		slow = minf(slow, u.def.speed)
+	var dir := Vector2.from_angle(rot) if duty < 0 or mid.distance_to(mark) < 60.0 else mark - mid
+	Formation.assign(crew, mark, dir, form, sim.bounds)
+	for u in crew:
+		u.goal = sim.system.off_sun(u.goal)
+		u.order = Unit.Order.MOVE
+		u.engage = true
+		u.pace = slow * 1.25
 
 
 ## Patrouille: alle in Formation zum nächsten Ende.

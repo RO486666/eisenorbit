@@ -37,6 +37,9 @@ Singleplayer, „Verteidigung“, das Hauptspiel: ein Heimatplanet auf einer rie
 
 - Anlagen darf man überall bauen. **Ionenwälle** spannen sich zwischen zwei Pfeilern (den Weg mit dem Finger ziehen), halten Tiere auf, verbrennen sie und fangen Schüsse ab, bis der Pfeiler überlastet ist.
 - Die **Dyson-Sphäre** entsteht aus fünf Segmenten um die Sonne. Jedes bringt Erz, das vollständige Bauwerk feuert die Sonnenlanze.
+- **Vorposten** weit draußen reparieren Schiffe und eröffnen einen **Handelsweg**. Frachter bringen Erz zur Werft, vollzählige Geleite heben die Stufe des Wegs, Verluste senken sie. Ein Teil der Rudel macht Jagd auf sie (`scripts/sim/trade.gd`).
+- **Eigene Aufträge** statt Blockade und Sperrkreis: einen Planeten halten, bis zu sechs Sektoren halten, überall eingreifen (`scripts/sim/mission.gd`).
+- **Auto-Bau** setzt Anlagen von selbst, je Sorte abschaltbar, auch im normalen Gefecht (`scripts/sim/foreman.gd`).
 - Das Flottenlimit gilt nur hier je Schiff und lässt sich bis 999 ausbauen (`TeamState.flat`).
 
 Regeln in `scripts/sim/siege.gd`, Karten `data/maps/heimat_*.tres`. `scripts/sim/swarm.gd` ist die Grundlage (Wellen, Verhalten der Tiere) und trägt noch Spielstände der alten Fassung mit vielen Planeten.

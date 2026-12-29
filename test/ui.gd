@@ -113,7 +113,7 @@ func clean(list: Array) -> bool:
 
 ## Alle Bedienelemente des Gefechts, die gleichzeitig zu sehen sind.
 func parts(h: Hud) -> Array:
-	return [h.res, h.rank_box, h.ship_btn, h.special_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn] \
+	return [h.res, h.rank_box, h.ship_btn, h.special_btn, h.up_btn, h.tower_btn, h.mini, h.pause_btn, h.speed_btn, h.whole_btn, h.board, h.cheat_btn, h.drop_sel, h.form_btn, h.job_btn, h.form_box, h.job_box, h.box_btn, h.rally_btn, h.auto_btn] \
 		+ h.cards + h.tower_cards + h.up_tiles + h.specials + h.picks + h.chips + h.squads + h.gates + [h.gate_all, h.squad_new] + h.modules.shown_controls()
 
 ## Mehrere Mannschaften: Auswahl, Rangliste, Ausscheiden, Einfrieren
@@ -238,7 +238,7 @@ func _siege() -> void:
 	ok("Jedes Schiff zählt 1, Limit 100", sim.teams[0].supply_max == 100 and sim.supply(0) == 14)
 	sim.teams[0].ore = 20000.0
 	await tap(btn(v.hud, "Anlagen"))
-	ok("Acht Anlagen liegen frei", v.hud.tower_cards.size() == 8 and clean(parts(v.hud)))
+	ok("Neun Anlagen liegen frei", v.hud.tower_cards.size() == 9 and clean(parts(v.hud)))
 	v.zoom = 0.35
 	v.cam_pos = sim.teams[0].station.pos + sim.teams[0].front * 1500.0
 	await wait(0.2)
@@ -265,7 +265,75 @@ func _siege() -> void:
 			u.shield = u.shield_max
 	await wait(0.8)
 	ok("Der Wall steht", (w as Siege).walls.size() >= had - 1)
+	await tap(mid(v.hud.tower_cards[8]))
+	v.cam_pos = Siege.world(sim) + Vector2.from_angle(sim.system.front + 0.7) * 2700.0
+	await wait(0.2)
+	await tap(c)
+	var post := func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.OUTPOST
+	ok("Vorposten steht weit draußen", sim.team_units[0].any(post))
+	await tap(mid(v.hud.tower_cards[8]))
+	for u: Unit in sim.team_units[0].filter(post):
+		u.building = 0.05
+	await wait(0.8)
+	var trade := (w as Siege).trade
+	ok("Er hat seinen eigenen Handelsweg", trade.routes.size() == 2)
+	for r: Dictionary in trade.routes.values():
+		r.wait = 0.1
+	await wait(1.2)
+	ok("Händler sind unterwegs", trade.cargo.size() >= 4)
+	var ore := sim.teams[0].ore
+	for id: int in trade.cargo:
+		sim._place(sim.by_id[id], sim.teams[0].station.pos + sim.teams[0].front.orthogonal() * 280.0, 0.0)
+		sim.by_id[id].warp = 0.0
+	await wait(0.8)
+	ok("Sie laden Erz aus, die Wege wachsen", trade.gained > 0.0 and sim.teams[0].ore > ore and trade.routes.values().all(func(r: Dictionary) -> bool: return r.level == 1))
+	print("Auto-Bau")
+	ok("Statt Auto-Sprung steht hier Auto-Bau", v.hud.auto_btn.visible and not v.hud.rally_btn.visible and not v.hud.checks[0].visible)
+	await tap(mid(v.hud.auto_btn))
+	ok("Auto-Bau an, Haken erscheinen", sim.teams[0].foreman.on and App.settings.auto_build and v.hud.checks.all(func(b: UiButton) -> bool: return b.visible))
+	for i in [0, 1, 2, 3, 4, 6, 7, 8]:
+		await tap(mid(v.hud.checks[i]))
+	ok("Nur noch Bergwerke erlaubt", sim.teams[0].foreman.skip.size() == 8 and v.placing < 0 and App.settings.auto_skip.size() == 8)
+	await wait(4.5)
+	var fresh: Array = sim.team_units[0].filter(func(u: Unit) -> bool: return u.building > 0.0)
+	ok("Bergwerke entstehen von selbst (%d)" % fresh.size(), fresh.size() >= 2 and fresh.all(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.DIG))
+	await tap(mid(v.hud.checks[0]))
+	ok("Haken wieder gesetzt", not sim.teams[0].foreman.skip.has("tower_flak"))
+	await tap(mid(v.hud.auto_btn))
+	ok("Auto-Bau aus", not sim.teams[0].foreman.on and not v.hud.checks[0].visible)
+	App.settings.auto_skip = []
+	sim.teams[0].foreman.skip.clear()
+	print("Aufträge der Verteidigung")
 	await tap(btn(v.hud, "Schiffe"))
+	v.zoom = 0.22
+	v.cam_pos = Siege.world(sim)
+	v.select(sim.warships(0))
+	await wait(0.3)
+	await tap(mid(v.hud.job_btn))
+	ok("Fünf Aufträge liegen frei", v.hud.missions.size() == 5 and v.hud.job_box.visible and clean(v.hud.missions))
+	await tap(mid(v.hud.missions[0]))
+	await tap(screen(v, Siege.world(sim)))
+	var m := v.selected()[0].mission
+	ok("Planet verteidigen", m != null and m.kind == Mission.Kind.PLANET and m.crew.size() == v.selected().size() and v.aiming < 0)
+	await tap(mid(v.hud.job_btn))
+	await tap(mid(v.hud.missions[1]))
+	var spots := [Siege.world(sim) + sim.teams[0].front * 1300.0, Siege.world(sim) + sim.teams[0].front.rotated(1.6) * 1300.0]
+	for p: Vector2 in spots:
+		v.cam_pos = p
+		await wait(0.2)
+		await tap(screen(v, p))
+	m = v.selected()[0].mission
+	ok("Zwei Sektoren, es dürfen mehr werden", m != null and m.kind == Mission.Kind.SECTORS and m.areas.size() == 2 and v.aiming == BattleView.AIM_MISSION + Mission.Kind.SECTORS)
+	await tap(screen(v, spots[1]))
+	ok("Nochmal antippen nimmt ihn heraus", v.selected()[0].mission.areas.size() == 1)
+	await tap(mid(v.hud.job_btn))
+	await tap(mid(v.hud.missions[2]))
+	m = v.selected()[0].mission
+	ok("Eingreifen geht ohne Ziel", m != null and m.kind == Mission.Kind.REACT and v.aiming < 0 and v.hud._job() == Mission.Kind.REACT)
+	var bug := sim._add(sim.teams[1].ships[1], 1, Siege.world(sim) - sim.teams[0].front * 900.0, 0.0)
+	await wait(2.5)
+	ok("Sie eilen dem Angreifer entgegen", not bug.alive or m.duty >= 0)
+	v.select([] as Array[Unit])
 	w.wait = 0.5
 	v.speed = 2.0
 	await wait(3.0)
@@ -294,7 +362,7 @@ func _siege() -> void:
 	sim = v.sim
 	ok("Neustart landet in der Verteidigung", sim.swarm is Siege and sim.swarm.wave == 1 and is_equal_approx(sim.swarm.life, left) and absf(sim.time - at) < 0.01)
 	await wait(0.4)
-	ok("Wall und Bauplätze sind noch da", (sim.swarm as Siege).walls.size() >= had - 1 and sim.teams[0].towers.size() == 8)
+	ok("Wall und Bauplätze sind noch da", (sim.swarm as Siege).walls.size() >= had - 1 and sim.teams[0].towers.size() == 9 and (sim.swarm as Siege).trade != null and sim.teams[0].foreman != null)
 	await tap(Vector2(400, 520))
 	await wait(0.4)
 	await tap(mid(v.hud.film_btn))

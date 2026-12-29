@@ -14,13 +14,19 @@ const GATE_LEAD := 36.0           ## Platz für das Zeichen vor den wartenden Sc
 const PICKS := 10
 const SPEEDS := [1.0, 2.0, 0.5]
 ## Knöpfe für Daueraufträge, in der Reihenfolge von Mission.Kind.
-const MISSIONS: Array[String] = ["Blockade", "Sperrkreis", "Begleiten", "Patrouille"]
+const MISSIONS: Array[String] = ["Blockade", "Sperrkreis", "Begleiten", "Patrouille", "Planet", "Sektoren", "Eingreifen"]
 const MISSION_HINTS: Array[String] = [
 	"Blockade: Tippe auf eine Hyperraumroute. Die Linie schneidet dem Gegner den Nachschub ab und hält seine Schiffe auf.",
 	"Sperrkreis: Tippe auf einen Planeten. Deine Schiffe umstellen ihn, nichts kommt mehr durch.",
 	"Begleiten: Tippe auf ein eigenes Schiff oder einen anderen Verband. Die Auswahl fliegt als Schirm mit.",
 	"Patrouille: Tippe auf den zweiten Punkt. Die Auswahl fliegt zwischen hier und dort hin und her.",
+	"Planet verteidigen: Tippe auf einen Planeten. Die Auswahl hält Wache und stürzt sich auf alles, was ihm zu nahe kommt.",
+	"Sektoren verteidigen: Tippe nacheinander alle Sektoren an. Die Auswahl fliegt immer dorthin, wo es brennt. Nochmal antippen nimmt einen heraus.",
+	"",
 ]
+
+## Aufträge im Gefecht und in der Heimatverteidigung. Dort gibt es keine Routen zu sperren.
+const JOBS: Array[Array] = [[0, 1, 2, 3], [4, 5, 6, 2, 3]]
 
 enum Tray { SHIPS, TOWERS, UPGRADES, SPECIAL }
 
@@ -35,10 +41,12 @@ var ship_btn: UiButton
 var root := Control.new()
 var shade := Control.new()
 var chip_box := Control.new()     ## Glas hinter der Leiste links
-var missions: Array[UiButton] = []   ## Aufträge für die Auswahl, in job_box
+var missions: Array[UiButton] = []   ## Aufträge für die Auswahl, in job_box, siehe JOBS
 var modules: ModulePanel              ## Module der gewählten Schiffe
 var cards: Array[UiButton] = []
 var tower_cards: Array[UiButton] = []
+var checks: Array[UiButton] = []  ## Haken auf den Anlagen: Darf Auto-Bau die bauen?
+var auto_btn: UiButton            ## Schalter Auto-Bau, solange die Anlagen offen sind
 var gates: Array[UiButton] = []   ## fertige Schiffe im Hyperraum, je Bauplan eine Karte
 var gate_all: UiButton            ## alle auf einmal
 var gate_box := Control.new()
@@ -106,6 +114,9 @@ const HOME_TIPS: Array[String] = [
 	"Ionenwall: unter „Anlagen“ antippen und mit dem Finger eine Linie ziehen. Kein Tier kommt durch, deine Schiffe schon.",
 	"Stell Geschütze hinter die Wälle. Der Schwarm staut sich davor und nagt an den Pfeilern, das ist deine Zeit zum Schießen.",
 	"Um die Sonne kannst du eine Dyson-Sphäre bauen. Jedes Segment bringt Erz und lädt Schilde und Wälle schneller, das fünfte schaltet die Sonnenlanze frei.",
+	"Keine Zeit zum Bauen? Unter „Anlagen“ gibt es den Schalter „Auto-Bau“. Mit den Haken bestimmst du, was entsteht.",
+	"Händler bringen dir Erz, solange sie heil ankommen. Jeder Vorposten eröffnet einen eigenen Handelsweg.",
+	"Unter „Aufträge“ können deine Schiffe einen Planeten oder mehrere Sektoren halten. „Eingreifen“ hilft überall.",
 	"Hier zählt jedes Schiff nur 1, auch das größte. Mit dem Ausbau „Kommando“ geht das Flottenlimit bis 999.",
 	"Jede dritte Welle steckt in Asteroiden, und über einen Wall kommen auch die nicht hinweg.",
 	"Ein Schildgenerator an der Heimatwelt hält die Fresser fern, bis er zerstört ist.",
@@ -189,6 +200,8 @@ func _ready() -> void:
 			info_t = 6.0
 			info.queue_redraw())
 		tower_cards.append(b)
+	for i in tower_cards.size():
+		checks.append(_add(UiButton.new("", -1, _check.bind(i)), _paint_check.bind(i), false))
 	for i in Catalog.UPGRADES.size():
 		up_tiles.append(_add(UiButton.new("", -1, _upgrade.bind(i)), _paint_upgrade.bind(i), false))
 	for i in sorts:
@@ -227,6 +240,7 @@ func _ready() -> void:
 	form_btn = _add(UiButton.new("", -1, _fold.bind(form_box)), _paint_form_btn)
 	job_btn = _add(UiButton.new("", -1, _fold.bind(job_box)), _paint_job_btn)
 	rally_btn = _add(UiButton.new("", -1, _rally), _paint_auto)
+	auto_btn = _add(UiButton.new("", -1, _auto_build), _paint_auto_build, false)
 	whole_btn = _add(UiButton.new("", -1, func() -> void: view.overview()), _paint_whole)
 	film_btn = _add(UiButton.new("", -1, func() -> void: view.cinema.start()), _paint_film)
 	speed_btn = _add(UiButton.new("", -1, func() -> void:
@@ -264,9 +278,12 @@ func _ready() -> void:
 		root.add_child(box)
 	for i in Formation.TITLES.size():
 		forms.append(_leaf(form_box, UiButton.new("", -1, _pick_formation.bind(i)), _paint_form.bind(i), i, 86.0))
-	for i in MISSIONS.size():
-		missions.append(_leaf(job_box, UiButton.new("", -1, _mission.bind(i)), _paint_mission.bind(i), i, 100.0))
-		missions[i].pull = _mission_pull.bind(i)
+	var jobs := JOBS[1 if view.sim.swarm is Siege else 0]
+	for n in jobs.size():
+		var i: int = jobs[n]
+		missions.append(_leaf(job_box, UiButton.new("", -1, _mission.bind(i)), _paint_mission.bind(i), n, 100.0))
+		if i != Mission.Kind.REACT:
+			missions[n].pull = _mission_pull.bind(i)
 	root.add_child(cheats)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -338,6 +355,7 @@ func _layout() -> void:
 	for i in 4:
 		_place([ship_btn, tower_btn, up_btn, special_btn][i], Rect2(l + i * (TAB_W + 5.0), up, TAB_W, SLIM))
 	_place(rally_btn, Rect2(r - 158, up, 158, SLIM))
+	_place(auto_btn, Rect2(r - 158, up, 158, SLIM))
 	_place(drop_sel, Rect2(l, up, 50, SLIM))
 	var fw := 128.5
 	_place(form_btn, Rect2(r - fw * 2 - 5, up, fw, SLIM))
@@ -346,6 +364,8 @@ func _layout() -> void:
 		box.position = Vector2(r - box.size.x, up - box.size.y - 6)
 	_row(cards, 150.0, r)
 	_row(tower_cards, 230.0, r)
+	for i in checks.size():
+		_place(checks[i], Rect2(tower_cards[i].position + Vector2(0, CARD_H - 46), Vector2(48, 46)))
 	_row(up_tiles, 230.0, r)
 	_row(specials, 380.0, r)
 	_place(info, Rect2(clampf(s.x * 0.5 - 230, l, r), up - 184, 460, 176))
@@ -377,7 +397,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn, auto_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -425,9 +445,15 @@ func refresh() -> void:
 	for b: UiButton in [form_btn, job_btn, drop_sel]:
 		b.visible = picked
 		b.queue_redraw()
-	for b: UiButton in [ship_btn, tower_btn, up_btn, special_btn, rally_btn]:
+	for b: UiButton in [ship_btn, tower_btn, up_btn, special_btn]:
 		b.visible = not picked
+	auto_btn.visible = not picked and tray == Tray.TOWERS
+	rally_btn.visible = not picked and not auto_btn.visible
 	rally_btn.queue_redraw()
+	auto_btn.queue_redraw()
+	for b in checks:
+		b.visible = auto_btn.visible and view.sim.teams[0].foreman.on
+		b.queue_redraw()
 	form_box.visible = form_box.visible and picked
 	job_box.visible = job_box.visible and picked
 	for b in (forms if form_box.visible else []) + (missions if job_box.visible else []):
@@ -454,7 +480,10 @@ func alarm(p: Vector2, s: String) -> void:
 # ------------------------------------------------------------------ Aktionen
 
 func _mission(i: int) -> void:
-	if view.aiming == BattleView.AIM_MISSION + i:
+	if i == Mission.Kind.REACT:   # braucht keinen Ort
+		view.aiming = -1
+		view.input.pick_job(i as Mission.Kind)
+	elif view.aiming == BattleView.AIM_MISSION + i:
 		view.aiming = -1
 	else:
 		var sel := view.selected().duplicate()
@@ -489,6 +518,12 @@ func sent(kind: Mission.Kind, p: Dictionary, guarded: Array[Unit]) -> void:
 			toast("Begleitschutz für %s" % name_of(guarded), Kit.ICE, 2.5)
 		Mission.Kind.PATROL:
 			toast("Patrouille fliegt hin und her und greift an, was ihr begegnet", Kit.ICE, 3.0)
+		Mission.Kind.PLANET:
+			toast("Sie halten Wache und werfen sich auf alles, was dem Planeten zu nahe kommt", Kit.ICE, 3.5)
+		Mission.Kind.SECTORS:
+			toast("Ein Sektor. Tippe weitere an, oder auf „Sektoren“, wenn das alle sind" if p.areas.size() == 1 else "%d Sektoren. Der Verband fliegt immer dorthin, wo es brennt" % p.areas.size(), Kit.ICE, 5.0)
+		Mission.Kind.REACT:
+			toast("Sie eilen überall hin, wo etwas von dir angegriffen wird", Kit.ICE, 3.5)
 
 
 func name_of(list: Array[Unit]) -> String:
@@ -617,7 +652,37 @@ func _place_hint(d: ShipDef) -> String:
 			return "Tippe auf einen grünen Erzbrocken."
 		ShipDef.Duty.SHIELD:
 			return "Tippe neben einen Planeten."
+		ShipDef.Duty.OUTPOST:
+			return "Tippe weit draußen auf die Karte."
 	return "Tippe irgendwohin."
+
+
+## Schalter „Auto-Bau“: Anlagen entstehen von selbst.
+func _auto_build() -> void:
+	var f := view.sim.teams[0].foreman
+	f.on = not f.on
+	view.placing = -1
+	App.settings.auto_build = f.on
+	App.save_settings()
+	if f.on:
+		toast("Auto-Bau an: Deine Leute bauen Anlagen von selbst. Der Haken auf der Karte sagt, welche", Kit.GREEN, 6.0)
+	else:
+		toast("Auto-Bau aus: Du setzt jede Anlage selbst", Kit.TEXT, 3.0)
+	refresh()
+
+
+## Haken auf einer Anlage: Diese Sorte darf Auto-Bau bauen oder nicht.
+func _check(i: int) -> void:
+	var ts := view.sim.teams[0]
+	var d := ts.towers[i]
+	if ts.foreman.skip.has(d.id):
+		ts.foreman.skip.erase(d.id)
+	else:
+		ts.foreman.skip[d.id] = true
+	App.settings.auto_skip = ts.foreman.skip.keys()
+	App.save_settings()
+	toast("Auto-Bau: %s %s" % [d.title, "nicht mehr" if ts.foreman.skip.has(d.id) else "ist dabei"], Kit.TEXT, 2.0)
+	refresh()
 
 
 ## Erklärt, was für den nächsten Rang fehlt.
@@ -934,6 +999,24 @@ func _paint_auto(b: UiButton, r: Rect2, down: bool) -> void:
 		return
 	Kit.toggle(b, Vector2(33, r.size.y * 0.5), on, 0.92)
 	Kit.text(b, "Auto-Sprung", Vector2(65, r.size.y * 0.5 + 6), 16, Kit.TEXT if on else Kit.DIM, 0, Kit.BOLD)
+
+
+func _paint_auto_build(b: UiButton, r: Rect2, down: bool) -> void:
+	var on := view.sim.teams[0].foreman.on
+	Kit.key(b, r, down, false, Kit.LINE)
+	Kit.toggle(b, Vector2(33, r.size.y * 0.5), on, 0.92)
+	Kit.text(b, "Auto-Bau", Vector2(65, r.size.y * 0.5 + 6), 16, Kit.TEXT if on else Kit.DIM, 0, Kit.BOLD)
+
+
+func _paint_check(b: UiButton, r: Rect2, down: bool, i: int) -> void:
+	var ts := view.sim.teams[0]
+	var on := not ts.foreman.skip.has(ts.towers[i].id)
+	var q := Rect2(8, r.size.y - 32, 24, 24)
+	b.draw_rect(q.grow(2), Color(0.01, 0.04, 0.08, 0.85))
+	b.draw_rect(q, Color(Kit.GREEN, 0.22 if on else 0.0).lightened(0.2 if down else 0.0))
+	b.draw_rect(q, Kit.GREEN if on else Kit.DIM, false, 2.0)
+	if on:
+		b.draw_polyline(PackedVector2Array([q.position + Vector2(5, 12), q.position + Vector2(10, 18), q.position + Vector2(19, 6)]), Kit.GREEN, 3.4, true)
 
 
 func _paint_form_btn(b: UiButton, r: Rect2, down: bool) -> void:
@@ -1303,7 +1386,7 @@ func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.key(b, r, down, on, Kit.AMBER if on else Kit.ICE, not ok)
 	Portraits.draw(b, d.sprite, Vector2(37, 51), 62, 56, Color.WHITE if ok else Color(0.6, 0.67, 0.74, 0.7))
 	Kit.text(b, _short(d.title, r.size.x, 16, 14.0, Kit.BOLD), Vector2(10, 19), 16, Kit.TEXT if ok else Color(Kit.TEXT, 0.7), 0, Kit.BOLD)
-	Kit.text(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten" if not ts.flat else "schirmt ab", "Falle", "+4 Erz/s", "Linie ziehen", "%d von %d" % [_panels(), Siege.PANELS]][i], Vector2(72, 42), 14, Kit.DIM)
+	_fit(b, ["gegen Jäger", "gegen Kreuzer", "sehr weit", "sperrt Planeten" if not ts.flat else "schirmt ab", "Falle", "+4 Erz/s", "Linie ziehen", "%d von %d" % [_panels(), Siege.PANELS], "Handelsweg"][i], Vector2(70, 42), 14, r.size.x - 76, Kit.DIM)
 	Kit.price(b, Vector2(r.size.x - 12, r.size.y - 9), d.cost, 18, ok)
 
 
@@ -1605,6 +1688,9 @@ func _draw_mini() -> void:
 			continue
 		var s: float = [2.0, 3.2, 5.0, 10.0][u.def.tier]
 		if u.def.role == ShipDef.Role.DRONE:
+			continue
+		if u.def.role == ShipDef.Role.FREIGHT:
+			mini.draw_circle(o + u.pos * k, 2.4, Kit.AMBER)
 			continue
 		if u.def.role == ShipDef.Role.TOWER:
 			mini.draw_circle(o + u.pos * k, 1.8, Kit.TEAM[u.team].lightened(0.4))

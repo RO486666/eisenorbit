@@ -214,6 +214,18 @@ static func mission(ci: CanvasItem, kind: int, c: Vector2, s: float, col: Color)
 				ci.draw_line(c + Vector2(-13 * k, y) * u, c + Vector2(9 * k, y) * u, col, w, true)
 				_ship(ci, c + Vector2(13 * k, y) * u, 0.0 if k > 0 else PI, 7.5 * u, col)
 				ci.draw_circle(c + Vector2(-18 * k, y) * u, 2.6 * u, col)
+		Mission.Kind.PLANET:   # ein Planet hinter einem Schild
+			ci.draw_circle(c + Vector2(-5, 2) * u, 10.0 * u, Color(col, col.a * 0.45))
+			ci.draw_arc(c + Vector2(-5, 2) * u, 10.0 * u, 0, TAU, 24, col, w * 0.7, true)
+			ci.draw_arc(c + Vector2(-5, 2) * u, 19.0 * u, -1.15, 1.15, 18, col, w * 1.2, true)
+		Mission.Kind.SECTORS:   # drei Kreise
+			for q: Vector2 in [Vector2(-10, 8), Vector2(10, 8), Vector2(0, -9)]:
+				ci.draw_circle(c + q * u, 8.0 * u, Color(col, col.a * 0.25))
+				ci.draw_arc(c + q * u, 8.0 * u, 0, TAU, 20, col, w * 0.75, true)
+		Mission.Kind.REACT:   # Schiff eilt zu einem Ausruf
+			_ship(ci, c + Vector2(-9, 7) * u, -0.5, 10.0 * u, col)
+			ci.draw_line(c + Vector2(12, -17) * u, c + Vector2(12, -5) * u, col, w * 1.4, true)
+			ci.draw_circle(c + Vector2(12, 2) * u, 2.6 * u, col)
 
 
 ## Zeichen der Schiffsmodule, siehe ModuleDef.Kind.

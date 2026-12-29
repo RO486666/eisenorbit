@@ -11,7 +11,7 @@ const MARK := 0x4f424945
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "siege": Siege, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "siege": Siege, "trade": Trade, "foreman": Foreman, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}
@@ -45,6 +45,7 @@ static func _book() -> void:
 		_register(id + "/drohne", fl.drone)
 		_register(id + "/werft", fl.station)
 		_register(id + "/bauschiff", fl.builder)
+		_register(id + "/frachter", fl.freighter)
 	for m: MapDef in Catalog.MAPS + Catalog.FRONTIER + Catalog.HOMELAND + [Catalog.DEFENSE]:
 		_register("karte/" + m.id, m)
 	_register("wache/leicht", BattleSim._GUN_LIGHT)
@@ -229,6 +230,8 @@ static func take() -> Dictionary:
 		ts.pool.resize(ts.ships.size())
 		if ts.towers.is_empty():   # Stand von vor 1.0.0.17
 			ts.towers = ts.fleet.towers
+		elif ts.flat:   # Stand von 1.0.0.17: Vorposten und Handel fehlen
+			ts.towers = ts.fleet.towers + ts.fleet.works
 	(out.sim as BattleSim).rebuild()
 	if (out.sim as BattleSim).fog.cols == 0:   # Stand von vor 1.0.0.15: Da kannte man die ganze Karte.
 		out.sim.fog = Fog.new()

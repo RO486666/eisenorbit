@@ -40,6 +40,7 @@ const WISH := 0.4
 const HELM := 3.0      ## so rasch folgt das Ruder, höchstens mit def.turn
 const AROUND := 1.4    ## Bogen um ein stehendes Schiff
 const ASIDE := 0.75    ## kleiner Schlenker vor einem, das selbst fährt
+const OUTPOST := 640.0  ## so weit repariert ein Vorposten
 const PILOT := 900.0    ## so weit voraus sucht ein Schiff seinen Weg um Liegende
 const BEND := 0.17      ## Schritt, in dem es Umwege ausprobiert
 const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
@@ -63,7 +64,8 @@ enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, U
 	WAVE, EATEN, HATCH,   # Schwarm: neue Welle, Planet leer gefressen, Larven geschlüpft
 	FOUND,     # Kampfnebel: Der Spieler hat einen Planeten entdeckt (Platz oder -1 für eine Werft, Mannschaft)
 	BASE, FIND, AMBUSH, HIVE,   # Säuberung: Werft gebaut (1) oder verloren (0), Fund (Art, Menge), Hinterhalt, letzter Brutstock bei einem Planeten weg (Platz)
-	GNAW, WALL, ZAP, LANCE }   # Heimatverteidigung: Schaden an der Heimatwelt (Rest), Ionenpfeiler aus oder an (Mannschaft, 0/1), Tier am Wall, Sonnenlanze
+	GNAW, WALL, ZAP, LANCE,   # Heimatverteidigung: Schaden an der Heimatwelt (Rest), Ionenpfeiler aus oder an (Mannschaft, 0/1), Tier am Wall, Sonnenlanze
+	TRADE }    # Handel: siehe Trade.Ev, dazu Weg, Erz oder Stufe
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -1104,6 +1106,9 @@ func step() -> void:
 	for t in teams.size():
 		if teams[t].alive and not _wild(t):
 			_economy(t)
+	for ts in teams:
+		if ts.foreman != null and ts.alive:
+			ts.foreman.step(self)
 	if swarm != null and winner < 0:
 		swarm.step(self)
 	if tick % 6 == 0:
@@ -1958,6 +1963,8 @@ func _step_unit(u: Unit) -> void:
 			_step_station(u)
 		ShipDef.Role.TOWER:
 			_step_tower(u)
+		ShipDef.Role.FREIGHT:
+			(swarm as Siege).trade.fly(self, u)
 		_:
 			_step_ship(u)
 
@@ -1982,6 +1989,14 @@ func _step_tower(u: Unit) -> void:
 		return
 	if u.shield_wait <= 0.0 and u.hull < u.hull_max:
 		u.hull = minf(u.hull_max, u.hull + u.hull_max * 0.006 * STEP)
+	if u.def.duty == ShipDef.Duty.OUTPOST:
+		_acquire(u)
+		_weapons(u)
+		if tick % 15 == u.id % 15:
+			for o: Unit in team_units[u.team]:
+				if o != u and o.hull < o.hull_max and o.building <= 0.0 and o.pos.distance_squared_to(u.pos) < OUTPOST * OUTPOST:
+					o.hull = minf(o.hull_max, o.hull + o.hull_max * 0.0125)
+		return
 	if u.def.duty != ShipDef.Duty.GUN:
 		if u.def.duty == ShipDef.Duty.SHIELD:
 			u.rot = wrapf(u.rot + u.def.turn * (0.1 if u.down else 0.5) * STEP, -PI, PI)
@@ -2366,7 +2381,7 @@ func _weapons(u: Unit) -> void:
 				continue
 		if u.def.row == 0 and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.5:
 			continue   # Jäger schießen nur nach vorn
-		if u.def.role == ShipDef.Role.TOWER and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.3:
+		if u.def.role == ShipDef.Role.TOWER and u.def.duty == ShipDef.Duty.GUN and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.3:
 			continue
 		if w.kind == WeaponDef.Kind.BEAM and absf(wrapf(d.angle() - u.rot, -PI, PI)) > 0.2:
 			continue

@@ -75,6 +75,8 @@ var _later: Array = []          ## verzögerte Folgeexplosionen [Zeit, Ort, Grö
 var look := LOOK                 ## Fassung der Bilder, gehört zum gespeicherten Stand
 var _blasts: Array = []         ## Explosionen, die Licht werfen [Ort, Reichweite, Kraft, Rest, Dauer]
 var _zaps := {}                 ## Wall (Nummern der Pfeiler) -> wann zuletzt ein Tier hineingeflogen ist
+var _traded := false             ## Die ersten Händler sind angekündigt.
+var _paid: Array = []            ## Gutschriften über der Werft: [Ort, Text, Uhr]
 var _lance_t := -1.0
 var _shake := 0.0
 var _ids := {}                  ## Bauplan -> Bildnummer
@@ -117,7 +119,7 @@ func _ready() -> void:
 		ais.assign(frozen.ais)
 	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1)
 	for ts in sim.teams:
-		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + ts.fleet.works + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder]:
+		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + ts.fleet.works + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder, ts.fleet.freighter]:
 			if d == null:
 				continue
 			_ids[d] = HullBatch.model(d.sprite)
@@ -177,6 +179,12 @@ func _ready() -> void:
 		sim.teams[0].auto = App.settings.auto_jump
 		for id: String in App.settings.manual:
 			sim.teams[0].manual[id] = true
+		sim.teams[0].foreman = Foreman.new()
+		sim.teams[0].foreman.on = App.settings.auto_build
+		for id: String in App.settings.auto_skip:
+			sim.teams[0].foreman.skip[id] = true
+	elif sim.teams[0].foreman == null:   # Stand von vor 1.0.0.18
+		sim.teams[0].foreman = Foreman.new()
 	hud = Hud.new()
 	hud.view = self
 	add_child(hud)
@@ -807,6 +815,8 @@ func _consume() -> void:
 				_shake = maxf(_shake, 0.5 * _loud(p))
 				Sfx.play("charge", 0.35 + 0.5 * _loud(p), 0.8)
 				hud.toast("Sonnenlanze!", Kit.AMBER, 2.0)
+			E.TRADE:
+				_trade(p, int(a) as Trade.Ev, b)
 			E.HATCH:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, a * 3.0, Kit.WARP[Swarm.TEAM], 0.8, FxPool.Mode.WAVE)
@@ -892,7 +902,7 @@ func _consume() -> void:
 					Sfx.play("built", 0.5)
 			E.ALARM:
 				if int(a) == 0:
-					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
+					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!", ShipDef.Role.FREIGHT: "Händler werden angegriffen!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
 			E.NET:
 				_net(p, int(a), int(b) as Mission.Kind, int(c))
 			E.WARD_LOST:
@@ -920,6 +930,27 @@ func _found(p: Vector2, what: int, n: int) -> void:
 	hud.toast({Purge.Find.ORE: "Frachterwrack geborgen: +%d Erz" % n, Purge.Find.SHIPS: "Verschollene gefunden: %d Schiffe schließen sich dir an" % n,
 		Purge.Find.MAP: "Alte Sternkarte gefunden: Die Umgebung ist jetzt bekannt"}[what], Kit.GREEN, 5.0)
 	Sfx.play("built", 0.8)
+
+
+## Handelswege: wer kommt, was er bringt, und ob der Weg wächst.
+func _trade(p: Vector2, what: Trade.Ev, n: float) -> void:
+	match what:
+		Trade.Ev.START:
+			if not _traded:
+				_traded = true
+				hud.toast("Händler sind unterwegs zu dir. Beschütze sie, dann kommen mehr", Kit.AMBER, 5.0)
+		Trade.Ev.PAID:
+			_paid.append([p, "+%d" % n, clock])
+			_sparks.emit(Atlas.RING, p, 0, 260, Kit.AMBER, 0.7, FxPool.Mode.WAVE)
+			Sfx.play("point", 0.35 * maxf(0.4, _loud(p)), 1.5)
+		Trade.Ev.RISE:
+			hud.toast("Handelsweg Stufe %d: Beim nächsten Mal kommt mehr" % (int(n) + 1), Kit.AMBER, 3.0)
+		Trade.Ev.DROP:
+			hud.toast("Frachter verloren: Der Handelsweg fällt auf Stufe %d" % (int(n) + 1), Kit.RED, 3.5)
+		Trade.Ev.OPEN:
+			hud.toast("Der Vorposten steht. Hier legen jetzt auch Händler an", Kit.AMBER, 4.0)
+		Trade.Ev.CLOSED:
+			hud.alarm(p, "Ein Vorposten ist gefallen!")
 
 
 ## Säuberung: alte Stationen, die Baustelle und die Signale.
@@ -1780,6 +1811,11 @@ func _draw_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: 
 		_ships.sprite(idx, p, rot, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.5, harm if done else 0.0)
 		if done:
 			_glow.sprite(Atlas.GLOW, p - Vector2(0, 26), 0, 120.0 + 14.0 * sin(clock * 4.0 + u.id), Color(Kit.WARP[u.team] if not u.down else Color(1, 0.3, 0.15), 0.8 * u.fade))
+	elif d.duty == ShipDef.Duty.OUTPOST:
+		_ships.sprite(idx, p, rot, d.length * 1.25, Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.5, harm if done else 0.0)
+		if done:
+			var t := fmod(clock * 0.35 + u.id * 0.3, 1.0)   # Reparaturwelle
+			_glow.sprite(Atlas.RING, p, 0, BattleSim.OUTPOST * 2.0 * (0.3 + 0.7 * t), Color(0.4, 1.0, 0.65, 0.16 * (1.0 - t) * u.fade))
 	elif d.duty == ShipDef.Duty.DYSON:
 		_ships.sprite(idx, p, rot, Siege.ring(sim) * 0.545, Color(1, 1, 1, u.fade * (1.0 if done else 0.45)), u.flash * 0.4, harm if done else 0.0)
 	elif d.duty != ShipDef.Duty.DIG:

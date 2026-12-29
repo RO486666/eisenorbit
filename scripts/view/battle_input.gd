@@ -11,7 +11,7 @@ extends Node
 ## der Platz ein und der Finger dreht die Front. Loslassen auf einem Knopf bricht ab.
 
 enum Mode { NONE, TAP, PAN, BOX, ZOOM, AFTER_ZOOM, TOWER, AIM }
-enum Aim { NONE, WARP, MOVE, BLOCK, RING, GUARD, PATROL, MODULE }   ## BLOCK bis PATROL wie Mission.Kind
+enum Aim { NONE, WARP, MOVE, BLOCK, RING, GUARD, PATROL, PLANET, SECTORS, REACT, MODULE }   ## BLOCK bis REACT wie Mission.Kind
 
 const GRAB_AFTER := 200    ## ms auf einem eigenen Schiff, dann zieht der Finger sein Ziel
 const BOX_AFTER := 330     ## ms auf freier Fläche, dann zieht er einen Rahmen
@@ -317,7 +317,7 @@ func _aim(dt: float) -> void:
 	if aim >= Aim.BLOCK:
 		if aim == Aim.GUARD:
 			ward = ward_at(spot)
-		plan = Mission.plan(sim, aim - Aim.BLOCK as Mission.Kind, _units, spot, _face, ward, view.form_of(_units))
+		plan = Mission.plan(sim, aim - Aim.BLOCK as Mission.Kind, _units, spot, _face, ward, view.form_of(_units), _held(_units))
 		why = plan.why
 		rot = plan.rot
 		for g: Array in plan.spots:
@@ -434,19 +434,34 @@ func _module(units: Array[Unit], at: Vector2) -> void:
 	view.hud.refresh()
 
 
+## Auftrag ohne Ziel auf der Karte, für alle gewählten Schiffe.
+func pick_job(kind: Mission.Kind) -> void:
+	var units := view.selected().duplicate() as Array[Unit]
+	if not units.is_empty():
+		_send(kind, units, sim.teams[0].station.pos, NAN)
+
+
+## Sektoren, die diese Schiffe schon halten.
+func _held(units: Array[Unit]) -> Array:
+	var m := units[0].mission
+	if m == null or m.kind != Mission.Kind.SECTORS or not units.all(func(u: Unit) -> bool: return u.mission == m):
+		return []
+	return m.areas
+
+
 ## Dauerauftrag für die Auswahl.
 func _send(kind: Mission.Kind, units: Array[Unit], at: Vector2, face: float) -> void:
 	var guarded: Array[Unit] = []
 	if kind == Mission.Kind.GUARD:
 		guarded = ward_at(at, units)
-	var p := Mission.plan(sim, kind, units, at, face, guarded, view.form_of(units))
+	var p := Mission.plan(sim, kind, units, at, face, guarded, view.form_of(units), _held(units))
 	if sim.order_mission(kind, p, guarded) == null:
 		view.hud.toast(p.why, Kit.GOLD)
 		Sfx.play("deny", 0.7)
 		return
-	if view.aiming >= BattleView.AIM_MISSION:
+	if view.aiming >= BattleView.AIM_MISSION and kind != Mission.Kind.SECTORS:   # Sektoren tippt man nacheinander an
 		view.aiming = -1
-	view.mark(p.spot, Kit.GOLD)
+	view.mark(p.spot if kind != Mission.Kind.SECTORS else at, Kit.GOLD)
 	Sfx.play("ability", 0.5, 1.15)
 	Sfx.buzz(25)
 	view.hud.sent(kind, p, guarded)
@@ -548,8 +563,8 @@ func _tag_at(p: Vector2) -> int:
 func ward_at(w: Vector2, without: Array[Unit] = _units) -> Array[Unit]:
 	var best: Unit = null
 	var bd := 1.6 * reach / view.zoom
-	for u in sim.warships(0):
-		if u.warp <= 0.0 and not without.has(u):
+	for u: Unit in sim.team_units[0]:
+		if u.warp <= 0.0 and (u.def.role == ShipDef.Role.WARSHIP and u.home == null or u.def.role == ShipDef.Role.FREIGHT) and not without.has(u):
 			var d := u.pos.distance_to(w) - u.def.radius
 			if d < bd:
 				bd = d
