@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "tower_drill"
 title = "Bergwerk"
-hint = "Fördert 4 Erz pro Sekunde. Höchstens zwei je Planet."
+hint = "Fördert 4 Erz pro Sekunde. Steht nur auf Erzbrocken, die Drohnen fliegen weiter."
 sprite = "tw_drill"
 duty = 3
 cost = 420

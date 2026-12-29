@@ -5,7 +5,7 @@ const SETTINGS := "user://einstellungen.json"
 const RECORDS := "user://bilanz.json"
 
 var settings := {"sound": true, "music": true, "haptics": true, "effects": true, "tips": true, "fps": false,
-	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_warp": false, "slow": true, "tour": 0}
+	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_warp": false, "slow": true, "cheats": true, "tour": 0}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
 ## Einträge ohne "2.2:" stammen von älteren Karten und zählen nur noch in der Bilanz.
 var records := {}

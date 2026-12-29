@@ -4,7 +4,7 @@ class_name Snapshot
 ## erhalten. Neue Variablen sind damit von selbst dabei, fehlende behalten ihren Startwert.
 
 ## Erhöhen, wenn alte Stände nicht mehr passen, etwa nach Umbauten an Karten oder Regeln.
-const FORMAT := 2
+const FORMAT := 3
 const FILE := "user://eingefroren.bin"
 const MARK := 0x4f424945
 

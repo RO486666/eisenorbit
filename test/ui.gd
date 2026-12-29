@@ -72,8 +72,41 @@ func mid(c: Control) -> Vector2:
 func screen(v: BattleView, w: Vector2) -> Vector2:
 	return (w - v.cam_pos) * v.zoom + get_viewport().get_visible_rect().size * 0.5
 
+## Testmenü, in einem frischen Gefecht
+func _cheats() -> void:
+	print("Cheats")
+	var v := main.battle
+	var sim := v.sim
+	await wait(3.0)
+	await tap(mid(v.hud.cheat_btn))
+	ok("Cheat-Menü offen", v.hud.cheats.visible)
+	for key: String in ["erz", "bau", "limit", "schutz", "sicht", "ruhe", "Rang 5", "Werft voll ausgebaut", "Eigene Flotte rufen", "Gegner rufen", "Alle Planeten mir"]:
+		await tap(mid(v.hud.cheats.tiles[key]))
+	await wait(2.4)
+	var ts := sim.teams[0]
+	print("  %d Erz, Rang %d, Werft %d, Limit %d, Planeten %d, Schiffe %d gegen %d" % [ts.ore, ts.rank, ts.levels[0], ts.supply_max, ts.sectors, sim.warships(0).size(), sim.warships(1).size()])
+	ok("Alles frei", ts.ore > 90000.0 and ts.rank == 5 and ts.levels[0] == Catalog.UPGRADES[0].max_level() and ts.supply_max == 999 and sim.points.all(func(q: ControlPoint) -> bool: return q.owner == 0))
+	ok("Beide Flotten stehen da und alles ist zu sehen", sim.warships(0).size() > 30 and sim.warships(1).size() > 20 and sim.warships(1).filter(func(u: Unit) -> bool: return u.warp <= 0.0 and not u.shown()).size() < 4 and not v._fog.visible)
+	await tap(mid(v.hud.cheats.tiles["Gegner im Bild weg"]))
+	await wait(0.2)
+	ok("Bild leergefegt", sim.warships(1).all(func(u: Unit) -> bool: return not v._view_rect.has_point(u.pos)))
+	await tap(mid(v.hud.cheat_btn))
+	await tap(mid(v.hud.cards[9]))
+	await wait(0.4)
+	ok("Dreadnought sofort fertig", ts.pool[9] >= 1)
+	var won := App.total("wins")
+	await tap(mid(v.hud.cheat_btn))
+	await tap(mid(v.hud.cheats.tiles["Sofort gewinnen"]))
+	await wait(5.5)
+	ok("Gewonnen, zählt aber nicht", v.over and App.total("wins") == won)
+
+
 func _run() -> void:
 	await wait(0.6)
+	if OS.get_cmdline_user_args().has("cheats"):   # nur dieser Teil
+		main.start_battle(Menu.make_config())
+		await _cheats()
+		return
 	print("Menü")
 	await tap(btn(main.screen, "Gefecht gegen KI"))
 	await tap(btn(main.screen, "Leicht"))
@@ -130,14 +163,21 @@ func _run() -> void:
 	if not v.warping.is_empty():
 		await tap(mid(v.hud.gates[2]))
 	ok("Nochmal antippen beendet", v.warping.is_empty())
+	await tap(mid(v.hud.chips[0]))
 	await tap(mid(v.hud.gate_all))
+	ok("Einspringen hebt die Auswahl auf", v.selected().is_empty() and v.warping.size() > 1)
 	await tap(screen(v, home + Vector2(800, 60)))
 	await wait(0.2)
 	ok("Alle auf einmal", sim.teams[0].waiting() == 0 and not v.hud.gate_box.visible and v.warping.is_empty())
 	await wait(3.0)
 	var ore := sim.teams[0].ore
+	await tap(mid(v.hud.chips[0]))
+	ok("Alles gewählt", v.selected().size() == sim.warships(0).size())
 	await tap(mid(v.hud.cards[1]))
 	ok("Korvette in Auftrag", sim.teams[0].queue.size() == 1 and sim.teams[0].ore < ore)
+	ok("Bauen hebt die Auswahl auf", v.selected().is_empty())
+	await tap(mid(v.hud.cmd[0]))
+	ok("Ohne Auswahl greift niemand an", v.hud.msg.contains("Wähle erst") and sim.warships(0).all(func(u: Unit) -> bool: return u.goal.x < home.x + 2000))
 	touch(mid(v.hud.cards[1]), true)
 	await wait(0.6)
 	touch(mid(v.hud.cards[1]), false)
@@ -163,6 +203,18 @@ func _run() -> void:
 	ore = sim.teams[0].ore
 	await tap(screen(v, site))
 	ok("Turm wird gebaut", v.placing == -1 and sim.towers_in(0, sim.cell_at(site)) == 1 and sim.teams[0].ore < ore - 300)
+	var rock := sim.rock_near(home + Vector2(330, -390))
+	var free := sim.free_rocks(0).size()
+	v.cam_pos = home + Vector2(300, 0)
+	await wait(0.1)
+	await tap(mid(v.hud.tower_cards[5]))
+	await tap(screen(v, home + Vector2(720, 60)))
+	ok("Bergwerk nur auf Erzbrocken", v.placing == 5 and v.hud.msg.contains("Erzbrocken") and sim.free_rocks(0).size() == free)
+	await tap(screen(v, rock.pos + Vector2(70, 40)))
+	ok("Bergwerk rastet auf dem Brocken ein", v.placing == -1 and rock.drill != null and rock.drill.pos == rock.pos and sim.free_rocks(0).size() == free - 1)
+	await tap(mid(v.hud.tower_cards[5]))
+	await tap(screen(v, rock.pos))
+	ok("Je Brocken nur eines", v.placing == 5 and v.hud.msg.contains("schon ein Bergwerk"))
 	await tap(mid(v.hud.tower_cards[0]))
 	var cp := sim.points[0]
 	for q in sim.points:
@@ -179,8 +231,9 @@ func _run() -> void:
 	ok("Sammelpunkt gesetzt, neue Schiffe kommen von selbst", v.aiming == -1 and sim.teams[0].auto and App.settings.auto_warp and sim.teams[0].rally.distance_to(home + Vector2(620, 150)) < 20)
 	await tap(mid(v.hud.rally_btn))
 	ok("Sammeln wieder aus", not sim.teams[0].auto and v.aiming == -1)
+	await tap(mid(v.hud.chips[0]))
 	await tap(mid(v.hud.up_btn))
-	ok("Ausbau offen", v.hud.up_panel.visible)
+	ok("Ausbau offen, Auswahl aufgehoben", v.hud.up_panel.visible and v.selected().is_empty())
 	await tap(mid(v.hud.up_tiles[2]))
 	ok("Bergbau läuft", sim.teams[0].up_left[2] > 0)
 	await tap(mid(v.hud.up_btn))
@@ -491,6 +544,7 @@ func _run() -> void:
 	await tap(btn(main.screen, "Sofort starten"))
 	await wait(0.2)
 	ok("Sofort starten", main.battle != null and not main.battle.demo)
+	await _cheats()
 	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for k in 6:
 		main.show_menu()

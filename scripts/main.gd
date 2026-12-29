@@ -77,7 +77,8 @@ func show_setup() -> void:
 func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void:
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
-	var best := App.add_result(cfg.map.id, level, outcome > 0, st.time)
+	var cheated := battle.sim.cheated
+	var best := false if cheated else App.add_result(cfg.map.id, level, outcome > 0, st.time)
 	var foe: FactionDef = battle.sim.teams[1].fleet.faction
 	var rows := [["Gegner", "%s, %s" % [foe.title, AiCommander.LEVELS[level].title]],
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
@@ -85,7 +86,7 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var layer := CanvasLayer.new()
 	layer.layer = 8
 	var won := outcome > 0
-	layer.add_child(Dialog.make("SIEG" if won else "NIEDERLAGE", "", [
+	layer.add_child(Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
 		["Menü", Kit.LINE, show_menu],
 		["Neue Wahl", Kit.CYAN, show_setup],
 		["Nochmal", Kit.GREEN, func() -> void: start_battle(Menu.make_config())],

@@ -1,6 +1,6 @@
 class_name TeamState
 extends RefCounted
-## Wirtschaft, Ausbau und Bauliste einer Seite.
+## Wirtschaft, Ausbau und Bauliste einer Mannschaft.
 
 class Job:
 	var ship := 0
@@ -10,6 +10,9 @@ class Job:
 const QUEUE_MAX := 10
 const SUPPLY_HARD_MAX := 260
 
+var side := 0                    ## Bündnis: Wer dieselbe Zahl hat, kämpft zusammen.
+var alive := true                ## Die Werft steht noch.
+var front := Vector2.RIGHT       ## Blickrichtung der Werft
 var fleet: Catalog.Fleet
 var ships: Array[ShipDef] = []   ## Baupläne der eigenen Fraktion
 var sectors := 1                 ## mit der Werft verbundene Planeten, samt Heimatwelt
@@ -42,6 +45,9 @@ var mod_damage := 1.0
 var mod_hull := 1.0
 var mod_income := 1.0
 var mod_supply := 0
+
+## Nur zum Testen, siehe Cheats: welche Schummeleien gerade gelten.
+var cheats := {}
 
 # Statistik
 var built := 0

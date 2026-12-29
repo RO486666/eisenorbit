@@ -472,8 +472,8 @@ func _grab_at(p: Vector2) -> Array[Unit]:
 func foe_at(w: Vector2, tolerance: float) -> Unit:
 	var best: Unit = null
 	var bd := tolerance
-	for u: Unit in sim.team_units[1]:
-		if u.seen:
+	for u: Unit in sim.foes[0]:
+		if u.shown():
 			var d := u.pos.distance_to(w) - u.def.radius
 			if d < bd:
 				bd = d
@@ -481,7 +481,7 @@ func foe_at(w: Vector2, tolerance: float) -> Unit:
 	if best == null:
 		var c := sim.cell_at(w)
 		var gen := sim.domes[c]
-		if gen != null and gen.team == 1 and gen.seen and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
+		if gen != null and gen.side != 0 and gen.shown() and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
 			return gen
 	return best
 

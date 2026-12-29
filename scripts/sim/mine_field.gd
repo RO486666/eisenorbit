@@ -8,5 +8,10 @@ const COUNT := 9
 var pos := Vector2.ZERO
 var team := 0
 var arm := 0.0            ## Sekunden, bis die Minen scharf sind
-var seen := false         ## Der Gegner hat sie entdeckt.
+var side := 0
+var seen := 0             ## Seiten, die sie entdeckt haben, als Bits
 var mines := PackedVector2Array()
+
+## Sieht der Spieler sie?
+func shown() -> bool:
+	return side == 0 or seen & 1 == 1

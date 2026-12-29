@@ -37,8 +37,12 @@ const LEVELS := [
 	{"title": "Extrem", "income": 1.55, "think": 0.5, "skills": true, "start": 0.0},
 ]
 
+const FOE := -2   ## für _borders(): irgendein Gegner
+
 var sim: BattleSim
 var team := 1
+var side := 1
+var prey := 0                 ## Mannschaft, gegen die es gerade geht
 var p: Profile
 var level := 1
 var state := State.GATHER
@@ -65,6 +69,8 @@ func _init(s: BattleSim = null, t := 1, profile := 0, difficulty := 1, seed_valu
 		return
 	sim = s
 	team = t
+	side = sim.teams[t].side
+	prey = sim.teams.find(sim.rival(t, sim.teams[t].station.pos))
 	p = profiles()[profile % 3]
 	level = clampi(difficulty, 0, LEVELS.size() - 1)
 	rng.seed = seed_value * 31 + t
@@ -86,6 +92,10 @@ func step(dt: float) -> void:
 	order_t -= gap
 	for i in 4:
 		raid_t[i] -= gap
+	if not sim.teams[team].alive:
+		return
+	if not sim.teams[prey].alive:
+		prey = sim.teams.find(sim.rival(team, sim.teams[team].station.pos))
 	_look()
 	_spend()
 	_raid()
@@ -122,8 +132,8 @@ func _weak() -> bool:
 
 func _foes_near(at: Vector2, r: float) -> Array[Unit]:
 	var out: Array[Unit] = []
-	for u: Unit in sim.team_units[1 - team]:
-		if u.seen and (u.def.role == ShipDef.Role.WARSHIP or u.def.role == ShipDef.Role.TOWER) and u.pos.distance_squared_to(at) < r * r:
+	for u: Unit in sim.against(team):
+		if u.seen_by(side) and (u.def.role == ShipDef.Role.WARSHIP or u.def.role == ShipDef.Role.TOWER) and u.pos.distance_squared_to(at) < r * r:
 			out.append(u)
 	return out
 
@@ -131,7 +141,7 @@ func _foes_near(at: Vector2, r: float) -> Array[Unit]:
 ## Vorderster eigener Planet, sonst der Platz vor der Werft.
 func _front() -> Vector2:
 	var st := sim.teams[team].station.pos
-	var foe := sim.teams[1 - team].station.pos
+	var foe := sim.teams[prey].station.pos
 	var best := st + (foe - st).normalized() * 700.0
 	var bd := INF
 	if _weak():
@@ -148,7 +158,7 @@ func _front() -> Vector2:
 func _borders(c: int, who: int) -> int:
 	var n := 0
 	for o in sim.neighbours(c):
-		if (sim.holds(team, o) if who == team else sim.cell_owner(o) == who):
+		if (sim.holds(team, o) if who == team else (sim.hostile(team, sim.cell_owner(o)) if who == FOE else sim.cell_owner(o) == who)):
 			n += 1
 	return n
 
@@ -157,8 +167,8 @@ func _borders(c: int, who: int) -> int:
 
 func _look() -> void:
 	var now := 0.0
-	for u: Unit in sim.team_units[1 - team]:
-		if u.seen and u.def.role == ShipDef.Role.WARSHIP:
+	for u: Unit in sim.against(team):
+		if u.seen_by(side) and u.def.role == ShipDef.Role.WARSHIP:
 			var s := u.strength()
 			now += s
 			foe_mix[u.def.tier] += s * 0.02
@@ -206,20 +216,28 @@ func _spend() -> void:
 
 ## Anlagen: Geschütze und Schilde an die Grenze, Bergwerke ins Hinterland, Minen auf den Weg des Gegners.
 func _place_tower(kind: int) -> void:
-	var foe := sim.teams[1 - team].station.pos
+	var foe := sim.teams[prey].station.pos
 	var duty := sim.teams[team].fleet.towers[kind].duty
+	if duty == ShipDef.Duty.DIG:
+		var free := sim.free_rocks(team)
+		var safe: OreField = null
+		var far := -INF
+		for f in free:   # möglichst weit weg vom Gegner
+			var d := f.pos.distance_to(foe) + rng.randf() * 600.0
+			if d > far and sim.tower_problem(team, kind, f.pos) == "":
+				far = d
+				safe = f
+		if safe != null:
+			sim.build_tower(team, kind, safe.pos)
+		return
 	var best := -1
 	var bs := 0.4
 	for cp in sim.points:
 		if cp.owner != team or not cp.linked:
 			continue
-		var edge := _borders(cp.cell, 1 - team) * 1.5 + _borders(cp.cell, -1) * 0.4
+		var edge := _borders(cp.cell, FOE) * 1.5 + _borders(cp.cell, -1) * 0.4
 		var s := edge + (1.0 if cp.kind != ControlPoint.Kind.REACTOR else 0.3)
 		match duty:
-			ShipDef.Duty.DIG:
-				s = 4.0 - edge - sim.towers_in(team, cp.cell, duty) * 0.5
-				if sim.towers_in(team, cp.cell, duty) >= BattleSim.DIGS_PER_SECTOR:
-					continue
 			ShipDef.Duty.SHIELD:
 				if sim.towers_in(team, cp.cell, duty) > 0:
 					continue
@@ -239,8 +257,6 @@ func _place_tower(kind: int) -> void:
 		var far: float = rng.randf_range(420, 560) if best < 0 else sim.cells[best].r + rng.randf_range(70, 200)
 		if duty == ShipDef.Duty.MINES:
 			far = rng.randf_range(560, 900)
-		elif duty == ShipDef.Duty.DIG:
-			dir = Vector2.from_angle(rng.randf() * TAU)
 		if sim.build_tower(team, kind, at + dir * far):
 			return
 
@@ -279,7 +295,7 @@ func _plan(ts: TeamState) -> void:
 	var want := minf(4.0 + sim.points.size() * 0.75, (minutes - 1.0) * (0.5 + p.greed * 1.1) * (0.4 if level == 0 else 1.0))
 	if _tower_count() < want and army > 400.0 + minutes * 130.0 and rng.randf() < 0.5:
 		var x := rng.randf()
-		var digs := mini(ts.sectors - 1, 6) * 0.8
+		var digs := 1.0 + mini(ts.sectors - 1, 6) * 0.9
 		if x < 0.30 and ts.digs < digs:
 			want_tower = 5
 		elif x < 0.48 and minutes > 3.0 and ts.sectors > 2:
@@ -354,7 +370,7 @@ func _squad(g: int, all: Array[Unit]) -> void:
 	var best: ControlPoint = null
 	var bs := INF
 	for cp in sim.points:
-		if cp.owner == team or raid_cell.find(cp.cell) not in [-1, g]:
+		if sim.friendly(team, cp.owner) or raid_cell.find(cp.cell) not in [-1, g]:
 			continue
 		var s := cp.pos.distance_to(c) + cp.pos.distance_to(sim.teams[team].station.pos) * 0.35
 		s += _power(_foes_near(cp.pos, 850.0)) * 3.0
@@ -370,8 +386,8 @@ func _squad(g: int, all: Array[Unit]) -> void:
 	if best == null:
 		raid_cell[g] = -1
 		# Alles genommen: feindliche Drohnen jagen.
-		for u: Unit in sim.team_units[1 - team]:
-			if u.def.role == ShipDef.Role.DRONE and u.seen:
+		for u: Unit in sim.against(team):
+			if u.def.role == ShipDef.Role.DRONE and u.seen_by(side):
 				sim.order_attack(raid, u)
 				return
 		return
@@ -439,7 +455,7 @@ func _command() -> void:
 		State.ATTACK:
 			var foes := _foes_near(c, 900.0)
 			var fp := _power(foes)
-			var st := sim.teams[1 - team].station
+			var st := sim.teams[prey].station
 			if c.distance_to(st.pos) < 900.0:
 				fp += 900.0 * (st.hull / st.hull_max)
 			if fp > own * (1.25 + p.aggression * 0.5):
@@ -530,7 +546,7 @@ func _next_free(c: Vector2, otherwise: Vector2) -> Vector2:
 ## Erst das Vorfeld nehmen, mit klarer Übermacht direkt zur Werft.
 func _pick_objective(c: Vector2) -> void:
 	var ts := sim.teams[team]
-	var st := sim.teams[1 - team].station
+	var st := sim.teams[prey].station
 	var own := _power(_main())
 	var share := ts.sectors / float(sim.cells.size())
 	objective = st.pos
@@ -540,7 +556,7 @@ func _pick_objective(c: Vector2) -> void:
 		return
 	var bs := c.distance_to(st.pos) * (0.9 - p.aggression * 0.15)
 	for cp in sim.points:
-		if cp.owner != team:
+		if not sim.friendly(team, cp.owner):
 			var s := cp.pos.distance_to(c) + cp.pos.distance_to(ts.station.pos) * 0.15
 			if _borders(cp.cell, team) == 0:
 				s += 1100.0
@@ -570,12 +586,12 @@ func _skills() -> void:
 	if sim.can_ability(team, Catalog.Ab.STRIKE):
 		var best: Unit = null
 		var bv := 1100.0
-		for u: Unit in sim.team_units[1 - team]:
-			if not u.seen or u.def.role == ShipDef.Role.DRONE:
+		for u: Unit in sim.against(team):
+			if not u.seen_by(side) or u.def.role == ShipDef.Role.DRONE:
 				continue
 			var v := 0.0
-			for o: Unit in sim.team_units[1 - team]:
-				if o.seen and o.pos.distance_squared_to(u.pos) < 200.0 * 200.0:
+			for o: Unit in sim.against(team):
+				if o.seen_by(side) and o.pos.distance_squared_to(u.pos) < 200.0 * 200.0:
 					v += minf(o.def.cost / float(o.def.count), 900.0)
 			if v > bv:
 				bv = v

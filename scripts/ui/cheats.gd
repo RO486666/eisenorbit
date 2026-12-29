@@ -1,0 +1,129 @@
+class_name Cheats
+extends Control
+## Testmenü im Gefecht: schaltet Regeln ab und ruft Flotten herbei. Nur zum Ausprobieren gedacht,
+## fliegt vor der fertigen Fassung wieder raus. Solche Gefechte zählen nicht für die Bilanz.
+
+const RULES := [["erz", "Erz ohne Ende"], ["bau", "Sofort fertig"], ["limit", "Kein Flottenlimit"], ["schutz", "Unverwundbar"],
+	["sicht", "Alles sehen"], ["ruhe", "Gegner schläft"]]
+const FLEET := [3, 3, 4, 1, 3, 2, 1, 1, 1, 0]
+const TILE := Vector2(184, 60)
+
+var hud: Hud
+var tiles := {}
+
+
+func _init(h: Hud) -> void:
+	hud = h
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _ready() -> void:
+	var acts := [
+		["Rang 5", _rank], ["Werft voll ausgebaut", _levels],
+		["Eigene Flotte rufen", _call_fleet.bind(0)], ["Gegner rufen", _call_fleet.bind(1)],
+		["Alle Planeten mir", func() -> void: hud.view.sim.grant_all(0)], ["Gegner im Bild weg", _blast],
+		["Tempo 4×", _fast], ["Sofort gewinnen", _win]]
+	var i := 0
+	for e: Array in RULES:
+		tiles[e[0]] = _tile(e[1], i, _rule.bind(e[0]), Kit.GREEN)
+		i += 1
+	i = 8   # neue Zeile
+	for e: Array in acts:
+		tiles[e[0]] = _tile(e[0], i, _act.bind(e[1]), Kit.GOLD)
+		i += 1
+	size = Vector2(4 * (TILE.x + 8) + 16, 44 + 4 * (TILE.y + 8) + 8)
+	var shut := UiButton.new("Zu", -1, func() -> void: visible = false)
+	shut.accent = Kit.LINE
+	shut.position = Vector2(size.x - 84, 7)
+	shut.size = Vector2(76, 34)
+	add_child(shut)
+
+
+func _tile(text: String, i: int, f: Callable, col: Color) -> UiButton:
+	var b := UiButton.new(text, -1, f)
+	b.accent = col
+	b.position = Vector2(12 + (i % 4) * (TILE.x + 8), 48 + (i / 4) * (TILE.y + 8))
+	b.size = TILE
+	add_child(b)
+	return b
+
+
+func _draw() -> void:
+	Kit.panel(self, Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.01, 0.94), Kit.GOLD, 12)
+	Kit.text(self, "CHEATS", Vector2(16, 30), 19, Kit.GOLD, 0, Kit.BOLD)
+	Kit.text(self, "Nur zum Testen. Dieses Gefecht zählt dann nicht.", Vector2(108, 30), 14, Kit.DIM)
+
+
+func _act(f: Callable) -> void:
+	hud.view.sim.cheated = true
+	Sfx.buzz(15)
+	f.call()
+	hud.refresh()
+
+
+func _rule(key: String) -> void:
+	var sim := hud.view.sim
+	sim.cheated = true
+	var c: Dictionary = sim.teams[0].cheats
+	if c.has(key):
+		c.erase(key)
+		if key == "erz":
+			sim.teams[0].ore = minf(sim.teams[0].ore, 2500.0)
+	else:
+		c[key] = true
+	show_rules()
+
+
+## Leuchtet, was gerade gilt.
+func show_rules() -> void:
+	var c: Dictionary = hud.view.sim.teams[0].cheats
+	for e: Array in RULES:
+		tiles[e[0]].active = c.has(e[0])
+		tiles[e[0]].queue_redraw()
+	tiles["Tempo 4×"].active = hud.view.speed == 4.0
+	tiles["Tempo 4×"].queue_redraw()
+
+
+func _rank() -> void:
+	hud.view.sim.teams[0].rank = 5
+
+
+func _levels() -> void:
+	var sim := hud.view.sim
+	var ts := sim.teams[0]
+	for i in 6:
+		while ts.levels[i] < Catalog.UPGRADES[i].max_level():
+			sim._finish_upgrade(0, i)
+
+
+## Beide Flotten kommen links und rechts der Bildmitte an und stehen sich gegenüber.
+func _call_fleet(t: int) -> void:
+	var v := hud.view
+	var team := 0
+	if t == 1:
+		team = v.sim.teams.find(v.sim.rival(0, v.cam_pos))
+	var at := v.cam_pos + Vector2(-620.0 if t == 0 else 620.0, 0)
+	v.sim.conjure(team, at.clamp(v.sim.bounds.position, v.sim.bounds.end), PackedInt32Array(FLEET), 0.0 if t == 0 else PI)
+	Sfx.play("ability", 0.6, 1.2)
+
+
+func _blast() -> void:
+	var v := hud.view
+	for u: Unit in v.sim.foes[0].duplicate():
+		if v._view_rect.has_point(u.pos) and u.def.role != ShipDef.Role.STATION:
+			v.sim.destroy(u, 0)
+
+
+func _fast() -> void:
+	hud.view.speed = 1.0 if hud.view.speed == 4.0 else 4.0
+	hud.speed_btn.queue_redraw()
+	show_rules()
+
+
+func _win() -> void:
+	visible = false
+	var v := hud.view
+	for ts in v.sim.teams:
+		if ts.side != 0 and ts.alive:
+			v.sim.destroy(ts.station, 0)

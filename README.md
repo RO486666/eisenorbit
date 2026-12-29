@@ -12,7 +12,7 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Einfrieren:** Beim Verlassen der App wird das ganze Gefecht gespeichert, auch wenn Android das Spiel beendet. Danach geht es genau dort weiter (`scripts/app/snapshot.gd`).
 - **Rang 1 bis 5:** Genug verbundene Planeten eine Zeit lang halten schaltet den nächsten Rang frei, damit bessere Schiffe.
 - **Drei Fraktionen:** Union (starke Schilde), Dominat (hoher Schaden, schnell), Vael (Hülle heilt, baut schneller). Jede hat eigene Schiffsbilder, eine eigene Werft und ein eigenes Spezialschiff.
-- **Anlagen:** Flak-, Plasma- und Raketenturm, höchstens 6 Anlagen je eigenem Planeten. Ein Schildgenerator legt eine Kuppel um den Planeten: Er fängt Treffer auf die Anlagen ab und verhindert die Eroberung, bis er überlastet oder zerstört ist. Bergwerke fördern Erz. Minenfelder treffen größere Schiffe, Korvetten räumen sie.
+- **Anlagen:** Flak-, Plasma- und Raketenturm, höchstens 6 Anlagen je eigenem Planeten. Ein Schildgenerator legt eine Kuppel um den Planeten: Er fängt Treffer auf die Anlagen ab und verhindert die Eroberung, bis er überlastet oder zerstört ist. Bergwerke fördern Erz und stehen nur auf Erzbrocken bei eigenen Planeten, je Brocken eines. Minenfelder treffen größere Schiffe, Korvetten räumen sie.
 - **Aufholen:** Wer viel weniger Planeten hält als der Gegner, bekommt von der Heimatwelt bis zu doppelt so viel Erz.
 - **Sieg:** „Zerstörung“ (feindliche Werft fällt) oder „Vorherrschaft“ (wer weniger Planeten hält, verliert Punkte).
 - **Auswahl vor dem Start:** Fraktionen, 9 Sonnensysteme, „Neu würfeln“, 4 Schwierigkeiten, Siegart, Startflotte und Startkapital. Bestzeiten je Karte und Stufe werden gespeichert.
@@ -42,7 +42,9 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
-| Angriff / Halten / Rückzug | gilt für die Auswahl, ohne Auswahl für die ganze Flotte |
+| Angriff / Halten / Rückzug | gilt für die Auswahl |
+| Bauen, Ausbauen, Einspringen | hebt die Auswahl auf, damit danach niemand aus Versehen losfliegt |
+| Cheats (Stern oben) | Testmenü: Regeln abschalten, Flotten herbeirufen. Zählt nicht für die Bilanz, abschaltbar in den Einstellungen (`scripts/ui/cheats.gd`) |
 | Wischen, zwei Finger | Karte schieben, zoomen (auch mit dem zweiten Daumen, während der erste zielt) |
 | Freie Fläche doppelt antippen, Rahmenknopf oben | Ort heranholen, ganzes System zeigen und zurück |
 | Tempoknopf | 1×, 2×, ½×. Beim Zielen läuft die Zeit langsamer (abschaltbar) |
@@ -83,7 +85,7 @@ android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschl
 **FactionDef**: Faktoren auf alle Schiffe, Spezialschiff, Wappen. `Catalog.fleet(f)` rechnet daraus fertige Baupläne.
 **MapDef**: Größe, Planeten je Umlaufbahn, Sonnenart, Erzfelder, Nebel, Asteroidengürtel und Farbton. `StarSystem` rechnet daraus Plätze, Routen und Gebiete, spiegelbildlich für beide Seiten.
 
-Neue Schiffe: `.tres` anlegen, in `scripts/model/catalog.gd` eintragen, in `tools/build_art.py` für jede Fraktion als `u_<id>`, `d_<id>` und `v_<id>` zeichnen. Alles ist in Blau gezeichnet, Rot macht der Shader. Bauleiste und KI-Vorlieben sind auf zehn Typen ausgelegt und müssen dann mitwachsen.
+Neue Schiffe: `.tres` anlegen, in `scripts/model/catalog.gd` eintragen, in `tools/build_art.py` für jede Fraktion als `u_<id>`, `d_<id>` und `v_<id>` zeichnen. Alles ist in Blau gezeichnet, die sieben anderen Mannschaftsfarben macht der Shader (`Kit.PAINT`). Bauleiste und KI-Vorlieben sind auf zehn Typen ausgelegt und müssen dann mitwachsen.
 
 ## KI-Schleife (`scripts/sim/ai_commander.gd`)
 
@@ -104,7 +106,7 @@ Drei Charaktere: Schwarm, Linie, Belagerer. Die KI nutzt dieselben Befehle wie d
 - Geschosse liegen in einem festen Feld mit 800 Plätzen, ohne Neuanlage im Gefecht.
 - Alle Schiffe, Schüsse und Balken laufen über wenige `MultiMesh`-Aufrufe mit einem gemeinsamen Atlas.
 - Partikel liegen in Ringpuffern (1200 leuchtend, 520 Feuer und Rauch) und werden im Shader animiert.
-- Schäden, Bruchkanten der Wracks und die Teamfarbe Rot entstehen im Shader aus demselben Schiffsbild.
+- Schäden, Bruchkanten der Wracks und die Mannschaftsfarben entstehen im Shader aus demselben Schiffsbild.
 - Zielsuche und Sichtprüfung sind über mehrere Schritte verteilt.
 - Planeten, Sonnen, Schildkuppeln und schwarze Löcher sind je ein Rechteck mit eigenem Shader, gezeichnet wird nur, was im Bild ist.
 
@@ -127,7 +129,7 @@ Oder im Editor:
 3. `Projekt > Exportieren > Android`: unter „Keystore“ `android/release.jks` eintragen, Benutzer und Passwort stehen in `android/keystore.properties`
 4. „Mit Debug exportieren“ abwählen und exportieren
 
-Vor jeder neuen Version `version/code` in `export_presets.cfg` erhöhen. **Den Schlüssel sicher aufbewahren und nicht veröffentlichen:** Updates lassen sich nur mit demselben Schlüssel über die installierte Version spielen.
+Die Nummern vergibt GitHub: Jede Änderung auf `main` ist einen Schritt weiter, 1.0.0.1, 1.0.0.2 und so fort. **Den Schlüssel sicher aufbewahren und nicht veröffentlichen:** Updates lassen sich nur mit demselben Schlüssel über die installierte Version spielen.
 
 ## Prüfen
 

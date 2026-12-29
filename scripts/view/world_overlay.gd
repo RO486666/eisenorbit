@@ -34,12 +34,12 @@ func _draw() -> void:
 		return
 	var z := 1.0 / view.zoom
 	var n := clampf(0.62 * z, 0.75, 2.4)
-	for t in 2:
+	for t in sim.teams.size():
 		var ts := sim.teams[t]
 		var st := ts.station
 		if not st.alive:
 			continue
-		var good := t == 0
+		var good := ts.side == 0
 		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else Color("ff7a2a"), 13)
 		_arc(st.pos, 282, st.shield / st.shield_max, Color("7fe3ff") if good else Color("ffc09a"), 6)
 		var g := maxf(1.0, n * 0.8)
@@ -57,10 +57,10 @@ func _draw() -> void:
 		var col := Kit.team_color(cp.owner)
 		_ring(cp.pos, cp.ring, Color(col, 0.34), 3.0 * n)
 		var bar := cp.r + 24.0
-		if absf(cp.progress) > 0.01 and absf(cp.progress) < 0.999:
-			var c := Kit.team_color(0 if cp.progress > 0 else 1)
+		if cp.progress > 0.01 and cp.progress < 0.999:
+			var c := Kit.team_color(cp.by)
 			draw_arc(cp.pos, bar, 0, TAU, 64, Color(0, 0.02, 0.05, 0.6), 14.0 * n, true)
-			draw_arc(cp.pos, bar, -PI / 2, -PI / 2 + TAU * absf(cp.progress), 64, c, 11.0 * n, true)
+			draw_arc(cp.pos, bar, -PI / 2, -PI / 2 + TAU * cp.progress, 64, c, 11.0 * n, true)
 		if cp.contested and fmod(sim.time, 0.6) < 0.3:
 			draw_arc(cp.pos, bar + 16.0 * n, 0, TAU, 56, Kit.GOLD, 5.0 * n, true)
 		# Schild mit Zeichen und Name, bleibt beim Herauszoomen lesbar
@@ -74,7 +74,7 @@ func _draw() -> void:
 		Kit.text(self, cp.name, Vector2.ZERO, 24, col.lightened(0.55), 0, Kit.BOLD)
 		draw_set_transform(Vector2.ZERO)
 		if cp.dome:
-			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * n, at.y), 36.0 * n, BattleView.WARP_TINT[cp.owner].lightened(0.35))
+			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * n, at.y), 36.0 * n, Kit.WARP[cp.owner].lightened(0.35))
 		if cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * n, at.y), 38.0 * n, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
 	if view.zoom < 0.34 and not view.demo:
@@ -104,7 +104,7 @@ func _draw() -> void:
 
 ## Stufe der Werft und Stärke des Planetenschilds, um den Nullpunkt gezeichnet.
 func _badge(sim: BattleSim, t: int) -> void:
-	var good := t == 0
+	var good := sim.teams[t].side == 0
 	var p := PackedVector2Array([Vector2(-32, -34), Vector2(32, -34), Vector2(32, 10), Vector2(0, 36), Vector2(-32, 10)])
 	draw_colored_polygon(p, Color("12803f") if good else Color("b3470f"))
 	p.append(p[0])
@@ -123,11 +123,11 @@ func _badge(sim: BattleSim, t: int) -> void:
 func _draw_fleets(sim: BattleSim, z: float) -> void:
 	var groups := {}
 	for u in sim.units:
-		if u.def.role != ShipDef.Role.WARSHIP or u.home != null or u.warp > 0.0 or (u.team == 1 and not u.seen):
+		if u.def.role != ShipDef.Role.WARSHIP or u.home != null or u.warp > 0.0 or not u.shown():
 			continue
 		if u.team == 0 and u.group > 0:
 			continue   # Verbände tragen ihr eigenes Schild
-		var k := sim.cell_at(u.pos) * 2 + u.team
+		var k := sim.cell_at(u.pos) * 8 + u.team
 		var g: Array = groups.get(k, [Vector2.ZERO, 0, 0, false])
 		g[0] += u.pos
 		g[1] += 1
@@ -136,7 +136,7 @@ func _draw_fleets(sim: BattleSim, z: float) -> void:
 		groups[k] = g
 	for k: int in groups:
 		var g: Array = groups[k]
-		var col: Color = Color("9dffce") if g[3] else Kit.TEAM[k % 2]
+		var col: Color = Color("9dffce") if g[3] else Kit.TEAM[k % 8]
 		draw_set_transform(g[0] / g[1] + Vector2(0, 34.0 * z), 0.0, Vector2(z, z))
 		draw_rect(Rect2(-29, -14, 58, 28), Color(0.01, 0.04, 0.08, 0.82))
 		draw_rect(Rect2(-29, -14, 58, 28), Color(col, 0.9), false, 2.0)
@@ -194,7 +194,11 @@ func _ring(c: Vector2, r: float, col: Color, w: float) -> void:
 ## Beim Turmbau: erlaubte Gebiete hervorheben, Reichweite des Turms zeigen.
 func _draw_sites(sim: BattleSim, z: float) -> void:
 	var pulse := 0.10 + 0.05 * sin(view.clock * 5.0)
-	var mines := sim.teams[0].fleet.towers[view.placing].duty == ShipDef.Duty.MINES
+	var duty := sim.teams[0].fleet.towers[view.placing].duty
+	var mines := duty == ShipDef.Duty.MINES
+	if duty == ShipDef.Duty.DIG:
+		_draw_rocks(sim, z)
+		return
 	for f in sim.fields:
 		if f.team == 0:
 			draw_arc(f.pos, MineField.R + 20.0, 0, TAU, 40, Color(Kit.GOLD, 0.6), 2 * z, true)
@@ -231,11 +235,31 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 	draw_arc(ghost_pos, 74, 0, TAU, 40, col, 5, true)
 
 
+## Beim Bergwerk leuchten die Erzbrocken, auf denen es stehen kann.
+func _draw_rocks(sim: BattleSim, z: float) -> void:
+	var beat := 0.5 + 0.5 * sin(view.clock * 5.0)
+	var pick := sim.rock_near(ghost_pos) if ghost >= 0 else null
+	for f in sim.free_rocks(0):
+		var w := 70.0 * f.size + 16.0
+		draw_circle(f.pos, w, Color(Kit.GREEN, 0.10 + 0.10 * beat))
+		draw_arc(f.pos, w + 5.0 * beat, 0, TAU, 40, Color(Kit.GREEN, 0.9), 3.5 * z, true)
+		if f != pick:
+			var y := f.pos.y - w - (22.0 + 6.0 * beat) * z
+			draw_colored_polygon(PackedVector2Array([Vector2(f.pos.x - 10 * z, y), Vector2(f.pos.x + 10 * z, y), Vector2(f.pos.x, y + 13 * z)]), Kit.GREEN)
+	if ghost < 0:
+		return
+	var d := sim.teams[0].fleet.towers[ghost]
+	var at := pick.pos if pick != null else ghost_pos
+	var col := Kit.GREEN if ghost_ok else Kit.RED
+	Kit.icon(self, Atlas.NAMES[d.sprite], at, d.length * 1.35, Color(1, 1, 1, 0.92 if pick != null else 0.55))
+	draw_arc(at, 84, 0, TAU, 40, col, 4 * z, true)
+
+
 ## Beim Einspringen: rot, wo es nicht geht.
 func _draw_gates(sim: BattleSim, z: float) -> void:
 	var pulse := 0.09 + 0.04 * sin(view.clock * 5.0)
 	for c in sim.cells.size():
-		if sim.cell_owner(c) == 1:
+		if sim.hostile(0, sim.cell_owner(c)):
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.RED, pulse))
 			line.append(line[0])

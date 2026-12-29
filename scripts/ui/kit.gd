@@ -11,12 +11,50 @@ const ORE := Color("ffa24d")
 const RED := Color("ff5f78")
 const GREEN := Color("2fe07f")
 const GOLD := Color("ffd166")
-const TEAM: Array[Color] = [Color("4fd8ff"), Color("ff5f78")]
 const NEUTRAL := Color("a9b2bf")
+
+## Mannschaftsfarben in der Reihenfolge von SpriteBatch.skin(): [Fläche, Schüsse, Antrieb, Hyperraum]
+const PAINT := [
+	[Color("4fd8ff"), Color(0.45, 0.9, 1.0), Color(0.25, 0.75, 1.0, 0.75), Color(0.35, 0.72, 1.0)],   # Blau
+	[Color("ff5f78"), Color(1.0, 0.45, 0.32), Color(1.0, 0.32, 0.25, 0.7), Color(1.0, 0.42, 0.36)],   # Rot
+	[Color("5ff08c"), Color(0.55, 1.0, 0.55), Color(0.30, 1.0, 0.45, 0.65), Color(0.40, 1.0, 0.55)],  # Grün
+	[Color("ffa63d"), Color(1.0, 0.75, 0.28), Color(1.0, 0.62, 0.15, 0.7), Color(1.0, 0.66, 0.26)],   # Orange
+	[Color("c08bff"), Color(0.80, 0.55, 1.0), Color(0.66, 0.34, 1.0, 0.75), Color(0.72, 0.48, 1.0)],  # Violett
+	[Color("e4ebf5"), Color(0.92, 0.95, 1.0), Color(0.80, 0.88, 1.0, 0.6), Color(0.85, 0.92, 1.0)],   # Weiß
+	[Color("ff8ade"), Color(1.0, 0.60, 0.88), Color(1.0, 0.42, 0.80, 0.7), Color(1.0, 0.55, 0.85)],   # Rosa
+	[Color("35e0c4"), Color(0.45, 1.0, 0.88), Color(0.20, 0.95, 0.80, 0.7), Color(0.35, 0.98, 0.85)],  # Türkis
+]
+## Verbündete bekommen kühle Farben, Gegner warme.
+const OURS: Array[int] = [0, 2, 7, 5]
+const THEIRS: Array[int] = [1, 3, 4, 6, 5, 7, 2]
+
+## Je Mannschaft im laufenden Gefecht, siehe dress()
+static var TEAM: Array[Color] = [PAINT[0][0], PAINT[1][0]]
+static var SHOT: Array[Color] = [PAINT[0][1], PAINT[1][1]]
+static var TRAIL: Array[Color] = [PAINT[0][2], PAINT[1][2]]
+static var WARP: Array[Color] = [PAINT[0][3], PAINT[1][3]]
+static var BAR: Array[Color] = [GREEN, Color("ff4d55")]
+static var SKIN: Array[int] = [0, SpriteBatch.SKIN]   ## auf die Bildnummer addiert
 
 const FONT: Font = preload("res://assets/fonts/chakra.woff2")
 const BOLD: Font = preload("res://assets/fonts/chakra-bold.woff2")
 const TITLE: Font = preload("res://assets/fonts/orbitron.woff2")
+
+## Färbt die Mannschaften ein. sides: Bündnis je Mannschaft, 0 ist die Seite des Spielers.
+static func dress(sides: Array) -> void:
+	for a: Array in [TEAM, SHOT, TRAIL, WARP, BAR, SKIN]:
+		a.clear()
+	var used := [0, 0]
+	for t in sides.size():
+		var foe := 0 if sides[t] == 0 else 1
+		var c: int = (THEIRS if foe else OURS)[used[foe]]
+		used[foe] += 1
+		TEAM.append(PAINT[c][0])
+		SHOT.append(PAINT[c][1])
+		TRAIL.append(PAINT[c][2])
+		WARP.append(PAINT[c][3])
+		BAR.append(Color("ff4d55") if foe else (GREEN if t == 0 else Color("4fd0c0")))
+		SKIN.append(c * SpriteBatch.SKIN)
 
 static func team_color(t: int) -> Color:
 	return NEUTRAL if t < 0 else TEAM[t]

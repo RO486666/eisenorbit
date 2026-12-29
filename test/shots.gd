@@ -1,7 +1,7 @@
 extends Node
 ## Bildschirmfotos ohne Handy:
 ##   xvfb-run godot --path . --resolution 1600x720 res://test/shots.tscn -- <Bild> <Zieldatei> [Zahl]
-## Bilder: menu, setup, start, lines, upgrades, info, towers, map, fight, boom, sun, planet, warp, ice, parked, end
+## Bilder: menu, setup, start, cheats, rocks, teams, lines, upgrades, info, towers, map, fight, boom, sun, planet, warp, ice, parked, end
 
 var n := 0
 var what := ""
@@ -90,6 +90,29 @@ func _process(_d: float) -> void:
 				v.placing = int(num) if num >= 0 else 1
 				v._overlay.ghost = v.placing
 				v._overlay.ghost_pos = home + Vector2(620, 120)
+				v._overlay.ghost_ok = true
+			"cheats":
+				v = _battle(2.0, [[1, 2, 3], [1, 2, 3]], {}, "helion")
+				v.hud.cheats.visible = true
+				v.hud.cheats._rule("sicht")
+				v.hud.cheats._call_fleet(0)
+				v.hud.cheats._call_fleet(1)
+				for i in 100:
+					v.sim.step()
+				v.sim.events.clear()
+			"rocks":   # Zahl: 1 schon gebaut
+				v = _battle(1.0, [[1, 2, 3], [1, 2, 3]], RICH, "helion", [0, 1])
+				v.zoom = 0.7
+				v.cam_pos = v.sim.teams[0].station.pos + Vector2(100, -120)
+				var free := v.sim.free_rocks(0)
+				v.sim.build_tower(0, 5, free[0].pos)
+				for i in 480 if num == 1.0 else 200:
+					v.sim.step()
+				v.sim.events.clear()
+				v.hud.toggle_towers()
+				v.placing = 5
+				v._overlay.ghost = 5
+				v._overlay.ghost_pos = free[2].pos + Vector2(60, 40)
 				v._overlay.ghost_ok = true
 			"map":
 				v = _battle(float(int(num) / 10) if num > 9 else 420.0, [[1, 2, 3], [1, 2, 3]], {}, Catalog.MAPS[int(num) % 10].id if num > 0 else "krone", [2, 1])
@@ -230,7 +253,7 @@ func _process(_d: float) -> void:
 	if what == "boom" and n == 26:
 		v = main.battle
 		for u in v.sim.warships(1):
-			if u.def.tier == 2 and u.seen:
+			if u.def.tier == 2 and u.shown():
 				v.sim._kill(u, 0)
 				v._consume()
 				v.cam_pos = u.pos

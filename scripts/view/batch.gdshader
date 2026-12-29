@@ -1,6 +1,6 @@
 shader_type canvas_item;
 // Zeichnet beliebig viele Atlasbilder in einem Aufruf.
-// INSTANCE_CUSTOM.x = Bildnummer, +256 für Team Rot, +512 graues Geisterbild, 900 = Balken
+// INSTANCE_CUSTOM.x = Bildnummer, +256 je Mannschaftsfarbe, +2048 graues Geisterbild, 9000 = Balken
 //   Bild:   y = Aufblitzen 0..1, z = Schaden 0..1
 //   Wrack:  y = -(Glut + 0.01), z..w = sichtbarer Abschnitt der Länge
 //   Balken: y = Anteil Schildstreifen, z = Schild, w = Hülle
@@ -8,19 +8,25 @@ uniform vec4 rects[160];
 uniform vec2 atlas_size = vec2(4096.0, 2048.0);
 uniform vec4 grime;
 varying flat float kind;   // 0 Bild, 1 Balken, 2 Wrack
-varying flat float red;
+varying flat vec4 paint;   // Farbe, die das Blau ersetzt; w = 1: umfärben
 varying flat float ghost;
 varying flat vec3 val;
 varying vec2 quad;
 varying flat vec4 tint;
 
+// Neue Leuchtfarbe je Mannschaft: Rot, Grün, Orange, Violett, Weiß, Rosa, Türkis
+const vec3 SKINS[8] = vec3[8](vec3(0.0, 0.5, 1.0), vec3(1.0, 0.0, 0.0), vec3(0.05, 0.80, 0.14), vec3(1.0, 0.46, 0.0),
+	vec3(0.62, 0.12, 1.0), vec3(0.80, 0.86, 0.95), vec3(1.0, 0.22, 0.72), vec3(0.0, 0.86, 0.68));
+
 void vertex() {
 	float idx = INSTANCE_CUSTOM.x;
 	val = INSTANCE_CUSTOM.yzw;
-	kind = idx > 899.0 ? 1.0 : (val.x < 0.0 ? 2.0 : 0.0);
-	ghost = kind != 1.0 && idx > 511.5 ? 1.0 : 0.0;
-	red = kind != 1.0 && ghost == 0.0 && idx > 255.5 ? 1.0 : 0.0;
-	vec4 r = rects[kind == 1.0 ? 0 : int(idx - 256.0 * red - 512.0 * ghost + 0.5)];
+	kind = idx > 8999.0 ? 1.0 : (val.x < 0.0 ? 2.0 : 0.0);
+	ghost = kind != 1.0 && idx > 2047.5 ? 1.0 : 0.0;
+	int pic = kind == 1.0 ? 0 : int(idx + 0.5);
+	int skin = ghost > 0.5 ? 0 : (pic / 256) % 8;
+	paint = vec4(SKINS[skin], skin > 0 ? 1.0 : 0.0);
+	vec4 r = rects[pic % 256];
 	quad = UV;
 	UV = (r.xy + UV * r.zw) / atlas_size;
 	tint = COLOR;
@@ -42,7 +48,8 @@ void fragment() {
 		COLOR = c;
 	} else {
 		vec4 t = texture(TEXTURE, UV);
-		if (red > 0.5) t.rgb = vec3(t.b, mix(t.r, t.g, 0.12), mix(t.r, t.g, 0.22));
+		// Schiffe sind blau gezeichnet: Alles, was blauer ist als grau, bekommt die neue Farbe.
+		if (paint.w > 0.5) t.rgb = t.r + (t.b - t.r) * paint.rgb + (t.g - t.r) * vec3(0.0, 0.12, 0.22) * (1.0 - paint.rgb);
 		if (ghost > 0.5) {
 			// Hologramm eines Schiffs, das noch im Hyperraum ist: grau, durchscheinend, mit Zeilen.
 			float l = dot(t.rgb, vec3(0.30, 0.55, 0.15));

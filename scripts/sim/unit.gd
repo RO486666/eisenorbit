@@ -8,6 +8,7 @@ enum DroneState { TO_ROCK, MINING, RETURN }
 
 var id := 0
 var team := 0
+var side := 0               ## Bündnis, siehe TeamState.side
 var def: ShipDef
 var alive := true
 
@@ -43,9 +44,9 @@ var cds := PackedFloat32Array()
 var bursts := PackedInt32Array()
 var mount := 0
 
-var seer: Unit            ## letzter Gegner mit Sicht auf dieses Schiff
+var seers: Array[Unit] = []   ## je Seite, wer dieses Schiff zuletzt gesehen hat
 var sight2 := 0.0
-var seen := false         ## für den Gegner sichtbar
+var seen := 0             ## Seiten, die es gerade sehen, als Bits
 var fade := 0.0           ## weiches Ein- und Ausblenden, nur für die Anzeige
 var selected := false
 var zone := -1            ## Nebel oder Asteroidenfeld, siehe Zone.Kind
@@ -88,6 +89,13 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	bursts.resize(d.weapons.size())
 	for i in d.weapons.size():
 		cds[i] = randf() * d.weapons[i].cooldown
+
+func seen_by(s: int) -> bool:
+	return seen >> s & 1 == 1
+
+## Sieht der Spieler dieses Schiff?
+func shown() -> bool:
+	return side == 0 or seen & 1 == 1
 
 func strength() -> float:
 	return def.cost / float(def.count) * (0.35 + 0.65 * (hull + shield) / (hull_max + shield_max))

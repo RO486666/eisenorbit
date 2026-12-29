@@ -22,8 +22,9 @@ var ring := 370.0         ## so nah müssen Schiffe zum Erobern heran
 var owner := -1
 var linked := false       ## über eigene Planeten mit der Werft verbunden
 var fresh := false        ## eben erst eingenommen
-var progress := 0.0       ## -1 = ganz bei Team 1, +1 = ganz bei Team 0
-var presence := PackedFloat32Array([0.0, 0.0])
+var by := -1              ## Mannschaft, die ihn gerade einnimmt oder hält
+var progress := 0.0       ## wie weit sie ist, 1 heißt: ganz erobert
+var presence := PackedFloat32Array()   ## Stärke je Mannschaft im Ring
 var contested := false
 var dome := false         ## Ein Generator schirmt den Planeten ab, er ist nicht zu erobern.
 var cd := 0.0

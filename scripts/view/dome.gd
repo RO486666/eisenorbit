@@ -38,5 +38,5 @@ func tick(gen: Unit, clock: float, dt: float) -> void:
 	mat.set_shader_parameter("now", clock)
 	mat.set_shader_parameter("show", show)
 	if gen != null:
-		mat.set_shader_parameter("tint", BattleView.WARP_TINT[gen.team])
+		mat.set_shader_parameter("tint", Kit.WARP[gen.team])
 		mat.set_shader_parameter("power", gen.shield / gen.shield_max)

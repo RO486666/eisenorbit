@@ -35,6 +35,8 @@ var speed_btn: UiButton
 var whole_btn: UiButton       ## ganzes System zeigen und zurück
 var drop_sel: UiButton        ## Auswahl aufheben
 var pause_btn: UiButton
+var cheat_btn: UiButton       ## nur zum Testen, siehe Cheats
+var cheats: Cheats
 var cmd: Array[UiButton] = []
 var pause_box: Control
 var ice := false              ## pause_box ist das Eis nach dem Verlassen der App
@@ -58,12 +60,12 @@ const TIPS := [
 	"Halte ein eigenes Schiff kurz und zieh es: Du siehst grau, wo es hinfliegt. Auf einen Gegner gezogen greift es ihn an.",
 	"Bleib beim Ziehen kurz stehen: Der Platz rastet ein, und dein Finger dreht die Front. Bug zum Gegner hält mehr aus.",
 	"Tippe unten auf ein Schiff, um es zu bauen. Danach wartet es im Hyperraum auf dich.",
-	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin.",
+	"Tippe links auf „Alle“ und dann auf die Karte: Die Flotte fliegt dorthin. Beim Bauen hebt sich die Auswahl von selbst auf.",
 	"Links unten baust du die Werft aus. Bergbau lohnt sich zuerst.",
 	"Erobere Planeten: Halte Schiffe in seinem Ring, bis er ganz in deiner Farbe leuchtet.",
 	"Mehr verbundene Planeten heißt höherer Rang. Damit werden bessere Schiffe frei.",
 	"Planeten schirmen auch die Werft ab. Nimm dem Gegner erst sein System, dann seine Werft.",
-	"„Anlagen“ links unten: Geschütze, Schilde, Minen und Bergwerke für deine Planeten.",
+	"„Anlagen“ links unten: Geschütze, Schilde und Minen für deine Planeten. Bergwerke stehen auf Erzbrocken.",
 	"Ein Schildgenerator macht den Planeten uneinnehmbar. Beim Gegner heißt das: Erst den Schild zerschießen.",
 	"Wähle Schiffe aus und tippe rechts auf „+ Verband“: So teilst du die Flotte in bis zu sechs Gruppen auf.",
 	"Mit einer Korvette vorneweg siehst du mehr. Wo du Sicht hast, kann deine Flotte einspringen.",
@@ -178,6 +180,13 @@ func _ready() -> void:
 	pause_btn = UiButton.new("", Atlas.IC_PAUSE, pause)
 	root.add_child(speed_btn)
 	root.add_child(pause_btn)
+	cheats = Cheats.new(self)
+	cheat_btn = UiButton.new("", -1, func() -> void:
+		cheats.visible = not cheats.visible
+		cheats.show_rules())
+	cheat_btn.painter = _paint_cheat
+	cheat_btn.visible = App.settings.cheats
+	root.add_child(cheat_btn)
 	foe_icon.material = ShaderMaterial.new()
 	foe_icon.material.shader = preload("res://scripts/view/team_red.gdshader")
 	foe_icon.draw.connect(_draw_foe_icon)
@@ -210,6 +219,7 @@ func _ready() -> void:
 		b.painter = _paint_upgrade.bind(i)
 		up_tiles.append(b)
 		up_panel.add_child(b)
+	root.add_child(cheats)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -233,6 +243,8 @@ func _layout() -> void:
 	_place(pause_btn, Rect2(r - 204 - 58, _m.y, 52, 52))
 	_place(speed_btn, Rect2(r - 204 - 58, _m.y + 58, 52, 52))
 	_place(whole_btn, Rect2(r - 204 - 58, _m.y + 116, 52, 52))
+	_place(cheat_btn, Rect2(r - 204 - 58, _m.y + 174, 52, 52))
+	cheats.position = Vector2((s.x - cheats.size.x) * 0.5, _m.y + 132)
 	_place(drop_sel, Rect2(l, _m.y + 112 + 4 * 70, 66, 50))
 	for i in 4:
 		_place(chips[i], Rect2(l, _m.y + 112 + i * 70, 66, 64))
@@ -274,7 +286,7 @@ func _place(c: Control, r: Rect2) -> void:
 func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
-	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, drop_sel, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
+	var list: Array = [rank_box, up_btn, tower_btn, mini, pause_btn, speed_btn, whole_btn, cheat_btn, cheats, drop_sel, form_btn, box_btn, rally_btn] + abilities + cards + tower_cards + chips + squads + cmd + gates + [gate_all, squad_new]
 	if up_panel.visible:
 		list.append(up_panel)
 	for c: Control in list:
@@ -376,6 +388,7 @@ func _ability(i: int) -> void:
 
 ## Wechselt die untere Leiste zwischen Schiffen und Anlagen.
 func toggle_towers() -> void:
+	view.drop_selection()
 	var on := cards[0].visible
 	for c in cards:
 		c.visible = not on
@@ -390,6 +403,7 @@ func toggle_towers() -> void:
 
 
 func _tower(i: int) -> void:
+	view.drop_selection()
 	var d := view.sim.teams[0].fleet.towers[i]
 	if view.placing == i:
 		view.placing = -1
@@ -479,6 +493,10 @@ func _squad_pull(p: Vector2, phase: UiButton.Pull, i: int) -> void:
 
 ## „Angriff“ auf die Karte ziehen: Dorthin fliegen und unterwegs alles bekämpfen.
 func _attack_pull(p: Vector2, phase: UiButton.Pull) -> void:
+	if view.command_group().is_empty():
+		if phase == UiButton.Pull.DROP:
+			_nobody()
+		return
 	_pull(phase, p, func() -> void: view.input.pull_order(view.command_group().duplicate(), BattleInput.Aim.ATTACK, p))
 
 
@@ -559,6 +577,7 @@ func _paint_gate_all(b: UiButton, r: Rect2, down: bool, _i: int) -> void:
 
 
 func _card(i: int) -> void:
+	view.drop_selection()
 	var sim := view.sim
 	var d := sim.teams[0].ships[i]
 	if sim.build(0, i):
@@ -678,9 +697,11 @@ func _chip_held(i: int) -> void:
 
 func _order(i: int) -> void:
 	if view.command_group().is_empty():
-		toast("Noch keine Schiffe")
+		_nobody()
 		return
-	var who := "Auswahl" if not view.selected().is_empty() else "Ganze Flotte"
+	var who := "Auswahl"
+	if view.selected().size() == view.sim.warships(0).size():
+		who = "Ganze Flotte"
 	var squad := Squads.exactly(view.sim, view.selected())
 	if squad >= 0:
 		who = "Verband %d" % (squad + 1)
@@ -697,6 +718,11 @@ func _order(i: int) -> void:
 	Sfx.buzz(15)
 
 
+func _nobody() -> void:
+	toast("Wähle erst Schiffe oder einen Verband aus. „Alle“ links nimmt die ganze Flotte", Kit.GOLD, 3.5)
+	Sfx.play("deny", 0.5)
+
+
 func _next_formation() -> void:
 	view.set_formation((view.formation + 1) % 3 as Formation.Type)
 	show_formation()
@@ -709,11 +735,13 @@ func show_formation() -> void:
 
 
 func toggle_upgrades() -> void:
+	view.drop_selection()
 	up_panel.visible = not up_panel.visible
 	refresh()
 
 
 func _upgrade(i: int) -> void:
+	view.drop_selection()
 	var ts := view.sim.teams[0]
 	if view.sim.upgrade(0, i):
 		Sfx.buzz(20)
@@ -829,6 +857,8 @@ func _back() -> void:
 	elif not view.warping.is_empty() or view.placing >= 0 or view.aiming >= 0 or view.box_mode:
 		view.aim_warp(PackedInt32Array())
 		view.box_mode = false
+	elif cheats.visible:
+		cheats.visible = false
 	elif up_panel.visible:
 		up_panel.visible = false
 	elif tower_cards[0].visible:
@@ -1067,6 +1097,13 @@ func _paint_whole(b: UiButton, r: Rect2, down: bool) -> void:
 	b.draw_circle(c, 4.5, Kit.CYAN.lightened(0.35))
 
 
+func _paint_cheat(b: UiButton, r: Rect2, down: bool) -> void:
+	var on := cheats.visible or not view.sim.teams[0].cheats.is_empty()
+	Kit.panel(b, r, Color(Kit.GOLD, 0.30) if on or down else Color(0.12, 0.09, 0.02, 0.9), Color(Kit.GOLD, 0.9), 10)
+	Kit.icon(b, Atlas.IC_STAR, Vector2(r.size.x * 0.5, 20), 24, Kit.GOLD)
+	Kit.text(b, "Cheats", Vector2(r.size.x * 0.5, r.size.y - 7), 12, Kit.TEXT, 1, Kit.BOLD)
+
+
 func _paint_speed(b: UiButton, r: Rect2, down: bool) -> void:
 	var on := view.speed != 1.0
 	Kit.panel(b, r, Color(Kit.CYAN, 0.30) if on or down else Color(Kit.DEEP, 0.92), Color(Kit.CYAN, 0.95), 10)
@@ -1121,10 +1158,10 @@ func _draw_mini() -> void:
 	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
 	var o := (r.size - sim.size * k) * 0.5
 	for cp in sim.points:
-		if cp.contested or absf(cp.progress) < 0.999 and absf(cp.progress) > 0.02:
-			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(0 if cp.progress > 0 else 1), 2, true)
+		if cp.contested or cp.progress < 0.999 and cp.progress > 0.02:
+			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(cp.by), 2, true)
 	for u in sim.units:
-		if u.team == 1 and not u.seen:
+		if not u.shown():
 			continue
 		var s: float = [2.0, 3.2, 5.0, 10.0][u.def.tier]
 		if u.def.role == ShipDef.Role.DRONE:
@@ -1158,8 +1195,8 @@ func _draw_info() -> void:
 	var d := info_ship
 	var r := Rect2(Vector2.ZERO, info.size)
 	var foe := info_unit != null
-	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe and info_unit.team == 1 else Kit.CYAN, 12)
-	if not foe or info_unit.team == 0:
+	Kit.panel(info, r, Color(0.02, 0.07, 0.12, 0.95), Kit.RED if foe and info_unit.side != 0 else Kit.CYAN, 12)
+	if not foe or Kit.SKIN[info_unit.team] == 0:
 		_info_icon(info)
 	Kit.text(info, d.title, Vector2(148, 30), 21, Kit.TEXT, 0, Kit.BOLD)
 	for i in info_unit.stars if foe else 0:
@@ -1193,5 +1230,6 @@ func _info_icon(on: Control) -> void:
 
 
 func _draw_foe_icon() -> void:
-	if info_ship != null and info_unit != null and info_unit.team == 1:
+	if info_ship != null and info_unit != null and Kit.SKIN[info_unit.team] != 0:
+		foe_icon.material.set_shader_parameter("skin", SpriteBatch.SKINS[Kit.SKIN[info_unit.team] / SpriteBatch.SKIN])
 		_info_icon(foe_icon)

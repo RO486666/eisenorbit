@@ -3,11 +3,14 @@ extends MultiMeshInstance2D
 ## Fester Puffer für viele Bilder pro Frame: begin(), put()..., end().
 
 const STRIDE := 16
-const BAR := 900.0
-## Auf die Bildnummer addiert: Schiffe in Rot.
-const RED := 256
+const BAR := 9000.0
+## Auf die Bildnummer addiert, je Farbe einmal: 0 Blau, 1 Rot, 2 Grün, 3 Orange, 4 Violett, 5 Weiß, 6 Rosa, 7 Türkis.
+const SKIN := 256
 ## Graues, durchscheinendes Bild eines Schiffs, das noch im Hyperraum wartet.
-const GHOST := 512
+const GHOST := 2048
+## Dieselben Farben wie in batch.gdshader, für einzelne Bilder in der Oberfläche.
+const SKINS: Array[Vector3] = [Vector3(0, 0.5, 1), Vector3(1, 0, 0), Vector3(0.05, 0.80, 0.14), Vector3(1, 0.46, 0),
+	Vector3(0.62, 0.12, 1), Vector3(0.80, 0.86, 0.95), Vector3(1, 0.22, 0.72), Vector3(0, 0.86, 0.68)]
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()

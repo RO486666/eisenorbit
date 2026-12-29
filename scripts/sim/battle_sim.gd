@@ -13,7 +13,8 @@ const CELL := 240.0
 ## Getarnte Schiffe und Schiffe im Nebel sieht man erst aus dieser Nähe.
 const HIDE_SIGHT := 300.0
 const TOWERS_PER_SECTOR := 6
-const DIGS_PER_SECTOR := 2
+## So weit neben einem Erzbrocken darf der Finger liegen, das Bergwerk rastet auf ihm ein.
+const DIG_SNAP := 210.0
 const MINE_FIELDS := 10
 ## Erz pro Sekunde, das die Heimatwelt immer liefert.
 const BASE_INCOME := 12.0
@@ -38,7 +39,7 @@ const BOW := 0.88
 ## Schaden im Verhältnis zur eigenen Stärke, ab dem ein Schiff einen Stern bekommt.
 const STARS: Array[float] = [1.3, 3.2, 6.5]
 
-enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE }
+enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, ABILITY, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT }
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -47,20 +48,23 @@ var size := Vector2(4600, 2400)
 var bounds := Rect2()
 var time := 0.0
 var tick := 0
-var winner := -1
+var winner := -1             ## Seite, die gewonnen hat
 var teams: Array[TeamState] = []
+var sides := 2               ## Bündnisse, siehe TeamState.side. Der Spieler ist auf Seite 0.
 var units: Array[Unit] = []
-var team_units: Array = [[], []]
+var team_units: Array = []   ## Schiffe und Anlagen je Mannschaft
+var foes: Array = []         ## je Seite alle Gegner, siehe against()
 var by_id := {}
 var points: Array[ControlPoint] = []
 var map: MapDef
 var layout := 0              ## Startwert, aus dem dieses Sonnensystem gewürfelt ist
 var system: StarSystem
 var cells: Array = []        ## Planet je Platz im System, null bei den Heimatwelten
-var home := PackedInt32Array([0, 0])
+var home := PackedInt32Array()
 var zones: Array[Zone] = []
+var cheated := false         ## Hier wurde getestet, das Ergebnis zählt nicht.
 var domination := false      ## Sieg auch über gehaltene Planeten
-var tickets := PackedFloat32Array([TICKETS, TICKETS])
+var tickets := PackedFloat32Array()   ## je Seite
 var fallen: Array[Unit] = [] ## gerade zerstört, für Wracks in der Anzeige
 var siege_start := SIEGE_START
 var rocks: Array[OreField] = []
@@ -106,12 +110,28 @@ func setup(cfg: Dictionary) -> void:
 	rng.seed = layout
 	_build_field(map)
 	rng.seed = cfg.get("seed", map.field_seed)
-	for t in 2:
+	var facs: Array = cfg.get("factions", [0, 1])
+	var ally: Array = cfg.get("sides", range(facs.size()))
+	sides = ally.max() + 1
+	tickets.resize(sides)
+	tickets.fill(TICKETS)
+	for s in sides:
+		foes.append([])
+	for t in facs.size():
+		team_units.append([])
+	for cp in points:
+		cp.presence.resize(facs.size())
+	for f in rocks:
+		f.miners.resize(facs.size())
+	for t in facs.size():
 		var ts := TeamState.new()
-		ts.fleet = Catalog.fleet(cfg.get("factions", [0, 1])[t])
+		ts.side = ally[t]
+		ts.front = Vector2.RIGHT if center_of(home[t]).x < size.x * 0.5 else Vector2.LEFT
+		ts.fleet = Catalog.fleet(facs[t])
 		ts.ships = ts.fleet.ships
 		ts.pool.resize(ts.ships.size())
-		var mods: Dictionary = cfg.get("mods", [{}, {}])[t]
+		var given: Array = cfg.get("mods", [])
+		var mods: Dictionary = given[t] if t < given.size() else {}
 		ts.ore = mods.get("ore", 900.0)
 		ts.mod_damage = mods.get("damage", 1.0)
 		ts.mod_hull = mods.get("hull", 1.0)
@@ -121,13 +141,13 @@ func setup(cfg: Dictionary) -> void:
 		for i in 6:
 			ts.levels[i] = clampi(lv[i], 1, Catalog.UPGRADES[i].max_level())
 		teams.append(ts)
-		ts.station = _add(ts.fleet.station, t, center_of(home[t]), 0.0 if t == 0 else PI)
-		ts.station.seen = true
+		ts.station = _add(ts.fleet.station, t, center_of(home[t]), ts.front.angle())
+		ts.station.seen = -1   # Heimatwelten kennt jeder
 		ts.rally = ts.station.pos + _forward(t) * 620.0
 		for i in ts.drones_max():
 			_spawn_drone(t)
-	var fleets: Array = cfg.get("fleets", [[], []])
-	for t in 2:
+	var fleets: Array = cfg.get("fleets", [])
+	for t in fleets.size():
 		var list: Array[Unit] = []
 		var room := 0.0
 		for i in fleets[t].size():
@@ -153,7 +173,7 @@ func setup(cfg: Dictionary) -> void:
 			if cfg.get("warp_in", false):
 				_place(u, u.goal - Vector2.from_angle(u.goal_rot) * GLIDE, u.goal_rot)
 				u.warp = WARP + 0.4 + 2.4 * i / list.size()
-				u.warp_seen = t == 0
+				u.warp_seen = u.side == 0
 		_count_supply(t)
 	_link()
 	_update_sight()
@@ -302,15 +322,34 @@ func cell_at(p: Vector2) -> int:
 func cell_name(c: int) -> String:
 	if cells[c] != null:
 		return cells[c].name
-	var t := 0 if c == home[0] else 1
+	var t := home.find(c)
 	var own: String = teams[t].fleet.faction.home
-	return own if t == 0 or teams[0].fleet != teams[1].fleet else "Neu-" + own
+	var twins := 0
+	for o in t:
+		if teams[o].fleet == teams[t].fleet:
+			twins += 1
+	return ["", "Neu-", "Alt-", "Groß-", "Klein-", "Ober-", "Unter-", "Fern-"][twins] + own
 
 
 func cell_owner(c: int) -> int:
 	if cells[c] == null:
-		return 0 if c == home[0] else 1
+		var t := home.find(c)
+		return t if teams[t].alive else -1
 	return cells[c].owner
+
+
+## Kämpfen diese Mannschaften gegeneinander? -1 steht für niemanden.
+func hostile(a: int, b: int) -> bool:
+	return a >= 0 and b >= 0 and teams[a].side != teams[b].side
+
+
+func friendly(a: int, b: int) -> bool:
+	return b >= 0 and teams[a].side == teams[b].side
+
+
+## Alle Gegner dieser Mannschaft.
+func against(t: int) -> Array:
+	return foes[teams[t].side]
 
 
 ## Gehört der Planet dieser Seite und ist er mit ihrer Werft verbunden?
@@ -324,7 +363,7 @@ func neighbours(c: int) -> PackedInt32Array:
 
 ## Nur Planeten mit Verbindung zur eigenen Werft bringen etwas ein.
 func _link() -> void:
-	for t in 2:
+	for t in teams.size():
 		var open := PackedInt32Array([home[t]])
 		var done := {home[t]: true}
 		var own := 1
@@ -385,11 +424,12 @@ func dispose() -> void:
 		u.target2 = null
 		u.forced = null
 		u.home = null
-		u.seer = null
+		u.seers.clear()
 		u.rock = null
 	fallen.clear()
 	units.clear()
-	team_units = [[], []]
+	team_units.clear()
+	foes.clear()
 	by_id.clear()
 	shot_target.fill(null)
 	shot_by.fill(null)
@@ -397,10 +437,12 @@ func dispose() -> void:
 		cp.target = null
 	for ts in teams:
 		ts.station = null
+	for f in rocks:
+		f.drill = null
 
 
 func _forward(t: int) -> Vector2:
-	return Vector2.RIGHT if t == 0 else Vector2.LEFT
+	return teams[t].front
 
 
 # ------------------------------------------------------------------ Einheiten
@@ -411,7 +453,9 @@ func _add(d: ShipDef, t: int, p: Vector2, r: float) -> Unit:
 	next_id += 1
 	u.setup(d, t, p, r)
 	u.scan = rng.randf() * 0.35
-	var ts: TeamState = teams[t] if t < teams.size() else null
+	var ts := teams[t]
+	u.side = ts.side
+	u.seers.resize(sides)
 	u.hull_max = d.hull * ts.mod_hull
 	u.shield_max = d.shield * ts.shield_factor()
 	if d.role == ShipDef.Role.STATION:
@@ -420,6 +464,9 @@ func _add(d: ShipDef, t: int, p: Vector2, r: float) -> Unit:
 	u.shield = u.shield_max
 	units.append(u)
 	team_units[t].append(u)
+	for s in sides:
+		if s != u.side:
+			foes[s].append(u)
 	by_id[u.id] = u
 	return u
 
@@ -470,7 +517,7 @@ func _count_supply(t: int) -> void:
 	for cp in points:
 		if cp.owner == t and cp.linked and cp.kind == ControlPoint.Kind.DOCK:
 			m += 10
-	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX)
+	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX) if not ts.cheats.has("limit") else 999
 
 
 func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
@@ -530,6 +577,15 @@ func tower_problem(t: int, kind: int, p: Vector2) -> String:
 	var duty := ts.fleet.towers[kind].duty
 	if duty == ShipDef.Duty.MINES:
 		return _mine_problem(t, c, p)
+	if duty == ShipDef.Duty.DIG:
+		var rock := rock_near(p)
+		if rock == null:
+			return "Bergwerke stehen nur auf Erzbrocken. Tippe auf einen, der grün leuchtet"
+		if not holds(t, cell_at(rock.pos)):
+			return "Dieser Erzbrocken liegt nicht bei einem deiner Planeten"
+		if rock.drill != null:
+			return "Auf diesem Erzbrocken steht schon ein Bergwerk"
+		return _foe_close(t, rock.pos)
 	if not bounds.has_point(p) or not holds(t, c) or not system.inside(c, p):
 		return "Anlagen gehen nur ins Gebiet eigener, verbundener Planeten"
 	if towers_in(t, c) >= TOWERS_PER_SECTOR:
@@ -541,8 +597,6 @@ func tower_problem(t: int, kind: int, p: Vector2) -> String:
 			return "%s hat schon einen Schildgenerator" % cell_name(c)
 		if p.distance_to(cells[c].pos) > cells[c].ring + 60.0:
 			return "Der Generator muss näher an den Planeten"
-	if duty == ShipDef.Duty.DIG and towers_in(t, c, duty) >= DIGS_PER_SECTOR:
-		return "Bei %s stehen schon %d Bergwerke" % [cell_name(c), DIGS_PER_SECTOR]
 	if p.distance_to(ts.station.pos) < 290.0:
 		return "Zu nah an der Werft"
 	if cells[c] != null and p.distance_to(cells[c].pos) < cells[c].r + 40.0:
@@ -553,21 +607,43 @@ func tower_problem(t: int, kind: int, p: Vector2) -> String:
 	for u: Unit in team_units[t]:
 		if u.def.role == ShipDef.Role.TOWER and u.pos.distance_to(p) < 100.0:
 			return "Zu nah an einer anderen Anlage"
-	for u: Unit in team_units[1 - t]:
-		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
+	return _foe_close(t, p)
+
+
+func _foe_close(t: int, p: Vector2) -> String:
+	for u: Unit in against(t):
+		if u.seen_by(teams[t].side) and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
 			return "Der Gegner ist zu nah"
 	return ""
 
 
+## Nächster Erzbrocken in Reichweite des Fingers.
+func rock_near(p: Vector2) -> OreField:
+	var best: OreField = null
+	var bd := DIG_SNAP
+	for f in rocks:
+		var d := f.pos.distance_to(p)
+		if d < bd:
+			bd = d
+			best = f
+	return best
+
+
+## Freie Erzbrocken bei eigenen, verbundenen Planeten.
+func free_rocks(t: int) -> Array[OreField]:
+	return rocks.filter(func(f: OreField) -> bool: return f.drill == null and holds(t, cell_at(f.pos)))
+
+
 ## Minen dürfen überall hin, wo man Sicht hat, nur nicht ins Gebiet des Gegners.
 func _mine_problem(t: int, c: int, p: Vector2) -> String:
+	var ts := teams[t]
 	if not bounds.has_point(p):
 		return "Das liegt außerhalb des Systems"
-	if cell_owner(c) == 1 - t and system.inside(c, p):
+	if hostile(t, cell_owner(c)) and system.inside(c, p):
 		return "%s gehört dem Gegner" % cell_name(c)
 	if not lit(t, p):
 		return "Dort hast du keine Sicht"
-	if p.distance_to(teams[t].station.pos) < 420.0:
+	if p.distance_to(ts.station.pos) < 420.0:
 		return "Zu nah an der Werft"
 	if cells[c] != null and p.distance_to(cells[c].pos) < cells[c].r + MineField.R * 0.8:
 		return "Minen brauchen Platz neben dem Planeten"
@@ -582,17 +658,14 @@ func _mine_problem(t: int, c: int, p: Vector2) -> String:
 				return "Hier liegen schon Minen"
 	if n >= MINE_FIELDS:
 		return "Mehr als %d Minenfelder gehen nicht" % MINE_FIELDS
-	for u: Unit in team_units[1 - t]:
-		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_to(p) < 420.0:
-			return "Der Gegner ist zu nah"
-	return ""
+	return _foe_close(t, p)
 
 
-## Anlagen einer Seite bei diesem Planeten, auf Wunsch nur mit einer Aufgabe.
+## Anlagen einer Seite bei diesem Planeten, auf Wunsch nur mit einer Aufgabe. Bergwerke zählen nur einzeln.
 func towers_in(t: int, c: int, duty := -1) -> int:
 	var n := 0
 	for u: Unit in team_units[t]:
-		if u.def.role == ShipDef.Role.TOWER and (duty < 0 or u.def.duty == duty) and cell_at(u.pos) == c:
+		if u.def.role == ShipDef.Role.TOWER and (u.def.duty != ShipDef.Duty.DIG if duty < 0 else u.def.duty == duty) and cell_at(u.pos) == c:
 			n += 1
 	return n
 
@@ -606,8 +679,11 @@ func build_tower(t: int, kind: int, p: Vector2) -> bool:
 	if d.duty == ShipDef.Duty.MINES:
 		_lay_mines(t, p, d.build_time)
 		return true
-	var u := _add(d, t, p, _forward(t).angle())
-	u.building = d.build_time
+	var rock := rock_near(p) if d.duty == ShipDef.Duty.DIG else null
+	var u := _add(d, t, rock.pos if rock != null else p, _forward(t).angle())
+	if rock != null:
+		rock.drill = u
+	u.building = d.build_time if not ts.cheats.has("bau") else 0.1
 	u.hull = u.hull_max * 0.2
 	u.shield = 0.0
 	u.seen = false
@@ -618,6 +694,7 @@ func _lay_mines(t: int, p: Vector2, time_to_arm: float) -> void:
 	var f := MineField.new()
 	f.pos = p
 	f.team = t
+	f.side = teams[t].side
 	f.arm = time_to_arm
 	var turn := rng.randf() * TAU
 	for k in MineField.COUNT:   # gleichmäßig in Sonnenblumenform
@@ -733,7 +810,7 @@ func ability(t: int, i: int, p := Vector2.ZERO, list: Array[Unit] = []) -> bool:
 			Formation.assign(list, p.clamp(bounds.position, bounds.end), dir, Formation.Type.LINE, bounds)
 			for i2 in list.size():
 				var u := list[i2]
-				ev(Ev.LEAVE, u.pos, u.def.length, t, (u.goal - u.pos).angle() if t == 0 or u.seen else 99.0)
+				ev(Ev.LEAVE, u.pos, u.def.length, t, (u.goal - u.pos).angle() if u.shown() else 99.0)
 				u.goal = system.off_sun(u.goal)
 				_warp_to(u, u.goal, u.goal_rot, 0.35 + 0.5 * i2 / list.size())
 				u.order = Unit.Order.IDLE
@@ -759,8 +836,9 @@ func step() -> void:
 	time += STEP
 	if fallen.size() > 64:
 		fallen.clear()   # läuft ohne Anzeige
-	for t in 2:
-		_economy(t)
+	for t in teams.size():
+		if teams[t].alive:
+			_economy(t)
 	if tick % 6 == 0:
 		_points(STEP * 6.0)
 	if tick % 30 == 0:
@@ -782,8 +860,14 @@ func _economy(t: int) -> void:
 	var ts := teams[t]
 	var f := ts.income_factor * ts.mod_income
 	# Wer zurückliegt, dem hilft die Heimat: bis zu doppelt so viel Erz.
-	var behind := clampf((teams[1 - t].sectors - ts.sectors) / (0.6 * points.size()), 0.0, 1.0)
+	var ahead := 0
+	for o in teams:
+		if o.side != ts.side:
+			ahead = maxi(ahead, o.sectors)
+	var behind := clampf((ahead - ts.sectors) / (0.6 * points.size()), 0.0, 1.0)
 	ts.ore += BASE_INCOME * (1.0 + behind) * f * STEP
+	if ts.cheats.has("erz"):
+		ts.ore = maxf(ts.ore, 99999.0)
 	ts.energy = minf(ts.energy_max(), ts.energy + (0.9 + 0.45 * ts.levels[Catalog.Up.REACTOR]) * STEP)
 	ts.volley_t = maxf(0.0, ts.volley_t - STEP)
 	ts.alarm_t = maxf(0.0, ts.alarm_t - STEP)
@@ -801,7 +885,7 @@ func _economy(t: int) -> void:
 	ts.mined += dug
 	for i in 6:
 		if ts.up_left[i] > 0.0:
-			ts.up_left[i] -= STEP
+			ts.up_left[i] -= STEP if not ts.cheats.has("bau") else 999.0
 			if ts.up_left[i] <= 0.0:
 				_finish_upgrade(t, i)
 	if tick % 10 == t:
@@ -826,7 +910,7 @@ func _economy(t: int) -> void:
 	var i := 0
 	while i < mini(slots, ts.queue.size()):
 		var j := ts.queue[i]
-		j.t += STEP * speed
+		j.t += STEP * speed if not ts.cheats.has("bau") else j.total
 		if j.t >= j.total:
 			ts.queue.remove_at(i)
 			_finish_ship(t, j.ship)
@@ -892,29 +976,34 @@ func warp_problem(t: int, p: Vector2, r := 60.0) -> String:
 	for cp in points:
 		if p.distance_to(cp.pos) < cp.r + r * 0.7 + 15.0:
 			return "Da ist ein Planet im Weg"
-	for h in home.size():
-		if p.distance_to(teams[h].station.pos) < 230.0 + r * 0.7:
+	for ts in teams:
+		if ts.alive and p.distance_to(ts.station.pos) < 230.0 + r * 0.7:
 			return "Zu nah an der Werft"
 	if zone_at(p) == Zone.Kind.BELT:
 		return "Im Asteroidengürtel kann niemand einspringen"
 	var c := cell_at(p)
-	if cell_owner(c) == 1 - t and system.inside(c, p):
+	if hostile(t, cell_owner(c)) and system.inside(c, p):
 		return "%s gehört dem Gegner und stört den Sprung" % cell_name(c)
 	if not lit(t, p):
 		return "Dort hast du keine Sicht. Schicke erst ein Schiff hin"
-	for u: Unit in team_units[1 - t]:
-		if u.seen and u.def.role != ShipDef.Role.DRONE and u.pos.distance_squared_to(p) < 600.0 * 600.0:
+	for u: Unit in against(t):
+		if u.seen_by(teams[t].side) and u.def.role != ShipDef.Role.DRONE and u.pos.distance_squared_to(p) < 600.0 * 600.0:
 			return "Der Gegner ist zu nah"
 	return ""
 
 
 ## Sieht diese Seite den Ort?
 func lit(t: int, p: Vector2) -> bool:
-	for u: Unit in team_units[t]:
-		if u.warp <= 0.0 and u.pos.distance_squared_to(p) < u.sight2:
-			return true
+	if teams[t].cheats.has("sicht"):
+		return true
+	var side := teams[t].side
+	for o in teams.size():
+		if teams[o].side == side:
+			for u: Unit in team_units[o]:
+				if u.warp <= 0.0 and u.pos.distance_squared_to(p) < u.sight2:
+					return true
 	for cp in points:
-		if cp.owner == t and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
+		if cp.owner >= 0 and teams[cp.owner].side == side and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
 			return true
 	return false
 
@@ -940,12 +1029,25 @@ func warp_plan(t: int, list: PackedInt32Array, p: Vector2, rot: float, type := F
 	return out
 
 
+## Die nächste gegnerische Mannschaft, gemessen an ihrer Werft.
+func rival(t: int, p: Vector2) -> TeamState:
+	var best: TeamState = null
+	var bd := INF
+	for ts in teams:
+		if ts.side != teams[t].side and ts.alive:
+			var d := ts.station.pos.distance_squared_to(p)
+			if d < bd:
+				bd = d
+				best = ts
+	return best if best != null else teams[t]
+
+
 ## Blickrichtung für Neuankömmlinge: zum nächsten sichtbaren Gegner, sonst zu seiner Werft.
 func warp_facing(t: int, p: Vector2) -> float:
-	var at := teams[1 - t].station.pos
+	var at := rival(t, p).station.pos
 	var bd := 1400.0 * 1400.0
-	for u: Unit in team_units[1 - t]:
-		if u.seen and u.def.role != ShipDef.Role.DRONE:
+	for u: Unit in against(t):
+		if u.seen_by(teams[t].side) and u.def.role != ShipDef.Role.DRONE:
 			var d := u.pos.distance_squared_to(p)
 			if d < bd:
 				bd = d
@@ -998,7 +1100,7 @@ func arrival(t: int) -> Vector2:
 
 
 func _foe_near(t: int, p: Vector2, r: float) -> bool:
-	for u: Unit in team_units[1 - t]:
+	for u: Unit in against(t):
 		if u.def.role != ShipDef.Role.DRONE and u.pos.distance_squared_to(p) < r * r:
 			return true
 	return false
@@ -1020,13 +1122,9 @@ func _warp_to(u: Unit, p: Vector2, r: float, delay := 0.0) -> void:
 	u.target = null
 	u.target2 = null
 	u.forced = null
-	u.seen = false
-	u.seer = null
-	u.warp_seen = u.team == 0
-	for o: Unit in team_units[1 - u.team]:
-		if o.pos.distance_squared_to(p) < o.sight2:
-			u.warp_seen = true
-			break
+	u.seen = 0
+	u.seers.fill(null)
+	u.warp_seen = u.side == 0 or lit(0, p)
 
 
 ## Erster freier Platz in den Reihen vor der Werft.
@@ -1054,8 +1152,7 @@ func _rally_spot(u: Unit) -> Vector2:
 func _points(dt: float) -> void:
 	var changed := false
 	for cp in points:
-		cp.presence[0] = 0.0
-		cp.presence[1] = 0.0
+		cp.presence.fill(0.0)
 	# Jeder Ring liegt ganz im Gebiet seines Planeten, darum genügt ein Blick je Schiff.
 	for u in units:
 		if u.alive and u.warp <= 0.0 and u.def.role == ShipDef.Role.WARSHIP:
@@ -1065,41 +1162,56 @@ func _points(dt: float) -> void:
 	_raise_domes()
 	for cp in points:
 		cp.dome = domes[cp.cell] != null
-		if cp.dome:   # Schild oben: Der Angreifer kommt nicht heran.
-			cp.presence[1 - cp.owner] = 0.0
-		var w0 := cp.presence[0]
-		var w1 := cp.presence[1]
-		cp.contested = w0 > 0.0 and w1 > 0.0
+		var here := -1           # Seite, die gerade hier ist
+		var best := -1           # und ihre stärkste Mannschaft
+		var force := 0.0
+		cp.contested = false
+		for t in teams.size():
+			var w := cp.presence[t]
+			if w <= 0.0 or (cp.dome and hostile(cp.owner, t)):   # Schild oben: Der Angreifer kommt nicht heran.
+				continue
+			if here >= 0 and teams[t].side != here:
+				cp.contested = true
+			here = teams[t].side
+			force += w
+			if best < 0 or w > cp.presence[best]:
+				best = t
 		if not cp.contested:
-			if w0 + w1 > 0.0:
-				var s := minf(0.085, 0.024 + 0.003 * (w0 + w1)) * dt
-				if cp.progress * (w0 - w1) < 0.0:
-					s *= 2.0   # fremde Planeten fallen schneller, als man eigene gewinnt
-				cp.progress = clampf(cp.progress + (s if w0 > 0.0 else -s), -1.0, 1.0)
+			if here >= 0:
+				var s := minf(0.085, 0.024 + 0.003 * force) * dt
+				if cp.by < 0 or cp.progress <= 0.0:
+					cp.by = best
+				if teams[cp.by].side == here:
+					cp.progress = minf(cp.progress + s, 1.0)
+				else:
+					cp.progress -= s * 2.0   # fremde Planeten fallen schneller, als man eigene gewinnt
+					if cp.progress < 0.0:
+						cp.progress = -cp.progress
+						if cp.owner >= 0:
+							_lose(cp)
+							changed = true
+						cp.by = best
 			elif cp.owner >= 0:
-				cp.progress = move_toward(cp.progress, 1.0 if cp.owner == 0 else -1.0, 0.03 * dt)
+				cp.progress = move_toward(cp.progress, 1.0, 0.03 * dt)
 			else:
 				cp.progress = move_toward(cp.progress, 0.0, 0.03 * dt)
-		var old := cp.owner
-		if cp.progress >= 0.999:
-			cp.owner = 0
-		elif cp.progress <= -0.999:
-			cp.owner = 1
-		elif (cp.owner == 0 and cp.progress <= 0.0) or (cp.owner == 1 and cp.progress >= 0.0):
-			cp.owner = -1
-		if old != cp.owner:
+		if cp.owner >= 0 and cp.progress <= 0.0:
+			_lose(cp)
 			changed = true
+		elif cp.owner < 0 and cp.by >= 0 and cp.progress >= 0.999:
+			cp.owner = cp.by
 			cp.linked = false
 			cp.fresh = true
-			ev(Ev.POINT, cp.pos, cp.kind, cp.owner, old)
+			changed = true
+			ev(Ev.POINT, cp.pos, cp.kind, cp.owner, -1)
 		if cp.owner >= 0:
 			_point_guard(cp, dt)
 	if changed:
 		_link()
 	# Rang: genug Planeten halten, bis die Forschung fertig ist. Mehr Planeten, schneller fertig.
-	for t in 2:
+	for t in teams.size():
 		var ts := teams[t]
-		if ts.rank < 5:
+		if ts.rank < 5 and ts.alive:
 			var extra := ts.sectors - map.need(ts.rank + 1)
 			if extra >= 0:
 				ts.rank_t += dt * (1.0 + 0.12 * extra)
@@ -1108,17 +1220,74 @@ func _points(dt: float) -> void:
 					ts.rank += 1
 					ev(Ev.RANK, ts.station.pos, t, ts.rank)
 	if domination and winner < 0:
-		var lead := (teams[0].sectors - teams[1].sectors) / float(cells.size())
-		var loser := 1 if lead > 0.0 else 0
-		tickets[loser] = maxf(0.0, tickets[loser] - absf(lead) * 3.0 * dt)
-		if tickets[loser] <= 0.0:
-			winner = 1 - loser
+		_drain(dt)
+
+
+func _lose(cp: ControlPoint) -> void:
+	var old := cp.owner
+	cp.owner = -1
+	cp.linked = false
+	cp.fresh = true
+	ev(Ev.POINT, cp.pos, cp.kind, -1, old)
+
+
+## Vorherrschaft: Wer weniger Planeten hält als die stärkste Seite, dem laufen die Punkte weg.
+func _drain(dt: float) -> void:
+	var held := PackedInt32Array()
+	held.resize(sides)
+	for ts in teams:
+		if ts.alive:
+			held[ts.side] += ts.sectors
+	var most := 0
+	for h in held:
+		most = maxi(most, h)
+	for s in sides:
+		if tickets[s] <= 0.0:
+			continue
+		tickets[s] = maxf(0.0, tickets[s] - (most - held[s]) / float(cells.size()) * 3.0 * dt)
+		if tickets[s] <= 0.0:
+			for ts in teams:
+				if ts.side == s and ts.alive:
+					_fall(ts)
+
+
+## Diese Mannschaft ist geschlagen: Ihre Planeten werden frei, der Rest der Flotte vergeht.
+func _fall(ts: TeamState) -> void:
+	ts.alive = false
+	var t := teams.find(ts)
+	var left := {}
+	for o in teams:
+		if o.alive:
+			left[o.side] = true
+	if left.size() <= 1:
+		winner = left.keys()[0] if left.size() == 1 else 1 - ts.side
+		return
+	ev(Ev.OUT, ts.station.pos, t)
+	for u: Unit in team_units[t]:
+		if u.alive:
+			u.alive = false
+			fallen.append(u)
+			_leave_rock(u)
+			_leave_drill(u)
+			ev(Ev.BOOM, u.pos, u.def.length, t, u.def.tier)
+	for i in range(fields.size() - 1, -1, -1):
+		if fields[i].team == t:
+			fields.remove_at(i)
+	for cp in points:
+		if cp.owner == t:
+			_lose(cp)
+		if cp.by == t:
+			cp.by = -1
+			cp.progress = 0.0
+	ts.sectors = 0
+	ts.held = 0
+	_link()
 
 
 ## Welche Planeten gerade unter einem Schild liegen.
 func _raise_domes() -> void:
 	domes.fill(null)
-	for t in 2:
+	for t in teams.size():
 		for u: Unit in team_units[t]:
 			if u.def.duty == ShipDef.Duty.SHIELD and u.building <= 0.0 and u.alive and not u.down:
 				var c := cell_at(u.pos)
@@ -1137,14 +1306,14 @@ func _step_mines() -> void:
 		if f.arm > 0.0:
 			f.arm -= STEP * 5.0
 			continue
-		var foes: Array = team_units[1 - f.team]
-		for u: Unit in foes:
+		var prey := against(f.team)
+		for u: Unit in prey:
 			if u.def.role != ShipDef.Role.WARSHIP or u.warp > 0.0 or not u.alive:
 				continue
 			var d := u.pos.distance_to(f.pos)
 			if d > MineField.R + 260.0:
 				continue
-			f.seen = true
+			f.seen |= 1 << u.side
 			var small := u.def.tier == ShipDef.Tier.SMALL
 			if small and u.def.row == 0:
 				continue
@@ -1157,7 +1326,7 @@ func _step_mines() -> void:
 					f.mines.remove_at(k)
 					ev(Ev.MINE, p, f.team, 1.0 if small else 0.0)
 					if not small:
-						for o: Unit in foes:
+						for o: Unit in prey:
 							var far := maxf(0.0, o.pos.distance_to(p) - o.radius)
 							if o.alive and o.warp <= 0.0 and o.def.role != ShipDef.Role.STATION and far < 110.0:
 								_damage(o, MINE_DAMAGE * (1.0 - 0.6 * far / 110.0), f.team, p)
@@ -1180,9 +1349,10 @@ func _point_guard(cp: ControlPoint, dt: float) -> void:
 		return
 	var best: Unit = null
 	var bd := gun.reach * gun.reach
-	for u: Unit in team_units[1 - cp.owner]:
+	var side := teams[cp.owner].side
+	for u: Unit in foes[side]:
 		var d := u.pos.distance_squared_to(cp.pos)
-		if d < bd and u.alive and u.seen:
+		if d < bd and u.alive and u.seen_by(side):
 			bd = d
 			best = u
 	if best == null:
@@ -1206,25 +1376,34 @@ func _update_sight(phase := -1) -> void:
 		if ship:
 			u.zone = zone_at(p)
 		u.hidden = ship and u.reveal <= 0.0 and (u.def.stealth or u.zone == Zone.Kind.NEBULA)
-		# Wer zuletzt hingesehen hat, sieht es meist immer noch.
-		var s := u.seer
-		if s != null:
-			if s.alive and s.pos.distance_squared_to(p) < (HIDE_SIGHT * HIDE_SIGHT if u.hidden else s.sight2):
-				continue
-			u.seer = null
-		var t := 1 - u.team
-		var vis := false
+		var mask := 1 if teams[0].cheats.has("sicht") else 0
+		for side in sides:
+			if side != u.side and _spotted(u, side):
+				mask |= 1 << side
+		u.seen = mask
+
+
+## Sieht diese Seite das Schiff?
+func _spotted(u: Unit, side: int) -> bool:
+	var p := u.pos
+	# Wer zuletzt hingesehen hat, sieht es meist immer noch.
+	var s := u.seers[side]
+	if s != null:
+		if s.alive and s.pos.distance_squared_to(p) < (HIDE_SIGHT * HIDE_SIGHT if u.hidden else s.sight2):
+			return true
+		u.seers[side] = null
+	for t in teams.size():
+		if teams[t].side != side:
+			continue
 		for m: Unit in team_units[t]:
 			if m.pos.distance_squared_to(p) < (HIDE_SIGHT * HIDE_SIGHT if u.hidden else m.sight2):
-				vis = true
-				u.seer = m
-				break
-		if not vis and not u.hidden:
-			for cp in points:
-				if cp.owner == t and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
-					vis = true
-					break
-		u.seen = vis
+				u.seers[side] = m
+				return true
+	if not u.hidden:
+		for cp in points:
+			if cp.owner >= 0 and teams[cp.owner].side == side and cp.pos.distance_squared_to(p) < PLANET_SIGHT * PLANET_SIGHT:
+				return true
+	return false
 
 
 ## Nebel oder Asteroidenfeld an dieser Stelle, sonst -1.
@@ -1542,6 +1721,13 @@ func _leave_rock(u: Unit) -> void:
 		u.rock = null
 
 
+func _leave_drill(u: Unit) -> void:
+	if u.def.duty == ShipDef.Duty.DIG:
+		for f in rocks:
+			if f.drill == u:
+				f.drill = null
+
+
 func _pick_rock(u: Unit) -> void:
 	var st := teams[u.team].station.pos
 	var best: OreField = null
@@ -1549,7 +1735,9 @@ func _pick_rock(u: Unit) -> void:
 	for r in rocks:
 		if r.ore < 20.0:
 			continue
-		var s := r.pos.distance_to(st) + r.miners[u.team] * 170.0 + r.miners[1 - u.team] * 260.0
+		var s := r.pos.distance_to(st)
+		for t in r.miners.size():
+			s += r.miners[t] * (170.0 if t == u.team else 260.0)
 		if s < bs:
 			bs = s
 			best = r
@@ -1561,7 +1749,7 @@ func _pick_rock(u: Unit) -> void:
 # ------------------------------------------------------------------ Kampf
 
 func _valid(u: Unit, t: Unit) -> bool:
-	return t != null and t.alive and t.seen and t.team != u.team
+	return t != null and t.alive and t.side != u.side and t.seen_by(u.side)
 
 
 ## Hauptziel und Nebenziel suchen, zeitlich über die Schiffe verteilt.
@@ -1571,8 +1759,9 @@ func _acquire(u: Unit) -> void:
 	if u.target2 != null and not u.target2.alive:
 		u.target2 = null
 	if u.forced != null:
-		if u.forced.alive and (u.forced.seen or u.order == Unit.Order.ATTACK):
-			u.target = u.forced if u.forced.seen else null
+		var there := u.forced.seen_by(u.side)
+		if u.forced.alive and (there or u.order == Unit.Order.ATTACK):
+			u.target = u.forced if there else null
 			if u.target == null:
 				u.goal = u.forced.pos
 		else:
@@ -1617,8 +1806,9 @@ func _find(u: Unit, look: float) -> void:
 	var small := main.versus[0]
 	var mid := main.versus[1]
 	var large := main.versus[2]
-	for o: Unit in team_units[1 - u.team]:
-		if not o.seen or not o.alive:
+	var eye := 1 << u.side
+	for o: Unit in foes[u.side]:
+		if o.seen & eye == 0 or not o.alive:
 			continue
 		var d2 := p.distance_squared_to(o.pos)
 		if d2 > look2:
@@ -1654,7 +1844,7 @@ func _weapons(u: Unit) -> void:
 			continue
 		var w := ws[i]
 		var t := u.target2 if w.secondary else u.target
-		if t == null or not t.alive or not t.seen:
+		if t == null or not t.alive or not t.seen_by(u.side):
 			continue
 		var d := t.pos - u.pos
 		var reach := w.reach + t.def.radius * 0.8
@@ -1765,7 +1955,7 @@ func _step_shots() -> void:
 
 
 func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> void:
-	if not t.alive or winner >= 0:
+	if not t.alive or winner >= 0 or teams[t.team].cheats.has("schutz"):
 		return
 	if t.def.role == ShipDef.Role.STATION:
 		dmg *= 1.0 - ward(t.team)
@@ -1849,8 +2039,9 @@ func _kill(t: Unit, by: int) -> void:
 	if t.home != null:
 		t.home.wing_n -= 1
 	_leave_rock(t)
+	_leave_drill(t)
 	if t.def.role == ShipDef.Role.STATION:
-		winner = by
+		_fall(teams[t.team])
 
 
 func _step_strikes() -> void:
@@ -1860,7 +2051,7 @@ func _step_strikes() -> void:
 		if s[0] <= 0.0:
 			var p: Vector2 = s[1]
 			ev(Ev.STRIKE, p, s[2])
-			for u: Unit in team_units[1 - s[2]].duplicate():
+			for u: Unit in against(s[2]).duplicate():
 				var d := maxf(0.0, u.pos.distance_to(p) - u.def.radius * 0.6)
 				if d < 210.0:
 					_damage(u, 620.0 * (1.0 - 0.55 * d / 210.0), s[2], p)
@@ -1879,17 +2070,54 @@ func _sweep() -> void:
 	units = units.filter(func(u: Unit) -> bool: return u.alive)
 	for u in fallen:
 		u.rock = null
-	for t in 2:
+	for t in teams.size():
 		for u: Unit in team_units[t]:
 			if not u.alive:
 				by_id.erase(u.id)
 				u.target = null
 				u.target2 = null
 				u.forced = null
-				u.seer = null
+				u.seers.fill(null)
 		team_units[t] = team_units[t].filter(func(u: Unit) -> bool: return u.alive)
+	for s in sides:
+		foes[s] = foes[s].filter(func(u: Unit) -> bool: return u.alive)
 	for u in units:
 		if u.target != null and not u.target.alive:
 			u.target = null
 		if u.target2 != null and not u.target2.alive:
 			u.target2 = null
+
+
+# ------------------------------------------------------------------ Testen
+
+## Ruft eine gemischte Flotte dorthin, auch gegen Limit und Sicht. Nur für das Cheat-Menü.
+func conjure(t: int, p: Vector2, list: PackedInt32Array, face: float) -> void:
+	var defs := PackedInt32Array()
+	for i in list.size():
+		for k in list[i]:
+			defs.append(i)
+	for g: Array in warp_plan(t, defs, p, face, Formation.Type.LINE):
+		var u := _add(teams[t].ships[g[0]], t, g[1], face)
+		_warp_to(u, g[1], face, rng.randf() * 1.2)
+		u.warp_seen = true
+		u.goal = g[1]
+		u.goal_rot = face
+	_count_supply(t)
+
+
+## Nimmt oder gibt alle Planeten.
+func grant_all(t: int) -> void:
+	for cp in points:
+		if cp.owner != t:
+			var old := cp.owner
+			cp.owner = t
+			cp.by = t
+			cp.progress = 1.0
+			cp.fresh = true
+			ev(Ev.POINT, cp.pos, cp.kind, t, old)
+	_link()
+
+
+func destroy(u: Unit, by: int) -> void:
+	if u.alive and winner < 0:
+		_kill(u, by)

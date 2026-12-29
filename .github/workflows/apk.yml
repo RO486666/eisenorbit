@@ -33,7 +33,10 @@ jobs:
           echo "SIGN=1" >> "$GITHUB_ENV"
       - name: Version setzen
         run: |
-          name="$(sed -n 's/^version\/name="\(.*\)"/\1/p' export_presets.cfg).${{ github.run_number }}"
+          # Name: immer einen Schritt weiter als die letzte Veröffentlichung, 1.0.0.1, 1.0.0.2 ...
+          base="$(sed -n 's/^version\/name="\(.*\)"/\1/p' export_presets.cfg)"
+          last="$(git ls-remote --tags origin "v$base.*" | sed -n "s|.*refs/tags/v$base\.\([0-9]*\)$|\1|p" | sort -n | tail -1)"
+          name="$base.$((${last:-0} + 1))"
           sed -i -e "s|^version/name=.*|version/name=\"$name\"|" -e "s|^version/code=.*|version/code=$((100 + ${{ github.run_number }}))|" export_presets.cfg
           echo "NAME=$name" >> "$GITHUB_ENV"
       - name: Spieltest KI gegen KI
@@ -56,4 +59,4 @@ jobs:
         run: |
           cp build/Eisenorbit-*.apk Eisenorbit.apk
           git log -1 --pretty=%B > /tmp/notes.txt
-          gh release create "v$NAME" Eisenorbit.apk build/spiel.pck build/update.json --title "Eisenorbit $NAME" --notes-file /tmp/notes.txt --target "$GITHUB_SHA"
+          gh release create "v$NAME" Eisenorbit.apk build/spiel.pck build/update.json --title "Eisenorbit $NAME" --notes-file /tmp/notes.txt --latest --target "$GITHUB_SHA"
