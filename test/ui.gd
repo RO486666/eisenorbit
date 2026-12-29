@@ -705,6 +705,10 @@ func _run() -> void:
 	prey.pos = v.to_world(Vector2(900, 260))
 	prey.prev_pos = prey.pos
 	sim.order_hold([prey] as Array[Unit])
+	if sim.warships(0).all(func(u: Unit) -> bool: return u.pos.distance_to(prey.pos) > 600.0):   # einer muss ihn sehen können
+		gang[0].pos = prey.pos + Vector2(-450, 0)
+		gang[0].prev_pos = gang[0].pos
+		sim.order_hold([gang[0]] as Array[Unit])
 	for k in 20:   # erst ziehen, wenn die eigenen Schiffe ihn entdeckt haben
 		await wait(0.2)
 		if prey.shown():

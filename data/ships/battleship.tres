@@ -50,6 +50,7 @@ speed = 54.0
 turn = 0.6
 length = 205.0
 radius = 70.0
+beam = 38.0
 sight = 840.0
 weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
 modules = Array[ExtResource("md")]([ExtResource("m0"), ExtResource("m1")])

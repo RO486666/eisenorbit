@@ -33,7 +33,10 @@ enum Duty { GUN, SHIELD, MINES, DIG }
 @export var speed := 100.0
 @export var turn := 2.0
 @export var length := 40.0
+## Platz in der Formation und Trefferkreis.
 @export var radius := 18.0
+## Halbe Breite des Rumpfs, damit weichen sich Schiffe aus.
+@export var beam := 9.0
 @export var sight := 500.0
 ## Chance, einem normalen Schuss auszuweichen.
 @export_range(0, 1) var evasion := 0.0

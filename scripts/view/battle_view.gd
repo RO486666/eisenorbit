@@ -1146,7 +1146,7 @@ func _draw_world(k: float, dt: float) -> void:
 				_draw_tower(u, p, rot, idx, harm, bar_h)
 				continue
 			if fx and harm > 0.42 and tier > 0 and randf() < dt * (2.0 + 5.0 * tier) * harm:
-				_burn(p + Vector2.from_angle(rot) * d.length * randf_range(-0.36, 0.3), d.length)
+				_burn(p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * randf_range(-0.36, 0.3), d.length)
 			if tier < 3:
 				var go := minf(u.vel.length() / d.speed, 2.2)
 				if go > 0.08:
@@ -1157,7 +1157,8 @@ func _draw_world(k: float, dt: float) -> void:
 				if ward > 0.0:
 					_glow.sprite(Atlas.RING, p, sky_time * 0.1, 640.0 + 8.0 * sin(sky_time), Color(Kit.WARP[u.team], 0.55 * ward))
 			if u.selected:
-				_glow.sprite(Atlas.RING, p, 0, d.length * 1.12 + 14.0, Color(0.5, 1.0, 0.75, 0.75))
+				var ring := d.length * 1.12 + 14.0
+				_glow.put(Atlas.RING, p, 0, ring, ring * HullBatch.FLAT, Color(0.5, 1.0, 0.75, 0.75))
 			var veil := 1.0
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
@@ -1176,7 +1177,7 @@ func _draw_world(k: float, dt: float) -> void:
 					_glow.sprite(Atlas.GLOW, p, 0, 34, Color(1, 0.55, 0.15, 0.8))
 				continue
 			if u.broke != Unit.Broke.NONE and fx and randf() < dt * 9.0:
-				_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(rot) * d.length * (randf_range(-0.5, -0.3) if u.broke == Unit.Broke.ENGINE else randf_range(-0.2, 0.35)), randf() * TAU, randf_range(18, 46), Color(0.5, 0.82, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(10, 50))
+				_sparks.emit(Atlas.BOLT, p + HullBatch.lay(Vector2.from_angle(rot)) * d.length * (randf_range(-0.5, -0.3) if u.broke == Unit.Broke.ENGINE else randf_range(-0.2, 0.35)), randf() * TAU, randf_range(18, 46), Color(0.5, 0.82, 1.0), randf_range(0.12, 0.3), FxPool.Mode.SPARK, randf_range(10, 50))
 			if tier == 3 or u.home != null or (tier == 0 and not small_bars and not u.selected):
 				continue
 			var bw := clampf(d.length * 0.82, 24.0, 170.0)
@@ -1282,22 +1283,25 @@ func _draw_flare() -> void:
 ## Feuer aus jeder einzelnen Düse, von weitem genügt ein Schweif.
 func _draw_jets(u: Unit, p: Vector2, rot: float, idx: int, go: float) -> void:
 	var d := u.def
-	var dir := Vector2.from_angle(rot)
+	var side := HullBatch.lay(Vector2.from_angle(rot).orthogonal())
+	var dir := HullBatch.lay(Vector2.from_angle(rot))
+	var short := dir.length()
+	rot = dir.angle()
 	var c: Color = Kit.TRAIL[u.team]
 	var a := u.fade * minf(1.0, go * 1.4)
 	var w := d.length * 1.12
 	var jets := Hulls.JETS[idx & 255]
 	if jets.is_empty() or d.length * zoom < 34.0:
 		var tl := d.length * (0.35 + 0.75 * go) * (1.5 if d.tier == 0 else 1.0)
-		_glow.put(Atlas.TRAIL, p - dir * (d.length * 0.44 + tl * 0.5), rot, tl, d.radius * 1.15, Color(c, c.a * a))
+		_glow.put(Atlas.TRAIL, p - dir * (d.length * 0.44 + tl * 0.5), rot, tl * short, d.radius * 1.15, Color(c, c.a * a))
 		return
 	var flick := 0.92 + 0.08 * sin(clock * 47.0 + u.id * 3.1)
 	for j: Vector3 in jets:
 		var r := j.z * w
-		var at := p + dir * (j.x * w) + dir.orthogonal() * (-j.y * w)
+		var at := p + dir * (j.x * w) + side * (-j.y * w)
 		var tl := (r * 6.0 + d.length * 0.16) * (0.35 + 0.8 * go) * flick
-		_glow.put(Atlas.TRAIL, at - dir * tl * 0.46, rot, tl, r * 4.4, Color(c, minf(1.0, c.a * 1.5) * a))
-		_glow.put(Atlas.TRAIL, at - dir * tl * 0.25, rot, tl * 0.55, r * 2.2, Color(1, 1, 1, 0.9 * a))
+		_glow.put(Atlas.TRAIL, at - dir * tl * 0.46, rot, tl * short, r * 4.4, Color(c, minf(1.0, c.a * 1.5) * a))
+		_glow.put(Atlas.TRAIL, at - dir * tl * 0.25, rot, tl * short * 0.55, r * 2.2, Color(1, 1, 1, 0.9 * a))
 		_shots.sprite(Atlas.GLOW, at, 0, r * 5.0 * flick, Color(c.lerp(Color.WHITE, 0.4), 0.8 * a))
 
 
@@ -1343,7 +1347,7 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 		var heat := clampf(1.4 - w.age / w.life * 2.2, 0.0, 1.2)
 		_ships.wreck(w.idx, w.pos, w.rot, w.width, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
 		if fx and heat > 0.25 and randf() < dt * 7.0 * heat:
-			_burn(w.pos + Vector2.from_angle(w.rot) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
+			_burn(w.pos + HullBatch.lay(Vector2.from_angle(w.rot)) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
 
 
 ## Kleine Flamme mit Rauchfahne auf beschädigten Schiffen und Wracks.

@@ -15,7 +15,8 @@ uniform vec3 back = vec3(0.055, 0.115, 0.23);
 uniform vec4 blasts[6];      // Explosionen, die Licht werfen: Ort, Reichweite, Kraft
 uniform float detail = 1.0;  // 0 = Sparstufe
 
-const float TILT = 0.60;     // so weit kippt der Blick
+const float TILT = 0.85;     // Tangens der Neigung: 40 Grad aus der Senkrechten
+const float FLAT = 0.762;    // ihr Kosinus: So stark ist alles nach hinten verkürzt, siehe HullBatch.FLAT
 const float BASE = 0.30;     // dieser Teil der Höhe liegt unter dem Schiffsmittelpunkt
 const vec3 SKINS[8] = vec3[8](vec3(0.004, 0.16, 0.95), vec3(0.90, 0.012, 0.008), vec3(0.01, 0.55, 0.04), vec3(0.95, 0.16, 0.0),
 	vec3(0.33, 0.03, 0.95), vec3(0.62, 0.70, 0.85), vec3(0.95, 0.06, 0.42), vec3(0.0, 0.66, 0.40));
@@ -47,7 +48,7 @@ void vertex() {
 	// Das Feld wächst nur dorthin, wo die Aufbauten hinkippen
 	vec2 c = UV * 2.0 - 1.0;
 	vec2 q = c * (size * 0.5 + abs(up) * mix(vec2(BASE), vec2(1.0 - BASE), step(vec2(0.0), c * up)) * TILT * mode.x + size * 0.01);
-	VERTEX = q / size;
+	VERTEX = (q - up * dot(q, up) * (1.0 - FLAT)) / size;
 	vec2 fire = vec2(0.0);
 	vec2 me = at + ax * q.x + ay * q.y;
 	for (int i = 0; i < 6; i++) {

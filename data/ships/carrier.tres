@@ -50,6 +50,7 @@ speed = 60.0
 turn = 0.7
 length = 170.0
 radius = 60.0
+beam = 50.0
 sight = 910.0
 wing_max = 9
 wing_interval = 11.0

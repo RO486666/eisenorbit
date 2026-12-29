@@ -9,7 +9,7 @@ const MAX_SHOTS := 800
 const FIRST_WAVE := 0.6
 ## Ab dann halten Stationen jede Minute weniger aus, große Karten bekommen mehr Zeit.
 const SIEGE_START := 420.0
-const CELL := 240.0
+const CELL := 340.0
 ## Getarnte Schiffe und Schiffe im Nebel sieht man erst aus dieser Nähe.
 const HIDE_SIGHT := 300.0
 const TOWERS_PER_SECTOR := 6
@@ -28,8 +28,19 @@ const TICKETS := 600.0
 const RANK_TIME: Array[float] = [0.0, 35.0, 70.0, 110.0, 150.0]
 const AURA := 340.0
 const PLANET_SIGHT := 1200.0
-## Abstand zwischen Schiffen, gemessen an ihrer Größe.
-const AIR := 1.24
+## Luft zwischen zwei Rümpfen. Wer dichter kommt, wird sanft weggeschoben.
+const SPACE := 16.0
+## So viele Sekunden schauen Schiffe voraus und machen einen Bogen, bevor es eng wird.
+const LOOK := 6.0
+## Ausweichen beginnt sanft und klingt noch sanfter aus, sonst zappeln die Schiffe.
+const EASE_IN := 0.25
+const EASE_OUT := 0.08
+## Anteil der gewünschten Fahrt an der Vorhersage, der Rest ist die wirkliche.
+const WISH := 0.4
+const HELM := 3.0      ## so rasch folgt das Ruder, höchstens mit def.turn
+const AROUND := 1.4    ## Bogen um ein stehendes Schiff
+const ASIDE := 0.75    ## kleiner Schlenker vor einem, das selbst fährt
+const DRIFT := 0.35    ## seitlicher Versatz mit den Steuerdüsen, dabei bleibt der Bug gerade
 ## Zuschlag auf das Tempo, wenn weit und breit kein Gegner ist.
 const CRUISE := 3.4
 const WARD := 0.7
@@ -1595,7 +1606,7 @@ func zone_at(p: Vector2) -> int:
 
 # ------------------------------------------------------------------ Bewegung
 
-## Hält Schiffe auseinander. Kleine fliegen über und unter großen hindurch.
+## Schiffe machen einen Bogen umeinander und halten Abstand. Jäger fliegen über alles hinweg.
 func _separate() -> void:
 	if tick % 3 != 0:
 		return
@@ -1603,9 +1614,11 @@ func _separate() -> void:
 	for u in units:
 		if u.def.role == ShipDef.Role.DRONE or u.warp > 0.0:
 			continue
-		var small := u.def.tier == 0
-		var cell := 70.0 if small else CELL
-		var k := int(u.pos.x / cell) + int(u.pos.y / cell) * 512 + (0 if small else 1 << 20)
+		u.dodge = Vector2.ZERO
+		u.room = minf(1.0, u.room + 0.08)
+		var tiny := u.def.row == 0
+		var cell := 70.0 if tiny else CELL
+		var k := int(u.pos.x / cell) + int(u.pos.y / cell) * 512 + (0 if tiny else 1 << 20)
 		if _grid.has(k):
 			_grid[k].append(u)
 		else:
@@ -1616,40 +1629,84 @@ func _separate() -> void:
 		for i in n:
 			var u: Unit = a[i]
 			for j in range(i + 1, n):
-				_push_pair(u, a[j])
+				_meet(u, a[j])
 		for off: int in [1, 511, 512, 513]:
 			var b: Variant = _grid.get(k + off)
 			if b != null:
 				for u: Unit in a:
 					for o: Unit in b:
-						_push_pair(u, o)
+						_meet(u, o)
+	# Weich ins Ausweichen hinein und noch weicher wieder heraus, sonst zappeln sie.
+	for u in units:
+		if u.dodge != Vector2.ZERO or u.steer != Vector2.ZERO:
+			u.steer = u.steer.lerp(u.dodge, EASE_IN if u.dodge.length_squared() > u.steer.length_squared() else EASE_OUT)
+			if u.steer.length_squared() < 0.0004:
+				u.steer = Vector2.ZERO
 
 
-func _push_pair(a: Unit, b: Unit) -> void:
-	var d := a.pos - b.pos
-	var room := (a.reach_own + b.reach_own) * AIR
-	if d.length_squared() >= room * room:
+## Zwei Schiffe begegnen sich. Das leichtere weicht aus, bei gleichen beide nach rechts.
+func _meet(a: Unit, b: Unit) -> void:
+	var p := b.pos - a.pos
+	var v := a.vel.lerp(a.wish, WISH) - b.vel.lerp(b.wish, WISH)
+	var reach := a.reach_own + b.reach_own + SPACE * 2.0
+	var vv := v.length_squared()
+	var t := clampf(p.dot(v) / vv, 0.0, LOOK) if vv > 16.0 else 0.0
+	var q := p - v * t   # b von a aus gesehen, wenn sie sich am nächsten sind
+	if q.length_squared() >= reach * reach:
 		return
-	var r := (a.radius + b.radius) * AIR
-	# Lange Schiffe brauchen nach vorn und hinten mehr Platz als zur Seite.
-	var e := d.rotated(-a.rot)
-	e.x *= r / maxf(r, room)
-	var l2 := e.length_squared()
-	if l2 >= r * r:
+	var ha := Vector2.from_angle(a.rot) * a.spine
+	var hb := Vector2.from_angle(b.rot) * b.spine
+	var wide := a.def.beam + b.def.beam
+	var wa := a.def.radius * a.def.radius
+	var wb := b.def.radius * b.def.radius
+	var fixed_a := a.def.speed <= 0.0
+	var fixed_b := b.def.speed <= 0.0
+	# Anteil, mit dem a nachgibt. Wer steht, bleibt eher stehen.
+	var give := 0.0 if fixed_a else (1.0 if fixed_b else wb / (wa + wb))
+	if p.length_squared() < reach * reach:
+		var n := _between(p, ha, hb)
+		var l := n.length()
+		if l < wide + SPACE:
+			n = n / l if l > 0.5 else (-p.normalized() if p.length_squared() > 1.0 else Vector2.from_angle(a.id * 2.4))
+			var f := wide + SPACE - l
+			f = minf(f, SPACE) * 1.2 + maxf(0.0, f - SPACE) * 3.0   # nah: sanft, überdeckt: kräftig
+			a.push += n * f * give
+			b.push -= n * f * (1.0 - give)
+	if t < 0.05:
 		return
-	var l := sqrt(l2)
-	var n := d.normalized() if l > 0.5 else Vector2.from_angle(a.id * 2.4)
-	var f := (r - l) * 3.0
-	var ma := a.def.radius * a.def.radius
-	var mb := b.def.radius * b.def.radius
-	if a.def.speed <= 0.0:
-		if b.def.speed > 0.0:
-			b.push -= n * f
-	elif b.def.speed <= 0.0:
-		a.push += n * f
-	else:
-		a.push += n * f * mb / (ma + mb)
-		b.push -= n * f * ma / (ma + mb)
+	var m := _between(q, ha, hb)
+	var gap := m.length() - wide
+	var clear := SPACE * 2.0
+	if gap >= clear:
+		return
+	var k := clampf(1.0 - gap / clear, 0.0, 1.5) * (1.0 - t / LOOK * 0.6)
+	if not fixed_a:
+		_dodge(a, b, p, -q, k * minf(1.0, give * 1.6), t)
+	if not fixed_b:
+		_dodge(b, a, -p, q, k * minf(1.0, (1.0 - give) * 1.6), t)
+
+
+## u macht einen Bogen um o, das bei to steht. off ist sein Platz neben dem anderen im engsten Moment.
+func _dodge(u: Unit, o: Unit, to: Vector2, off: Vector2, k: float, t: float) -> void:
+	var fore := Vector2.from_angle(u.rot)
+	var ahead := to.dot(fore) > 0.0
+	var still := o.vel.length_squared() < 15.0 * 15.0
+	if not still and fore.dot(Vector2.from_angle(o.rot)) > 0.7:
+		# Gleiche Richtung: Der hintere geht vom Gas, die Formation bleibt gerade.
+		if ahead:
+			u.room = minf(u.room, clampf(t / 2.0, 0.5, 1.0))
+		return
+	var right := Vector2(-fore.y, fore.x)
+	var side := 1.0 if off.dot(right) > -u.def.beam * 0.5 else -1.0
+	u.dodge += right * side * k * (AROUND if still else ASIDE)
+	if still and ahead:
+		u.room = minf(u.room, clampf(t / 1.5, 0.35, 1.0))
+
+
+## Kürzeste Strecke vom Kiel hb (Mitte bei p) zum Kiel ha (Mitte im Ursprung).
+static func _between(p: Vector2, ha: Vector2, hb: Vector2) -> Vector2:
+	var c := Geometry2D.get_closest_points_between_segments(-ha, ha, p - hb, p + hb)
+	return c[0] - c[1]
 
 
 func _step_unit(u: Unit) -> void:
@@ -1824,8 +1881,16 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 		dest = way
 		dist = INF
 	var d := dest - u.pos
-	var diff := wrapf(d.angle() - u.rot, -PI, PI)
-	u.rot += clampf(diff, -u.def.turn * STEP, u.def.turn * STEP)
+	var way_on := d
+	u.wish = d.normalized() * u.vel.length()
+	if u.steer != Vector2.ZERO:
+		if u.order != Unit.Order.RETREAT and u.engage:
+			way_on = d.normalized() + u.steer.limit_length(1.8)
+			cap *= u.room
+		else:   # wer flieht, bremst für niemanden
+			way_on = d.normalized() + u.steer.limit_length(0.35)
+	var diff := wrapf(way_on.angle() - u.rot, -PI, PI)
+	u.rot += clampf(diff * HELM, -u.def.turn, u.def.turn) * STEP
 	var v := cap * clampf(1.15 - absf(diff) * 0.75, 0.0 if u.def.tier > 0 else 0.55, 1.0)
 	if arrive:
 		v = minf(v, dist * 1.3 + 4.0)
@@ -1834,11 +1899,12 @@ func _fly(u: Unit, dest: Vector2, cap: float, dist: float, arrive: bool) -> void
 			u.vel = u.vel.lerp(d / dist * minf(cap * 0.45, dist * 1.5), 4.0 * STEP)
 			_advance(u)
 			return
-	u.vel = u.vel.lerp(Vector2.from_angle(u.rot) * v, clampf((2.6 if u.def.tier == 0 else 1.5) * STEP, 0, 1))
+	u.vel = u.vel.lerp(Vector2.from_angle(u.rot) * v + u.steer.limit_length(1.0) * v * DRIFT, clampf((2.6 if u.def.tier == 0 else 1.5) * STEP, 0, 1))
 	_advance(u)
 
 
 func _brake(u: Unit, face: float) -> void:
+	u.wish = Vector2.ZERO
 	var diff := wrapf(face - u.rot, -PI, PI)
 	u.rot += clampf(diff, -u.def.turn * STEP, u.def.turn * STEP)
 	u.vel *= 1.0 - 2.2 * STEP

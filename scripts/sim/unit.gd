@@ -14,12 +14,17 @@ var alive := true
 
 var radius := 1.0
 var reach_own := 1.0      ## halber Platzbedarf in Längsrichtung
+var spine := 0.0          ## halber Kiel: Der Rumpf ist diese Strecke, rundum def.beam dick
 var pos := Vector2.ZERO
 var prev_pos := Vector2.ZERO
 var rot := 0.0
 var prev_rot := 0.0
 var vel := Vector2.ZERO
 var push := Vector2.ZERO
+var steer := Vector2.ZERO ## Kurskorrektur, um anderen Schiffen auszuweichen
+var dodge := Vector2.ZERO ## dieselbe, noch ungeglättet
+var wish := Vector2.ZERO  ## Fahrt, die es ohne die anderen machen würde
+var room := 1.0           ## freie Bahn voraus: 1 volle Fahrt, 0 anhalten
 
 var hull := 1.0
 var hull_max := 1.0
@@ -96,7 +101,8 @@ func setup(d: ShipDef, t: int, p: Vector2, r: float) -> void:
 	team = t
 	radius = d.radius
 	sight2 = d.sight * d.sight
-	reach_own = maxf(d.radius, d.length * 0.48)
+	reach_own = maxf(d.beam, d.length * 0.48)
+	spine = maxf(0.0, d.length * 0.48 - d.beam) if d.speed > 0.0 else 0.0
 	pos = p
 	prev_pos = p
 	rot = r

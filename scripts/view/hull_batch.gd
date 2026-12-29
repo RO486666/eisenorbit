@@ -3,6 +3,7 @@ extends SpriteBatch
 ## Wie SpriteBatch, aber mit Höhe: zeichnet die Modelle aus Hulls schräg von oben, von der Sonne beleuchtet.
 
 const LIGHTS := 6
+const FLAT := 0.762   ## Verkürzung nach hinten beim schrägen Blick, wie in hull.gdshader
 
 
 func _init(cap: int) -> void:
@@ -44,6 +45,11 @@ func sprite(idx: int, p: Vector2, rot: float, w: float, c := Color.WHITE, flash 
 
 func wreck(idx: int, p: Vector2, rot: float, w: float, alpha: float, heat: float, a: float, b: float) -> void:
 	put(idx, p, rot, w, w * ratio(idx), Color(1, 1, 1, alpha), -heat - 0.01, a, b)
+
+
+## Ein Ort auf dem Schiff, vom Mittelpunkt aus, so wie ihn der schräge Blick zeigt.
+static func lay(off: Vector2) -> Vector2:
+	return Vector2(off.x, off.y * FLAT)
 
 
 static func ratio(idx: int) -> float:

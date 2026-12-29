@@ -9,6 +9,7 @@ func _init() -> void:
 			var alive := 0
 			var total := 0
 			var away := true
+			var least := INF   ## kürzester Weg eines Überlebenden
 			for run in 6:
 				var sim := BattleSim.new()
 				var f := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
@@ -16,7 +17,7 @@ func _init() -> void:
 				sim.setup({"map": Catalog.map("helion"), "seed": run, "first_wave": 1.0, "fleets": [f, PackedInt32Array([2, 2, 2, 0, 0, 0, 0, 0, 0, 0])]})
 				var mine := sim.warships(0)
 				var foes := sim.warships(1)
-				var c := sim.size * 0.5
+				var c := sim.size * 0.5 + Vector2(300, 1500)   # weit weg von der Sonne
 				for i in mine.size():
 					mine[i].pos = c + Vector2(-60, i * 30)
 					mine[i].goal = mine[i].pos
@@ -33,19 +34,24 @@ func _init() -> void:
 					sim.order_move(mine, goal, Formation.Type.RANKS, false)
 				else:
 					sim.order_retreat(mine, Formation.Type.RANKS)
-				var x0 := {}
+				var enemy := Vector2.ZERO
+				for u in foes:
+					enemy += u.pos / foes.size()
+				var d0 := {}
 				for u in mine:
-					x0[u.id] = u.pos.x
+					d0[u.id] = u.pos.distance_to(enemy)
 				sim.order_hold(foes)
 				for i in 30 * 5:
 					sim.step()
 				for u in sim.warships(0):
 					alive += 1
-					if u.pos.x > x0[u.id] - 220:
+					var far: float = u.pos.distance_to(enemy) - d0[u.id]   # die Sonne liegt im Weg, manche fliegen außen herum
+					least = minf(least, far)
+					if far < 220.0:
 						away = false
 				sim.dispose()
 			var ok := away and alive >= total * 0.6
-			print("  %s  %s %s: %d von %d entkommen" % ["ok    " if ok else "FEHLER", Catalog.SHIPS[ship].title, how, alive, total])
+			print("  %s  %s %s: %d von %d entkommen, mindestens %.0f weit" % ["ok    " if ok else "FEHLER", Catalog.SHIPS[ship].title, how, alive, total, least])
 			bad += 0 if ok else 1
 	print("ERGEBNIS: ", "alles in Ordnung" if bad == 0 else "%d Fehler" % bad)
 	quit(bad)

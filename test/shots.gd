@@ -41,6 +41,30 @@ func _battle(secs: float, fleets: Array, mods: Dictionary, map := "frost", fa :=
 	v._sectors.queue_redraw()
 	return v
 
+func _crowd(secs: float, cross: bool) -> void:
+	var v := _battle(3.0, [[0, 6, 8, 2, 4, 4, 2, 2, 2], [0, 1]], {}, "helion", [0, 1], {"seed": 500, "layout": 5})
+	v.ais.clear()
+	v.sim.teams[0].auto = false
+	var all: Array[Unit] = v.sim.warships(0).filter(func(u: Unit) -> bool: return u.def.row > 0)
+	var mid := v.sim.teams[0].station.pos + Vector2(1500, 0)
+	var ways := [Vector2(650, 0), Vector2(0, 650) if cross else Vector2(-650, 0)]
+	for k in 2:
+		var half: Array[Unit] = all.filter(func(u: Unit) -> bool: return all.find(u) % 2 == k)
+		Formation.assign(half, mid - ways[k], ways[k], Formation.Type.RANKS, v.sim.bounds)
+		for u in half:
+			u.pos = u.goal
+			u.prev_pos = u.pos
+			u.rot = u.goal_rot
+			u.prev_rot = u.rot
+			u.vel = Vector2.ZERO
+		v.sim.order_move(half, mid + ways[k], Formation.Type.RANKS)
+	for i in int(secs / BattleSim.STEP):
+		v.sim.step()
+		v.sim.events.clear()
+	v.cam_pos = mid
+	v.zoom = 0.78
+	v.hud.visible = false
+
 func _process(_d: float) -> void:
 	n += 1
 	var v: BattleView
@@ -71,6 +95,8 @@ func _process(_d: float) -> void:
 				main.show_setup()
 				main.screen.tab = 1
 				main.screen._build()
+			"crowd":   # zwei Verbände fliegen durcheinander hindurch. Zahl: Sekunden * 10 + 1 für über Kreuz
+				_crowd(int(num) / 10, int(num) % 10 == 1)
 			"four":   # Zahl: Sekunden * 10 + 0 alle gegen alle, 1 zwei gegen zwei, 2 einer gegen drei. "out": einer ist raus
 				var ally: Array = Menu.SHAPES[4][int(num) % 10][1]
 				v = _battle(int(num) / 10, [BIG, BIG, BIG, BIG], RICH, "helion", [0, 2, 1, 0], {"sides": ally, "names": ["Du", "Ilyra", "Drakon", "Brandt"], "domination": int(num) % 10 == 0})

@@ -48,6 +48,7 @@ speed = 68.0
 turn = 0.9
 length = 124.0
 radius = 54.0
+beam = 44.0
 sight = 720.0
 aura = 0.035
 weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])

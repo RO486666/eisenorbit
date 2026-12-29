@@ -16,6 +16,7 @@ shield = 300.0
 turn = 1.0
 length = 88.0
 radius = 44.0
+beam = 40.0
 sight = 620.0
 role = 3
 tier = 1

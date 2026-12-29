@@ -48,6 +48,7 @@ speed = 82.0
 turn = 1.0
 length = 140.0
 radius = 46.0
+beam = 42.0
 sight = 770.0
 stealth = true
 weapons = Array[ExtResource("2")]([SubResource("w0"), SubResource("w1")])
