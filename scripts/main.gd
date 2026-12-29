@@ -10,6 +10,12 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(true)
 	get_tree().quit_on_go_back = false
 	Engine.max_fps = 60
+	if Desk.on:
+		Engine.max_fps = 144
+		get_window().content_scale_size = Desk.ROOM
+		get_window().min_size = Vector2i(960, 540)
+		if App.settings.full and not OS.has_environment("EISENORBIT_PC"):
+			Desk.fullscreen(true)
 	DisplayServer.screen_set_keep_on(true)
 	add_child(Portraits.new())
 	var ice := Snapshot.peek()
@@ -23,7 +29,21 @@ func _notification(what: int) -> void:
 		Portraits.me.refresh()
 
 
+## Am PC: Esc ist die Zurück-Taste, F11 oder Alt und Eingabe wechseln zwischen Vollbild und Fenster.
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not Desk.on or not e.pressed or e.echo:
+		return
+	if e.keycode == KEY_ESCAPE:
+		if not (screen is Menu and screen.page == "start"):   # Beendet wird nur mit der Taste dafür
+			get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	elif e.keycode == KEY_F11 or e.keycode == KEY_ENTER and e.alt_pressed:
+		App.settings.full = not App.settings.full
+		App.save_settings()
+		Desk.fullscreen(App.settings.full)
+
+
 func _clear() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	for n: Node in [battle, screen]:
 		if n != null:
 			n.set("visible", false)   # Sonst malt es noch ein Bild lang mit den Farben des nächsten.

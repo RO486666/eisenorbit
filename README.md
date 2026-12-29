@@ -1,6 +1,6 @@
 # Eisenorbit
 
-Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz abbauen, Flotten in Formation führen und die Werft des Gegners zerstören. Gebaut mit **Godot 4.7.2** (GDScript, Compatibility-Renderer für breite Geräteunterstützung).
+Offline-Weltraumstrategie für Android und Windows in Draufsicht. Eigene Werft ausbauen, Erz abbauen, Flotten in Formation führen und die Werft des Gegners zerstören. Gebaut mit **Godot 4.7.2** (GDScript, Compatibility-Renderer für breite Geräteunterstützung).
 
 ## Spielaufbau
 
@@ -22,11 +22,16 @@ Offline-Weltraumstrategie für Android in Draufsicht. Eigene Werft ausbauen, Erz
 - **Sieg:** „Zerstörung“ (feindliche Werft fällt) oder „Vorherrschaft“ (wer weniger Planeten hält, verliert Punkte).
 - **Auswahl vor dem Start:** Fraktionen, 9 Sonnensysteme, „Neu würfeln“, 4 Schwierigkeiten, Siegart, Startflotte und Startkapital. Bestzeiten je Karte und Stufe werden gespeichert.
 
+## Maus und Tastatur
+
+Am PC (`scripts/app/desk.gd`, `Desk.on`) wählt die linke Maustaste aus und zieht Rahmen, die rechte schickt los, greift an und dreht beim Ziehen die Front. Was gesetzt werden soll, folgt dem Mauszeiger schon vor dem Klick. Alle Tasten stehen im Spiel unter Einstellungen, Tasten (`Desk.KEYS`). Texte schreibt `Desk.say` von „Tippe“ auf „Klicke“ um. Zum Ausprobieren unter Linux: `EISENORBIT_PC=1 godot --path .`, geprüft wird mit `test/pc.tscn`.
+
 ## Updates
 
 - **Handy:** Das installierte Spiel sucht beim Start nach einer neuen Version, lädt nur das Spielpaket (rund 12 MB), prüft die Signatur und zeigt „Update ist da“. Ohne Internet startet es normal. Startet ein Update zweimal nicht, nimmt das Spiel die alte Version. Code: `scripts/app/updater.gd` und `tools/engine.patch`.
 - **PC:** `Scan.bat` im Projektordner starten und offen lassen. Sie gleicht jede Minute mit GitHub ab: eigene Änderungen gehen hoch, neue kommen herunter. Hochgeladen werden nur die Spielordner und `ideen/` (für Bilder und Notizen), weil hier alles öffentlich ist.
 - **GitHub:** `.github/workflows/apk.yml` testet jede Änderung und veröffentlicht `Eisenorbit.apk`, `spiel.pck` und `update.json` als Release. Dafür muss das Repository öffentlich sein.
+- **PC:** `Eisenorbit.exe` ist Engine und Spiel in einer Datei (`tools/build_pc.sh`) und aktualisiert sich genauso, mit demselben signierten Paket. Alles liegt unter `%APPDATA%\Godot\app_userdata\Eisenorbit`. Die Engine dazu ist `windows/engine.exe.xz` (`tools/build_engine_windows.sh`).
 - Eine neue APK von Hand ist nur nötig, wenn sich die Engine ändert. Dann `android/engine.txt` hochzählen und `tools/build_engine.sh` laufen lassen.
 
 Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING` (Base64 von `tar cz release.jks keystore.properties`).

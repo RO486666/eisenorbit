@@ -21,6 +21,7 @@ var frozen := {}                ## eingefrorenes Gefecht, das hier weitergeht, s
 var sim: BattleSim
 var ais: Array[AiCommander] = []
 var running := false
+var halt := false          ## am PC mit der Leertaste angehalten, Befehle gehen trotzdem
 var speed := 1.0
 var acc := 0.0
 var selection: Array[Unit] = []
@@ -329,8 +330,9 @@ func _process(dt: float) -> void:
 		clock += dt
 		_warm = minf(1.0, _warm + dt * 1.6)
 		_watch_pace(dt)
-	if running and _end_wait <= 0.0:
-		_slow = move_toward(_slow, cinema.time_scale if cinema.on else (0.4 if App.settings.slow and input.aiming() else 1.0), dt * 3.5)
+	var go := running and not halt
+	if go and _end_wait <= 0.0:
+		_slow = move_toward(_slow, cinema.time_scale if cinema.on else (0.4 if App.settings.slow and input.aiming() and not input.hover and not Desk.on else 1.0), dt * 3.5)
 		acc = minf(acc + dt * speed * _warm * _slow, 0.15)
 		var began := Time.get_ticks_usec()
 		while acc >= BattleSim.STEP:
@@ -350,7 +352,7 @@ func _process(dt: float) -> void:
 		_end_wait -= dt
 		if _end_wait <= 0.0:
 			_finish(1 if sim.winner == 0 else -1)
-	var fx_dt := dt * _warm * _slow if running else 0.0
+	var fx_dt := dt * _warm * _slow if go else 0.0
 	sky_time += fx_dt
 	_sparks.advance(fx_dt)
 	_smoke.advance(fx_dt)

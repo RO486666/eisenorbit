@@ -262,6 +262,12 @@ func covers(p: Vector2) -> bool:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_zoom_at(e.position, 1.12 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
+	elif Desk.on and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+		_right_click(e.position)
+	elif Desk.on and e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		_glide = Vector2.INF
+		cam -= e.relative / zoom
+		_keep()
 	elif e is InputEventScreenTouch:
 		if e.pressed:
 			if covers(e.position):
@@ -292,6 +298,34 @@ func _unhandled_input(e: InputEvent) -> void:
 				_zoom_at(c, now / _pinch)
 			_pinch = now
 		_keep()
+
+
+## Maus am PC: Rechtsklick schickt die Schiffe des gewählten Systems oder die gewählte Flotte dorthin.
+func _right_click(p: Vector2) -> void:
+	if covers(p) or box != null:
+		return
+	var to := world_at(p)
+	var ours := trip != null and trip.owner == Galaxy.YOU or world != null and world.owner == Galaxy.YOU and Galaxy.count(world.ships) > 0
+	if to == null or not ours or to == world:
+		select(null)
+	else:
+		_target(to)
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not Desk.on or not e.pressed or e.echo or box != null:
+		return
+	match e.physical_keycode:
+		KEY_SPACE:
+			run = not run
+		KEY_T:
+			speed = (speed + 1) % SPEEDS.size()
+			run = true
+		KEY_H:
+			for w in g.worlds:
+				if w.home == Galaxy.YOU:
+					go(w.pos)
+					select(w if w.owner == Galaxy.YOU else null)
 
 
 func _spread() -> float:
@@ -605,6 +639,12 @@ func _show_end() -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	if Desk.on and box == null and page == "":
+		var v := Desk.push(get_viewport(), App.settings.edge)
+		if v != Vector2.ZERO:
+			_glide = Vector2.INF
+			cam += v * 900.0 / zoom * dt
+			_keep()
 	if box == null and page == "" and run and not aim:
 		g.step(minf(dt, 0.1) * float(SPEEDS[speed]))
 	if App.settings.tips and g.hint < HINTS.size() and g.day >= HINTS[g.hint][0] and box == null and page == "":

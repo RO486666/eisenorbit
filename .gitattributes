@@ -6,3 +6,5 @@
 *.ogg binary
 *.wav binary
 *.apk binary
+*.xz binary
+*.ico binary

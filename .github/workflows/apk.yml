@@ -1,4 +1,4 @@
-# Baut bei jeder Änderung auf main eine signierte APK und das Update-Paket fürs installierte Spiel.
+# Baut bei jeder Änderung auf main eine signierte APK, die Windows-Version und das Update-Paket für beide.
 name: APK
 on:
   push:
@@ -61,6 +61,7 @@ jobs:
         run: |
           tools/build_apk.sh
           tools/build_update.sh
+          tools/build_pc.sh
       - name: Veröffentlichen
         if: env.SIGN == '1'
         env:
@@ -68,4 +69,4 @@ jobs:
         run: |
           cp build/Eisenorbit-*.apk Eisenorbit.apk
           git log -1 --pretty=%B > /tmp/notes.txt
-          gh release create "v$NAME" Eisenorbit.apk build/spiel.pck build/update.json --title "Eisenorbit $NAME" --notes-file /tmp/notes.txt --latest --target "$GITHUB_SHA"
+          gh release create "v$NAME" Eisenorbit.apk build/Eisenorbit.exe build/spiel.pck build/update.json --title "Eisenorbit $NAME" --notes-file /tmp/notes.txt --latest --target "$GITHUB_SHA"

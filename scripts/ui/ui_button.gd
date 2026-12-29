@@ -47,6 +47,11 @@ func _down() -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if Desk.on and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:   # am PC statt langem Druck
+		if e.pressed and held.get_connections().size() > 0:
+			held.emit()
+		accept_event()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if _finger < 0 or e.index == _finger:

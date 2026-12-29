@@ -7,6 +7,9 @@ extends Node
 ## Zwei Finger zoomen. Aus den Leisten gezogene Ziele (Hyperraum, Verbände, Module, Aufträge) kommen
 ## über pull_warp(), pull_order() und drop().
 ##
+## Am PC (Desk.on) wählt die linke Maustaste aus und zieht Rahmen, die rechte gibt Befehle, und was
+## gesetzt werden soll, folgt schon vor dem Klick dem Mauszeiger (hover).
+##
 ## Beim Zielen gilt überall dasselbe: Geisterschiffe schweben über dem Finger. Hält er still, rastet
 ## der Platz ein und der Finger dreht die Front. Loslassen auf einem Knopf bricht ab.
 
@@ -39,6 +42,7 @@ var why := ""              ## warum es dort nicht geht
 var foe: Unit              ## Gegner unter dem Ziel
 var locked := false
 var still := 0.0           ## Sekunden ohne Bewegung
+var hover := false         ## Maus zeigt das Ziel nur, geklickt ist noch nicht
 
 var _touch := {}
 var _mode := Mode.NONE
@@ -56,6 +60,8 @@ var _edge_ok := false          ## erst scrollen, wenn der Finger einmal weg vom 
 var _tap_at := 0
 var _tap_unit: Unit
 var _tap_spot := Vector2.INF
+var _right := false            ## rechte Maustaste gibt gerade einen Befehl
+var _drag := false             ## mittlere Maustaste schiebt die Karte
 
 
 func setup(v: BattleView) -> void:
@@ -65,6 +71,10 @@ func setup(v: BattleView) -> void:
 	slop = 1.6 * mm
 	reach = 3.0 * mm
 	lift = clampf(8.5 * mm, 70.0, 120.0)
+	if Desk.on:
+		slop = 6.0
+		reach = 16.0
+		lift = 0.0
 
 
 func aiming() -> bool:
@@ -77,6 +87,8 @@ func touching() -> bool:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if view.over or view.cinema.on:
+		return
+	if Desk.on and _mouse(e):
 		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -108,7 +120,95 @@ func _unhandled_input(e: InputEvent) -> void:
 		_move(e)
 
 
+## Rechte und mittlere Maustaste. Liefert true, wenn das Ereignis damit erledigt ist.
+func _mouse(e: InputEvent) -> bool:
+	if e is InputEventMouseButton:
+		match e.button_index:
+			MOUSE_BUTTON_MIDDLE:
+				_drag = e.pressed
+				view.stop_glide()
+				inertia = Vector2.ZERO
+				return true
+			MOUSE_BUTTON_RIGHT:
+				if e.pressed:
+					_order(e.position)
+				elif _right:
+					_right = false
+					if aiming():
+						drop(e.position)
+				return true
+	elif e is InputEventMouseMotion:
+		if _drag:
+			_drag = e.button_mask & MOUSE_BUTTON_MASK_MIDDLE != 0
+		if _drag:
+			view.cam_pos -= e.relative / view.zoom
+		elif _right:
+			finger = e.position
+		return _drag or _right
+	return false
+
+
+## Rechtsklick: bricht Angefangenes ab, sonst fliegt die Auswahl dorthin oder greift an.
+func _order(p: Vector2) -> void:
+	if touching():
+		return
+	if not view.warping.is_empty() or view.placing >= 0 or view.aiming >= 0 or view.box_mode:
+		var sel := view.selected().duplicate() as Array[Unit]
+		_stop()
+		view.aim_warp(PackedInt32Array())
+		view.box_mode = false
+		view.select(sel)
+		return
+	if view.selected().is_empty() or view.hud.covers(p):
+		return
+	_right = true
+	_units = view.selected().duplicate()
+	_press = p
+	_start(Aim.MOVE, p)
+	_pin(p)
+
+
+## Mit der Maus sitzt der Platz sofort, Ziehen dreht nur noch die Front.
+func _pin(p: Vector2) -> void:
+	locked = true
+	spot = view.to_world(p)
+	_lock_at = p
+
+
+## Vorschau unter dem Mauszeiger, solange noch nichts gedrückt ist.
+func _hover() -> void:
+	if touching() or _pulled or _right:
+		return
+	var p := view.get_viewport().get_mouse_position()
+	var want := Aim.NONE
+	if not view.warping.is_empty():
+		want = Aim.WARP
+	elif not view.selected().is_empty():
+		if view.aiming == BattleView.AIM_MODULE:
+			want = Aim.MODULE
+		elif view.aiming >= BattleView.AIM_MISSION:
+			want = Aim.BLOCK + view.aiming - BattleView.AIM_MISSION as Aim
+	if want == Aim.NONE:
+		if hover:
+			_stop()
+	else:
+		if want != aim:
+			_start(want, p)
+		hover = true
+		finger = p
+		_units = view.selected().duplicate()
+	if view.placing >= 0 and not view.hud.covers(p):
+		view._overlay.ghost_from = view.to_world(p)
+		_tower_ghost(p)
+	elif view._overlay.ghost >= 0:
+		view._overlay.ghost = -1
+	var foe_here := want == Aim.NONE and not view.selected().is_empty() and foe_at(view.to_world(p), reach / view.zoom) != null
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if want != Aim.NONE or foe_here else Input.CURSOR_ARROW)
+
+
 func _begin(p: Vector2) -> void:
+	if hover:
+		_stop()
 	_press = p
 	_press_at = Time.get_ticks_msec()
 	_grab = []
@@ -118,6 +218,8 @@ func _begin(p: Vector2) -> void:
 	elif not view.warping.is_empty():
 		_mode = Mode.AIM
 		_start(Aim.WARP, p)
+		if Desk.on:
+			_pin(p)
 	elif view.aiming == BattleView.AIM_MODULE and not view.selected().is_empty():
 		_mode = Mode.AIM
 		_units = view.selected().duplicate()
@@ -126,13 +228,15 @@ func _begin(p: Vector2) -> void:
 		_mode = Mode.AIM
 		_units = view.selected().duplicate()
 		_start(Aim.BLOCK + view.aiming - BattleView.AIM_MISSION as Aim, p)
+		if Desk.on and aim == Aim.BLOCK:
+			_pin(p)
 	elif view.placing >= 0:
 		_mode = Mode.TOWER
 		view._overlay.ghost_from = view.to_world(p)
 		_tower_ghost(p)
 	else:
 		_mode = Mode.TAP
-		if view.aiming < 0 and not view.box_mode:
+		if view.aiming < 0 and not view.box_mode and not Desk.on:
 			_grab = _grab_at(p)
 
 
@@ -176,7 +280,7 @@ func _move(e: InputEventScreenDrag) -> void:
 			view.select(_units)
 			_start(Aim.MOVE, e.position)
 		else:
-			_mode = Mode.BOX if view.box_mode else Mode.PAN
+			_mode = Mode.BOX if view.box_mode or Desk.on else Mode.PAN
 	match _mode:
 		Mode.PAN, Mode.AFTER_ZOOM:
 			view.cam_pos -= (e.position - old) / view.zoom
@@ -203,6 +307,12 @@ func step(dt: float) -> void:
 			_mode = Mode.BOX
 			Sfx.buzz(15)
 			_drag_box(_press)
+	if Desk.on and view.running and not view.over and not view.cinema.on:
+		_hover()
+		var v := Desk.push(view.get_viewport(), App.settings.edge and not _drag)
+		if v != Vector2.ZERO:
+			view.stop_glide()
+			view.cam_pos += v * 1300.0 / view.zoom * dt
 	_aim(dt)
 
 
@@ -217,9 +327,12 @@ func _start(kind: Aim, p: Vector2) -> void:
 	locked = false
 	_face = NAN
 	_edge_ok = false
+	hover = false
 
 
 func _stop() -> void:
+	hover = false
+	_right = false
 	aim = Aim.NONE
 	finger = Vector2.INF
 	foe = null
@@ -242,6 +355,8 @@ func cancel() -> bool:
 ## Schiff aus dem Hyperraum, von der Leiste gezogen.
 func pull_warp(list: PackedInt32Array, p: Vector2) -> void:
 	if not _pulled:
+		if hover:
+			_stop()
 		if list.is_empty() or aiming():
 			return
 		view.aim_warp(list)
@@ -253,6 +368,8 @@ func pull_warp(list: PackedInt32Array, p: Vector2) -> void:
 ## Ziel für Schiffe, aus der Verbandsleiste gezogen.
 func pull_order(list: Array[Unit], kind: Aim, p: Vector2) -> void:
 	if not _pulled:
+		if hover:
+			_stop()
 		if list.is_empty() or aiming():
 			return
 		_units = list
@@ -284,7 +401,7 @@ func _aim(dt: float) -> void:
 		clampf((finger.y - vs.y + 40.0) / 40.0, 0, 1) - clampf((70.0 - finger.y) / 70.0, 0, 1))
 	if push == Vector2.ZERO:
 		_edge_ok = true
-	elif _edge_ok and not locked:
+	elif _edge_ok and not locked and not Desk.on:
 		view.cam_pos += push * 900.0 / view.zoom * dt
 	if view.hud.covers(finger):
 		spot = Vector2.INF
@@ -333,16 +450,16 @@ func _aim(dt: float) -> void:
 
 ## Finger ist wieder dort, wo er das Schiff gegriffen hat.
 func _home() -> bool:
-	return not _pulled and aim < Aim.BLOCK and finger.distance_to(_press) < 44.0
+	return not Desk.on and not _pulled and aim < Aim.BLOCK and finger.distance_to(_press) < 44.0
 
 
 ## Hält der Finger still, rastet der Platz ein. Danach dreht er die Front, weit weg löst er sich wieder.
 func _settle(dt: float) -> void:
-	if aim > Aim.BLOCK:   # dort ergibt sich die Front von selbst
+	if aim > Aim.BLOCK or hover:   # dort ergibt sich die Front von selbst
 		return
 	if locked:
 		var d := finger - _lock_at
-		if d.length() > LET_GO:
+		if d.length() > LET_GO and not Desk.on:
 			locked = false
 			_face = NAN
 			still = 0.0
@@ -544,9 +661,22 @@ func _end_box(p: Vector2) -> void:
 	for u in sim.warships(0):
 		if r.grow(u.def.radius * 0.5).has_point(u.pos):
 			list.append(u)
-	view.select(list)
+	view.select(_more(list))
 	view.box_mode = false
 	view.hud.refresh()
+
+
+## Mit gedrückter Umschalttaste kommt etwas zur Auswahl dazu. toggle: Was schon drin war, fliegt raus.
+func _more(list: Array[Unit], toggle := false) -> Array[Unit]:
+	if not Desk.on or not Input.is_key_pressed(KEY_SHIFT):
+		return list
+	var out := view.selected().duplicate() as Array[Unit]
+	if toggle and list.all(func(u: Unit) -> bool: return u.selected):
+		return out.filter(func(u: Unit) -> bool: return not list.has(u))
+	for u in list:
+		if not out.has(u):
+			out.append(u)
+	return out
 
 
 # ------------------------------------------------------------------ Tippen
@@ -650,7 +780,7 @@ func _tap(p: Vector2) -> void:
 			bd = d
 			own = u
 	if enemy != null and (own == null or enemy.pos.distance_to(w) - enemy.def.radius < bd):
-		if sel.is_empty():
+		if sel.is_empty() or Desk.on:
 			view.hud.show_unit(enemy)
 			return
 		sim.order_attack(sel, enemy)
@@ -661,6 +791,10 @@ func _tap(p: Vector2) -> void:
 		return
 	if own != null:
 		_tap_own(own, sel)
+		return
+	if not sel.is_empty() and Desk.on:
+		if not Input.is_key_pressed(KEY_SHIFT):
+			view.select([] as Array[Unit])
 		return
 	if not sel.is_empty():
 		sim.order_move(sel, w, view.form_of(sel), false)
@@ -688,6 +822,9 @@ func _tap_own(u: Unit, sel: Array[Unit]) -> void:
 		view.hud.show_unit(u)
 		return
 	Sfx.play("click", 0.5, 1.2)
+	if Desk.on and Input.is_key_pressed(KEY_SHIFT):
+		view.select(_more([u] as Array[Unit], true))
+		return
 	if u.group > 0 and Squads.exactly(sim, sel) != u.group - 1 and not (sel.size() == 1 and sel[0].group == u.group):
 		view.pick_squad(u.group - 1)   # erst der ganze Verband, nochmal tippen: nur dieses Schiff
 		_tap_unit = null
@@ -703,3 +840,49 @@ func _tap_own(u: Unit, sel: Array[Unit]) -> void:
 		if o.def == u.def and view._view_rect.has_point(o.pos):
 			same.append(o)
 	view.select(same)
+
+
+# ------------------------------------------------------------------ Tastatur
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not Desk.on or not e.pressed or e.echo or view.over or view.hud == null or view.hud.pause_box != null:
+		return
+	var hud := view.hud
+	var k: Key = e.physical_keycode
+	if view.cinema.on:
+		if k == KEY_K:
+			view.cinema.stop()
+		return
+	var n := k - KEY_1
+	if n >= 0 and n < Squads.MAX:
+		if e.ctrl_pressed or e.meta_pressed:
+			hud.set_squad(n)
+		elif view.squads.infos[n].n > 0:
+			hud._squad(n)
+		return
+	if e.ctrl_pressed:
+		if e.keycode == KEY_A:
+			view.select(sim.warships(0).filter(func(u: Unit) -> bool: return u.home == null))
+		return
+	match k:
+		KEY_SPACE:
+			view.halt = not view.halt
+			hud.toast("Weiter geht es" if not view.halt else "Angehalten. Befehlen geht trotzdem, Leertaste: weiter", Kit.ICE, 1.0 if not view.halt else 3.0)
+		KEY_Q, KEY_E, KEY_R, KEY_F:
+			hud.modules._use([KEY_Q, KEY_E, KEY_R, KEY_F].find(k))
+		KEY_C:
+			hud._show_tray(Hud.Tray.SHIPS)
+		KEY_V:
+			hud._show_tray(Hud.Tray.TOWERS)
+		KEY_B:
+			hud._show_tray(Hud.Tray.UPGRADES)
+		KEY_N:
+			hud._show_tray(Hud.Tray.SPECIAL)
+		KEY_T:
+			hud.speed_btn.pressed.emit()
+		KEY_M:
+			view.overview()
+		KEY_H:
+			view.glide(sim.teams[0].station.pos, maxf(view.zoom, 0.45))
+		KEY_K:
+			hud.film_btn.pressed.emit()

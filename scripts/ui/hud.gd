@@ -409,6 +409,8 @@ func _process(dt: float) -> void:
 		root.visible = false
 		return
 	msg_t = maxf(0.0, msg_t - dt)
+	if view.halt and msg_t <= 0.0:
+		toast("Angehalten. Leertaste: weiter", Kit.ICE, 1.0)
 	alarm_t = maxf(0.0, alarm_t - dt)
 	if info_t > 0.0:
 		info_t -= dt
@@ -949,6 +951,20 @@ func _squad_new() -> void:
 	refresh()
 
 
+## Strg und Zahl: Die Auswahl wird genau dieser Verband.
+func set_squad(i: int) -> void:
+	var list := view.selected()
+	if list.is_empty():
+		return
+	Squads.assign(Squads.members(view.sim, i), -1)
+	view.forms[i + 1] = view.form_of(list)
+	Squads.assign(list, i)
+	view.squads.scan(view.sim)
+	Sfx.play("click", 0.5, 1.2)
+	toast("Verband %d: %d %s" % [i + 1, list.size(), "Schiff" if list.size() == 1 else "Schiffe"], Squads.TINT[i], 2.0)
+	refresh()
+
+
 func _squad_ripe(i: int) -> void:
 	var n := view.selected().filter(func(u: Unit) -> bool: return u.group != i + 1).size()
 	toast("Loslassen: %s. Ziehen: losschicken" % ("Verband %d auflösen" % (i + 1) if n == 0 else "%d %s in Verband %d aufnehmen" % [n, "Schiff" if n == 1 else "Schiffe", i + 1]), Squads.TINT[i], 2.0)
@@ -1173,10 +1189,15 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_PAUSED:   # App verlassen: Android darf sie ab jetzt jederzeit beenden
 			view.freeze()
 			freeze.call_deferred()
+		NOTIFICATION_WM_CLOSE_REQUEST:   # Fenster geschlossen: Beim nächsten Start geht es hier weiter
+			if not view.over:
+				view.freeze()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:   # etwa die Benachrichtigungen heruntergezogen
 			if OS.has_feature("mobile"):
 				view.running = false
 				freeze.call_deferred()
+			elif Desk.on and not view.over and pause_box == null and not view.cinema.on:
+				view.halt = true
 
 
 ## Zurück-Taste oder Zurück-Geste: erst das Angefangene abbrechen, dann Pause.

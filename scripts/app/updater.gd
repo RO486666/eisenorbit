@@ -43,7 +43,7 @@ func _ready() -> void:
 	# Nur die Testfassung für den Emulator fragt den eigenen Rechner.
 	if OS.has_feature("updatetest"):
 		_base = "http://10.0.2.2:8099/"
-	elif not OS.has_feature("mobile"):
+	elif not OS.has_feature("mobile") and not OS.has_feature("windows"):
 		_base = OS.get_environment("EISENORBIT_UPDATE_URL")
 		if _base == "":
 			return
@@ -88,7 +88,7 @@ func restart() -> void:
 
 
 func open_download_page() -> void:
-	OS.shell_open(RELEASES + "latest")
+	OS.shell_open(RELEASES + ("latest/download/Eisenorbit.exe" if OS.has_feature("windows") else "latest"))
 
 
 func _enter(s: State) -> void:

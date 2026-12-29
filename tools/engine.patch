@@ -1,8 +1,6 @@
-diff --git a/core/config/project_settings.cpp b/core/config/project_settings.cpp
-index 0e078c3..96a2a85 100644
 --- a/core/config/project_settings.cpp
 +++ b/core/config/project_settings.cpp
-@@ -674,6 +674,50 @@ void ProjectSettings::_convert_to_last_version(int p_from_version) {
+@@ -674,6 +674,53 @@
   *    If a project file is found, load it or fail.
   *    If nothing was found, error out.
   */
@@ -11,6 +9,9 @@ index 0e078c3..96a2a85 100644
 +static String _find_update_pack() {
 +#ifdef ANDROID_ENABLED
 +	const String dir = OS::get_singleton()->get_user_data_dir("").path_join("update");
++	const String base_info = "res://build.txt";
++#elif defined(WINDOWS_ENABLED)
++	const String dir = OS::get_singleton()->get_data_path().replace_char('\\', '/').path_join("Godot/app_userdata/Eisenorbit/update");
 +	const String base_info = "res://build.txt";
 +#else
 +	if (!OS::get_singleton()->has_environment("EISENORBIT_UPDATE_TEST")) {
@@ -53,16 +54,50 @@ index 0e078c3..96a2a85 100644
  Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, bool p_upwards, bool p_ignore_override) {
  	if (!OS::get_singleton()->get_resource_dir().is_empty()) {
  		// OS will call ProjectSettings->get_resource_path which will be empty if not overridden!
-@@ -684,6 +728,12 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+@@ -684,6 +731,21 @@
  		}
  	}
  
++#ifdef WINDOWS_ENABLED
++	// Am PC steckt das mitgelieferte Spiel in der exe, seine Nummer ist erst danach lesbar.
++	_load_resource_pack(OS::get_singleton()->get_executable_path(), false, 0, true);
++#endif
 +	const String update_pack = _find_update_pack();
-+	if (!update_pack.is_empty() && _load_resource_pack(update_pack, false, 0, true)) {
-+		print_line("Eisenorbit: Update geladen: " + update_pack.get_file());
-+		return _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++	if (!update_pack.is_empty()) {
++#ifdef WINDOWS_ENABLED
++		PackedData::get_singleton()->clear();
++#endif
++		if (_load_resource_pack(update_pack, false, 0, true)) {
++			print_line("Eisenorbit: Update geladen: " + update_pack.get_file());
++			return _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++		}
 +	}
 +
  	// Attempt with a user-defined main pack first
  
  	if (!p_main_pack.is_empty()) {
+--- a/platform/windows/godot_res.rc
++++ b/platform/windows/godot_res.rc
+@@ -18,9 +18,9 @@
+         BLOCK "040904b0"
+         BEGIN
+             VALUE "CompanyName",            "Godot Engine"
+-            VALUE "FileDescription",        GODOT_VERSION_NAME
++            VALUE "FileDescription",        "Eisenorbit"
+             VALUE "FileVersion",            GODOT_VERSION_NUMBER
+-            VALUE "ProductName",            GODOT_VERSION_NAME
++            VALUE "ProductName",            "Eisenorbit"
+             VALUE "Licence",                "MIT"
+             VALUE "LegalCopyright",         "(c) 2007-present Juan Linietsky, Ariel Manzur and Godot Engine contributors"
+             VALUE "Info",                   "https://godotengine.org"
+--- a/platform/windows/os_windows.cpp
++++ b/platform/windows/os_windows.cpp
+@@ -2859,7 +2859,7 @@
+ 						LPVOID old_func = (LPVOID)first_thunk->u1.Function;
+ 						first_thunk->u1.Function = (DWORD_PTR)p_hook_func;
+ 
+-						VirtualProtect((LPVOID)(&first_thunk->u1.Function), 8, old_protect, nullptr);
++						VirtualProtect((LPVOID)(&first_thunk->u1.Function), 8, old_protect, &old_protect);
+ 						return old_func;
+ 					}
+ 					original_first_thunk++;

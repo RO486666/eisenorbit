@@ -330,16 +330,18 @@ static func _ship(ci: CanvasItem, c: Vector2, rot: float, r: float, col: Color) 
 
 static func text(ci: CanvasItem, s: String, p: Vector2, size := 16, col := TEXT, align := 0, font := FONT, width := -1.0) -> void:
 	# align: 0 links, 1 Mitte, 2 rechts; p.y ist die Grundlinie.
+	if Desk.on:
+		s = Desk.say(s)
 	if align != 0:
 		var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		p.x -= w * (0.5 if align == 1 else 1.0)
 	ci.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, width, size, col)
 
 static func text_w(s: String, size: int, font := FONT) -> float:
-	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return font.get_string_size(Desk.say(s) if Desk.on else s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 static func paragraph(ci: CanvasItem, s: String, r: Rect2, size := 15, col := DIM) -> void:
-	ci.draw_multiline_string(FONT, r.position + Vector2(0, size), s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, size, -1, col)
+	ci.draw_multiline_string(FONT, r.position + Vector2(0, size), Desk.say(s) if Desk.on else s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, size, -1, col)
 
 static func num(v: float) -> String:
 	var s := str(int(v))

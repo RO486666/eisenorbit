@@ -264,6 +264,8 @@ func _build_start(s: Vector2) -> void:
 	var multi := _btn("Multiplayer", Rect2(x, y + 74, w, 66), Callable(), Kit.LINE, false, "In Arbeit", true)
 	multi.disabled = true
 	_btn("Einstellungen", Rect2(x, y + 148, w, 54), open.bind("set"), Kit.LINE)
+	if Desk.on:
+		_btn("Beenden", Rect2(x, s.y - _m.w - 90, 150, 46), get_tree().quit, Kit.LINE)
 	if Updater.state == Updater.State.READY:
 		_btn("Update %s ist da" % Updater.new_version, Rect2(x, y + 210, w, 62), Updater.restart, Kit.GREEN, false, "Tippen zum Neustart").lamp = true
 	elif Updater.state == Updater.State.NEEDS_APK:
@@ -563,6 +565,10 @@ func _build_settings(s: Vector2) -> void:
 	var opts := [["big", "Große Anzeige", "Knöpfe und Schrift fürs Handy"], ["sound", "Töne", ""], ["music", "Musik", ""], ["haptics", "Vibration", ""],
 		["effects", "Volle Effekte", "Aus spart Akku"], ["slow", "Zeitlupe beim Zielen", "Solange dein Finger zielt"],
 		["auto_jump", "Auto-Sprung", "Neue Schiffe springen von selbst ein"], ["tips", "Tipps im Gefecht", ""], ["fps", "Bildrate zeigen", ""], ["cheats", "Cheat-Menü", "Zum Testen"]]
+	if Desk.on:
+		opts[3] = ["full", "Vollbild", "Auch mit F11"]
+		opts[5] = ["edge", "Karte am Bildrand schieben", "Sonst mit W, A, S, D oder der mittleren Maustaste"]
+		_btn("Tasten", Rect2(s.x - _m.x - _m.z - 124 - (s.x - _m.x - _m.z - minf(s.x - _m.x - _m.z - 24, 1120)) * 0.5 + _m.x, _m.y + 8, 124, 54), _keys, Kit.LINE)
 	var w := minf(s.x - _m.x - _m.z - 24, 1120)
 	var x := _m.x + (s.x - _m.x - _m.z - w) * 0.5
 	var y := _m.y + 74.0
@@ -576,8 +582,17 @@ func _build_settings(s: Vector2) -> void:
 			App.settings[o[0]] = not App.settings[o[0]]
 			App.save_settings()
 			Sfx.music()
+			if o[0] == "full":
+				Desk.fullscreen(App.settings.full)
 			_build(), Kit.ICE, App.settings[o[0]], o[2]).painter = _paint_switch
 	_back_btn(Vector2(x, _m.y + 8))
+
+
+## Was Maus und Tastatur am PC können.
+func _keys() -> void:
+	var d := Dialog.make("Maus und Tastatur", "", [["Gut", Kit.AMBER, Callable()]], Desk.KEYS)
+	d.btns[0].pressed.connect(d.queue_free)
+	add_child(d)
 
 
 func _back_btn(p: Vector2) -> void:
