@@ -216,7 +216,7 @@ func _spend() -> void:
 		elif want_up >= 0:
 			if ts.up_left[want_up] > 0.0 or ts.upgrade_cost(want_up) == 0:
 				want_up = -1
-			elif sim.upgrade(team, want_up):
+			elif sim.tell(&"upgrade", [team, want_up]):
 				want_up = -1
 			else:
 				break
@@ -227,7 +227,7 @@ func _spend() -> void:
 					want_up = Catalog.Up.COMMAND
 				else:
 					break
-			elif sim.build(team, want_ship):
+			elif sim.tell(&"build", [team, want_ship]):
 				want_ship = -1
 			else:
 				break
@@ -252,7 +252,7 @@ func _place_tower(kind: int) -> void:
 				far = d
 				safe = f
 		if safe != null:
-			sim.build_tower(team, kind, safe.pos)
+			sim.tell(&"build_tower", [team, kind, safe.pos])
 		return
 	var best := -1
 	var bs := 0.4
@@ -281,7 +281,7 @@ func _place_tower(kind: int) -> void:
 		var far: float = rng.randf_range(420, 560) if best < 0 else sim.cells[best].r + rng.randf_range(70, 200)
 		if duty == ShipDef.Duty.MINES:
 			far = rng.randf_range(560, 900)
-		if sim.build_tower(team, kind, at + dir * far):
+		if sim.tell(&"build_tower", [team, kind, at + dir * far]):
 			return
 
 
@@ -399,7 +399,7 @@ func _squad(g: int, all: Array[Unit]) -> void:
 		c += u.pos
 	c /= raid.size()
 	if _power(_foes_near(c, 750.0)) > _power(raid) * 0.9:
-		sim.order_move(raid, _front(), Formation.Type.RANKS, false)
+		sim.tell(&"order_move", [raid, _front(), Formation.Type.RANKS, false])
 		raid_cell[g] = -1
 		raid_t[g] = 9.0
 		return
@@ -431,13 +431,13 @@ func _squad(g: int, all: Array[Unit]) -> void:
 		# Alles genommen: feindliche Drohnen jagen.
 		for u: Unit in sim.against(team):
 			if u.def.role == ShipDef.Role.DRONE and u.seen_by(side):
-				sim.order_attack(raid, u)
+				sim.tell(&"order_attack", [raid, u])
 				return
 		return
 	if best.cell == raid_cell[g] and c.distance_to(best.pos) < best.ring:
 		return   # nimmt gerade ein
 	raid_cell[g] = best.cell
-	sim.order_move(raid, best.pos, Formation.Type.RANKS)
+	sim.tell(&"order_move", [raid, best.pos, Formation.Type.RANKS])
 
 
 ## Sperrt die Route, die dem Gegner am meisten Planeten abschneidet.
@@ -457,7 +457,7 @@ func _blockade(raid: Array[Unit], from: Vector2) -> bool:
 			if s > bs and _power(_foes_near(mid, 1000.0)) < _power(raid) * 0.6:
 				bs = s
 				best = mid
-	return best != Vector2.INF and sim.order_mission(Mission.Kind.BLOCK, Mission.plan(sim, Mission.Kind.BLOCK, raid, best)) != null
+	return best != Vector2.INF and sim.tell(&"order_mission", [Mission.Kind.BLOCK, Mission.plan(sim, Mission.Kind.BLOCK, raid, best)]) != null
 
 
 ## Wie viele Planeten dem Gegner ohne die Route zwischen a und b fehlen würden.
@@ -495,7 +495,7 @@ func _command() -> void:
 	var ts := sim.teams[team]
 	var gate := _front()
 	if gate.distance_squared_to(ts.rally) > 90000.0:
-		sim.set_rally(team, gate)   # Verstärkung springt an der Front ein
+		sim.tell(&"set_rally", [team, gate])   # Verstärkung springt an der Front ein
 	var own := _power(main)
 	var c := Vector2.ZERO
 	for u in main:
@@ -558,7 +558,7 @@ func _command() -> void:
 				fp += 900.0 * (st.hull / st.hull_max)
 			if fp > own * (1.25 + p.aggression * 0.5):
 				_enter(State.RETREAT)
-				sim.order_retreat(main, Formation.Type.RANKS)
+				sim.tell(&"order_retreat", [main, Formation.Type.RANKS])
 				return
 			if order_t <= 0.0:
 				_pick_objective(c)
@@ -570,7 +570,7 @@ func _command() -> void:
 				if spread > 520.0 and foes.is_empty():
 					_go(main, c, 5.0)
 				elif c.distance_to(st.pos) < 950.0 and foes.filter(func(u: Unit) -> bool: return u.def.speed > 0.0).size() < 3:
-					sim.order_attack(main, st)
+					sim.tell(&"order_attack", [main, st])
 					order_t = 8.0
 				else:
 					_go(main, objective, 7.0)
@@ -595,21 +595,21 @@ func _tricks() -> void:
 				ModuleDef.Kind.PROBE:
 					var at := objective if state == State.ATTACK else (sim.center_of(raid_cell[u.group - 1]) if u.group > 0 and raid_cell[u.group - 1] >= 0 else Vector2.INF)
 					if at != Vector2.INF and at.distance_to(u.pos) > 700.0 and not sim.lit(team, at):
-						Modules.fire(sim, u, i, at)
+						sim.tell(&"fire_module", [u, i, at])
 						return   # eine Sonde reicht
 				ModuleDef.Kind.STRIKE:
 					var spot := _crowd(u.pos, m.reach)
 					if spot != Vector2.INF:
-						Modules.fire(sim, u, i, spot)
+						sim.tell(&"fire_module", [u, i, spot])
 				ModuleDef.Kind.LANCE:
 					var line := _alley(u, m)
 					if line != Vector2.INF:
-						Modules.fire(sim, u, i, line)
+						sim.tell(&"fire_module", [u, i, line])
 				ModuleDef.Kind.JUMP:
 					if u.hull < u.hull_max * 0.4 and not _foes_near(u.pos, 900.0).is_empty():
 						var away := (sim.teams[team].station.pos - u.pos).limit_length(m.reach * 0.9)
 						for k in 4:
-							if Modules.fire(sim, u, i, u.pos + away.rotated([0.0, 0.3, -0.3, 0.6][k]) * (1.0 - k * 0.12)):
+							if sim.tell(&"fire_module", [u, i, u.pos + away.rotated([0.0, 0.3, -0.3, 0.6][k]) * (1.0 - k * 0.12)]):
 								break
 
 
@@ -680,7 +680,7 @@ func _deploy() -> void:
 			var done := false
 			for k in 5 if push else 0:
 				var at := c - dir * rng.randf_range(120, 460) + dir.orthogonal() * rng.randf_range(-420, 420)
-				if sim.deploy(team, PackedInt32Array([i]), at):
+				if sim.tell(&"deploy", [team, PackedInt32Array([i]), at]):
 					done = true
 					break
 			if not done:
@@ -695,7 +695,7 @@ func _enter(s: State) -> void:
 
 
 func _go(list: Array[Unit], at: Vector2, wait: float) -> void:
-	sim.order_move(list, at, Formation.Type.RANKS if p.aggression < 0.8 else Formation.Type.WEDGE)
+	sim.tell(&"order_move", [list, at, Formation.Type.RANKS if p.aggression < 0.8 else Formation.Type.WEDGE])
 	order_t = wait
 
 

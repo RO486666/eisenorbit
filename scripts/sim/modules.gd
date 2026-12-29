@@ -135,6 +135,13 @@ static func use(sim: BattleSim, list: Array[Unit], m: ModuleDef) -> int:
 	return n
 
 
+## Bei wie vielen Schiffen es jetzt ginge.
+static func ready(sim: BattleSim, list: Array[Unit], m: ModuleDef, at := Vector2.INF) -> int:
+	if at != Vector2.INF:
+		return takers(sim, list, m, at).size()
+	return bearers(list, m).filter(func(u: Unit) -> bool: return problem(sim, u, slot(u.def, m)) == "").size()
+
+
 ## Wer das Modul an diesem Ort einsetzen würde: beim Sprung alle, sonst das nächste bereite Schiff.
 static func takers(sim: BattleSim, list: Array[Unit], m: ModuleDef, at: Vector2) -> Array[Unit]:
 	var out: Array[Unit] = []
@@ -297,6 +304,10 @@ static func _hangar(sim: BattleSim, u: Unit) -> void:
 
 ## Jäger ist wieder am Mutterschiff.
 static func land(sim: BattleSim, f: Unit) -> void:
+	if sim.echo:
+		return
+	if sim.link != null:
+		sim.link.gone(f, -1)
 	var u := f.home
 	f.alive = false
 	u.wing_n -= 1

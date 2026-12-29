@@ -1627,7 +1627,7 @@ func _run() -> void:
 	await tap(btn(main.screen, "Zurück"))
 	ok("Singleplayer", main.screen.page == "single")
 	await tap(btn(main.screen, "Zurück"))
-	ok("Startbild", main.screen.page == "start" and (main.screen as Menu).btns.filter(func(b: UiButton) -> bool: return b.disabled).map(func(b: UiButton) -> String: return b.caption) == ["Multiplayer", "Shop"])
+	ok("Startbild", main.screen.page == "start" and (main.screen as Menu).btns.filter(func(b: UiButton) -> bool: return b.disabled).map(func(b: UiButton) -> String: return b.caption) == ["Shop"])
 	await tap(btn(main.screen, "Singleplayer"))
 	await tap(btn(main.screen, "Sofort starten"))
 	await wait(0.2)

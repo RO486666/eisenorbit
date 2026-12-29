@@ -65,6 +65,15 @@ Singleplayer, „Galaxis“: ein Sternenhimmel mit 50 Systemen, drei Fraktionen 
 - Mit jeder Fraktion herrscht Krieg, Frieden oder Handel. Handelshäfen verbinden sich zu **Handelsrouten**, Frachter fliegen sichtbar, Kriege und Feindgebiet unterbrechen sie.
 - Regeln in `scripts/galaxy/galaxy.gd` (ohne Grafik, eigener Spielstand `user://galaxis.bin`), Sternkarte in `scripts/galaxy/galaxy_view.gd`.
 
+## Multiplayer übers WLAN
+
+`scripts/net`: `lan.gd` findet Spiele (UDP-Anfrage an jede Adresse im eigenen Netz, Anschluss 45454) und hält die Verbindungen (TCP), `link.gd` hält das Gefecht gleich, `mirror.gd` übersetzt Spielobjekte in Nummern. Beim Gastgeber läuft das echte Gefecht samt KI. Die Mitspieler rechnen dieselben Regeln mit und bekommen je Schritt ein Paket: Befehle aller Spieler, was entstanden und was zerstört ist, und reihum den genauen Zustand aller Objekte (jedes gut einmal je Sekunde). So stört es nicht, dass Handy und PC nicht aufs letzte Bit gleich rechnen.
+
+- Wer im Gefecht etwas befiehlt, ruft `sim.tell(&"name", [...])` statt der Funktion selbst, neue Befehle gehören in `Link.CALLS`.
+- Die eigene Mannschaft heißt `sim.me`, ihre Seite `sim.eye`, nie fest 0.
+- `sim.echo` ist beim Mitspieler gesetzt: Dort entsteht und stirbt nichts von selbst.
+- Neue Spielobjekte gehören in die Liste in `Mirror._prepare()`.
+
 ## Kampfnebel
 
 In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne. Planeten und Gegner erscheinen, sobald jemand hinschaut, danach gilt der letzte bekannte Stand. `scripts/sim/fog.gd` führt die Karte in Feldern von 100 Einheiten, `scripts/view/fog.gdshader` malt den Rauch. Die KI kennt die Karte, sieht Schiffe aber auch nur mit ihren Sensoren.
@@ -203,6 +212,8 @@ godot --headless --path . -s test/purge.gd -- 1 1 1 0 1   # Säuberung durchspie
 godot --headless --path . -s test/fort.gd -- 1000 150 40   # Riesenfestung: keine Obergrenze, Rechenzeit
 godot --headless --path . -s test/galaxy.gd -- 1,3,600,1  # Galaxis durchspielen: Stufe, Wurf, Tage, Können
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
+godot --headless --path . res://test/link.tscn            # Multiplayer: zwei Gefechte im selben Programm bleiben gleich
+godot --path . res://test/duo.tscn -- host                # und mit zwei Programmen, das zweite mit „-- gast“, große Schlacht mit „kampf“
 godot --headless --path . res://test/sound.tscn           # Waffentöne: Dateien da, Explosionen gehen nicht unter
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

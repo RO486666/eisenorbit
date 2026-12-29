@@ -317,7 +317,7 @@ func _tap_part(p: Vector2) -> bool:
 				Sfx.play("deny", 0.6)
 				return true
 			var again := picked(u) == z
-			sim.order_attack(view.selected(), u, -1 if again else z)
+			sim.tell(&"order_attack", [view.selected(), u, -1 if again else z])
 			view.mark(u.part_spot(z) if not again else u.pos, Kit.RED)
 			Sfx.play("click", 0.6, 0.8 if again else 1.3)
 			Sfx.buzz(20)
@@ -501,11 +501,11 @@ func _aim(dt: float) -> void:
 	if aim == Aim.WARP:
 		if not locked:
 			spot = _lifted()
-		rot = sim.warp_facing(0, spot) if is_nan(_face) else _face
+		rot = sim.warp_facing(sim.me, spot) if is_nan(_face) else _face
 		ghosts = []
-		for g: Array in sim.warp_plan(0, view.warping, spot, rot, view.forms[view.enlist]):
-			ghosts.append([sim.teams[0].ships[g[0]], g[1], rot])
-		why = sim.warp_problem(0, spot, _warp_size())
+		for g: Array in sim.warp_plan(sim.me, view.warping, spot, rot, view.forms[view.enlist]):
+			ghosts.append([sim.teams[sim.me].ships[g[0]], g[1], rot])
+		why = sim.warp_problem(sim.me, spot, _warp_size())
 		return
 	_units = _units.filter(func(u: Unit) -> bool: return u.alive)
 	if _units.is_empty():
@@ -598,10 +598,10 @@ func drop(p: Vector2) -> void:
 		return
 	var target := foe_at(at, reach * 0.8 / view.zoom) if is_nan(face) else null
 	if target != null:
-		sim.order_attack(units, target)
+		sim.tell(&"order_attack", [units, target])
 		view.mark(target.pos, Kit.RED)
 	else:
-		sim.order_move(units, at, view.form_of(units), false, face)
+		sim.tell(&"order_move", [units, at, view.form_of(units), false, face])
 		view.mark(at, Kit.CYAN)
 	Sfx.play("click", 0.6, 0.8 if target != null else 1.0)
 	Sfx.buzz(20)
@@ -610,18 +610,18 @@ func drop(p: Vector2) -> void:
 ## Die Schiffe springen dort ein, wo die Geisterschiffe standen.
 func _warp(at: Vector2, face: float) -> void:
 	var list := view.warping
-	var problem := sim.warp_problem(0, at, _warp_size())
+	var problem := sim.warp_problem(sim.me, at, _warp_size())
 	if problem != "":
 		view.hud.toast(problem, Kit.RED)
 		Sfx.play("deny", 0.7)
 		return
-	if sim.deploy(0, list, at, view.forms[view.enlist], face, view.enlist):
+	if sim.tell(&"deploy", [sim.me, list, at, view.forms[view.enlist], face, view.enlist]):
 		if view.enlist > 0:
 			view.hud.enlisted(view.enlist, list)
 		Sfx.play("ability", 0.5, 1.3)
 		Sfx.buzz(25)
 	# Ein einzelnes Schiff: gleich das nächste gleiche, solange noch welche warten.
-	if list.size() != 1 or sim.teams[0].pool[list[0]] <= 0:
+	if list.size() != 1 or sim.teams[sim.me].pool[list[0]] <= 0:
 		view.warping = PackedInt32Array()
 	view.hud.refresh()
 
@@ -630,7 +630,7 @@ func _warp(at: Vector2, face: float) -> void:
 func _module(units: Array[Unit], at: Vector2) -> void:
 	var m := view.module
 	var problem := Modules.why_not(sim, units, m, at)
-	if problem != "" or Modules.use_at(sim, units, m, at) == 0:
+	if problem != "" or sim.tell(&"use_module", [units, m, at]) == 0:
 		view.hud.toast(problem if problem != "" else "Dort ist kein Platz", Kit.RED)
 		Sfx.play("deny", 0.7)
 		return
@@ -645,7 +645,7 @@ func _module(units: Array[Unit], at: Vector2) -> void:
 func pick_job(kind: Mission.Kind) -> void:
 	var units := view.selected().duplicate() as Array[Unit]
 	if not units.is_empty():
-		_send(kind, units, sim.teams[0].station.pos, NAN)
+		_send(kind, units, sim.teams[sim.me].station.pos, NAN)
 
 
 ## Sektoren, die diese Schiffe schon halten.
@@ -662,7 +662,7 @@ func _send(kind: Mission.Kind, units: Array[Unit], at: Vector2, face: float) -> 
 	if kind == Mission.Kind.GUARD:
 		guarded = ward_at(at, units)
 	var p := Mission.plan(sim, kind, units, at, face, guarded, view.form_of(units), _held(units))
-	if sim.order_mission(kind, p, guarded) == null:
+	if sim.tell(&"order_mission", [kind, p, guarded]) == null:
 		view.hud.toast(p.why, Kit.GOLD)
 		Sfx.play("deny", 0.7)
 		return
@@ -678,7 +678,7 @@ func _send(kind: Mission.Kind, units: Array[Unit], at: Vector2, face: float) -> 
 func _warp_size() -> float:
 	var r := 0.0
 	for i in view.warping:
-		r = maxf(r, sim.teams[0].ships[i].radius)
+		r = maxf(r, sim.teams[sim.me].ships[i].radius)
 	return r
 
 
@@ -690,7 +690,7 @@ func _tower_ghost(p: Vector2) -> void:
 	o.ghost = view.placing
 	if view.placing >= 0:
 		o.ghost_pos = view.to_world(p)
-		o.ghost_ok = sim.tower_problem(0, view.placing, o.ghost_pos) == ""
+		o.ghost_ok = sim.tower_problem(sim.me, view.placing, o.ghost_pos) == ""
 
 
 ## Bleibt die Anlage nach dem Setzen gewählt? Am PC mit gedrückter Umschalttaste, am Handy über die Einstellungen.
@@ -703,7 +703,7 @@ const ROW := 24             ## so viele Anlagen höchstens in einer gezogenen Re
 ## Plätze einer gezogenen Reihe, so dicht wie erlaubt. Leer: nur ein einzelner Platz.
 func row_spots(a: Vector2, b: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var duty := sim.teams[0].towers[view.placing].duty
+	var duty := sim.teams[sim.me].towers[view.placing].duty
 	if not series() or a.distance_to(b) * view.zoom < slop * 2.0 or duty in [ShipDef.Duty.WALL, ShipDef.Duty.DIG, ShipDef.Duty.SHIELD, ShipDef.Duty.DYSON]:
 		return out
 	var gap := MineField.R * 1.85 if duty == ShipDef.Duty.MINES else 1510.0 if duty == ShipDef.Duty.OUTPOST else 112.0
@@ -716,11 +716,11 @@ func _place_row(spots: PackedVector2Array) -> void:
 	var n := 0
 	var why := ""
 	for q in spots:
-		var problem := sim.tower_problem(0, view.placing, q)
+		var problem := sim.tower_problem(sim.me, view.placing, q)
 		if problem != "":
 			why = problem
 			continue
-		sim.build_tower(0, view.placing, q)
+		sim.tell(&"build_tower", [sim.me, view.placing, q])
 		view._sparks.emit(Atlas.RING, q, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
 		n += 1
 	if n < spots.size():
@@ -732,7 +732,7 @@ func _place_row(spots: PackedVector2Array) -> void:
 ## Nach dem Setzen: Schluss, oder gleich die nächste, solange das Erz reicht.
 func _next_site(built: bool) -> void:
 	var on := series()
-	if built and (not on or sim.teams[0].ore < sim.teams[0].towers[view.placing].cost):
+	if built and (not on or sim.teams[sim.me].ore < sim.teams[sim.me].towers[view.placing].cost):
 		view.placing = -1
 	_serial = view.placing >= 0 and on
 	view.hud.refresh()
@@ -745,15 +745,15 @@ func _place(p: Vector2) -> void:
 	if row.size() > 1:
 		_place_row(row)
 		return
-	if sim.teams[0].towers[view.placing].duty == ShipDef.Duty.WALL:
+	if sim.teams[sim.me].towers[view.placing].duty == ShipDef.Duty.WALL:
 		_wall(view._overlay.ghost_from, w)
 		return
-	var problem := sim.tower_problem(0, view.placing, w)
+	var problem := sim.tower_problem(sim.me, view.placing, w)
 	if problem != "":
 		view.hud.toast(problem)
 		Sfx.play("deny", 0.7)
 		return
-	sim.build_tower(0, view.placing, w)
+	sim.tell(&"build_tower", [sim.me, view.placing, w])
 	view._sparks.emit(Atlas.RING, w, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
 	Sfx.play("built", 0.6, 0.8)
 	Sfx.buzz(20)
@@ -767,19 +767,19 @@ func _wall(a: Vector2, b: Vector2) -> void:
 	var why := ""
 	for q in spots:
 		if why == "":
-			why = sim.tower_problem(0, view.placing, q)
+			why = sim.tower_problem(sim.me, view.placing, q)
 	var n := sg.build_wall(sim, a, b)
 	if n == 0:
 		view.hud.toast(why if why != "" else "Hier steht schon ein Pfeiler. Zieh von ihm aus weiter")
 		Sfx.play("deny", 0.7)
 		return
 	if n < spots.size():
-		view.hud.toast("%d von %d Pfeilern gesetzt. %s" % [n, spots.size(), "Mehr Erz ist nicht da" if sim.teams[0].ore < sim.teams[0].towers[view.placing].cost else why], Kit.GOLD, 4.0)
+		view.hud.toast("%d von %d Pfeilern gesetzt. %s" % [n, spots.size(), "Mehr Erz ist nicht da" if sim.teams[sim.me].ore < sim.teams[sim.me].towers[view.placing].cost else why], Kit.GOLD, 4.0)
 	for q in spots:
 		view._sparks.emit(Atlas.RING, q, 0, 260, Kit.CYAN, 0.6, FxPool.Mode.WAVE)
 	Sfx.play("built", 0.6, 0.8)
 	Sfx.buzz(20)
-	if sim.teams[0].ore < sim.teams[0].towers[view.placing].cost:
+	if sim.teams[sim.me].ore < sim.teams[sim.me].towers[view.placing].cost:
 		view.placing = -1
 	view.hud.refresh()
 
@@ -796,7 +796,7 @@ func _end_box(p: Vector2) -> void:
 		_tap(p)
 		return
 	var list: Array[Unit] = []
-	for u in sim.warships(0):
+	for u in sim.warships(sim.me):
 		if r.grow(u.def.radius * 0.5).has_point(u.pos):
 			list.append(u)
 	view.select(_more(list))
@@ -831,7 +831,7 @@ func _tag_at(p: Vector2) -> int:
 		if view._overlay.tag_spot(i).distance_to(w) < reach / view.zoom:
 			near = i
 	# Knapp neben dem Schild gilt nur, wenn dort kein Schiff liegt: Wer ein Schiff antippt, will das Schiff.
-	if near >= 0 and sim.warships(0).any(func(u: Unit) -> bool: return u.pos.distance_to(w) < u.def.radius + 4.0 / view.zoom):
+	if near >= 0 and sim.warships(sim.me).any(func(u: Unit) -> bool: return u.pos.distance_to(w) < u.def.radius + 4.0 / view.zoom):
 		return -1
 	return near
 
@@ -840,7 +840,7 @@ func _tag_at(p: Vector2) -> int:
 func ward_at(w: Vector2, without: Array[Unit] = _units) -> Array[Unit]:
 	var best: Unit = null
 	var bd := 1.6 * reach / view.zoom
-	for u: Unit in sim.team_units[0]:
+	for u: Unit in sim.team_units[sim.me]:
 		if u.warp <= 0.0 and (u.def.role == ShipDef.Role.WARSHIP and u.home == null or u.def.role == ShipDef.Role.FREIGHT) and not without.has(u):
 			var d := u.pos.distance_to(w) - u.def.radius
 			if d < bd:
@@ -863,7 +863,7 @@ func _grab_at(p: Vector2) -> Array[Unit]:
 	var w := view.to_world(p)
 	var best: Unit = null
 	var bd := 12.0 / view.zoom
-	for u in sim.warships(0):
+	for u in sim.warships(sim.me):
 		var d := u.pos.distance_to(w) - u.def.radius
 		if d < bd and u.warp <= 0.0:
 			bd = d
@@ -882,7 +882,7 @@ func _grab_at(p: Vector2) -> Array[Unit]:
 func foe_at(w: Vector2, tolerance: float) -> Unit:
 	var best: Unit = null
 	var bd := tolerance
-	for u: Unit in sim.foes[0]:
+	for u: Unit in sim.foes[sim.eye]:
 		if u.shown():
 			var d := u.pos.distance_to(w) - u.def.radius
 			if d < bd:
@@ -891,7 +891,7 @@ func foe_at(w: Vector2, tolerance: float) -> Unit:
 	if best == null:
 		var c := sim.cell_at(w)
 		var gen := sim.domes[c]
-		if gen != null and gen.side != 0 and gen.shown() and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
+		if gen != null and gen.side != sim.eye and gen.shown() and w.distance_to(sim.cells[c].pos) < sim.cells[c].r:
 			return gen
 	return best
 
@@ -899,9 +899,9 @@ func foe_at(w: Vector2, tolerance: float) -> Unit:
 func _tap(p: Vector2) -> void:
 	var w := view.to_world(p)
 	if view.aiming == BattleView.AIM_RALLY:
-		sim.set_rally(0, w)
+		sim.tell(&"set_rally", [sim.me, w])
 		view.hud.set_auto(true)
-		view.mark(sim.teams[0].rally, Kit.GREEN)
+		view.mark(sim.teams[sim.me].rally, Kit.GREEN)
 		view.hud.toast("Auto-Sprung an: Fertige Schiffe kommen ab jetzt von selbst hierher", Kit.GREEN, 3.5)
 		Sfx.play("click", 0.6)
 		view.aiming = -1
@@ -919,7 +919,7 @@ func _tap(p: Vector2) -> void:
 	var enemy := foe_at(w, reach / view.zoom)
 	var own: Unit = null
 	var bd := reach / view.zoom if sel.is_empty() else 4.0 / view.zoom
-	for u: Unit in sim.team_units[0]:
+	for u: Unit in sim.team_units[sim.me]:
 		if u.home != null or u.def.role == ShipDef.Role.DRONE or (not sel.is_empty() and u.def.role != ShipDef.Role.WARSHIP):
 			continue
 		var d := u.pos.distance_to(w) - u.def.radius
@@ -930,7 +930,7 @@ func _tap(p: Vector2) -> void:
 		if sel.is_empty() or Desk.on:
 			view.hud.show_unit(enemy)
 			return
-		sim.order_attack(sel, enemy)
+		sim.tell(&"order_attack", [sel, enemy])
 		if not enemy.parts.is_empty() and not _told:
 			_told = true
 			view.hud.toast("Tippe unten auf ein Teil: Dann schießen alle genau darauf", Kit.ICE, 4.0)
@@ -947,7 +947,7 @@ func _tap(p: Vector2) -> void:
 			view.select([] as Array[Unit])
 		return
 	if not sel.is_empty():
-		sim.order_move(sel, w, view.form_of(sel), false)
+		sim.tell(&"order_move", [sel, w, view.form_of(sel), false])
 		view.mark(w, Kit.CYAN)
 		Sfx.play("click", 0.6)
 		return
@@ -983,7 +983,7 @@ func _tap_own(u: Unit) -> void:
 		view.select([u] as Array[Unit])
 		return
 	var same: Array[Unit] = []
-	for o in sim.warships(0):
+	for o in sim.warships(sim.me):
 		if o.def == u.def and view._view_rect.has_point(o.pos):
 			same.append(o)
 	view.select(same)
@@ -1009,10 +1009,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if e.ctrl_pressed:
 		if e.keycode == KEY_A:
-			view.select(sim.warships(0).filter(func(u: Unit) -> bool: return u.home == null))
+			view.select(sim.warships(sim.me).filter(func(u: Unit) -> bool: return u.home == null))
 		return
 	match k:
-		KEY_SPACE:
+		KEY_SPACE when view.link == null:
 			view.halt = not view.halt
 			hud.toast("Weiter geht es" if not view.halt else "Angehalten. Befehlen geht trotzdem, Leertaste: weiter", Kit.ICE, 1.0 if not view.halt else 3.0)
 		KEY_Q, KEY_E, KEY_R, KEY_F:
@@ -1026,10 +1026,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_N:
 			hud._show_tray(Hud.Tray.SPECIAL)
 		KEY_T:
-			hud.speed_btn.pressed.emit()
+			if view.link == null:
+				hud.speed_btn.pressed.emit()
 		KEY_M:
 			view.overview()
 		KEY_H:
-			view.glide(sim.teams[0].station.pos, maxf(view.zoom, 0.45))
+			view.glide(sim.teams[sim.me].station.pos, maxf(view.zoom, 0.45))
 		KEY_K:
 			hud.film_btn.pressed.emit()

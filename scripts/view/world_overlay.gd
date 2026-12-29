@@ -32,7 +32,7 @@ func _arc(c: Vector2, r: float, frac: float, col: Color, w: float) -> void:
 
 func _draw() -> void:
 	var sim := view.sim
-	if sim == null or sim.teams.size() < 2 or sim.teams[0].station == null:
+	if sim == null or sim.teams.size() < 2 or sim.teams[sim.me].station == null:
 		return
 	var z := 1.0 / view.zoom
 	var n := clampf(0.62 * z, 0.75, 2.4)
@@ -42,7 +42,7 @@ func _draw() -> void:
 		var st := ts.station
 		if not st.alive or sim.fog.owner(sim, sim.home[t]) == Fog.UNKNOWN:
 			continue
-		var good := ts.side == 0
+		var good := ts.side == sim.eye
 		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else (Color("ff7a2a") if sim.teams.size() == 2 else Kit.TEAM[t]), 13)
 		_arc(st.pos, 282, st.shield / st.shield_max, Color("7fe3ff") if good else Color("ffc09a"), 6)
 		var g := maxf(1.0, big * 0.34)
@@ -106,8 +106,8 @@ func _draw() -> void:
 			_draw_plan(z, n)
 		else:
 			_draw_aim(z)
-	if view.hud != null and sim.teams[0].auto:
-		var flag := sim.teams[0].rally
+	if view.hud != null and sim.teams[sim.me].auto:
+		var flag := sim.teams[sim.me].rally
 		draw_arc(flag, 34, 0, TAU, 32, Color(Kit.GREEN, 0.35), 3, true)
 		Kit.icon(self, Atlas.IC_FLAG, flag + Vector2(12, -20), 44, Color(Kit.GREEN, 0.75))
 	for b: Array in sim.probes:   # Restzeit der eigenen Sonden
@@ -277,7 +277,7 @@ func _zone(at: Vector2, r: float, col: Color, hot: bool, n: float) -> void:
 
 ## Beim Bauen in der Heimatverteidigung: kein Gebiet, nur was schon steht und wo der Finger ist.
 func _draw_free(sim: BattleSim, w: Siege, z: float) -> void:
-	var duty := sim.teams[0].towers[view.placing].duty
+	var duty := sim.teams[sim.me].towers[view.placing].duty
 	var beat := 0.5 + 0.5 * sin(view.clock * 5.0)
 	if duty == ShipDef.Duty.DYSON:
 		var sun: Vector2 = sim.system.suns[0][0]
@@ -291,17 +291,17 @@ func _draw_free(sim: BattleSim, w: Siege, z: float) -> void:
 		return
 	if duty == ShipDef.Duty.OUTPOST and ghost >= 0:
 		draw_arc(ghost_pos, BattleSim.OUTPOST, 0, TAU, 96, Color(Kit.GREEN if ghost_ok else Kit.RED, 0.5), 3.0 * z, true)
-		draw_dashed_line(ghost_pos, sim.teams[0].station.pos, Color(Kit.AMBER, 0.6), 3.0 * z, 40.0 * z)
+		draw_dashed_line(ghost_pos, sim.teams[sim.me].station.pos, Color(Kit.AMBER, 0.6), 3.0 * z, 40.0 * z)
 	if duty != ShipDef.Duty.WALL:
 		return
-	for u: Unit in sim.team_units[0]:   # Hier lässt sich anschließen.
+	for u: Unit in sim.team_units[sim.me]:   # Hier lässt sich anschließen.
 		if u.def.duty == ShipDef.Duty.WALL and u.alive:
 			draw_arc(u.pos, 74.0 + 6.0 * beat, 0, TAU, 32, Color(Kit.GREEN, 0.8), 3.0 * z, true)
 	if ghost < 0:
 		return
-	var d := sim.teams[0].towers[ghost]
+	var d := sim.teams[sim.me].towers[ghost]
 	var spots := w.wall_spots(sim, ghost_from, ghost_pos)
-	var ok := sim.teams[0].ore >= d.cost * spots.size()
+	var ok := sim.teams[sim.me].ore >= d.cost * spots.size()
 	var col := Kit.GREEN if ok else Kit.GOLD
 	draw_line(ghost_from, ghost_pos, Color(col, 0.30), 26.0, true)
 	draw_line(ghost_from, ghost_pos, Color(col, 0.9), 4.0 * z, true)
@@ -358,7 +358,7 @@ func _tag(p: Vector2, s: String, col: Color, g: float) -> void:
 
 ## Stufe der Werft und Stärke des Planetenschilds, um den Nullpunkt gezeichnet.
 func _badge(sim: BattleSim, t: int) -> void:
-	var good := sim.teams[t].side == 0
+	var good := sim.teams[t].side == sim.eye
 	var p := PackedVector2Array([Vector2(-32, -34), Vector2(32, -34), Vector2(32, 10), Vector2(0, 36), Vector2(-32, 10)])
 	var many := sim.teams.size() > 2
 	draw_colored_polygon(p, Kit.TEAM[t].darkened(0.45) if many else (Color("12803f") if good else Color("b3470f")))
@@ -386,7 +386,7 @@ func _draw_fleets(sim: BattleSim, z: float) -> void:
 	for u in sim.units if sim.kern == null else []:
 		if u.def.role != ShipDef.Role.WARSHIP or u.home != null or u.warp > 0.0 or not u.shown():
 			continue
-		if u.team == 0 and u.group > 0:
+		if u.team == sim.me and u.group > 0:
 			continue   # Verbände tragen ihr eigenes Schild
 		var k := sim.cell_at(u.pos) * 8 + u.team
 		var g: Array = groups.get(k, [Vector2.ZERO, 0, 0, false])
@@ -468,30 +468,30 @@ func _ring(c: Vector2, r: float, col: Color, w: float) -> void:
 ## Beim Turmbau: erlaubte Gebiete hervorheben, Reichweite des Turms zeigen.
 func _draw_sites(sim: BattleSim, z: float) -> void:
 	var pulse := 0.10 + 0.05 * sin(view.clock * 5.0)
-	var duty := sim.teams[0].towers[view.placing].duty
+	var duty := sim.teams[sim.me].towers[view.placing].duty
 	var mines := duty == ShipDef.Duty.MINES
 	if duty == ShipDef.Duty.DIG:
 		_draw_rocks(sim, z)
 		return
 	for f in sim.fields:
-		if f.team == 0:
+		if f.team == sim.me:
 			draw_arc(f.pos, MineField.R + 20.0, 0, TAU, 40, Color(Kit.GOLD, 0.6), 2 * z, true)
 	if sim.swarm is Siege:
 		_draw_free(sim, sim.swarm, z)
 		if duty >= ShipDef.Duty.WALL:
 			return
 	for c in sim.cells.size() if sim.map.lone == 0 else 0:
-		if not mines and sim.holds(0, c) and sim.towers_in(0, c) < BattleSim.TOWERS_PER_SECTOR:
+		if not mines and sim.holds(sim.me, c) and sim.towers_in(sim.me, c) < BattleSim.TOWERS_PER_SECTOR:
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.GREEN, pulse))
 			line.append(line[0])
 			draw_polyline(line, Color(Kit.GREEN, 0.7), 3 * z)
-	for u: Unit in sim.team_units[0]:
+	for u: Unit in sim.team_units[sim.me]:
 		if u.def.role == ShipDef.Role.TOWER and u.def.duty == ShipDef.Duty.GUN:
 			draw_arc(u.pos, u.def.reach(), 0, TAU, 64, Color(Kit.CYAN, 0.35), 2 * z, true)
 	if ghost < 0:
 		return
-	var d := sim.teams[0].towers[ghost]
+	var d := sim.teams[sim.me].towers[ghost]
 	var col := Kit.GREEN if ghost_ok else Kit.RED
 	var row := view.input.row_spots(ghost_from, ghost_pos)
 	if row.size() > 1:
@@ -519,9 +519,9 @@ func _draw_sites(sim: BattleSim, z: float) -> void:
 ## Gezogene Reihe von Anlagen: grün, was stehen kann und bezahlbar ist.
 func _draw_row(sim: BattleSim, d: ShipDef, row: PackedVector2Array, z: float) -> void:
 	var n := 0
-	var purse := sim.teams[0].ore
+	var purse := sim.teams[sim.me].ore
 	for p in row:
-		var fits := purse >= d.cost and sim.tower_problem(0, ghost, p) == ""
+		var fits := purse >= d.cost and sim.tower_problem(sim.me, ghost, p) == ""
 		if fits:
 			n += 1
 			purse -= d.cost
@@ -539,7 +539,7 @@ func _draw_row(sim: BattleSim, d: ShipDef, row: PackedVector2Array, z: float) ->
 func _draw_rocks(sim: BattleSim, z: float) -> void:
 	var beat := 0.5 + 0.5 * sin(view.clock * 5.0)
 	var pick := sim.rock_near(ghost_pos) if ghost >= 0 else null
-	for f in sim.free_rocks(0):
+	for f in sim.free_rocks(sim.me):
 		var w := 70.0 * f.size + 16.0
 		draw_circle(f.pos, w, Color(Kit.GREEN, 0.10 + 0.10 * beat))
 		draw_arc(f.pos, w + 5.0 * beat, 0, TAU, 40, Color(Kit.GREEN, 0.9), 3.5 * z, true)
@@ -548,7 +548,7 @@ func _draw_rocks(sim: BattleSim, z: float) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(f.pos.x - 10 * z, y), Vector2(f.pos.x + 10 * z, y), Vector2(f.pos.x, y + 13 * z)]), Kit.GREEN)
 	if ghost < 0:
 		return
-	var d := sim.teams[0].towers[ghost]
+	var d := sim.teams[sim.me].towers[ghost]
 	var at := pick.pos if pick != null else ghost_pos
 	var col := Kit.GREEN if ghost_ok else Kit.RED
 	Portraits.draw(self, d.sprite, at, d.length * 1.7, d.length * 1.7, Color(1, 1, 1, 0.92 if pick != null else 0.55))
@@ -559,7 +559,7 @@ func _draw_rocks(sim: BattleSim, z: float) -> void:
 func _draw_gates(sim: BattleSim, z: float) -> void:
 	var pulse := 0.09 + 0.04 * sin(view.clock * 5.0)
 	for c in sim.cells.size():
-		if sim.hostile(0, maxi(-1, sim.fog.owner(sim, c))):
+		if sim.hostile(sim.me, maxi(-1, sim.fog.owner(sim, c))):
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.RED, pulse))
 			line.append(line[0])
@@ -729,7 +729,7 @@ func _say(at: Vector2, r: float, say: String, col: Color, z: float) -> void:
 ## Sperren, Kreise, Begleitschutz und Patrouillen. Vom Gegner nur, was gerade wirklich sperrt.
 func _draw_missions(z: float, n: float) -> void:
 	for m in view.sim.missions:
-		var mine := m.side == 0
+		var mine := m.side == view.sim.eye
 		if not mine and not m.firm:
 			continue
 		var col: Color = Kit.TEAM[m.team].lightened(0.25) if mine else Kit.RED

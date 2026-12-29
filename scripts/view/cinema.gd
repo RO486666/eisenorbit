@@ -233,7 +233,7 @@ func _fits(u: Unit) -> bool:
 
 ## Wie sehenswert ist dieses Schiff gerade?
 func _heat(u: Unit) -> float:
-	var s := randf() * 1.6 + u.def.tier * 0.8 + (0.5 if u.side == 0 else 0.0)
+	var s := randf() * 1.6 + u.def.tier * 0.8 + (0.5 if u.side == view.sim.eye else 0.0)
 	if u.target != null and u.target.alive:
 		s += 2.5
 		if u.def.tier > 0 and u.hull < u.hull_max * 0.3:
@@ -277,9 +277,9 @@ func _frame_all(fight: bool) -> void:
 
 func _frame_world() -> void:
 	var sim := view.sim
-	var spots: Array = [[sim.teams[0].station.pos, 380.0]]
+	var spots: Array = [[sim.teams[sim.me].station.pos, 380.0]]
 	for cp in sim.points:
-		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
+		if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye:
 			spots.append([cp.pos, cp.r])
 	var pick: Array = spots[randi() % spots.size()]
 	_world = pick[0]
@@ -300,7 +300,7 @@ func fall(p: Vector2, length: float, tier: int) -> void:
 
 ## Schiffe kommen aus dem Hyperraum: hinsehen, wenn gerade nichts Besseres läuft.
 func arrive(p: Vector2, length: float, team: int) -> void:
-	if on and view.sim.teams[team].side == 0 and length > 90.0 and _t > 2.5 and _shot not in [Shot.DUEL, Shot.FALL, Shot.ARRIVE, Shot.DIVE] and (_star == null or _star.target == null):
+	if on and view.sim.teams[team].side == view.sim.eye and length > 90.0 and _t > 2.5 and _shot not in [Shot.DUEL, Shot.FALL, Shot.ARRIVE, Shot.DIVE] and (_star == null or _star.target == null):
 		_shot = Shot.ARRIVE
 		_world = p
 		_world_r = length

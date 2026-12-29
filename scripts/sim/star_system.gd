@@ -29,7 +29,9 @@ var _cols := 0
 var _rows := 0
 
 
-func _init(m: MapDef, rng: RandomNumberGenerator) -> void:
+func _init(m: MapDef = null, rng: RandomNumberGenerator = null) -> void:
+	if m == null:   # kommt gleich vom Gastgeber
+		return
 	size = m.extent
 	center = size * 0.5
 	if m.lone > 0:

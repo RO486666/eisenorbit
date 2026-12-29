@@ -81,9 +81,9 @@ static func strength(list: Array) -> float:
 ## Quer über die Route, Front zum Gegner.
 static func _plan_block(sim: BattleSim, list: Array[Unit], p: Vector2, face: float, out: Dictionary) -> void:
 	var t := list[0].team
-	var way := lane_near(sim, p, sim.teams[t].side == 0)
+	var way := lane_near(sim, p, sim.teams[t].side == sim.eye)
 	var dir := (sim.rival(t, p).station.pos - p).normalized()
-	if sim.teams[t].side == 0 and not sim.fog.off and not sim.rival(t, p).station.shown():
+	if sim.teams[t].side == sim.eye and not sim.fog.off and not sim.rival(t, p).station.shown():
 		dir = (p - sim.teams[t].station.pos).normalized()   # Wo der Gegner sitzt, weiß noch niemand.
 	if way.x >= 0:
 		var from := sim.system.spots[way.x]
@@ -111,7 +111,7 @@ static func _plan_block(sim: BattleSim, list: Array[Unit], p: Vector2, face: flo
 ## Rund um den nächsten Planeten. Um einen feindlichen schaut die Front nach innen, sonst nach außen.
 static func _plan_ring(sim: BattleSim, list: Array[Unit], p: Vector2, out: Dictionary) -> void:
 	var c := sim.cell_at(p)
-	if sim.teams[list[0].team].side == 0 and not sim.fog.knows(sim, c):
+	if sim.teams[list[0].team].side == sim.eye and not sim.fog.knows(sim, c):
 		out.why = "Hier ist noch kein Planet entdeckt"
 		return
 	var mid := sim.center_of(c)

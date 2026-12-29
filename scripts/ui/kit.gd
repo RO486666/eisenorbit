@@ -51,30 +51,30 @@ const PLATES: Texture2D = preload("res://assets/ui.png")
 const ACID := 8
 
 ## Färbt die Mannschaften ein. sides: Bündnis je Mannschaft, 0 ist die Seite des Spielers. wild: Nummer des Schwarms.
-static func dress(sides: Array, wild := -1) -> void:
+static func dress(sides: Array, wild := -1, me := 0) -> void:
 	for a: Array in [TEAM, SHOT, TRAIL, WARP, BAR, SKIN]:
 		a.clear()
-	var look := paints(sides)
+	var look := paints(sides, me)
 	if wild >= 0:
 		look[wild] = ACID
 	for t in sides.size():
-		var foe: bool = sides[t] != 0
+		var foe: bool = sides[t] != sides[me]
 		var c := look[t]
 		TEAM.append(PAINT[c][0])
 		SHOT.append(PAINT[c][1])
 		TRAIL.append(PAINT[c][2])
 		WARP.append(PAINT[c][3])
-		BAR.append(Color("ff4d55") if foe else (GREEN if t == 0 else Color("4fd0c0")))
+		BAR.append(Color("ff4d55") if foe else (GREEN if t == me else Color("4fd0c0")))
 		SKIN.append(c * SpriteBatch.SKIN)
 
 ## Farbe je Mannschaft, als Nummer in PAINT.
-static func paints(sides: Array) -> PackedInt32Array:
+static func paints(sides: Array, me := 0) -> PackedInt32Array:
 	var out := PackedInt32Array()
-	var used := [0, 0]
-	for s: int in sides:
-		var foe := 0 if s == 0 else 1
-		out.append((THEIRS if foe else OURS)[used[foe]])
-		used[foe] += 1
+	var used := [1, 0]   # Die erste eigene Farbe gehört dem Spieler selbst.
+	for t in sides.size():
+		var foe := 0 if sides[t] == sides[me] else 1
+		out.append(OURS[0] if t == me else (THEIRS if foe else OURS)[used[foe]])
+		used[foe] += 0 if t == me else 1
 	return out
 
 

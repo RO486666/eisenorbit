@@ -4,6 +4,7 @@ extends Node2D
 ## Logik läuft in BattleSim, hier wird nur interpoliert und gezeichnet.
 
 signal parked                    ## Spieler geht ins Menü, das Gefecht liegt eingefroren bereit
+signal left                      ## Multiplayer: Spieler verlässt das laufende Gefecht
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 
 ## Was von der Anzeige mit eingefroren wird.
@@ -21,6 +22,7 @@ const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
 var frozen := {}                ## eingefrorenes Gefecht, das hier weitergeht, siehe Snapshot
+var link: Link                  ## Multiplayer, sonst null
 var sim: BattleSim
 var ais: Array[AiCommander] = []
 var running := false
@@ -117,16 +119,20 @@ class Wreck:
 
 func _ready() -> void:
 	var profile: int = cfg.get("profile", 1)
-	if frozen.is_empty():
+	if link != null and not link.host:   # Das Gefecht kam vom Gastgeber.
+		sim = link.sim
+	elif frozen.is_empty():
 		sim = BattleSim.new()
 		sim.setup(cfg)
 		var levels: Array = cfg.get("levels", [])   # Stufe je Gegner und Verbündetem
 		for t in range(1, sim.teams.size()) if sim.swarm == null else []:   # Der Schwarm führt sich selbst.
+			if t < int(cfg.get("humans", 1)):
+				continue
 			ais.append(AiCommander.new(sim, t, profile + t - 1, levels[t - 1] if t <= levels.size() else cfg.get("level", 1), cfg.get("seed", 1)))
 	else:
 		sim = frozen.sim
 		ais.assign(frozen.ais)
-	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1)
+	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1, sim.me)
 	for ts in sim.teams:
 		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + ts.fleet.works + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder, ts.fleet.freighter]:
 			if d == null:
@@ -183,18 +189,21 @@ func _ready() -> void:
 	_cam.make_current()
 	_cam.ignore_rotation = false
 	zoom = 0.62 if sim.map.lone == 0 else 0.40
-	cam_pos = sim.teams[0].station.pos + (Vector2(420, 0) if sim.map.lone == 0 else sim.teams[0].front * 300.0)
-	if frozen.is_empty():
-		sim.teams[0].auto = App.settings.auto_jump
+	cam_pos = sim.teams[sim.me].station.pos + (Vector2(420, 0) if sim.map.lone == 0 else sim.teams[sim.me].front * 300.0)
+	if link != null:
+		_settings()
+	elif frozen.is_empty():
+		sim.teams[sim.me].auto = App.settings.auto_jump
 		for id: String in App.settings.manual:
-			sim.teams[0].manual[id] = true
-		sim.teams[0].foreman = Foreman.new()
-		sim.teams[0].foreman.on = App.settings.auto_build
+			sim.teams[sim.me].manual[id] = true
+		sim.teams[sim.me].foreman = Foreman.new()
+		sim.teams[sim.me].foreman.on = App.settings.auto_build
 		for id: String in App.settings.auto_skip:
-			sim.teams[0].foreman.skip[id] = true
-	elif sim.teams[0].foreman == null:   # Stand von vor 1.0.0.18
-		sim.teams[0].foreman = Foreman.new()
-	sim.teams[0].steady = true
+			sim.teams[sim.me].foreman.skip[id] = true
+	elif sim.teams[sim.me].foreman == null:   # Stand von vor 1.0.0.18
+		sim.teams[sim.me].foreman = Foreman.new()
+	if link == null:
+		sim.teams[sim.me].steady = true
 	_native = _ink()
 	var lens := CanvasLayer.new()   # gleiche Ebene wie die Anzeige, aber davor eingehängt und darum darunter
 	_glare.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -238,13 +247,42 @@ func _ink() -> bool:
 		"star": Atlas.IC_STAR, "engine": Atlas.IC_ENGINE, "weapon": Atlas.IC_WEAPON, "shield": Atlas.IC_SHIELD, "wing": Atlas.IC_SMALL})
 
 
+## Multiplayer: die Vorlieben dieses Spielers. Der Gastgeber legt zugleich fest, wer selbst spielt.
+func _settings() -> void:
+	if link.host:
+		for t in int(cfg.humans):
+			sim.option(t, "steady", true)
+			sim.option(t, "build", false)
+	for o: Array in [["auto", App.settings.auto_jump], ["manual", App.settings.manual], ["build", App.settings.auto_build], ["skip", App.settings.auto_skip], ["steady", true]]:
+		sim.tell(&"option", [sim.me, o[0], o[1]])
+
+
+## Multiplayer: Ein Mitspieler ist weg, seine Flotte führt ab jetzt die KI.
+func take_over(t: int) -> void:
+	if not sim.teams[t].alive or ais.any(func(a: AiCommander) -> bool: return a.team == t):
+		return
+	sim.teams[t].steady = false
+	sim.option(t, "build", false)
+	ais.append(AiCommander.new(sim, t, 1, 1, sim.tick + 1))
+
+
+## und wieder da
+func hand_back(t: int) -> void:
+	ais = ais.filter(func(a: AiCommander) -> bool: return a.team != t)
+	sim.teams[t].income_factor = 1.0
+	sim.teams[t].wit = 1.0
+	sim.teams[t].focus = -1
+	for u: Unit in sim.team_units[t]:
+		u.group = 0
+
+
 ## Hält alles an und legt das Gefecht auf den Speicher des Handys. parked: Der Spieler geht
 ## selbst ins Menü, das Spiel startet dann beim nächsten Mal auch dort.
 func freeze(parked := false) -> void:
-	if over:
+	if over or link != null:
 		return
 	if sim.winner >= 0:   # Entschieden, es läuft nur noch die Explosion.
-		_finish.call_deferred(1 if sim.winner == 0 else -1)
+		_finish.call_deferred(1 if sim.winner == sim.eye else -1)
 		return
 	running = false
 	cinema.stop()
@@ -269,12 +307,18 @@ func _thaw_view() -> void:
 		look = LOOK
 	hud._tip = frozen.tip
 	hud.refresh()
-	select(sim.warships(0).filter(func(u: Unit) -> bool: return u.selected))
+	select(sim.warships(sim.me).filter(func(u: Unit) -> bool: return u.selected))
 	frozen = {}
 	hud.freeze()
 
 
 func _exit_tree() -> void:
+	if link != null:   # Leitung und Gefecht halten sich sonst gegenseitig fest.
+		sim.link = null
+		link.sim = null
+		link.mirror = Mirror.new()
+		link.send = Callable()
+		link.lag = Callable()
 	sim.dispose()
 
 
@@ -373,13 +417,15 @@ func _process(dt: float) -> void:
 		_warm = minf(1.0, _warm + dt * 1.6)
 		_watch_pace(dt)
 	var go := running and not halt
-	if go and _end_wait <= 0.0:
+	if go and _end_wait <= 0.0 and link != null:
+		_step_net(dt)
+	elif go and _end_wait <= 0.0:
 		_slow = move_toward(_slow, cinema.time_scale if cinema.on else (0.4 if App.settings.slow and input.aiming() and not input.hover and not Desk.on else 1.0), dt * 3.5)
 		acc = minf(acc + dt * speed * _warm * _slow, 0.15)
 		var began := Time.get_ticks_usec()
 		while acc >= BattleSim.STEP:
 			acc -= BattleSim.STEP
-			if not sim.teams[0].cheats.has("ruhe"):
+			if not sim.teams[sim.me].cheats.has("ruhe"):
 				for a in ais:
 					a.step(BattleSim.STEP)
 			sim.step()
@@ -393,7 +439,7 @@ func _process(dt: float) -> void:
 	if _end_wait > 0.0:
 		_end_wait -= dt
 		if _end_wait <= 0.0:
-			_finish(1 if sim.winner == 0 else -1)
+			_finish(1 if sim.winner == sim.eye else -1)
 	var fx_dt := dt * _warm * _slow if go else 0.0
 	sky_time += fx_dt
 	_sparks.advance(fx_dt)
@@ -407,6 +453,30 @@ func _process(dt: float) -> void:
 	_overlay.tick(dt)
 	_run_glare(fx_dt)
 
+
+
+## Multiplayer: Alle Geräte rechnen dieselben Schritte. Tempo, Pause und Zeitlupe gibt es hier nicht.
+func _step_net(dt: float) -> void:
+	acc = minf(acc + dt * link.tempo(), 0.3)
+	while acc >= BattleSim.STEP:
+		if not link.may_step():
+			acc = BattleSim.STEP * 0.999
+			link.stall += dt
+			return
+		link.stall = 0.0
+		acc -= BattleSim.STEP
+		for a in ais:
+			a.step(BattleSim.STEP)
+		link.before()
+		sim.step()
+		link.after()
+		_consume()
+		if link.repaint:
+			link.repaint = false
+			_paint_worlds()
+		if sim.winner >= 0:
+			_station_falls()
+			return
 
 
 ## Eine Druckwelle läuft von p aus bis reach und verzerrt, was dahinter liegt.
@@ -470,7 +540,7 @@ func _last_yard() -> Unit:
 	for ts in sim.teams:
 		if ts.side != sim.winner:
 			return ts.station
-	return sim.teams[0].station
+	return sim.teams[sim.me].station
 
 
 func _station_falls() -> void:
@@ -514,8 +584,8 @@ func _finish(outcome: int) -> void:
 	over = true
 	running = false
 	Snapshot.clear()
-	var left := _survivors(0)
-	var a := sim.teams[0]
+	var left := _survivors(sim.me)
+	var a := sim.teams[sim.me]
 	var foes := PackedInt32Array()   # was dem Gegner blieb, für die Galaxis
 	if sim.swarm == null and cfg.has("galaxy"):
 		foes = _survivors(1)
@@ -528,6 +598,9 @@ func thaw() -> void:
 
 
 func give_up() -> void:
+	if link != null:
+		sim.tell(&"resign", [sim.me])
+		return
 	_finish(0)
 
 
@@ -688,7 +761,7 @@ func form_squad() -> int:
 	var i := Squads.free_for(sim, list)
 	if i >= 0:
 		forms[i + 1] = form_of(list)
-		Squads.assign(list, i)
+		sim.tell(&"enlist", [list, i])
 		squads.scan(sim)
 	return i
 
@@ -731,7 +804,7 @@ func set_formation(f: Formation.Type) -> void:
 	for u in g:
 		c += u.goal if flying else u.pos
 		look += Vector2.from_angle(u.goal_rot if flying else u.rot)
-	sim.order_move(g, c / g.size(), f, false, look.angle())
+	sim.tell(&"order_move", [g, c / g.size(), f, false, look.angle()])
 
 
 # ------------------------------------------------------------------ Ereignisse
@@ -805,8 +878,8 @@ func _consume() -> void:
 			E.MODULE:
 				if on:
 					_module_flash(p, int(a) as ModuleDef.Kind, int(b), c)
-				if int(b) == 0 or on:
-					Sfx.play("ability", _loud(p) * (0.55 if int(b) == 0 else 0.35), [1.5, 1.7, 1.1, 1.2, 0.9, 1.35, 1.0, 1.45, 1.25, 0.8, 1.0, 0.6, 0.7][int(a)])
+				if int(b) == sim.me or on:
+					Sfx.play("ability", _loud(p) * (0.55 if int(b) == sim.me else 0.35), [1.5, 1.7, 1.1, 1.2, 0.9, 1.35, 1.0, 1.45, 1.25, 0.8, 1.0, 0.6, 0.7][int(a)])
 				if int(a) == ModuleDef.Kind.EMP and on:
 					Sfx.play("emp", _loud(p))
 				elif int(a) == ModuleDef.Kind.LANCE:
@@ -842,7 +915,7 @@ func _consume() -> void:
 						_sparks.emit(Atlas.BOLT, p + Vector2.from_angle(randf() * TAU) * randf_range(60, 420), randf() * TAU, randf_range(30, 80), Color(0.6, 0.88, 1.0), randf_range(0.3, 0.9), FxPool.Mode.SPARK, randf_range(60, 220))
 				Sfx.play("boom_m", _loud(p) * 0.7, 1.3)
 				var name := "der Heimatwelt" if sim.map.lone > 0 and sim.cell_at(p) == 0 else sim.cell_name(sim.cell_at(p))
-				if int(a) == 0:
+				if int(a) == sim.me:
 					hud.alarm(p, "Der Schild von %s ist zusammengebrochen!" % name)
 				elif on:
 					hud.toast("Schild von %s ist unten: Jetzt erobern!" % name, Kit.GREEN, 3.0)
@@ -863,15 +936,15 @@ func _consume() -> void:
 					_sparks.emit(Atlas.CORE, p, 0, a * 1.6, Kit.WARP[int(b)], 0.35, FxPool.Mode.FLASH)
 					Sfx.play("warp_out", _loud(p) * 0.8)
 			E.UPGRADE:
-				if int(b) == 0:
+				if int(b) == sim.me:
 					Sfx.play("upgrade", 0.7)
 					_sparks.emit(Atlas.RING, p, 0, 640, Kit.CYAN, 1.0, FxPool.Mode.WAVE)
 					hud.toast("%s Stufe %d fertig" % [Catalog.UPGRADES[int(a)].title, int(c)])
-					if sim.teams[0].flat and int(a) == Catalog.Up.COMMAND:
-						sim._count_supply(0)
-						hud.toast("Kommando Stufe %d: Flottenlimit jetzt %d" % [int(c), sim.teams[0].supply_max])
+					if sim.teams[sim.me].flat and int(a) == Catalog.Up.COMMAND:
+						sim._count_supply(sim.me)
+						hud.toast("Kommando Stufe %d: Flottenlimit jetzt %d" % [int(c), sim.teams[sim.me].supply_max])
 			E.BUILT:
-				if int(b) == 0:
+				if int(b) == sim.me:
 					Sfx.play("built", 0.4)
 					hud.ready_ship(int(a))
 			E.WAVE:
@@ -927,7 +1000,7 @@ func _consume() -> void:
 			E.HIVE:
 				if on or sim.fog.knows(sim, int(a)):
 					hud.toast("Der letzte Brutstock von %s ist weg. Halte Schiffe in seinem Ring, bis er sauber ist" % sim.cell_name(int(a)), Kit.GREEN, 5.0)
-			E.POINT when int(b) != 0 and int(c) != 0 and not sim.fog.clear(p):
+			E.POINT when int(b) != sim.me and int(c) != sim.me and not sim.fog.clear(p):
 				pass   # Davon weiß der Spieler nichts.
 			E.POINT:
 				_paint_worlds()
@@ -942,13 +1015,13 @@ func _consume() -> void:
 				elif sim._wild(int(b)):
 					hud.alarm(p, "Der Schwarm frisst %s! Befreie den Planeten, bevor er leer ist" % name)
 					Sfx.play("roar", 0.35 + 0.5 * _loud(p), 1.2)
-				elif sim.swarm != null and int(b) == 0 and cp_sick(p):
+				elif sim.swarm != null and int(b) == sim.me and cp_sick(p):
 					hud.toast("%s ist befreit und erholt sich" % name, Kit.GREEN)
 					Sfx.play("point", 0.7)
-				elif int(b) == 0:
+				elif int(b) == sim.me:
 					hud.toast("%s erobert! %s: %s" % [name, ControlPoint.TITLES[int(a)], ControlPoint.EFFECTS[int(a)]], Kit.GREEN)
 					Sfx.play("point", 0.7)
-				elif int(c) == 0:
+				elif int(c) == sim.me:
 					hud.toast("%s verloren" % name, Kit.RED)
 					Sfx.play("alarm", 0.4)
 				if int(b) >= 0:
@@ -956,12 +1029,12 @@ func _consume() -> void:
 					_sparks.emit(Atlas.SHOCK, p, 0, 1100, Color(Kit.TEAM[int(b)], 0.5), 1.1, FxPool.Mode.WAVE)
 			E.CUT:
 				_paint_worlds()
-				if int(a) == 0:
+				if int(a) == sim.me:
 					hud.alarm(p, "%s ist abgeschnitten und bringt nichts mehr ein" % sim.cell_name(sim.cell_at(p)))
 			E.RANK:
-				if int(a) == 0:
+				if int(a) == sim.me:
 					var fresh := []
-					for d in sim.teams[0].ships:
+					for d in sim.teams[sim.me].ships:
 						if d.rank == int(b) and d.lab == 0:
 							fresh.append(d.title)
 					hud.toast("Rang %d erreicht! Neu: %s" % [int(b), ", ".join(fresh)], Kit.GOLD, 5.0)
@@ -970,7 +1043,7 @@ func _consume() -> void:
 			E.OUT:
 				_knock_out(p, int(a))
 			E.STAR:
-				if on and int(b) == 0:
+				if on and int(b) == sim.me:
 					_sparks.emit(Atlas.RING, p, 0, a * 2.0 + 60.0, Kit.GOLD, 0.8, FxPool.Mode.WAVE)
 					for k in 7:
 						_sparks.emit(Atlas.IC_STAR, p, 0, clampf(a * 0.16, 14, 34), Kit.GOLD, randf_range(0.6, 1.0), FxPool.Mode.SPARK, randf_range(50, 130))
@@ -982,20 +1055,20 @@ func _consume() -> void:
 					_sparks.emit(Atlas.SHOCK, p, 0, a * 1.5, Color(0.5, 0.85, 1.0), 0.4, FxPool.Mode.WAVE)
 					for k in 14:
 						_sparks.emit(Atlas.BOLT, p, randf() * TAU, randf_range(24, 60), Color(0.55, 0.85, 1.0), randf_range(0.2, 0.6), FxPool.Mode.SPARK, randf_range(40, 150))
-				if int(b) == 0 and a > 200.0:
+				if int(b) == sim.me and a > 200.0:
 					hud.alarm(p, ["", "Antrieb eines Großschiffs ausgefallen!", "Geschütze eines Großschiffs ausgefallen!", "Schild eines Großschiffs ausgefallen!"][int(c)])
 			E.TOWER:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, 220, Kit.TEAM[int(b)], 0.6, FxPool.Mode.WAVE)
-				if int(b) == 0:
+				if int(b) == sim.me:
 					Sfx.play("built", 0.5)
 			E.ALARM:
-				if int(a) == 0:
+				if int(a) == sim.me:
 					hud.alarm(p, {ShipDef.Role.STATION: "Werft wird angegriffen!", ShipDef.Role.TOWER: "Anlagen unter Beschuss!", ShipDef.Role.FREIGHT: "Händler werden angegriffen!"}.get(int(b), "Bergbaudrohnen unter Beschuss!"))
 			E.NET:
 				_net(p, int(a), int(b) as Mission.Kind, int(c))
 			E.WARD_LOST:
-				if int(a) == 0:
+				if int(a) == sim.me:
 					hud.toast("Begleitschutz zu Ende: Es ist niemand mehr da, den er schützen kann", Kit.GOLD, 3.5)
 	sim.events.clear()
 	for u in sim.fallen:
@@ -1006,7 +1079,7 @@ func _consume() -> void:
 ## Eine Trefferzone ist zerschossen (oder wieder geflickt).
 func _part_gone(p: Vector2, length: float, team: int, z: int, mended: bool) -> void:
 	var on := _view_rect.grow(300).has_point(p) and sim.fog.clear(p)
-	var mine := sim.teams[team].side == 0
+	var mine := sim.teams[team].side == sim.eye
 	var what: String = part_name(team, z)
 	if mended:
 		if on and mine:
@@ -1019,8 +1092,8 @@ func _part_gone(p: Vector2, length: float, team: int, z: int, mended: bool) -> v
 			_smoke.emit(Atlas.DEBRIS0 + randi() % 3, p, randf() * TAU, clampf(length * randf_range(0.05, 0.12), 10, 40), Color(0.5, 0.46, 0.44), randf_range(1.0, 2.4), FxPool.Mode.SPARK, length * randf_range(0.2, 0.7))
 		_paid.append([p, "%s zerstört" % what, clock, Kit.RED if mine else Kit.AMBER])
 		Sfx.play("boom_m", _loud(p) * 0.8, 1.1)
-	if team == 0:
-		hud.alarm(p, "%s eines Großschiffs zerstört!" % what if not is_equal_approx(length, sim.teams[0].fleet.station.length) else "%s deiner Werft zerstört!" % what)
+	if team == sim.me:
+		hud.alarm(p, "%s eines Großschiffs zerstört!" % what if not is_equal_approx(length, sim.teams[sim.me].fleet.station.length) else "%s deiner Werft zerstört!" % what)
 
 
 ## Wie eine Trefferzone heißt. Tiere haben keine Triebwerke.
@@ -1069,7 +1142,7 @@ func _trade(p: Vector2, what: Trade.Ev, n: float) -> void:
 
 ## Säuberung: alte Stationen, die Baustelle und die Signale.
 func _draw_ruins(raid: Purge) -> void:
-	var old := HullBatch.model(sim.teams[0].fleet.station.sprite)
+	var old := HullBatch.model(sim.teams[sim.me].fleet.station.sprite)
 	for cp in sim.points:
 		if not cp.site or not sim.fog.knows(sim, cp.cell):
 			continue
@@ -1077,7 +1150,7 @@ func _draw_ruins(raid: Purge) -> void:
 		if not _view_rect.grow(400).has_point(p):
 			continue
 		var done := cp.works
-		_ships.sprite(old, p, (sim.system.center - cp.pos).angle() + sin(clock * 0.1 + cp.cell) * 0.04, sim.teams[0].fleet.station.length * 1.12, Color(1, 1, 1).lerp(Color(0.42, 0.40, 0.38), 1.0 - done), 0.0, lerpf(0.95, 0.25, done))
+		_ships.sprite(old, p, (sim.system.center - cp.pos).angle() + sin(clock * 0.1 + cp.cell) * 0.04, sim.teams[sim.me].fleet.station.length * 1.12, Color(1, 1, 1).lerp(Color(0.42, 0.40, 0.38), 1.0 - done), 0.0, lerpf(0.95, 0.25, done))
 		if raid._site == cp and raid._crew > 0 and randf() < 0.35:   # Es wird geschweißt.
 			var q := p + Vector2.from_angle(randf() * TAU) * randf_range(20.0, 170.0)
 			_sparks.emit(Atlas.CORE, q, 0, randf_range(24, 60), Color(0.75, 0.9, 1.0), 0.16, FxPool.Mode.FLASH)
@@ -1123,7 +1196,7 @@ func _draw_works(w: Siege, dt: float) -> void:
 	var r: float = sim.system.suns[0][1]
 	if not _view_rect.grow(1100).has_point(sun):
 		return
-	for u: Unit in sim.team_units[0]:
+	for u: Unit in sim.team_units[sim.me]:
 		if u.def.duty != ShipDef.Duty.DYSON or u.building > 0.0 or not u.alive:
 			continue
 		var q := u.pos - sun
@@ -1144,7 +1217,7 @@ func _discovered(p: Vector2, c: int, t: int) -> void:
 	if c < 0:
 		hud.toast("Das ist der Brutplanet! Zerstöre erst alle Brutstöcke ringsum" if sim.swarm is Purge else "Gefunden: Hier sitzt %s!" % ("der Gegner" if sim.teams.size() == 2 else title(t)), Kit.GOLD, 5.0)
 	else:
-		var foe := t >= 0 and sim.teams[t].side != 0
+		var foe := t >= 0 and sim.teams[t].side != sim.eye
 		if sim.swarm is Purge and sim.cells[c].site and sim.swarm.base == null:
 			hud.toast("Bei %s schwebt eine alte Station! %s" % [sim.cell_name(c), "Der Planet ist befallen, säubere ihn zuerst" if foe else "Schick deine Bauschiffe hin"], Kit.GOLD, 6.0)
 			return
@@ -1185,7 +1258,7 @@ func cp_sick(p: Vector2) -> bool:
 ## Eine Welle des Schwarms bricht herein. many: an so vielen Stellen, unter null in so vielen Asteroiden.
 func _wave(p: Vector2, n: int, many: int) -> void:
 	if sim.swarm is Purge:
-		hud.alarm(p, "Der Schwarm bricht zu deiner Werft auf" if sim.based(0) else "Der Schwarm hat dein Mutterschiff gewittert")
+		hud.alarm(p, "Der Schwarm bricht zu deiner Werft auf" if sim.based(sim.me) else "Der Schwarm hat dein Mutterschiff gewittert")
 		Sfx.play("roar", 0.8, 0.85)
 		return
 	var last := sim.swarm.over()
@@ -1243,7 +1316,7 @@ func _knock_out(p: Vector2, t: int) -> void:
 ## Name einer Mannschaft, wie er auf der Karte und in der Rangliste steht.
 func title(t: int) -> String:
 	var names: Array = cfg.get("names", [])
-	return names[t] if t < names.size() else ("Du" if t == 0 else sim.teams[t].fleet.faction.title)
+	return "Du" if t == sim.me else names[t] if t < names.size() else sim.teams[t].fleet.faction.title
 
 
 ## Eine Sperre steht (cut: neu abgeschnittene Planeten) oder ist gefallen (-1).
@@ -1253,7 +1326,7 @@ func _net(p: Vector2, team: int, kind: Mission.Kind, cut: int) -> void:
 	if _view_rect.grow(400).has_point(p):
 		_sparks.emit(Atlas.RING, p, 0, 900 if cut >= 0 else 500, col, 0.9, FxPool.Mode.WAVE)
 	var what := Mission.TITLES[kind]
-	if sim.teams[team].side == 0:
+	if sim.teams[team].side == sim.eye:
 		if cut > 0:
 			hud.toast("%s steht: %s vom Nachschub abgeschnitten" % [what, "Ein Planet" if cut == 1 else "%d Planeten" % cut], Kit.GREEN, 4.0)
 		elif cut == 0:
@@ -1361,7 +1434,7 @@ func _boom(p: Vector2, size: float, team: int, final := false) -> void:
 
 ## Kurz vor der Ankunft: Der Hyperraum reißt auf, das Schiff schießt als Lichtstreifen heran.
 func _draw_warp(u: Unit, x: float, vr: Rect2) -> void:
-	if u.team == 0 and vr.has_point(u.pos):   # Platzhalter, bis das Schiff da ist
+	if u.team == sim.me and vr.has_point(u.pos):   # Platzhalter, bis das Schiff da ist
 		_draw_ghost(u.def, u.pos + Vector2.from_angle(u.rot) * BattleSim.GLIDE, u.rot, clampf(x * 2.0, 0.0, 1.0))
 	if x > 1.0:
 		return
@@ -1438,11 +1511,11 @@ func _colossus(p: Vector2, team: int) -> void:
 	Sfx.play("titan", 0.95)
 	Sfx.buzz(160)
 	var name: String = sim.teams[team].fleet.faction.titan
-	if team == 0 and sim.swarm is Purge and sim.time < 10.0:
+	if team == sim.me and sim.swarm is Purge and sim.time < 10.0:
 		hud.toast("%s ist angekommen. Fällt sie, bevor eine Werft steht, ist alles verloren" % name, Kit.GOLD, 6.0)
-	elif team == 0:
+	elif team == sim.me:
 		hud.toast("%s ist da! Dein Megaschiff trägt den Weltenstrahl" % name, Kit.GOLD, 6.0)
-	elif sim.teams[team].side == 0:
+	elif sim.teams[team].side == sim.eye:
 		hud.toast("%s: Das Megaschiff deines Verbündeten ist da!" % name, Kit.GREEN, 5.0)
 	else:
 		hud.alarm(p, "%s! Der Gegner hat ein Megaschiff gerufen" % name)
@@ -1633,7 +1706,7 @@ func _draw_world(k: float, dt: float) -> void:
 				_rocks.sprite(sat + Kit.SKIN[cp.owner], q, (q - cp.pos).angle(), 50.0, Color.WHITE if cp.linked else Color(0.45, 0.45, 0.45))
 				if cp.linked and fmod(sim.time + i * 0.5, 2.0) < 0.25:
 					_glow.sprite(Atlas.GLOW, q, 0, 46.0, Color(Kit.TEAM[cp.owner], 0.9))
-		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
+		if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye:
 			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 2450, 2450, Color.WHITE)
 	_draw_probes(vr)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
@@ -1691,7 +1764,7 @@ func _draw_fleet(vr: Rect2, k: float, dt: float, fx: bool, bar_h: float) -> void
 					_draw_warp(u, (u.warp + (1.0 - k) * BattleSim.STEP) / BattleSim.WARP, vr)
 				continue
 			var d := u.def
-			if u.side == 0:
+			if u.side == sim.eye:
 				var s := d.sight * 2.6
 				_fog_batch.put(Atlas.GLOW, u.pos, 0, s, s, Color.WHITE)
 			var want := 1.0 if u.shown() else 0.0

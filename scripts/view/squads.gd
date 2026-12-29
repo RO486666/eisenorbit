@@ -50,7 +50,7 @@ func scan(sim: BattleSim) -> void:
 				f.job = a[6].kind if a[6] != null else -1
 				f.hot = a[7]
 		return
-	for u: Unit in sim.team_units[0]:
+	for u: Unit in sim.team_units[sim.me]:
 		if u.group < 1 or u.group > MAX or not u.alive:
 			continue
 		var f := infos[u.group - 1]
@@ -73,7 +73,7 @@ func scan(sim: BattleSim) -> void:
 
 
 static func members(sim: BattleSim, i: int) -> Array[Unit]:
-	return sim.warships(0).filter(func(u: Unit) -> bool: return u.group == i + 1)
+	return sim.warships(sim.me).filter(func(u: Unit) -> bool: return u.group == i + 1)
 
 
 ## Welcher Verband genau diese Schiffe umfasst, sonst -1.
@@ -93,15 +93,10 @@ static func free_for(sim: BattleSim, list: Array[Unit]) -> int:
 		return -1
 	var used := PackedInt32Array()
 	used.resize(MAX + 1)
-	for u in sim.warships(0):
+	for u in sim.warships(sim.me):
 		if not u.selected:   # Verbände, die ganz im neuen aufgehen, geben ihre Nummer frei
 			used[u.group] += 1
 	for i in MAX:
 		if used[i + 1] == 0:
 			return i
 	return -1
-
-
-static func assign(list: Array[Unit], i: int) -> void:
-	for u in list:
-		u.group = i + 1

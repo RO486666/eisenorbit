@@ -14,4 +14,4 @@ var mines := PackedVector2Array()
 
 ## Sieht der Spieler sie?
 func shown() -> bool:
-	return side == 0 or seen & 1 == 1
+	return side == Unit.eye or seen >> Unit.eye & 1 == 1

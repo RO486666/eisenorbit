@@ -186,7 +186,7 @@ func _ready() -> void:
 	gate_box.draw.connect(_draw_gate_box)
 	modules = ModulePanel.new(self)
 	root.add_child(modules)
-	var sorts := view.sim.teams[0].ships.size()   # in der Säuberung kommt das Bauschiff dazu
+	var sorts := view.sim.teams[view.sim.me].ships.size()   # in der Säuberung kommt das Bauschiff dazu
 	for i in sorts:
 		var extra := i >= Catalog.PLAIN
 		var b := _add(UiButton.new("", -1, _card.bind(i)), (_paint_special if extra else _paint_card).bind(i), not extra)
@@ -194,10 +194,10 @@ func _ready() -> void:
 		(specials if extra else cards).append(b)
 		if i == Catalog.SHIPS.size():
 			specials.push_front(specials.pop_back())
-	for i in view.sim.teams[0].towers.size():
+	for i in view.sim.teams[view.sim.me].towers.size():
 		var b := _add(UiButton.new("", -1, _tower.bind(i)), _paint_tower.bind(i), false)
 		b.held.connect(func() -> void:
-			info_ship = view.sim.teams[0].towers[i]
+			info_ship = view.sim.teams[view.sim.me].towers[i]
 			info_unit = null
 			info_t = 6.0
 			info.queue_redraw())
@@ -253,7 +253,7 @@ func _ready() -> void:
 	cheats = Cheats.new(self)
 	cheat_btn = _add(UiButton.new("", -1, func() -> void:
 		cheats.visible = not cheats.visible
-		cheats.show_rules()), _paint_cheat, App.settings.cheats)
+		cheats.show_rules()), _paint_cheat, App.settings.cheats and view.link == null)
 	for c: Control in [res, note, info]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(c)
@@ -341,6 +341,9 @@ func _layout() -> void:
 		_place(board, Rect2(r - MAP.x, y, MAP.x, 30))
 		y += 35.0
 	var tools: Array[UiButton] = [film_btn, whole_btn, speed_btn, pause_btn]
+	if view.link != null:   # Tempo gilt für alle, das stellt keiner allein um.
+		tools.erase(speed_btn)
+		speed_btn.visible = false
 	if cheat_btn.visible:
 		tools.push_front(cheat_btn)
 	var tw := (MAP.x - (tools.size() - 1) * 5.0) / tools.size()
@@ -368,7 +371,7 @@ func _layout() -> void:
 	_row(tower_cards, 230.0, r)
 	for i in checks.size():
 		_place(checks[i], Rect2(tower_cards[i].position + Vector2(0, CARD_H - 46), Vector2(48, 46)))
-	_row(up_tiles.filter(func(b: UiButton) -> bool: return up_tiles.find(b) != Catalog.Up.COMMAND or not view.sim.teams[0].wide), 230.0, r)
+	_row(up_tiles.filter(func(b: UiButton) -> bool: return up_tiles.find(b) != Catalog.Up.COMMAND or not view.sim.teams[view.sim.me].wide), 230.0, r)
 	_row(specials, 380.0, r)
 	_place(info, Rect2(clampf(s.x * 0.5 - 230, l, r), up - 184, 460, 176))
 
@@ -411,6 +414,8 @@ func _process(dt: float) -> void:
 		root.visible = false
 		return
 	msg_t = maxf(0.0, msg_t - dt)
+	if view.link != null and view.link.stall > 0.6 and msg_t <= 0.2:
+		toast("Warte auf %s" % ("den Gastgeber" if not view.link.host else "deinen Mitspieler"), Kit.GOLD, 0.8)
 	if view.halt and msg_t <= 0.0:
 		toast("Angehalten. Leertaste: weiter", Kit.ICE, 1.0)
 	alarm_t = maxf(0.0, alarm_t - dt)
@@ -425,7 +430,7 @@ func _process(dt: float) -> void:
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
 			var own: Array[String] = PURGE_TIPS if view.sim.swarm is Purge else (HOME_TIPS if view.sim.swarm is Siege else SIEGE_TIPS)
 			if view.sim.swarm != null and _siege < own.size():
-				toast(own[_siege] if not view.sim.teams[0].wide else own[_siege].replace(" Mit dem Ausbau „Kommando“ geht das Flottenlimit bis 999.", " Bis zu %d dürfen es werden." % TeamState.WIDE_MAX), Kit.TEXT, 7.0)
+				toast(own[_siege] if not view.sim.teams[view.sim.me].wide else own[_siege].replace(" Mit dem Ausbau „Kommando“ geht das Flottenlimit bis 999.", " Bis zu %d dürfen es werden." % TeamState.WIDE_MAX), Kit.TEXT, 7.0)
 				_siege += 1
 				_tip_wait = 11.0
 				return
@@ -456,7 +461,7 @@ func refresh() -> void:
 	rally_btn.queue_redraw()
 	auto_btn.queue_redraw()
 	for b in checks:
-		b.visible = auto_btn.visible and view.sim.teams[0].foreman.on
+		b.visible = auto_btn.visible and view.sim.teams[view.sim.me].foreman.on
 		b.queue_redraw()
 	form_box.visible = form_box.visible and picked
 	job_box.visible = job_box.visible and picked
@@ -556,7 +561,7 @@ func _arrange_tray() -> void:
 			b.visible = on
 			if on:
 				b.queue_redraw()
-	if view.sim.teams[0].wide:
+	if view.sim.teams[view.sim.me].wide:
 		up_tiles[Catalog.Up.COMMAND].visible = false
 	var shown: Array[UiButton] = []
 	for i in PICKS:
@@ -633,10 +638,10 @@ func _pick_held(i: int) -> void:
 
 func _tower(i: int) -> void:
 	view.drop_selection()
-	var d := view.sim.teams[0].towers[i]
+	var d := view.sim.teams[view.sim.me].towers[i]
 	if view.placing == i:
 		view.placing = -1
-	elif view.sim.teams[0].ore < d.cost:
+	elif view.sim.teams[view.sim.me].ore < d.cost:
 		toast("Zu wenig Erz für %s" % d.title)
 		Sfx.play("deny", 0.6)
 	else:
@@ -647,7 +652,7 @@ func _tower(i: int) -> void:
 
 
 func _place_hint(d: ShipDef) -> String:
-	if not view.sim.teams[0].flat:
+	if not view.sim.teams[view.sim.me].flat:
 		return "Tippe in ein grünes Gebiet."
 	match d.duty:
 		ShipDef.Duty.WALL:
@@ -665,8 +670,8 @@ func _place_hint(d: ShipDef) -> String:
 
 ## Schalter „Auto-Bau“: Anlagen entstehen von selbst.
 func _auto_build() -> void:
-	var f := view.sim.teams[0].foreman
-	f.on = not f.on
+	var f := view.sim.teams[view.sim.me].foreman
+	view.sim.tell(&"option", [view.sim.me, "build", not f.on])
 	view.placing = -1
 	App.settings.auto_build = f.on
 	App.save_settings()
@@ -679,13 +684,15 @@ func _auto_build() -> void:
 
 ## Haken auf einer Anlage: Diese Sorte darf Auto-Bau bauen oder nicht.
 func _check(i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var d := ts.towers[i]
-	if ts.foreman.skip.has(d.id):
-		ts.foreman.skip.erase(d.id)
+	var skip := ts.foreman.skip.keys()
+	if skip.has(d.id):
+		skip.erase(d.id)
 	else:
-		ts.foreman.skip[d.id] = true
-	App.settings.auto_skip = ts.foreman.skip.keys()
+		skip.append(d.id)
+	view.sim.tell(&"option", [view.sim.me, "skip", skip])
+	App.settings.auto_skip = skip
 	App.save_settings()
 	toast("Auto-Bau: %s %s" % [d.title, "nicht mehr" if ts.foreman.skip.has(d.id) else "ist dabei"], Kit.TEXT, 2.0)
 	refresh()
@@ -694,7 +701,7 @@ func _check(i: int) -> void:
 ## Erklärt, was für den nächsten Rang fehlt.
 func _rank_info() -> void:
 	var sim := view.sim
-	var ts := sim.teams[0]
+	var ts := sim.teams[sim.me]
 	if ts.rank >= 5:
 		toast("Höchster Rang erreicht, alle Schiffe sind frei", Kit.GOLD, 4.0)
 		return
@@ -714,7 +721,7 @@ func _rank_info() -> void:
 func _rally() -> void:
 	if view.aiming == BattleView.AIM_RALLY:
 		view.aiming = -1
-	elif view.sim.teams[0].auto:
+	elif view.sim.teams[view.sim.me].auto:
 		set_auto(false)
 		toast("Auto-Sprung aus: Neue Schiffe warten, bis du sie aufs Schlachtfeld ziehst", Kit.TEXT, 4.0)
 	else:
@@ -725,7 +732,7 @@ func _rally() -> void:
 
 
 func set_auto(on: bool) -> void:
-	view.sim.teams[0].auto = on
+	view.sim.tell(&"option", [view.sim.me, "auto", on])
 	App.settings.auto_jump = on
 	App.save_settings()
 
@@ -734,7 +741,7 @@ func set_auto(on: bool) -> void:
 
 ## Welche Schiffe diese Karte setzt: eins vom gewählten Typ oder alle, die warten.
 func _gate_list(i: int) -> PackedInt32Array:
-	var pool := view.sim.teams[0].pool
+	var pool := view.sim.teams[view.sim.me].pool
 	if i < pool.size():
 		return PackedInt32Array([i]) if pool[i] > 0 else PackedInt32Array()
 	var out := PackedInt32Array()
@@ -756,7 +763,7 @@ func enlisted(squad: int, list: PackedInt32Array) -> void:
 		job = "zieht sich mit zurück"
 	elif u.order == Unit.Order.HOLD:
 		job = "hält mit die Position"
-	toast("%s kommt in Verband %d und %s" % [view.sim.teams[0].ships[list[0]].title if list.size() == 1 else "Verstärkung", squad, job], Squads.TINT[squad - 1], 3.5)
+	toast("%s kommt in Verband %d und %s" % [view.sim.teams[view.sim.me].ships[list[0]].title if list.size() == 1 else "Verstärkung", squad, job], Squads.TINT[squad - 1], 3.5)
 
 
 ## In welchen Verband Schiffe aus dem Hyperraum gerade kämen, 0: in keinen.
@@ -771,7 +778,7 @@ func _gate(i: int) -> void:
 		list = PackedInt32Array()
 	view.aim_warp(list)
 	if not list.is_empty():
-		toast("Tippe auf die Karte: Genau dort kommt %s aus dem Hyperraum" % (view.sim.teams[0].ships[i].title if i < gates.size() else "die ganze Verstärkung"), Kit.ICE, 4.0)
+		toast("Tippe auf die Karte: Genau dort kommt %s aus dem Hyperraum" % (view.sim.teams[view.sim.me].ships[i].title if i < gates.size() else "die ganze Verstärkung"), Kit.ICE, 4.0)
 	refresh()
 
 
@@ -800,16 +807,16 @@ func _pull(phase: UiButton.Pull, p: Vector2, move: Callable) -> void:
 
 ## Neu fertig: Beim ersten Mal erklären, was zu tun ist.
 func ready_ship(i: int) -> void:
-	if view.sim.teams[0].auto:
+	if view.sim.teams[view.sim.me].auto:
 		return
-	var d := view.sim.teams[0].ships[i]
+	var d := view.sim.teams[view.sim.me].ships[i]
 	toast("%s wartet im Hyperraum: Zieh die Karte aufs Schlachtfeld" % d.title, Kit.ICE, 3.0)
 
 
 ## Wartende Schiffe zwischen from und to. Reicht der Platz nicht für alle Sorten, bleibt „Alle“.
 func _arrange_gates(from: float, to: float, y: float) -> void:
-	var pool := view.sim.teams[0].pool
-	var n := view.sim.teams[0].waiting()
+	var pool := view.sim.teams[view.sim.me].pool
+	var n := view.sim.teams[view.sim.me].waiting()
 	var shown: Array[UiButton] = []
 	for i in gates.size():
 		if pool[i] > 0:
@@ -848,7 +855,7 @@ func _draw_gate_box() -> void:
 
 
 func _paint_gate(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var on := view.warping.size() == 1 and view.warping[0] == i
 	var glow := 0.5 + 0.5 * sin(view.clock * 4.0)
 	Kit.key(b, r, down, on, Kit.ICE)
@@ -860,24 +867,24 @@ func _paint_gate(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 func _paint_gate_all(b: UiButton, r: Rect2, down: bool) -> void:
 	Kit.key(b, r, down, view.warping.size() > 1, Kit.AMBER)
 	Kit.text(b, "Alle", Vector2(r.size.x * 0.5, 18), 14, Kit.TEXT, 1, Kit.BOLD)
-	Kit.text(b, str(view.sim.teams[0].waiting()), Vector2(r.size.x * 0.5, 34), 15, Kit.AMBER, 1, Kit.BOLD)
+	Kit.text(b, str(view.sim.teams[view.sim.me].waiting()), Vector2(r.size.x * 0.5, 34), 15, Kit.AMBER, 1, Kit.BOLD)
 
 
 func _card(i: int) -> void:
 	view.drop_selection()
 	var sim := view.sim
-	var d := sim.teams[0].ships[i]
-	if sim.build(0, i):
+	var d := sim.teams[sim.me].ships[i]
+	if sim.tell(&"build", [sim.me, i]):
 		Sfx.buzz(12)
 		for k in 9 if Desk.on and Input.is_key_pressed(KEY_SHIFT) and not d.mega else 0:   # gleich zehn
-			if not sim.build(0, i):
+			if not sim.tell(&"build", [sim.me, i]):
 				break
 	else:
-		var ts := sim.teams[0]
+		var ts := sim.teams[sim.me]
 		var lock := ts.ship_lock(d)
 		if lock.begins_with("Labor") or lock == "Megawerft":
 			toast("%s braucht %s. Das baust du unter „Ausbau“" % [d.title, "die Megawerft" if d.mega else "das " + lock.replace("Labor ", "Labor auf Stufe ")], Kit.GOLD, 4.0)
-		elif d.mega and sim.megas(0) > 0:
+		elif d.mega and sim.megas(sim.me) > 0:
 			toast("Du hast schon ein Megaschiff. Mehr als eines gibt es nicht", Kit.GOLD, 3.5)
 		elif lock != "":
 			toast("%s braucht Rang %d: Halte %d verbundene Planeten" % [d.title, d.rank, sim.map.need(d.rank)], Kit.GOLD, 4.0)
@@ -893,11 +900,11 @@ func _card(i: int) -> void:
 
 ## Lange drücken: laufenden Auftrag abbrechen, sonst Details zeigen.
 func _card_held(i: int) -> void:
-	if view.sim.cancel_build(0, i):
-		toast("%s abgebrochen, Erz erstattet" % view.sim.teams[0].ships[i].title)
+	if view.sim.tell(&"cancel_build", [view.sim.me, i]):
+		toast("%s abgebrochen, Erz erstattet" % view.sim.teams[view.sim.me].ships[i].title)
 		refresh()
 		return
-	info_ship = view.sim.teams[0].ships[i]
+	info_ship = view.sim.teams[view.sim.me].ships[i]
 	info_unit = null
 	info_t = 6.0
 	info.queue_redraw()
@@ -912,7 +919,7 @@ func show_unit(u: Unit) -> void:
 
 func _chip(i: int) -> void:
 	var list: Array[Unit] = []
-	for u in view.sim.warships(0):
+	for u in view.sim.warships(view.sim.me):
 		if i == 0 or u.def.tier == i - 1:
 			list.append(u)
 	var same := list.size() > 0 and list.size() == view.selected().size() and list[0].selected
@@ -963,9 +970,9 @@ func set_squad(i: int) -> void:
 	var list := view.selected()
 	if list.is_empty():
 		return
-	Squads.assign(Squads.members(view.sim, i), -1)
+	view.sim.tell(&"enlist", [Squads.members(view.sim, i), -1])
 	view.forms[i + 1] = view.form_of(list)
-	Squads.assign(list, i)
+	view.sim.tell(&"enlist", [list, i])
 	view.squads.scan(view.sim)
 	Sfx.play("click", 0.5, 1.2)
 	toast("Verband %d: %d %s" % [i + 1, list.size(), "Schiff" if list.size() == 1 else "Schiffe"], Squads.TINT[i], 2.0)
@@ -982,11 +989,11 @@ func _squad_held(i: int) -> void:
 	var list := view.selected().filter(func(u: Unit) -> bool: return u.group != i + 1)
 	if list.is_empty():
 		var old := Squads.members(view.sim, i)
-		Squads.assign(old, -1)
+		view.sim.tell(&"enlist", [old, -1])
 		view.select(old)
 		toast("Verband %d aufgelöst" % (i + 1), Kit.GOLD)
 	else:
-		Squads.assign(list, i)
+		view.sim.tell(&"enlist", [list, i])
 		view.pick_squad(i)
 		toast("%d %s zu Verband %d" % [list.size(), "Schiff kommt" if list.size() == 1 else "Schiffe kommen", i + 1], Squads.TINT[i])
 	view.squads.scan(view.sim)
@@ -996,7 +1003,7 @@ func _squad_held(i: int) -> void:
 ## Lange drücken: nur die, die gerade im Bild sind.
 func _chip_held(i: int) -> void:
 	var seen := view._view_rect
-	var list: Array[Unit] = view.sim.warships(0).filter(func(u: Unit) -> bool: return (i == 0 or u.def.tier == i - 1) and seen.has_point(u.pos))
+	var list: Array[Unit] = view.sim.warships(view.sim.me).filter(func(u: Unit) -> bool: return (i == 0 or u.def.tier == i - 1) and seen.has_point(u.pos))
 	view.select(list)
 	toast("%d %s im Bild ausgewählt" % [list.size(), "Schiff" if list.size() == 1 else "Schiffe"], Kit.GREEN, 2.0)
 
@@ -1013,7 +1020,7 @@ func _pick_formation(i: int) -> void:
 
 ## Schalter für das Einspringen von selbst.
 func _paint_auto(b: UiButton, r: Rect2, down: bool) -> void:
-	var on := view.sim.teams[0].auto
+	var on := view.sim.teams[view.sim.me].auto
 	var pick := view.aiming == BattleView.AIM_RALLY
 	Kit.key(b, r, down, pick, Kit.AMBER if pick else Kit.LINE)
 	if pick:
@@ -1025,14 +1032,14 @@ func _paint_auto(b: UiButton, r: Rect2, down: bool) -> void:
 
 
 func _paint_auto_build(b: UiButton, r: Rect2, down: bool) -> void:
-	var on := view.sim.teams[0].foreman.on
+	var on := view.sim.teams[view.sim.me].foreman.on
 	Kit.key(b, r, down, false, Kit.LINE)
 	Kit.toggle(b, Vector2(33, r.size.y * 0.5), on, 0.92)
 	Kit.text(b, "Auto-Bau", Vector2(65, r.size.y * 0.5 + 6), 16, Kit.TEXT if on else Kit.DIM, 0, Kit.BOLD)
 
 
 func _paint_check(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var on := not ts.foreman.skip.has(ts.towers[i].id)
 	var q := Rect2(8, r.size.y - 32, 24, 24)
 	b.draw_rect(q.grow(2), Color(0.01, 0.04, 0.08, 0.85))
@@ -1090,10 +1097,10 @@ func toggle_upgrades() -> void:
 
 func _upgrade(i: int) -> void:
 	view.drop_selection()
-	var ts := view.sim.teams[0]
-	if view.sim.upgrade(0, i):
+	var ts := view.sim.teams[view.sim.me]
+	if view.sim.tell(&"upgrade", [view.sim.me, i]):
 		Sfx.buzz(20)
-	elif not view.sim.based(0):
+	elif not view.sim.based(view.sim.me):
 		toast("Ausbauen geht erst, wenn deine Werft steht", Kit.GOLD, 4.0)
 		Sfx.play("deny", 0.6)
 	elif ts.upgrade_cost(i) == 0:
@@ -1113,6 +1120,16 @@ func _upgrade(i: int) -> void:
 func pause() -> void:
 	if pause_box != null or view.over:
 		return
+	if view.link != null:
+		var out := ["Aufgeben", Kit.RED, func() -> void:
+			_resume()
+			view.give_up()]
+		var keys := [["Weiter", Kit.AMBER, _resume], ["Ton: an" if App.settings.sound else "Ton: aus", Kit.LINE, _toggle_sound], ["Spiel für alle beenden" if view.link.host else "Verlassen", Kit.LINE, _leave]]
+		if view.sim.teams[view.sim.me].alive:
+			keys.append(out)
+		pause_box = Dialog.make("Multiplayer", "Das Gefecht läuft weiter, solange dieses Fenster offen ist.", keys)
+		add_child(pause_box)
+		return
 	view.running = false
 	pause_box = Dialog.make("Pause", view.cfg.get("title", ""), [
 		["Weiter", Kit.AMBER, _resume],
@@ -1125,6 +1142,11 @@ func pause() -> void:
 	add_child(pause_box)
 
 
+func _leave() -> void:
+	_resume()
+	view.left.emit()
+
+
 func _park() -> void:
 	view.freeze(true)
 	view.parked.emit()
@@ -1132,7 +1154,7 @@ func _park() -> void:
 
 ## Eis über allem: Das Bild steht, ein Tipp und es geht genau hier weiter.
 func freeze() -> void:
-	if view.over:
+	if view.over or view.link != null:
 		return
 	view.cinema.stop()
 	view.running = false
@@ -1200,7 +1222,9 @@ func _notification(what: int) -> void:
 			if not view.over:
 				view.freeze()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:   # etwa die Benachrichtigungen heruntergezogen
-			if OS.has_feature("mobile"):
+			if view.link != null:
+				pass   # Die anderen spielen weiter.
+			elif OS.has_feature("mobile"):
 				view.running = false
 				freeze.call_deferred()
 			elif Desk.on and not view.over and pause_box == null and not view.cinema.on:
@@ -1253,13 +1277,13 @@ func _draw_shade() -> void:
 
 ## Erz und Flotte, das Glas reicht bis unter Planeten und Rang.
 func _draw_res() -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	Kit.glass(res, Rect2(0, 0, BAR_W, res.size.y), Kit.ICE)
 	Kit.icon(res, Atlas.IC_ORE, Vector2(25, 22), 27)
 	Kit.text(res, Kit.num(ts.ore), Vector2(44, 31), 25, Kit.TEXT, 0, Kit.BOLD)
 	Kit.text(res, "+%d/s" % roundi(ts.income), Vector2(167, 30), 17, Kit.GREEN, 2, Kit.BOLD)
 	Kit.icon(res, Atlas.IC_CAP, Vector2(203, 22), 24, Kit.ICE)
-	var used := view.sim.supply(0)
+	var used := view.sim.supply(view.sim.me)
 	var full := "%d/%d" % [used, ts.supply_max] if ts.supply_max < TeamState.NO_LIMIT else str(used)
 	var big := 22
 	while big > 14 and Kit.text_w(full, big, Kit.BOLD) > 74.0:   # „2500/2500“ ist breiter als „46/82“
@@ -1353,10 +1377,10 @@ func _ship_icon(b: Control, d: ShipDef, c: Vector2, w: float, h: float, tint: Co
 
 
 func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var d := ts.ships[i]
 	var open := ts.rank >= d.rank
-	var ok := view.sim.can_build(0, i)
+	var ok := view.sim.can_build(view.sim.me, i)
 	Kit.key(b, r, down, false, Kit.ICE, not ok)
 	var tint := Color.WHITE if ok else (Color(0.66, 0.72, 0.78, 0.85) if open else Color(0.46, 0.53, 0.60, 0.5))
 	_ship_icon(b, d, Vector2(r.size.x * 0.5, 43), r.size.x - 6, 46, tint)
@@ -1379,11 +1403,11 @@ func _paint_card(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 
 ## Forschungsschiff: breite Karte mit Bild, was es kann und was noch fehlt.
 func _paint_special(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var d := ts.ships[i]
 	var lock := ts.ship_lock(d)
-	var have := d.mega and view.sim.megas(0) > 0
-	var ok := view.sim.can_build(0, i)
+	var have := d.mega and view.sim.megas(view.sim.me) > 0
+	var ok := view.sim.can_build(view.sim.me, i)
 	var tone := Kit.AMBER if d.mega else Kit.ICE
 	Kit.key(b, r, down, false, tone, not ok)
 	var pw := minf(r.size.x * 0.40, 140.0)
@@ -1411,7 +1435,7 @@ func _paint_special(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 
 
 func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var d := ts.towers[i]
 	var ok := ts.ore >= d.cost
 	var on := view.placing == i
@@ -1425,7 +1449,7 @@ func _paint_tower(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 ## Segmente der Dyson-Sphäre, fertig oder im Bau.
 func _panels() -> int:
 	var n := 0
-	for u: Unit in view.sim.team_units[0]:
+	for u: Unit in view.sim.team_units[view.sim.me]:
 		n += 1 if u.def.duty == ShipDef.Duty.DYSON else 0
 	return n
 
@@ -1433,7 +1457,7 @@ func _panels() -> int:
 ## Eroberte Planeten und Fortschritt zum nächsten Rang.
 func _draw_rank() -> void:
 	var sim := view.sim
-	var ts := sim.teams[0]
+	var ts := sim.teams[sim.me]
 	Kit.icon(rank_box, Atlas.IC_PLANET, Vector2(24, 22), 23, Kit.ICE)
 	var x := 92.0
 	if ts.rank >= 5:
@@ -1475,18 +1499,18 @@ func _paint_tab(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.text(b, b.caption, Vector2(36, r.size.y * 0.5 + 6), 17, Kit.TEXT if on else Color(Kit.TEXT, 0.82), 0, Kit.BOLD)
 	if i < Tray.UPGRADES:
 		return
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	if i == Tray.SPECIAL:   # Zahl der Forschungsschiffe, die gerade gebaut werden könnten
 		var can := 0
 		for q in specials.size():
-			can += 1 if view.sim.can_build(0, Catalog.PLAIN + q) else 0
+			can += 1 if view.sim.can_build(view.sim.me, Catalog.PLAIN + q) else 0
 		if can > 0:
 			Kit.badge(b, Vector2(r.size.x - 9, 8), str(can), Kit.AMBER, 14)
 		return
 	var ok := 0
 	var run := 0.0
 	for u in Catalog.UPGRADES.size():
-		if view.sim.can_upgrade(0, u):
+		if view.sim.can_upgrade(view.sim.me, u):
 			ok += 1
 		if ts.up_left[u] > 0:
 			run = maxf(run, 1.0 - ts.up_left[u] / ts.plan(u).times[ts.levels[u] - 1])
@@ -1521,10 +1545,10 @@ func _paint_pick(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 
 
 func _paint_upgrade(b: UiButton, r: Rect2, down: bool, i: int) -> void:
-	var ts := view.sim.teams[0]
+	var ts := view.sim.teams[view.sim.me]
 	var d := ts.plan(i)
 	var c := ts.upgrade_cost(i)
-	var ok := view.sim.can_upgrade(0, i)
+	var ok := view.sim.can_upgrade(view.sim.me, i)
 	var run := ts.up_left[i] > 0.0
 	Kit.key(b, r, down, run, Kit.GREEN if run else Kit.ICE, not ok and not run)
 	Kit.icon(b, Atlas.NAMES[d.icon], Vector2(22, 21), 25, Kit.ICE if ok or run else Kit.DIM)
@@ -1550,7 +1574,7 @@ func _paint_upgrade(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 func _paint_chip(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	var n := 0
 	var sel := 0
-	for u in view.sim.warships(0):
+	for u in view.sim.warships(view.sim.me):
 		if i == 0 or u.def.tier == i - 1:
 			n += 1
 			if u.selected:
@@ -1601,7 +1625,7 @@ func _paint_film(b: UiButton, r: Rect2, down: bool) -> void:
 
 
 func _paint_cheat(b: UiButton, r: Rect2, down: bool) -> void:
-	Kit.key(b, r, down, cheats.visible or not view.sim.teams[0].cheats.is_empty(), Kit.GOLD)
+	Kit.key(b, r, down, cheats.visible or not view.sim.teams[view.sim.me].cheats.is_empty(), Kit.GOLD)
 	Kit.icon(b, Atlas.IC_STAR, r.size * 0.5, 24, Kit.GOLD)
 
 
@@ -1645,7 +1669,7 @@ func _draw_board() -> void:
 		var a := 1.0 if ts.alive else 0.3
 		var c := Vector2((t + 0.5) * w, 15)
 		board.draw_circle(c - Vector2(9, 0), 6.0, Color(Kit.TEAM[t], a))
-		if ts.side == 0:   # du und deine Verbündeten
+		if ts.side == view.sim.eye:   # du und deine Verbündeten
 			board.draw_arc(c - Vector2(9, 0), 9.0, 0, TAU, 24, Color(1, 1, 1, 0.7 * a), 1.5, true)
 		Kit.text(board, str(sim.fog.count(sim, t)) if ts.alive else "×", c + Vector2(4, 6), 18, Color(Kit.TEXT, a), 0, Kit.BOLD)
 
@@ -1654,7 +1678,7 @@ func _board_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
 		var t := clampi(int(e.position.x / board.size.x * view.sim.teams.size()), 0, view.sim.teams.size() - 1)
 		var ts := view.sim.teams[t]
-		toast("%s, %s: %s" % [view.title(t), ts.fleet.faction.title, "%d Planeten%s" % [view.sim.fog.count(view.sim, t), "" if ts.side == 0 or view.sim.fog.off else " entdeckt"] if ts.alive else "geschlagen"], Kit.TEAM[t], 3.0)
+		toast("%s, %s: %s" % [view.title(t), ts.fleet.faction.title, "%d Planeten%s" % [view.sim.fog.count(view.sim, t), "" if ts.side == view.sim.eye or view.sim.fog.off else " entdeckt"] if ts.alive else "geschlagen"], Kit.TEAM[t], 3.0)
 		if view.sim.fog.knows(view.sim, view.sim.home[t]):
 			view.glide(ts.station.pos, maxf(view.zoom, 0.45))
 
@@ -1662,12 +1686,22 @@ func _board_input(e: InputEvent) -> void:
 ## Jemand ist ausgeschieden, das Gefecht läuft weiter.
 func knocked_out(t: int) -> void:
 	board.queue_redraw()
-	if t != 0:
-		var mate := view.sim.teams[t].side == 0
+	if t != view.sim.me:
+		var mate := view.sim.teams[t].side == view.sim.eye
 		toast("%s ist geschlagen%s" % [view.title(t), "" if mate else "! Seine Planeten sind frei"], Kit.RED if mate else Kit.GOLD, 5.0)
 		Sfx.play("lose" if mate else "win", 0.7)
 		return
 	view.select([] as Array[Unit])
+	if view.link != null:
+		if pause_box != null:
+			_resume()
+		var ally := view.sim.teams.any(func(ts: TeamState) -> bool: return ts.alive and ts.side == view.sim.eye)
+		pause_box = Dialog.make("DEINE WERFT IST GEFALLEN", "Dein Verbündeter kämpft weiter. Gewinnt er, hast du auch gewonnen." if ally else "Die anderen kämpfen weiter, du kannst zusehen.", [
+			["Zuschauen", Kit.AMBER, _resume],
+			["Verlassen", Kit.RED, _leave],
+		], [], Kit.RED)
+		add_child(pause_box)
+		return
 	view.running = false
 	pause_box = Dialog.make("DEINE WERFT IST GEFALLEN", "Dein Verbündeter kämpft weiter. Gewinnt er, hast du auch gewonnen.", [
 		["Zuschauen", Kit.AMBER, _resume],
@@ -1769,7 +1803,7 @@ func _draw_info() -> void:
 	var r := Rect2(Vector2.ZERO, info.size)
 	var foe := info_unit != null
 	r.size.y -= 22.0 if d.modules.is_empty() else 0.0
-	Kit.glass(info, r, Kit.RED if foe and info_unit.side != 0 else Kit.ICE)
+	Kit.glass(info, r, Kit.RED if foe and info_unit.side != view.sim.eye else Kit.ICE)
 	_info_icon(info)
 	Kit.text(info, d.title, Vector2(152, 32), 24, Kit.TEXT, 0, Kit.BOLD)
 	for i in info_unit.stars if foe else 0:
@@ -1790,7 +1824,7 @@ func _draw_info() -> void:
 		for i in 3:
 			if v[i] >= 1.0:
 				good.append(["kleine", "mittlere", "große"][i])
-	Kit.text(info, "Stark gegen: %s   Reichweite %d%s" % [", ".join(good) if good else "nichts", d.reach(), "   Limit %d" % view.sim.teams[0].room(d) if d.supply > 0 else ""], Vector2(18, 140), 16, Kit.DIM)
+	Kit.text(info, "Stark gegen: %s   Reichweite %d%s" % [", ".join(good) if good else "nichts", d.reach(), "   Limit %d" % view.sim.teams[view.sim.me].room(d) if d.supply > 0 else ""], Vector2(18, 140), 16, Kit.DIM)
 
 
 func _info_icon(on: Control) -> void:

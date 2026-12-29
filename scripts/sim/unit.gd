@@ -11,6 +11,8 @@ enum DroneState { TO_ROCK, MINING, RETURN }
 const PART_AT := [-0.42, 0.27, 0.06, -0.17]   ## Lage der Zonen, vom Bug zum Heck in Schiffslängen von der Mitte
 const PART_HP := [0.28, 0.36, 0.25, 0.28]     ## so viel halten sie aus, gemessen an der ganzen Hülle
 
+static var eye := 0         ## Seite, die an diesem Gerät gespielt wird, siehe BattleSim.look_from()
+
 var id := 0
 var nr := -1                ## Platz im Rechenkern, siehe BattleSim.kern
 var team := 0
@@ -165,7 +167,7 @@ func seen_by(s: int) -> bool:
 
 ## Sieht der Spieler dieses Schiff?
 func shown() -> bool:
-	return side == 0 or seen & 1 == 1
+	return side == eye or seen >> eye & 1 == 1
 
 func strength() -> float:
 	return def.cost / float(def.count) * (0.35 + 0.65 * (hull + shield) / (hull_max + shield_max))

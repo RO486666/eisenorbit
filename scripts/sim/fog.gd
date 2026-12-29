@@ -38,13 +38,13 @@ func setup(sim: BattleSim) -> void:
 	for s: Array in sim.system.suns:   # Die Sonne sieht jeder.
 		_learn(s[0], s[1] + 420.0)
 	for t in sim.teams.size():
-		if sim.teams[t].side == 0:
+		if sim.teams[t].side == sim.eye:
 			bases[t] = 1
 	for cp in sim.points:
-		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
+		if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye:
 			_mark(cp.pos, BattleSim.PLANET_SIGHT)
 	for u in sim.units:
-		if u.side == 0 and u.alive:
+		if u.side == sim.eye and u.alive:
 			_mark(u.pos, u.def.sight)
 	_look(sim, false)
 
@@ -73,7 +73,7 @@ func chart(sim: BattleSim, p: Vector2, r: float) -> void:
 
 func step(sim: BattleSim) -> void:
 	_tick = sim.tick + HOLD
-	var see: bool = sim.teams[0].cheats.has("sicht")
+	var see: bool = sim.teams[sim.me].cheats.has("sicht")
 	if see != off:
 		off = see
 		rev += 1
@@ -81,7 +81,7 @@ func step(sim: BattleSim) -> void:
 		return
 	var turn := sim.tick % 8
 	for t in sim.teams.size() if sim.kern == null or not sim.kern.light(turn) else 0:
-		if sim.teams[t].side != 0:
+		if sim.teams[t].side != sim.eye:
 			continue
 		var list: Array = sim.team_units[t]
 		for i in range(turn, list.size(), 8):   # jeder Schritt ein Achtel der Schiffe
@@ -91,11 +91,11 @@ func step(sim: BattleSim) -> void:
 	if not sim.points.is_empty():
 		_turn = (_turn + 1) % sim.points.size()
 		var cp := sim.points[_turn]
-		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
+		if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye:
 			_mark(cp.pos, BattleSim.PLANET_SIGHT)
 	if turn == 5:
 		for b: Array in sim.probes:
-			if b[2] == 0 and b[0] >= 0.0:
+			if b[2] == sim.eye and b[0] >= 0.0:
 				_mark(b[1], b[3])
 	if turn == 3:
 		_look(sim, true)
@@ -138,7 +138,7 @@ func owner(sim: BattleSim, c: int) -> int:
 
 ## Planeten dieser Mannschaft, von denen der Spieler weiß.
 func count(sim: BattleSim, t: int) -> int:
-	if off or sim.teams[t].side == 0:
+	if off or sim.teams[t].side == sim.eye:
 		return sim.teams[t].held
 	var n: int = bases[t]
 	for o in owners:
@@ -178,7 +178,7 @@ func _look(sim: BattleSim, tell: bool) -> void:
 		var have := owners[cp.cell]
 		if have == cp.owner:
 			continue
-		var ours := cp.owner >= 0 and sim.teams[cp.owner].side == 0 or have >= 0 and sim.teams[have].side == 0
+		var ours := cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye or have >= 0 and sim.teams[have].side == sim.eye
 		if ours or clear(cp.pos):
 			owners[cp.cell] = cp.owner
 			rev += 1
@@ -190,7 +190,7 @@ func _look(sim: BattleSim, tell: bool) -> void:
 		var st := sim.teams[t].station
 		if bases[t] == 0 and sim.teams[t].alive and st != null and clear(st.pos):
 			bases[t] = 1
-			st.seen |= 1
+			st.seen |= 1 << sim.eye
 			_learn(st.pos, 900.0)
 			rev += 1
 			if tell:

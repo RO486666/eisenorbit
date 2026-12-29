@@ -22,7 +22,7 @@ func _ready() -> void:
 	var acts := [
 		["Rang 5", _rank], ["Werft voll ausgebaut", _levels],
 		["Eigene Flotte rufen", _call_fleet.bind(0)], ["Gegner rufen", _call_fleet.bind(1)],
-		["Alle Planeten mir", func() -> void: hud.view.sim.grant_all(0)], ["Gegner im Bild weg", _blast],
+		["Alle Planeten mir", func() -> void: hud.view.sim.grant_all(hud.view.sim.me)], ["Gegner im Bild weg", _blast],
 		["Tempo 4×", _fast], ["Sofort gewinnen", _win]]
 	var i := 0
 	for e: Array in RULES:
@@ -66,11 +66,11 @@ func _act(f: Callable) -> void:
 func _rule(key: String) -> void:
 	var sim := hud.view.sim
 	sim.cheated = true
-	var c: Dictionary = sim.teams[0].cheats
+	var c: Dictionary = sim.teams[sim.me].cheats
 	if c.has(key):
 		c.erase(key)
 		if key == "erz":
-			sim.teams[0].ore = minf(sim.teams[0].ore, 2500.0)
+			sim.teams[sim.me].ore = minf(sim.teams[sim.me].ore, 2500.0)
 	else:
 		c[key] = true
 	show_rules()
@@ -78,7 +78,7 @@ func _rule(key: String) -> void:
 
 ## Leuchtet, was gerade gilt.
 func show_rules() -> void:
-	var c: Dictionary = hud.view.sim.teams[0].cheats
+	var c: Dictionary = hud.view.sim.teams[hud.view.sim.me].cheats
 	for e: Array in RULES:
 		tiles[e[0]].active = c.has(e[0])
 		tiles[e[0]].queue_redraw()
@@ -87,12 +87,12 @@ func show_rules() -> void:
 
 
 func _rank() -> void:
-	hud.view.sim.teams[0].rank = 5
+	hud.view.sim.teams[hud.view.sim.me].rank = 5
 
 
 func _levels() -> void:
 	var sim := hud.view.sim
-	var ts := sim.teams[0]
+	var ts := sim.teams[sim.me]
 	for i in ts.levels.size():
 		while ts.levels[i] < ts.plan(i).max_level():
 			sim._finish_upgrade(0, i)
@@ -103,14 +103,14 @@ func _call_fleet(t: int) -> void:
 	var v := hud.view
 	var team := 0
 	if t == 1:
-		team = v.sim.teams.find(v.sim.rival(0, v.cam_pos))
+		team = v.sim.teams.find(v.sim.rival(v.sim.me, v.cam_pos))
 	if v.sim._wild(team):
-		for i in 140 if v.sim.teams[0].wide else 14:
+		for i in 140 if v.sim.teams[v.sim.me].wide else 14:
 			v.sim.swarm._born(v.sim, [1, 2, 4, 3, 0, 5, 6][i % 7], v.cam_pos + Vector2(620, 0) + Vector2.from_angle(i * 2.4) * sqrt(i) * 90.0)
 		return
 	var at := v.cam_pos + Vector2(-620.0 if t == 0 else 620.0, 0)
-	var list := PackedInt32Array(FLEET.map(func(n: int) -> int: return n * (10 if v.sim.teams[0].wide else 1)))
-	if v.sim.teams[0].wide and not v.sim.teams[0].cheats.has("limit"):   # Die feste Sperre gilt auch hier.
+	var list := PackedInt32Array(FLEET.map(func(n: int) -> int: return n * (10 if v.sim.teams[v.sim.me].wide else 1)))
+	if v.sim.teams[v.sim.me].wide and not v.sim.teams[v.sim.me].cheats.has("limit"):   # Die feste Sperre gilt auch hier.
 		list = v.sim.fitting(team, list, TeamState.WIDE_MAX - v.sim.supply(team))
 		if Array(list).max() == 0:
 			hud.toast("Bei %d ist Schluss. „Kein Flottenlimit“ hebt die Sperre auf" % TeamState.WIDE_MAX, Kit.GOLD, 3.5)
@@ -122,7 +122,7 @@ func _call_fleet(t: int) -> void:
 
 func _blast() -> void:
 	var v := hud.view
-	for u: Unit in v.sim.foes[0].duplicate():
+	for u: Unit in v.sim.foes[v.sim.eye].duplicate():
 		if v._view_rect.has_point(u.pos) and u.def.role != ShipDef.Role.STATION:
 			v.sim.destroy(u, 0)
 
@@ -137,5 +137,5 @@ func _win() -> void:
 	visible = false
 	var v := hud.view
 	for ts in v.sim.teams:
-		if ts.side != 0 and ts.alive:
+		if ts.side != hud.view.sim.eye and ts.alive:
 			v.sim._fall(ts)

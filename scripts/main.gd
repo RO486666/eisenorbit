@@ -17,6 +17,9 @@ func _ready() -> void:
 			Desk.fullscreen(true)
 	DisplayServer.screen_set_keep_on(true)
 	add_child(Portraits.new())
+	add_child(Lan.new())
+	Lan.me.begun.connect(func(cfg: Dictionary) -> void: start_battle(cfg))
+	Lan.me.lost.connect(_net_lost)
 	var ice := Snapshot.peek()
 	if ice.is_empty() or ice.get("parked", false) or not resume_battle():
 		if not (App.settings.galaxy_open and show_galaxy()):   # Dort war der Spieler zuletzt.
@@ -105,9 +108,30 @@ func start_battle(cfg: Dictionary, frozen := {}) -> void:
 	battle.cfg = cfg
 	Menu.dice = randi() % 1000000   # das nächste Gefecht findet woanders statt
 	battle.frozen = frozen
+	if cfg.has("humans"):
+		battle.link = Link.new() if Lan.me.role == Lan.Role.HOST else Lan.me.link
+	battle.left.connect(func() -> void:
+		Lan.me.close()
+		show_menu())
 	battle.ended.connect(_battle_over)
 	battle.parked.connect(show_menu)
 	add_child(battle)
+	if battle.link != null and battle.link.host:
+		Lan.me.launch(battle)
+
+
+## Mitspieler: Der Gastgeber ist weg.
+func _net_lost(why: String) -> void:
+	if battle == null or battle.link == null or battle.over:   # Das Menü und die Lobby melden es selbst.
+		return
+	battle.over = true
+	battle.running = false
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	layer.scale = Vector2.ONE * App.hud_scale()
+	layer.add_child(Dialog.make("VERBINDUNG WEG", why, [["Menü", Kit.AMBER, show_menu]], [], Kit.RED))
+	screen = layer
+	add_child(layer)
 
 
 ## Setzt das eingefrorene Gefecht fort. Liefert false, wenn keines da ist.
@@ -134,6 +158,9 @@ func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	var cfg := battle.cfg
 	if cfg.has("galaxy"):
 		_clash_over(outcome, left, st)
+		return
+	if battle.link != null:
+		_net_over(outcome, st)
 		return
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
@@ -172,6 +199,37 @@ func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	# Oben im Fenster fliegt die Flotte des Siegers.
 	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int
 	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 3)]
+	layer.add_child(box)
+	screen = layer
+	add_child(layer)
+	Sfx.play("win" if won else "lose")
+
+
+## Ein Gefecht im WLAN ist vorbei. Die Verbindung bleibt, alle können in der Lobby gleich weitermachen.
+func _net_over(outcome: int, st: Dictionary) -> void:
+	var sim := battle.sim
+	var won := outcome > 0
+	var host := Lan.me.role == Lan.Role.HOST
+	if host:
+		Lan.me.rest()
+	else:
+		Lan.me.running = false
+	var rows := []
+	for t in sim.teams.size():
+		rows.append([battle.title(t), "%s, %d zerstört" % ["gewonnen" if sim.teams[t].side == sim.winner else "geschlagen", sim.teams[t].kills]])
+	rows.append(["Dauer", Kit.clock(st.time)])
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	layer.scale = Vector2.ONE * App.hud_scale()
+	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "", [
+		["Menü", Kit.LINE, func() -> void:
+			Lan.me.close()
+			show_menu()],
+		["Zur Lobby", Kit.AMBER, func() -> void:
+			show_menu()
+			(screen as Menu).open(("setup" if host else "lobby") if Lan.me.role != Lan.Role.OFF else "multi")],
+	], rows, Kit.GREEN if won else Kit.RED)
+	box.banner = Stage.FLEETS[clampi(battle.cfg.factions[sim.me if won else range(sim.teams.size()).filter(func(t: int) -> bool: return sim.teams[t].side != sim.eye)[0]], 0, 3)]
 	layer.add_child(box)
 	screen = layer
 	add_child(layer)

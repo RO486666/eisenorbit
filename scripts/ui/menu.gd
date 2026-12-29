@@ -68,6 +68,8 @@ func _ready() -> void:
 	add_child(marks)
 	get_viewport().size_changed.connect(_build)
 	Updater.changed.connect(_build)
+	Lan.me.changed.connect(_net_news)
+	Lan.me.lost.connect(_net_lost)
 	_build()
 
 
@@ -96,12 +98,127 @@ func _notification(what: int) -> void:
 
 ## Eine Seite zurück: Die Gefechtsauswahl gehört zum Singleplayer.
 func _above() -> String:
+	if page == "lobby" or page == "setup" and hosting():
+		return "multi"
 	return "single" if page in ["setup", "defense", "purge", "galaxy"] else "start"
 
 
 func open(p: String) -> void:
 	page = p
+	var net := Lan.me.role
+	if p == "multi":
+		if net != Lan.Role.SEEK:
+			Lan.me.seek()
+	elif not (p == "setup" and net == Lan.Role.HOST) and not (p == "lobby" and net == Lan.Role.GUEST):
+		Lan.me.close()
 	_build()
+
+
+# ------------------------------------------------------------------ Multiplayer
+
+static func hosting() -> bool:
+	return Lan.me != null and Lan.me.role == Lan.Role.HOST
+
+
+## Die Mitspieler, wenn dieses Gerät gerade ein Spiel eröffnet hat.
+static func _crew() -> Array:
+	return Lan.me.guests() if hosting() else []
+
+
+func _net_news() -> void:
+	if page == "lobby" and Lan.me.role != Lan.Role.GUEST:
+		return
+	if hosting():   # Für jeden, der dazukommt, muss ein Platz da sein.
+		var n := Lan.me.guests().size() + 1
+		if App.settings.players < n:
+			App.settings.players = n
+			_line_up(SHAPES[n][0][1])
+			return
+	if page in ["multi", "lobby", "setup"]:
+		_build()
+
+
+func _net_lost(why: String) -> void:
+	if page != "lobby":
+		return
+	open("multi")
+	Lan.me.trouble = why
+	_build()
+
+
+## Suchen und eröffnen: links die eigene Taste, rechts die Spiele im WLAN.
+func _build_multi() -> void:
+	var f := _frame()
+	_back_btn(Vector2(f.position.x, f.position.y - 66))
+	var w := f.size.x * 0.36
+	_btn("Spiel eröffnen", Rect2(f.position.x, f.position.y, w, 110), func() -> void:
+		if Lan.me.open():
+			tab = 0
+			open("setup")
+		else:
+			Lan.me.seek()
+			_build(), Kit.AMBER, false, "Du stellst alles ein, andere treten bei", true).lamp = true
+	var x := f.position.x + w + 18
+	var box := Rect2(x, f.position.y, f.end.x - x, f.size.y)
+	plates.append(box)
+	labels.append(["Spiele in deinem WLAN", Vector2(x + 20, box.position.y + 36), 24])
+	var y := box.position.y + 56
+	for ip: String in Lan.me.games.keys().slice(0, 6):
+		var g: Dictionary = Lan.me.games[ip]
+		var old: bool = g.version != Updater.version
+		var say: String = "Andere Version: %s. Bitte beide aktualisieren" % g.version if old else "%s%s, %d %s" % ["Läuft schon. " if g.running else "", g.title, g.players, "Spieler" if g.players > 1 else "Spieler wartet"]
+		var b := _btn(g.name, Rect2(x + 14, y, box.size.x - 28, 66), func() -> void:
+			Lan.me.trouble = ""
+			Lan.me.join(ip)
+			page = "lobby"
+			_build(), Kit.ICE, false, say)
+		b.disabled = old
+		y += 74
+	if Lan.me.games.is_empty():
+		labels.append(["Suche läuft …", Vector2(x + 20, y + 24)])
+
+
+## Mitspieler: verbunden, der Gastgeber stellt ein. Die eigene Fraktion wählt man selbst.
+func _build_lobby() -> void:
+	var f := _frame()
+	_back_btn(Vector2(f.position.x, f.position.y - 66))
+	var info := Lan.me.lobby
+	if info.is_empty():
+		return
+	var pw := (f.size.x - 24.0) / 3.0
+	for i in 3:
+		var b := _btn(Catalog.FACTIONS[i].title, Rect2(f.position.x + i * (pw + 12), f.position.y, pw, _poster_h()), func() -> void:
+			App.settings.faction = i
+			App.save_settings()
+			Lan.me.choose(i)
+			_build(), Kit.ICE, App.settings.faction == i)
+		b.icon_idx = Atlas.NAMES[Catalog.FACTIONS[i].icon]
+		b.painter = _paint_poster.bind(i)
+	var r := Rect2(f.position.x, f.position.y + _poster_h() + 14, f.size.x, 0)
+	var rows: Array = info.rows
+	r.size.y = 50 + rows.size() * 40 + 10
+	plates.append(r)
+	labels.append([info.title, Vector2(r.position.x + 18, r.position.y + 34), 22])
+	var look := Kit.paints(rows.map(func(e: Array) -> int: return e[1]), clampi(info.you, 0, rows.size() - 1))
+	for i in rows.size():
+		var y := r.position.y + 50 + i * 40 + 26
+		var mate: bool = rows[i][1] == rows[mini(info.you, rows.size() - 1)][1]
+		labels.append(["%s%s" % [rows[i][0], " (du)" if i == info.you else ""], Vector2(r.position.x + 32, y), Kit.PAINT[look[i]][0]])
+		labels.append([Catalog.FACTIONS[App.settings.faction].title if i == info.you else rows[i][2], Vector2(r.position.x + f.size.x * 0.42, y)])
+		if i != info.you:
+			labels.append(["Verbündet" if mate else "Gegner", Vector2(r.position.x + f.size.x * 0.72, y)])
+
+
+## Gastgeber: was die Mitspieler in ihrer Lobby sehen.
+func _tell_lobby() -> void:
+	var ally := sides()
+	var facs := _factions()
+	var rows := []
+	var guests := Lan.me.guests()
+	for t in ally.size():
+		var who: String = Lan.my_name() if t == 0 else guests[t - 1].name if t <= guests.size() else "KI %s" % AiCommander.LEVELS[clampi(App.settings[_key("level", t)], 0, AiCommander.LEVELS.size() - 1)].title
+		rows.append([who, ally[t], "Zufall" if t > guests.size() and App.settings[_key("foe", t)] == 0 else Catalog.FACTIONS[facs[t]].title])
+	Lan.me.show({"title": "%s, %s" % [Catalog.map(App.settings.map).title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"], "rows": rows})
 
 
 ## Seite jeder Mannschaft nach der Auswahl, ohne Lücken durchgezählt. Der Spieler ist auf Seite 0.
@@ -133,11 +250,16 @@ static func make_config() -> Dictionary:
 	var ally := sides()
 	var facs := [clampi(s.faction, 0, 2)]
 	var levels := []
-	var names := ["Du"]
+	var guests := _crew()
+	var names := [Lan.my_name() if hosting() else "Du"]
 	var fleets := []
 	var mods := []
 	for t in ally.size():
-		if t > 0:
+		if t > 0 and t <= guests.size():
+			facs.append(guests[t - 1].faction)
+			levels.append(1)
+			names.append(guests[t - 1].name)
+		elif t > 0:
 			var foe: int = s[_key("foe", t)]
 			facs.append(randi() % 3 if foe == 0 else foe - 1)
 			levels.append(clampi(s[_key("level", t)], 0, AiCommander.LEVELS.size() - 1))
@@ -148,10 +270,13 @@ static func make_config() -> Dictionary:
 	var what := AiCommander.LEVELS[levels[0]].title as String
 	if ally.size() > 2:
 		what = shape_name(ally)
-	return {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": fleets,
+	var out := {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": fleets,
 		"mods": mods, "level": levels.min(), "levels": levels, "sides": ally, "names": names,
 		"factions": facs, "domination": s.mode == 1, "profile": randi() % 3,
 		"title": "%s, %s" % [Catalog.map(s.map).title, what]}
+	if hosting():   # Auf allen Geräten gelten die Grenzen vom Handy, damit keins davon überfordert ist.
+		out.merge({"humans": guests.size() + 1, "wide": false, "title": "Multiplayer, %s" % Catalog.map(s.map).title}, true)
+	return out
 
 
 ## Name der Aufstellung, etwa „2 gegen 2“.
@@ -252,6 +377,10 @@ func _build() -> void:
 			_build_purge()
 		"galaxy":
 			_build_galaxy()
+		"multi":
+			_build_multi()
+		"lobby":
+			_build_lobby()
 		"set":
 			_build_settings(s)
 	root.queue_redraw()
@@ -266,8 +395,7 @@ func _build_start(s: Vector2) -> void:
 		_btn("Gefecht fortsetzen", Rect2(x, y, w, 66), func() -> void: resume.emit(), Kit.AMBER, false, "%s, %s" % [ice.title, Kit.clock(ice.time)], true).lamp = true
 		y += 74
 	_btn("Singleplayer", Rect2(x, y, w, 66), open.bind("single"), Kit.AMBER if ice.is_empty() else Kit.ICE, false, "", true).lamp = ice.is_empty()
-	var multi := _btn("Multiplayer", Rect2(x, y + 74, w, 66), Callable(), Kit.LINE, false, "In Arbeit", true)
-	multi.disabled = true
+	_btn("Multiplayer", Rect2(x, y + 74, w, 66), open.bind("multi"), Kit.ICE, false, "Gegeneinander oder zusammen im WLAN", true)
 	_btn("Einstellungen", Rect2(x, y + 148, w, 54), open.bind("set"), Kit.LINE)
 	if Desk.on:
 		_btn("Beenden", Rect2(x, s.y - _m.w - 90, 150, 46), get_tree().quit, Kit.LINE)
@@ -700,7 +828,14 @@ func _build_setup() -> void:
 	var top := f.position.y - 66
 	var ally := sides()
 	_back_btn(Vector2(f.position.x, top))
-	_btn("Gefecht starten", Rect2(f.end.x - 256, top, 256, 54), func() -> void: play.emit(make_config()), Kit.AMBER, false, "", true).lamp = true
+	var go := _btn("Gefecht starten", Rect2(f.end.x - 256, top, 256, 54), func() -> void: play.emit(make_config()), Kit.AMBER, false, "", true)
+	go.lamp = true
+	if hosting():
+		_tell_lobby()
+		var many := Lan.me.guests().size()
+		go.disabled = many == 0
+		go.lamp = many > 0
+		go.sub = "Warte auf Mitspieler" if many == 0 else ("%s ist da" % Lan.me.guests()[0].name if many == 1 else "%d Mitspieler sind da" % many)
 	var tw := clampf(f.size.x - 124 - 256 - 40 - 220, 380, 480)
 	_pick(["Sonnensystem", "Mannschaften"], tab, Rect2(f.end.x - 256 - 20 - tw, top, tw, 54), func(i: int) -> void:
 		tab = i
@@ -844,8 +979,9 @@ func _paint_poster(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 ## Fraktionen für die Vorschau, der Zufall steht noch nicht fest.
 func _factions() -> Array:
 	var out := [clampi(App.settings.faction, 0, 2)]
+	var guests := _crew()
 	for i in range(1, sides().size()):
-		out.append(clampi(App.settings[_key("foe", i)] - 1, 0, 2))
+		out.append(guests[i - 1].faction if i <= guests.size() else clampi(App.settings[_key("foe", i)] - 1, 0, 2))
 	return out
 
 
@@ -860,8 +996,9 @@ func _build_players(r: Rect2, names: Array, emblems: Array) -> void:
 	plates.append(r)
 	var shapes: Array = SHAPES[n]
 	labels.append(["Spieler", Vector2(x, y + 28)])
+	var guests := _crew()
 	_pick(["2", "3", "4"], n - 2, Rect2(x + 74, y, 204, 44), func(i: int) -> void:
-		if s.players != i + 2:
+		if i + 2 > guests.size() and s.players != i + 2:
 			s.players = i + 2
 			_line_up(SHAPES[s.players][0][1]))
 	labels.append(["Aufstellung", Vector2(x + 306, y + 28)])
@@ -873,11 +1010,16 @@ func _build_players(r: Rect2, names: Array, emblems: Array) -> void:
 	for i in range(1, n):
 		var ry := y + i * 54.0
 		var col: Color = Kit.PAINT[look[i]][0]
-		labels.append(["KI %d" % i, Vector2(x + 14, ry + 29), col])
-		var foe: int = s[_key("foe", i)]
+		var human := i <= guests.size()
+		labels.append(["KI %d" % i if not human else "WLAN", Vector2(x + 14, ry + 29), col])
+		var foe: int = s[_key("foe", i)] if not human else guests[i - 1].faction + 1
 		_btn("Zufall" if foe == 0 else names[foe - 1], Rect2(x0, ry, cw, 46), _next.bind(_key("foe", i), names.size() + 1), Kit.LINE).icon_idx = emblems[foe - 1] if foe > 0 else -1
 		var lv: int = clampi(s[_key("level", i)], 0, AiCommander.LEVELS.size() - 1)
 		_btn(AiCommander.LEVELS[lv].title, Rect2(x0 + cw + 8, ry, cw, 46), _next.bind(_key("level", i), AiCommander.LEVELS.size()), [Kit.GREEN, Kit.ICE, Kit.AMBER, Kit.RED][lv])
+		if human:   # Fraktion und Name bestimmt der Mitspieler selbst.
+			btns[-2].disabled = true
+			btns[-1].disabled = true
+			btns[-1].caption = guests[i - 1].name
 		var side: int = s["side%d" % i] if n > 2 else 1
 		var b := _btn(SIDE_NAMES[side] if n > 2 else "Gegner", Rect2(x0 + (cw + 8) * 2, ry, cw, 46), _swap.bind(i, n), Kit.GREEN if side == 0 else Kit.LINE)
 		b.disabled = n == 2
@@ -920,9 +1062,11 @@ func _paint() -> void:
 	if page == "set":
 		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
 	elif page != "setup":
-		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "galaxy": "GALAXIS"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "galaxy": "GALAXIS", "multi": "MULTIPLAYER", "lobby": "MULTIPLAYER"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
+	if page in ["multi", "lobby"]:
+		_paint_net()
 	for r in tracks:
 		Kit.plate(root, r, Kit.WELL)
 	for l: Array in labels:
@@ -933,6 +1077,27 @@ func _paint() -> void:
 			Kit.text(root, l[0], l[1], 19, l[2].lightened(0.4), 0, Kit.BOLD)
 		else:
 			Kit.text(root, l[0], l[1], 18, Kit.DIM)
+
+
+func _paint_net() -> void:
+	var f := _frame()
+	if page == "lobby":
+		var info := Lan.me.lobby
+		Kit.text(root, "Verbinde …" if info.is_empty() else "Verbunden. Such dir eine Fraktion aus, %s startet das Gefecht" % info.rows[0][0], Vector2(f.position.x + 400, f.position.y - 30), 19, Kit.DIM if info.is_empty() else Kit.GREEN, 0, Kit.FONT, f.size.x - 410)
+		return
+	var w := f.size.x * 0.36
+	var y := f.position.y + 150
+	var tips := ["Alle Geräte müssen im selben WLAN sein und dieselbe Version haben, hier %s." % (Updater.version if Updater.version != "" else "ohne Nummer"),
+		"Handy und PC spielen zusammen, bis zu vier Spieler. Freie Plätze übernimmt die KI.", "Reißt die Verbindung ab, führt die KI die Flotte weiter, bis der Spieler wieder beitritt."]
+	if Desk.on:
+		tips.append("Fragt Windows beim ersten Mal nach der Firewall, wähle „Zugriff zulassen“, sonst findet dich keiner.")
+	if Lan.me.trouble != "":
+		tips.push_front(Lan.me.trouble)
+	for i in tips.size():
+		var bad: bool = i == 0 and Lan.me.trouble != ""
+		var h := Kit.FONT.get_multiline_string_size(tips[i], HORIZONTAL_ALIGNMENT_LEFT, w - 8, 18).y
+		root.draw_multiline_string(Kit.FONT, Vector2(f.position.x + 4, y), tips[i], HORIZONTAL_ALIGNMENT_LEFT, w - 8, 18, -1, Kit.RED if bad else Kit.DIM)
+		y += h + 12
 
 
 func _paint_start(s: Vector2) -> void:
@@ -961,7 +1126,7 @@ func _paint_start(s: Vector2) -> void:
 func _paint_setup() -> void:
 	var f := _frame()
 	if f.size.x > 1130:
-		Kit.text(root, "NEUES GEFECHT", Vector2(f.position.x + 146, f.position.y - 27), 38, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(root, "MULTIPLAYER" if hosting() else "NEUES GEFECHT", Vector2(f.position.x + 146, f.position.y - 27), 38, Kit.TEXT, 0, Kit.TITLE)
 	if tab == 0:
 		var r := _map_rect()
 		var m := Catalog.map(App.settings.map)

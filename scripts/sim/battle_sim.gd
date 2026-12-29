@@ -141,12 +141,18 @@ var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die 
 var _grid := {}
 var kern: RefCounted        ## Rechenkern der PC-Engine (tools/kern), sonst null: Dann rechnet alles in GDScript.
 var _kern_asked := false
+var me := 0                  ## Mannschaft, die an diesem Gerät gespielt wird
+var eye := 0                 ## und ihre Seite: aus ihrer Sicht zeigt die Anzeige das Gefecht
+var link: RefCounted         ## Multiplayer: Leitung zu den anderen Geräten (Link), sonst null
+var echo := false            ## Dieses Gerät rechnet nur mit. Was entsteht und was zerstört wird, sagt der Gastgeber.
+var sure := false            ## und das hier kommt gerade von ihm
 
 
 func setup(cfg: Dictionary) -> void:
 	layout = cfg.get("layout", cfg.map.field_seed)
 	var facs: Array = cfg.get("factions", [0, 1])
 	var ally: Array = cfg.get("sides", range(facs.size()))
+	Unit.eye = 0
 	map = cfg.map.rolled(layout, facs.size())
 	size = map.size()
 	siege_start = SIEGE_START + map.planets() * 24.0
@@ -256,6 +262,18 @@ func setup(cfg: Dictionary) -> void:
 	fog.setup(self)
 	if map.lone > 0:   # Das eigene System kennt man, nur nicht, was gerade darin herumfliegt.
 		fog.reveal(self)
+
+
+## Befehl eines Spielers oder einer KI. Im Multiplayer erfahren ihn auch die anderen Geräte, siehe Link.CALLS.
+func tell(what: StringName, args: Array) -> Variant:
+	return callv(what, args) if link == null else link.tell(what, args)
+
+
+## An diesem Gerät wird Mannschaft t gespielt.
+func look_from(t: int) -> void:
+	me = t
+	eye = teams[t].side
+	Unit.eye = eye
 
 
 ## Gehört diese Mannschaft zum Schwarm? Der wirtschaftet nicht.
@@ -684,20 +702,27 @@ func _add(d: ShipDef, t: int, p: Vector2, r: float) -> Unit:
 	u.scan = rng.randf() * 0.35
 	var ts := teams[t]
 	u.side = ts.side
-	u.seers.resize(sides)
 	u.hull_max = d.hull * ts.mod_hull * (ts.hull_factor() if d.role == ShipDef.Role.WARSHIP else 1.0)
 	u.shield_max = d.shield * ts.shield_factor()
 	if d.role == ShipDef.Role.STATION:
 		u.hull_max *= _station_factor(t)
 	u.hull = u.hull_max
 	u.shield = u.shield_max
+	if not echo:   # sonst ist es nur ein Platzhalter, das echte kommt vom Gastgeber
+		enroll(u)
+		if link != null:
+			link.born(u)
+	return u
+
+
+func enroll(u: Unit) -> void:
+	u.seers.resize(sides)
 	units.append(u)
-	team_units[t].append(u)
+	team_units[u.team].append(u)
 	for s in sides:
 		if s != u.side:
 			foes[s].append(u)
 	by_id[u.id] = u
-	return u
 
 
 func _station_factor(t: int) -> float:
@@ -1240,7 +1265,7 @@ func step() -> void:
 		if teams[t].alive and not _wild(t):
 			_economy(t)
 	for ts in teams:
-		if ts.foreman != null and ts.alive:
+		if ts.foreman != null and ts.alive and not echo:
 			ts.foreman.step(self)
 	if swarm != null and winner < 0:
 		swarm.step(self)
@@ -1458,7 +1483,7 @@ func warp_problem(t: int, p: Vector2, r := 60.0) -> String:
 		return "Das Gefecht ist vorbei"
 	if not bounds.has_point(p):
 		return "Das liegt außerhalb des Systems"
-	if teams[t].side == 0 and not fog.explored(p):
+	if teams[t].side == eye and not fog.explored(p):
 		return "Dort war noch niemand. Schicke erst ein Schiff hin"
 	for s: Array in system.suns:
 		if p.distance_to(s[0]) < s[1] + 150.0 + r:
@@ -1621,7 +1646,7 @@ func _warp_to(u: Unit, p: Vector2, r: float, delay := 0.0) -> void:
 	u.forced = null
 	u.seen = 0
 	u.seers.fill(null)
-	u.warp_seen = u.side == 0 or lit(0, p)
+	u.warp_seen = u.side == eye or lit(me, p)
 
 
 ## Erster freier Platz in den Reihen vor der Werft.
@@ -1762,6 +1787,10 @@ func _drain(dt: float) -> void:
 
 ## Diese Mannschaft ist geschlagen: Ihre Planeten werden frei, der Rest der Flotte vergeht.
 func _fall(ts: TeamState) -> void:
+	if echo and not sure:
+		return
+	if link != null and not echo:
+		link.fell(teams.find(ts))
 	ts.alive = false
 	var t := teams.find(ts)
 	fell = t
@@ -3013,6 +3042,11 @@ func _learn(u: Unit, dmg: float) -> void:
 
 
 func _kill(t: Unit, by: int) -> void:
+	if echo and not sure:
+		t.hull = maxf(t.hull, 1.0)
+		return
+	if link != null and not echo:
+		link.gone(t, by)
 	t.alive = false
 	teams[by].kills += 1
 	fallen.append(t)
@@ -3172,6 +3206,58 @@ func grant_all(t: int) -> void:
 			cp.fresh = true
 			ev(Ev.POINT, cp.pos, cp.kind, t, old)
 	_link()
+
+
+## Schiffe kommen in Verband i, -1: in keinen.
+func enlist(list: Array[Unit], i: int) -> void:
+	for u in list:
+		u.group = i + 1
+
+
+## Löst ein Modul aus, mit at an diesem Ort. Liefert, bei wie vielen Schiffen es geklappt hat.
+func use_module(list: Array[Unit], m: ModuleDef, at := Vector2.INF) -> int:
+	return Modules.use(self, list, m) if at == Vector2.INF else Modules.use_at(self, list, m, at)
+
+
+func fire_module(u: Unit, i: int, at: Vector2) -> bool:
+	return Modules.fire(self, u, i, at)
+
+
+## Ruft die Jäger dieser Träger zurück.
+func recall(list: Array[Unit]) -> void:
+	for u in list:
+		Modules.recall(self, u)
+
+
+## Vorlieben eines Spielers, die ins Gefecht hineinwirken.
+func option(t: int, key: String, value: Variant) -> void:
+	var ts := teams[t]
+	if ts.foreman == null:
+		ts.foreman = Foreman.new()
+		ts.foreman.team = t
+	match key:
+		"auto":
+			ts.auto = value
+		"steady":
+			ts.steady = value
+		"build":
+			ts.foreman.on = value
+		"manual", "skip":
+			var set := {}
+			for id: Variant in value:
+				set[id] = true
+			if key == "manual":
+				ts.manual = set
+			else:
+				ts.foreman.skip = set
+
+
+## Diese Mannschaft gibt auf, ihre Werft geht hoch.
+func resign(t: int) -> void:
+	for o in teams.size():
+		if hostile(t, o) and teams[o].alive and teams[t].alive:
+			destroy(teams[t].station, o)
+			return
 
 
 func destroy(u: Unit, by: int) -> void:

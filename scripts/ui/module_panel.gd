@@ -101,7 +101,7 @@ func _scan(sel: Array[Unit]) -> void:
 				r.on += 1
 			if u.mod_cd[i] <= 0.0 and u.warp <= 0.0:
 				r.ready += 1
-			var charge := hud.view.sim.teams[0].charge
+			var charge := hud.view.sim.teams[hud.view.sim.me].charge
 			var left := maxf(0.0, u.mod_cd[i]) / charge
 			if left < r.wait:
 				r.wait = left
@@ -132,12 +132,11 @@ func _use(i: int) -> void:
 		view.aiming = BattleView.AIM_MODULE
 		hud.toast("%s: Tippe auf die Karte, wohin" % r.m.title, Kit.GOLD, 4.0)
 	elif r.m.kind == ModuleDef.Kind.HANGAR and r.out > 0:
-		for u in r.units:
-			Modules.recall(sim, u)
+		sim.tell(&"recall", [r.units])
 		hud.toast("%d Jäger kommen zurück" % r.out, Kit.ICE, 2.0)
 		Sfx.play("click", 0.6, 0.8)
 	else:
-		var n := Modules.use(sim, r.units, r.m)
+		var n: int = sim.tell(&"use_module", [r.units, r.m, Vector2.INF])
 		if n == 0:
 			_deny(r)
 			return
@@ -183,12 +182,13 @@ func _toggle(i: int) -> void:
 	if m.aimed():
 		hud.toast("%s: %s" % [m.title, m.hint], Kit.ICE, 6.0)
 		return
-	var off := hud.view.sim.teams[0].manual
+	var off := hud.view.sim.teams[hud.view.sim.me].manual.keys()
 	if off.has(m.id):
 		off.erase(m.id)
 	else:
-		off[m.id] = true
-	App.settings.manual = off.keys()
+		off.append(m.id)
+	hud.view.sim.tell(&"option", [hud.view.sim.me, "manual", off])
+	App.settings.manual = off
 	App.save_settings()
 	hud.toast("%s: %s %s" % [m.title, m.hint, "Automatik AUS, nur auf Knopfdruck." if off.has(m.id) else "Automatik AN, die Mannschaft nutzt es von selbst."], Kit.GOLD if off.has(m.id) else Kit.GREEN, 6.0)
 	hud.refresh()
@@ -241,7 +241,7 @@ func _paint(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 		for q in 4:
 			var v := Vector2.from_angle(q * PI / 2.0)
 			b.draw_line(at + v * 2.0, at + v * 6.0, Color(tone, 0.85), 1.6, true)
-	elif view.sim.teams[0].manual.has(m.id):
+	elif view.sim.teams[view.sim.me].manual.has(m.id):
 		b.draw_arc(at, 4.5, 0, TAU, 16, Kit.DIM, 1.5, true)
 	else:
 		Kit.text(b, "A", at + Vector2(0, 6), 14, Color(Kit.GREEN, 1.0 if ok or busy else 0.55), 1, Kit.BOLD)
