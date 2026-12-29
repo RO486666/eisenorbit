@@ -5,9 +5,9 @@ extends MultiMeshInstance2D
 const STRIDE := 16
 const BAR := 9000.0
 ## Auf die Bildnummer addiert, je Farbe einmal: 0 Blau, 1 Rot, 2 Grün, 3 Orange, 4 Violett, 5 Weiß, 6 Rosa, 7 Türkis, 8 Säure (Schwarm).
-const SKIN := 256
+const SKIN := 100      ## je Mannschaftsfarbe. Alles muss unter 2048 bleiben: Die Grafikkarte bekommt halbe Genauigkeit, darüber fehlt jede zweite Zahl.
 ## Graues, durchscheinendes Bild eines Schiffs, das noch im Hyperraum wartet.
-const GHOST := 4096
+const GHOST := 1024
 
 static var _quad: ArrayMesh
 static var _sizes := PackedVector2Array()

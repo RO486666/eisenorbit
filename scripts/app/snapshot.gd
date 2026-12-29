@@ -11,7 +11,7 @@ const MARK := 0x4f424945
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mission": Mission, "swarm": Swarm, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "swarm": Swarm, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}
@@ -226,6 +226,10 @@ static func take() -> Dictionary:
 		ts.ships = ts.fleet.ships
 		ts.pool.resize(ts.ships.size())
 	(out.sim as BattleSim).rebuild()
+	if (out.sim as BattleSim).fog.cols == 0:   # Stand von vor 1.0.0.15: Da kannte man die ganze Karte.
+		out.sim.fog = Fog.new()
+		out.sim.fog.setup(out.sim)
+		out.sim.fog.reveal(out.sim)
 	return out
 
 

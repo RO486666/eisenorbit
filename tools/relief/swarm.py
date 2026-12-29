@@ -5,7 +5,7 @@ from mathutils import Vector
 from kit import *
 from mats import _nt, emit
 from mat5 import M, mr, ma, ramp
-SIZE=dict(fighter=116,corvette=176,frigate=236,missile=236,destroyer=310,special=392,carrier=452,dreadnought=780,station=700)
+SIZE=dict(fighter=116,corvette=176,frigate=236,missile=236,destroyer=310,special=392,carrier=452,dreadnought=780,station=700,pod=330,spore=130)
 S,C=math.sin,math.cos
 
 def flesh(name,dark,mid,pale,sc=1.0,rough=.42,vein=.8):
@@ -184,7 +184,21 @@ def nest(f,p):   # Brutnest: Knolle mit Wurzelarmen und Eierkränzen
     for n,r,z,s in ((14,.62,.40,.075),(20,.86,.27,.080)):
         for i in range(n): q=i*math.tau/n+r; blister(p,C(q)*r,S(q)*r,z,s*R.uniform(.8,1.15),False)
     for i in range(18): q=i*math.tau/18+.1; spine(p,C(q)*1.02,S(q)*1.02,.18,.34,.045,q,.55,LITE,False)
-KIND=dict(fighter=larva,corvette=biter,frigate=spiker,missile=spitter,destroyer=ripper,special=eater,carrier=brood,dreadnought=mother,station=nest)
+def pod(f,p):   # Brutbrocken: ein Asteroid, in dem sich der Schwarm eingenistet hat
+    R=random.Random(9); f.ball((0,0,0),.62,HULL,30,.72)
+    for i in range(15): q=i*math.tau/15; r=R.uniform(.42,.66); f.ball((C(q)*r*1.12,S(q)*r*.92,R.uniform(-.10,.12)),R.uniform(.16,.34),HULL,14,.75)
+    for i in range(9): q=R.uniform(0,math.tau); r=R.uniform(.0,.40); f.ball((C(q)*r,S(q)*r,R.uniform(.28,.40)),R.uniform(.12,.22),HULL,12,.7)
+    for a,b_,w in ((.3,2.2,.16),(2.5,4.4,-.18),(4.7,6.6,.15),(1.4,5.6,.10)):   # Fleisch kriecht aus den Spalten
+        tube(p,[(C(a)*.80,S(a)*.70,.10,.030),(C(a)*.45,S(a)*.42,.43,.062),(w,-w,.52,.070),(C(b_)*.45,S(b_)*.42,.43,.056),(C(b_)*.82,S(b_)*.70,.08,.022)],ACC,8)
+    for x,y,r in ((.10,.12,.095),(-.12,.05,.080),(.02,-.14,.085),(.24,-.04,.060),(-.26,-.12,.055),(-.20,.26,.060),(.34,.24,.055),(.30,-.32,.060),(-.42,.10,.050),(-.36,-.34,.050)): blister(p,x,y,.60-.42*(x*x+y*y)**.5,r,False)
+    for i in range(9): q=i*math.tau/9+.3; spine(p,C(q)*.62,S(q)*.55,.24,.20,.026,q,.6,LITE,False)
+def spore(f,p):   # Spore: treibt im All und reift
+    f.ball((0,0,0),.30,HULL,26,.9)
+    for i in range(7):
+        q=i*math.tau/7; w=.10*(1 if i%2 else -1); tube(f,[(C(q)*.22,S(q)*.22,0,.055),(C(q)*.46-S(q)*w,S(q)*.46+C(q)*w,.02,.034),(C(q)*.72+S(q)*w,S(q)*.72-C(q)*w,.0,.018),(C(q)*.95,S(q)*.95,-.01,.003)])
+    p.ball((0,0,.13),.21,TEAM,24,.8); p.ball((0,0,.21),.14,GLOW,20,.7)
+    for i in range(7): q=i*math.tau/7+.45; spine(p,C(q)*.25,S(q)*.25,.16,.20,.022,q,.7,LITE,False)
+KIND=dict(pod=pod,spore=spore,fighter=larva,corvette=biter,frigate=spiker,missile=spitter,destroyer=ripper,special=eater,carrier=brood,dreadnought=mother,station=nest)
 
 def settle(body,o,deep):
     """Schiebt Zähne und Dornen, die neben dem Körper schweben, bis sie in ihm stecken."""
@@ -225,6 +239,8 @@ def make(kind):
     for b in (f,p):
         for v in b.bm.verts: v.co.x-=c
     eng=[[x-c,y,z,r] for x,y,z,r in f.engines]; muz=[[x-c,y,z] for x,y,z in f.muzzles]; A=mats()
+    if kind=='pod': A[0]=flesh('fels',(.045,.040,.038),(.13,.115,.105),(.27,.245,.22),1.3,.9,.35); A[0].pass_index=1
+    if kind=='pod': A[6]=flesh('fleisch',(.050,.018,.040),(.175,.050,.085),(.36,.145,.150)); A[6].pass_index=7
     def mesh(b,n):
         me=bpy.data.meshes.new(n); b.bm.normal_update(); b.bm.to_mesh(me); b.bm.free(); o=bpy.data.objects.new(n,me); bpy.context.scene.collection.objects.link(o)
         for m in A: me.materials.append(m)

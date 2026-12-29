@@ -27,7 +27,7 @@ const TICKETS := 600.0
 ## Sekunden, die man die Planeten für den nächsten Rang halten muss (Index = jetziger Rang).
 const RANK_TIME: Array[float] = [0.0, 35.0, 70.0, 110.0, 150.0]
 const AURA := 340.0
-const PLANET_SIGHT := 1200.0
+const PLANET_SIGHT := 950.0
 ## Luft zwischen zwei Rümpfen. Wer dichter kommt, wird sanft weggeschoben.
 const SPACE := 16.0
 ## So viele Sekunden schauen Schiffe voraus und machen einen Bogen, bevor es eng wird.
@@ -60,7 +60,8 @@ const EXTRA_HULL := 0.03
 
 enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
 	NET, WARD_LOST, MODULE, LAND,
-	WAVE, EATEN, HATCH }   # Schwarm: neue Welle, Planet leer gefressen, Larven geschlüpft
+	WAVE, EATEN, HATCH,   # Schwarm: neue Welle, Planet leer gefressen, Larven geschlüpft
+	FOUND }    # Kampfnebel: Der Spieler hat einen Planeten entdeckt (Platz oder -1 für eine Werft, Mannschaft)
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -111,6 +112,7 @@ var fields: Array[MineField] = []
 var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
 var missions: Array[Mission] = []
 var swarm: Swarm             ## Verteidigung: führt Mannschaft 1, sonst null
+var fog := Fog.new()         ## was der Spieler vom System kennt
 var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die nicht durchkommen, als Bits
 
 var _grid := {}
@@ -172,7 +174,7 @@ func setup(cfg: Dictionary) -> void:
 			ts.levels[i] = clampi(lv[i], 1, Catalog.UPGRADES[i].max_level())
 		teams.append(ts)
 		ts.station = _add(ts.fleet.station, t, center_of(home[t]), ts.front.angle())
-		ts.station.seen = -1   # Heimatwelten kennt jeder
+		ts.station.seen = -1 if ts.side == 0 else ~1   # Die KI kennt jede Werft, der Spieler muss sie finden.
 		ts.rally = ts.station.pos + _forward(t) * 620.0
 		for i in ts.drones_max() if not _wild(t) else 0:
 			_spawn_drone(t)
@@ -206,9 +208,10 @@ func setup(cfg: Dictionary) -> void:
 				u.warp_seen = u.side == 0
 		_count_supply(t)
 	if swarm != null:
-		swarm.setup(self, cfg.swarm)
+		swarm.setup(self, cfg.swarm, cfg.get("waves", 10), cfg.get("prep", 300.0))
 	_link()
 	_update_sight()
+	fog.setup(self)
 
 
 ## Gehört diese Mannschaft zum Schwarm? Der wirtschaftet nicht.
@@ -492,6 +495,8 @@ func _netted(u: Unit) -> bool:
 func _link() -> void:
 	_close_lanes()
 	for t in teams.size():
+		if home[t] < 0:   # Der Schwarm hat keine Werft.
+			continue
 		var open := PackedInt32Array([home[t]])
 		var done := {home[t]: true}
 		var own := 1
@@ -652,7 +657,7 @@ func _count_supply(t: int) -> void:
 	for cp in points:
 		if cp.owner == t and cp.linked and cp.kind == ControlPoint.Kind.DOCK:
 			m += 10
-	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX) if not ts.cheats.has("limit") else 999
+	ts.supply_max = mini(m, TeamState.SUPPLY_HARD_MAX) + ts.bonus_supply if not ts.cheats.has("limit") else 999
 
 
 func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
@@ -1043,6 +1048,7 @@ func step() -> void:
 		for r in rocks:
 			r.ore = minf(r.ore_max, r.ore + r.ore_max * 0.0035)
 	_update_sight(tick % 7)
+	fog.step(self)
 	_separate()
 	_step_missions()
 	for u in units:
@@ -1182,6 +1188,8 @@ func warp_problem(t: int, p: Vector2, r := 60.0) -> String:
 		return "Das Gefecht ist vorbei"
 	if not bounds.has_point(p):
 		return "Das liegt außerhalb des Systems"
+	if teams[t].side == 0 and not fog.explored(p):
+		return "Dort war noch niemand. Schicke erst ein Schiff hin"
 	for s: Array in system.suns:
 		if p.distance_to(s[0]) < s[1] + 150.0 + r:
 			return "Zu nah an der Sonne"
@@ -1996,7 +2004,7 @@ func _step_ship(u: Unit) -> void:
 				u.pace = INF
 		else:
 			# Freie Strecke: Reiseantrieb, bis Gegner oder Ziel nahe sind.
-			var calm := (dist > 420.0 or (u.mission != null and u.mission.hurry)) and u.target == null and u.shield_wait <= 0.0 and u.home == null \
+			var calm := (dist > 420.0 or (u.mission != null and u.mission.hurry)) and u.target == null and u.shield_wait <= 0.0 and u.home == null and u.def.tempo \
 				and not (u.zone == Zone.Kind.BELT and u.def.tier != ShipDef.Tier.SMALL) and not _netted(u)
 			u.cruise = move_toward(u.cruise, 1.0 if calm else 0.0, STEP * (0.6 if calm else 2.0))
 			_fly(u, dest, cap * (1.0 + CRUISE * u.cruise), dist, true)
@@ -2428,8 +2436,8 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 ## Planetenschild: Verbundene Planeten schirmen die Werft ab. Erst wer das System erobert,
 ## kommt an sie heran. Liefert den abgewehrten Anteil 0..WARD.
 func ward(t: int) -> float:
-	if _wild(t):   # Das Nest ist dick gepanzert. Ab der Hälfte der Wellen reißt der Panzer auf.
-		return lerpf(Swarm.SHELL, 0.4, clampf(swarm.wave * 2.0 / Swarm.WAVES - 1.0, 0.0, 1.0))
+	if _wild(t):
+		return 0.0
 	# Am Anfang hält der Schild auch allein, bis zur Belagerungszeit lässt er nach.
 	var alone := lerpf(1.0, 0.25, clampf(time / siege_start, 0.0, 1.0))
 	return WARD * clampf(maxf(alone, (teams[t].sectors - 1) / (0.38 * share())), 0.0, 1.0)

@@ -78,8 +78,13 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
-	var best := false if cheated else App.add_result(Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
+	var best := false if cheated else App.add_result(Menu.siege_key(cfg.get("waves", 10)) if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
 	var teams := battle.sim.teams
+	var top := false   # im endlosen Ansturm zählt, wie weit man kommt
+	if battle.sim.swarm != null and battle.sim.swarm.waves == 0 and not cheated and battle.sim.swarm.wave > int(App.settings.siege_top[level]):
+		App.settings.siege_top[level] = battle.sim.swarm.wave
+		App.save_settings()
+		top = true
 	var who := ["Gegner", "%s, %s" % [teams[1].fleet.faction.title, AiCommander.LEVELS[level].title]]
 	var siege := battle.sim.swarm
 	if siege != null:
@@ -90,7 +95,7 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
 	if siege != null:
-		rows[-1] = ["Wellen, gefressene Planeten", "%d von %d, %d" % [siege.wave, Swarm.WAVES, siege.eaten]]
+		rows[-1] = ["Wellen, gefressene Planeten", ("%d von %d, %d" % [siege.wave, siege.waves, siege.eaten]) if siege.waves > 0 else "%d%s, %d" % [siege.wave, "  (Rekord)" if top else "", siege.eaten]]
 	var layer := CanvasLayer.new()
 	layer.layer = 8
 	layer.scale = Vector2.ONE * App.hud_scale()

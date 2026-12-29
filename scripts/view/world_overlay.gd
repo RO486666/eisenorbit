@@ -38,17 +38,14 @@ func _draw() -> void:
 	for t in sim.teams.size():
 		var ts := sim.teams[t]
 		var st := ts.station
-		if not st.alive:
+		if not st.alive or sim.fog.owner(sim, sim.home[t]) == Fog.UNKNOWN:
 			continue
 		var good := ts.side == 0
 		_arc(st.pos, 262, st.hull / st.hull_max, Kit.GREEN if good else (Color("ff7a2a") if sim.teams.size() == 2 else Kit.TEAM[t]), 13)
 		_arc(st.pos, 282, st.shield / st.shield_max, Color("7fe3ff") if good else Color("ffc09a"), 6)
 		var g := maxf(1.0, big * 0.34)
 		draw_set_transform(st.pos + Vector2(0, -278), 0.0, Vector2(g, g))
-		if sim._wild(t):
-			_nest_sign(sim)
-		else:
-			_badge(sim, t)
+		_badge(sim, t)
 		draw_set_transform(Vector2.ZERO)
 	var seen := view._view_rect.grow(300)
 	if view.placing >= 0:
@@ -58,16 +55,18 @@ func _draw() -> void:
 	for cp in sim.points:
 		if not seen.has_point(cp.pos):
 			continue
-		if cp.dead:
+		var own := sim.fog.owner(sim, cp.cell)
+		if cp.dead or own == Fog.UNKNOWN:
 			continue
-		var col := Kit.team_color(cp.owner)
+		var live := sim.fog.clear(cp.pos)   # sonst so, wie man ihn zuletzt gesehen hat
+		var col := Kit.team_color(own)
 		_ring(cp.pos, cp.ring, Color(col, 0.34), 3.0 * n)
 		var bar := cp.r + 24.0
-		if cp.progress > 0.01 and cp.progress < 0.999:
+		if live and cp.progress > 0.01 and cp.progress < 0.999:
 			var c := Kit.team_color(cp.by)
 			draw_arc(cp.pos, bar, 0, TAU, 64, Color(0, 0.02, 0.05, 0.6), 14.0 * n, true)
 			draw_arc(cp.pos, bar, -PI / 2, -PI / 2 + TAU * cp.progress, 64, c, 11.0 * n, true)
-		if cp.contested and fmod(sim.time, 0.6) < 0.3:
+		if live and cp.contested and fmod(sim.time, 0.6) < 0.3:
 			draw_arc(cp.pos, bar + 16.0 * n, 0, TAU, 56, Kit.GOLD, 5.0 * n, true)
 		# Schild mit Zeichen und Name, bleibt beim Herauszoomen lesbar
 		var g := maxf(n, big * 0.5)
@@ -80,9 +79,9 @@ func _draw() -> void:
 		draw_set_transform(Vector2(left + 42.0 * g, at.y + 9.0 * g), 0.0, Vector2(g, g))
 		Kit.text(self, cp.name, Vector2.ZERO, 24, col.lightened(0.55), 0, Kit.BOLD)
 		draw_set_transform(Vector2.ZERO)
-		if cp.dome:
+		if live and cp.dome:
 			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * g, at.y), 36.0 * g, Kit.WARP[cp.owner].lightened(0.35))
-		if cp.owner >= 0 and not cp.linked:
+		if live and cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
 	if sim.swarm != null:
 		_draw_swarm(sim, z, n, big)
@@ -121,19 +120,6 @@ func _draw() -> void:
 		draw_rect(box, Kit.CYAN, false, 2 * z)
 
 
-## Schild über dem Brutnest: Name und wie dick sein Panzer noch ist.
-func _nest_sign(sim: BattleSim) -> void:
-	var acid: Color = Kit.TEAM[Swarm.TEAM]
-	var name: String = sim.teams[Swarm.TEAM].station.def.title
-	var ward := roundi(sim.ward(Swarm.TEAM) * 100.0)
-	var line := "Panzer %d %%" % ward
-	var w := maxf(Kit.text_w(name, 30, Kit.BOLD), Kit.text_w(line, 22)) + 36.0
-	draw_rect(Rect2(-w * 0.5, -66, w, 74), Color(0.01, 0.04, 0.08, 0.72))
-	draw_rect(Rect2(-w * 0.5, 5, w * ward / 100.0, 4), acid)
-	Kit.text(self, name, Vector2(0, -34), 30, acid.lightened(0.35), 1, Kit.BOLD)
-	Kit.text(self, line, Vector2(0, -7), 22, Kit.DIM if ward > 90 else Kit.GOLD, 1)
-
-
 ## Wie weit befallene Planeten gefressen sind, und wo die nächste Welle hereinbricht.
 func _draw_swarm(sim: BattleSim, z: float, n: float, big: float) -> void:
 	var acid: Color = Kit.TEAM[Swarm.TEAM]
@@ -152,9 +138,9 @@ func _draw_swarm(sim: BattleSim, z: float, n: float, big: float) -> void:
 			draw_rect(Rect2(-w * 0.5, -22, w, 32), Color(0.01, 0.04, 0.08, 0.72))
 			Kit.text(self, s, Vector2(0, 3), 22, acid.lightened(0.3), 1, Kit.BOLD)
 			draw_set_transform(Vector2.ZERO)
-	var soon := sim.swarm.wait < 20.0
+	var soon := sim.swarm.wait < 10.0
 	var k := maxf(1.0, big * 0.16)
-	for g in sim.swarm.gates:
+	for g in sim.swarm.gates if sim.swarm.warned() else PackedVector2Array():
 		var d := (sim.system.center - g).normalized()
 		var beat := fmod(view.clock * (1.6 if soon else 0.8), 1.0)
 		for i in 3:   # Pfeile laufen ins System hinein
@@ -334,7 +320,7 @@ func _draw_rocks(sim: BattleSim, z: float) -> void:
 func _draw_gates(sim: BattleSim, z: float) -> void:
 	var pulse := 0.09 + 0.04 * sin(view.clock * 5.0)
 	for c in sim.cells.size():
-		if sim.hostile(0, sim.cell_owner(c)):
+		if sim.hostile(0, maxi(-1, sim.fog.owner(sim, c))):
 			var line := sim.system.shapes[c].duplicate()
 			draw_colored_polygon(line, Color(Kit.RED, pulse))
 			line.append(line[0])
@@ -342,7 +328,7 @@ func _draw_gates(sim: BattleSim, z: float) -> void:
 	for s: Array in sim.system.suns:
 		draw_arc(s[0], s[1] + 170.0, 0, TAU, 72, Color(Kit.RED, 0.55), 3 * z)
 	for a in sim.zones:
-		if a.kind == Zone.Kind.BELT:
+		if a.kind == Zone.Kind.BELT and sim.fog.explored(a.pos):
 			draw_circle(a.pos, a.r, Color(Kit.RED, pulse * 0.7))
 
 

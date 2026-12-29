@@ -13,7 +13,7 @@ const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
 const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
 const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
-const LOOK := 4                ## hochzählen, wenn sich die Nummern der Modelle ändern
+const LOOK := 5                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -47,6 +47,10 @@ var _space := ColorRect.new()
 var _fog_view := SubViewport.new()
 var _fog_batch: SpriteBatch
 var _fog := ColorRect.new()
+var _fog_rev := -1
+var _known: ImageTexture   ## siehe known_map()
+var _known_img: Image
+var _known_rev := -1
 var _sectors := SectorLayer.new()
 var _sky := Node2D.new()         ## Sonnen und Planeten
 var _worlds: Array[Globe] = []   ## je Platz im System
@@ -150,13 +154,14 @@ func _ready() -> void:
 	var fm := ShaderMaterial.new()
 	fm.shader = preload("res://scripts/view/fog.gdshader")
 	fm.set_shader_parameter("sight", _fog_view.get_texture())
+	fm.set_shader_parameter("known", known_map())
+	fm.set_shader_parameter("smoke", preload("res://assets/smoke.png"))
 	fm.set_shader_parameter("field", sim.size)
 	fm.set_shader_parameter("border", Vector2(9000, 9000))
 	_fog.material = fm
-	add_child(_fog)
 	_sectors.sim = sim
 	_raise_worlds()
-	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks, _bars, _overlay]:
+	for n: Node in [_sectors, _sky, _ground, _rocks, _clouds, _fog, _glow, _ships, _veil, _smoke, _fire, _shots, _dome_layer, _sparks, _bars, _overlay]:
 		add_child(n)
 	_overlay.view = self
 	add_child(_cam)
@@ -265,10 +270,9 @@ func _raise_worlds() -> void:
 func _paint_worlds() -> void:
 	_sectors.queue_redraw()
 	for c in _worlds.size():
-		var t := sim.cell_owner(c)
-		_worlds[c].own(Kit.team_color(t), 0.0 if t < 0 else (0.85 if sim.holds(t, c) else 0.3))
-	if sim.swarm != null and _worlds.size() > sim.home[Swarm.TEAM]:
-		_worlds[sim.home[Swarm.TEAM]].gnaw(0.72, 0.0)   # seine erste Welt
+		var t := sim.fog.owner(sim, c)
+		_worlds[c].own(Kit.team_color(t), 0.0 if t < 0 else (0.85 if sim.holds(t, c) or sim.cell_owner(c) != t else 0.3))
+		_worlds[c].visible = t != Fog.UNKNOWN
 	if hud != null:
 		hud.mini_map.queue_redraw()
 
@@ -370,6 +374,10 @@ func _last_yard() -> Unit:
 
 func _station_falls() -> void:
 	var st := _last_yard()
+	if sim.swarm != null and st.team == Swarm.TEAM:   # Der Schwarm hat keine Werft, die hochgehen könnte.
+		_end_wait = 3.0
+		aiming = -1
+		return
 	st.alive = false
 	for i in 18:
 		_later.append([0.11 * i, st.pos + Vector2.from_angle(randf() * TAU) * randf_range(20, 170), randf_range(90, 210), st.team])
@@ -619,6 +627,10 @@ func _loud(p: Vector2) -> float:
 	return clampf(1.15 - d / 1100.0, 0.0, 1.0) * clampf(zoom * 1.5, 0.35, 1.0)
 
 
+const IN_FOG := [BattleSim.Ev.SHOT, BattleSim.Ev.HIT, BattleSim.Ev.SHIELD_HIT, BattleSim.Ev.BOOM, BattleSim.Ev.BEAM, BattleSim.Ev.MODULE, BattleSim.Ev.LAND,
+	BattleSim.Ev.DOME, BattleSim.Ev.DOME_DOWN, BattleSim.Ev.DOME_UP, BattleSim.Ev.MINE, BattleSim.Ev.BREAK, BattleSim.Ev.STAR, BattleSim.Ev.TOWER, BattleSim.Ev.HATCH]
+
+
 func _consume() -> void:
 	var e := sim.events
 	var fx := _rich()
@@ -630,6 +642,8 @@ func _consume() -> void:
 		var b := e[i + 4]
 		var c := e[i + 5]
 		var on := _view_rect.grow(150).has_point(p)
+		if kind in IN_FOG and not sim.fog.clear(p):   # Was im Nebel geschieht, bleibt im Nebel.
+			continue
 		match kind:
 			E.SHOT:
 				if on:
@@ -749,6 +763,10 @@ func _consume() -> void:
 				if on:
 					_sparks.emit(Atlas.RING, p, 0, a * 3.0, Kit.WARP[Swarm.TEAM], 0.8, FxPool.Mode.WAVE)
 					_splat(p, a * 0.5)
+			E.FOUND:
+				_discovered(p, int(a), int(b))
+			E.POINT when int(b) != 0 and int(c) != 0 and not sim.fog.clear(p):
+				pass   # Davon weiß der Spieler nichts.
 			E.POINT:
 				_paint_worlds()
 				var name := sim.cell_name(sim.cell_at(p))
@@ -814,18 +832,69 @@ func _consume() -> void:
 	sim.fallen.clear()
 
 
+## Der Spieler hat einen Planeten oder eine Werft gefunden.
+func _discovered(p: Vector2, c: int, t: int) -> void:
+	_sparks.emit(Atlas.RING, p, 0, 760, Kit.ICE, 1.0, FxPool.Mode.WAVE)
+	Sfx.play("point", 0.5, 1.25)
+	if c < 0:
+		hud.toast("Gefunden: Hier sitzt %s!" % ("der Gegner" if sim.teams.size() == 2 else title(t)), Kit.GOLD, 5.0)
+	else:
+		var foe := t >= 0 and sim.teams[t].side != 0
+		hud.toast("%s entdeckt: %s%s" % [sim.cell_name(c), ControlPoint.TITLES[sim.cells[c].kind], ", vom Gegner besetzt" if foe else ""], Kit.RED if foe else Kit.ICE, 3.0)
+
+
+## Das erkundete Gebiet als Bild, für den Nebel und die Minikarte.
+func known_map() -> Texture2D:
+	var f := sim.fog
+	if _known == null:
+		_known_img = Image.create_from_data(f.cols, f.rows, false, Image.FORMAT_LA8, f.known)
+		_known = ImageTexture.create_from_image(_known_img)
+	elif _known_rev != f.drawn:
+		_known_img.set_data(f.cols, f.rows, false, Image.FORMAT_LA8, f.known)
+		_known.update(_known_img)
+	_known_rev = f.drawn
+	return _known
+
+
+## Neues auf der Karte: erkundete Felder und Planeten.
+func _lift_fog() -> void:
+	var f := sim.fog
+	(_fog.material as ShaderMaterial).set_shader_parameter("clock", clock)
+	if f.rev != _fog_rev:
+		_fog_rev = f.rev
+		_paint_worlds()
+	if f.drawn != _known_rev and Engine.get_process_frames() % 12 == 0:
+		known_map()
+		hud.mini_map.queue_redraw()
+
+
 ## Ist der Planet an dieser Stelle angefressen?
 func cp_sick(p: Vector2) -> bool:
 	var cp: ControlPoint = sim.cells[sim.cell_at(p)]
 	return cp != null and cp.eaten > 0.02
 
 
-## Eine Welle des Schwarms bricht herein. many: an so vielen Stellen.
+## Eine Welle des Schwarms bricht herein. many: an so vielen Stellen, unter null in so vielen Asteroiden.
 func _wave(p: Vector2, n: int, many: int) -> void:
-	var what := "Letzte Welle: Die Brutmutter kommt!" if n == Swarm.WAVES else ("Welle %d ist da" % n if many == 1 else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei"][many]])
+	var last := sim.swarm.over()
+	var what := "Welle %d ist da" % n if many == 1 else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei", "vier"][clampi(many, 0, 4)]]
+	if many < 0:
+		what = "Asteroidensturm %s! In den Brocken steckt der Schwarm" % where(p)
+	elif n % Swarm.CREST == 0:
+		what = "%s: Die Brutmutter kommt!" % ("Letzte Welle" if last else "Welle %d" % n)
+	elif n % Swarm.CREST == 1 and n > 1:
+		what += ". Brutmutter überstanden: Flotte +%d" % Swarm.BONUS
 	hud.alarm(p, what)
-	Sfx.play("roar", 1.0, 0.72 if n == Swarm.WAVES else 1.0)
-	Sfx.buzz(120 if n == Swarm.WAVES else 50)
+	Sfx.play("roar", 1.0, 0.72 if n % Swarm.CREST == 0 else 1.0)
+	Sfx.buzz(120 if n % Swarm.CREST == 0 else 50)
+
+
+## In welcher Himmelsrichtung das liegt, von der Mitte aus.
+func where(p: Vector2) -> String:
+	var d := (p - sim.system.center) / sim.size
+	if absf(d.x) > absf(d.y):
+		return "von links" if d.x < 0.0 else "von rechts"
+	return "von oben" if d.y < 0.0 else "von unten"
 
 
 ## Ein Planet ist leer gefressen und zerbricht.
@@ -1199,8 +1268,9 @@ func _draw_world(k: float, dt: float) -> void:
 		b.begin()
 	_light_up(dt)
 	var vr := _view_rect.grow(170)
-	var all: bool = sim.teams[0].cheats.has("sicht")
+	var all := sim.fog.off
 	_fog.visible = not all
+	_lift_fog()
 	_draw_zones(vr)
 	_draw_wrecks(vr, dt)
 	for r in sim.rocks:
@@ -1227,14 +1297,14 @@ func _draw_world(k: float, dt: float) -> void:
 		var gen := sim.domes[cp.cell]
 		if gen != null or dome.show > 0.0:
 			dome.tick(gen if gen == null or gen.shown() else null, clock, dt)
-		if vr.grow(300).has_point(cp.pos) and not sim._wild(cp.owner):
+		if vr.grow(300).has_point(cp.pos) and not sim._wild(cp.owner) and sim.fog.clear(cp.pos):
 			for i in cp.satellites():
 				var q := cp.satellite(i, sim.time - (1.0 - k) * BattleSim.STEP)
 				_rocks.sprite(sat + Kit.SKIN[cp.owner], q, (q - cp.pos).angle(), 50.0, Color.WHITE if cp.linked else Color(0.45, 0.45, 0.45))
 				if cp.linked and fmod(sim.time + i * 0.5, 2.0) < 0.25:
 					_glow.sprite(Atlas.GLOW, q, 0, 46.0, Color(Kit.TEAM[cp.owner], 0.9))
 		if cp.owner >= 0 and sim.teams[cp.owner].side == 0:
-			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 3100, 3100, Color.WHITE)
+			_fog_batch.put(Atlas.GLOW, cp.pos, 0, 2450, 2450, Color.WHITE)
 	_draw_probes(vr)
 	_draw_lances(k, dt)
 	var bar_h := clampf(4.2 / zoom, 4.5, 11.0)
@@ -1291,7 +1361,11 @@ func _draw_world(k: float, dt: float) -> void:
 			if u.hidden:   # getarnt oder im Nebel, der Gegner sieht es nicht
 				veil = 0.5 + 0.08 * sin(clock * 3.0 + u.id) if d.stealth else 0.8
 			var width := d.length * 1.12
-			if beasts and u.team == Swarm.TEAM:   # Lebendiges schlängelt sich und atmet
+			if beasts and u.team == Swarm.TEAM and d.id == "pod":   # taumelt wie ein Stein und zieht Staub hinter sich her
+				rot = clock * 0.35 + u.id
+				if fx and randf() < dt * 16.0:
+					_sparks.emit(Atlas.GLOW, p - u.vel.normalized() * 60.0 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf() * TAU, randf_range(30, 90), Color(0.5, 0.62, 0.2, 0.35), randf_range(0.8, 1.8), FxPool.Mode.SPARK, randf_range(5, 30))
+			elif beasts and u.team == Swarm.TEAM:   # Lebendiges schlängelt sich und atmet
 				var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
 				rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
 				width *= 1.0 + 0.012 * sin(beat * 0.6)
@@ -1335,7 +1409,7 @@ func _draw_world(k: float, dt: float) -> void:
 	for i in sim.shot_n:
 		var v := sim.shot_vel[i]
 		var p := sim.shot_pos[i] - v * back
-		if not vr.has_point(p):
+		if not vr.has_point(p) or not sim.fog.clear(p):
 			continue
 		var c: Color = Kit.SHOT[sim.shot_team[i]]
 		var a := v.angle()
@@ -1432,7 +1506,7 @@ func _draw_jets(u: Unit, p: Vector2, rot: float, idx: int, go: float) -> void:
 	var c: Color = Kit.TRAIL[u.team]
 	var a := u.fade * minf(1.0, go * 1.4)
 	var w := d.length * 1.12
-	var jets := Hulls.JETS[idx & 255]
+	var jets := Hulls.JETS[idx % 1024 % SpriteBatch.SKIN]
 	if jets.is_empty() or d.length * zoom < 34.0:
 		var tl := d.length * (0.35 + 0.75 * go) * (1.5 if d.tier == 0 else 1.0)
 		_glow.put(Atlas.TRAIL, p - dir * (d.length * 0.44 + tl * 0.5), rot, tl * short, d.radius * 1.15, Color(c, c.a * a))
@@ -1488,7 +1562,7 @@ func _draw_wrecks(vr: Rect2, dt: float) -> void:
 			continue
 		var heat := clampf(1.4 - w.age / w.life * 2.2, 0.0, 1.2)
 		_ships.wreck(w.idx, w.pos, w.rot, w.width, clampf((w.life - w.age) * 0.5, 0.0, 1.0), heat, w.from, w.to)
-		if fx and heat > 0.25 and randf() < dt * 7.0 * heat and not (sim.swarm != null and w.idx >> 8 == Kit.ACID):
+		if fx and heat > 0.25 and randf() < dt * 7.0 * heat and not (sim.swarm != null and w.idx / SpriteBatch.SKIN == Kit.ACID):
 			_burn(w.pos + HullBatch.lay(Vector2.from_angle(w.rot)) * w.width * ((w.from + w.to) * 0.5 - 0.5 + randf_range(-0.1, 0.1)), w.width)
 
 

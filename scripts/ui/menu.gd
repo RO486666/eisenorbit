@@ -29,7 +29,6 @@ const SHAPES := {
 const SIDE_NAMES := ["Mit dir", "Gegner A", "Gegner B", "Gegner C"]
 ## So heißen die Admirale der KI, je Fraktion.
 const CHIEFS := [["Brandt", "Harlan", "Reyes", "Novak", "Lindner"], ["Drakon", "Morvath", "Szar", "Vargo", "Kahn"], ["Ilyra", "Senna", "Aelis", "Nuvai", "Thalis"]]
-const POINT_ICONS := [Atlas.IC_ORE, Atlas.IC_ENERGY, Atlas.IC_ATTACK, Atlas.IC_SUPPLY]
 
 ## Startwert für das Sonnensystem des nächsten Gefechts. Die Vorschau zeigt genau dieses.
 static var dice := randi() % 1000000
@@ -317,26 +316,45 @@ func _build_defense() -> void:
 	_sky.add_child(_globes[-1])
 	var x := f.position.x + w + 18
 	var rw := f.end.x - x
-	var h := (f.size.y - 34.0) * 0.5
+	var row := 78.0 if f.size.y > 520.0 else 72.0   # drei Zeilen zur Auswahl, der Rest gehört der Fraktion
+	var h := f.size.y - 3.0 * row - 34.0
 	for i in 3:
 		var c := (rw - 16.0) / 3.0
-		_btn(Catalog.FACTIONS[i].title, Rect2(x + i * (c + 8), f.position.y + 30, c, h - 30), func() -> void:
+		_btn(Catalog.FACTIONS[i].title, Rect2(x + i * (c + 8), f.position.y + 26, c, h - 34), func() -> void:
 			App.settings.faction = i
 			App.save_settings()
 			_build(), Kit.ICE, App.settings.faction == i).painter = _paint_side.bind(i)
-	labels.append(["Deine Fraktion", Vector2(x + 4, f.position.y + 18)])
-	var y := f.position.y + h + 34.0
-	labels.append(["Schwierigkeit", Vector2(x + 4, y + 18)])
-	_pick(Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title), clampi(App.settings.siege, 0, 3), Rect2(x, y + 30, rw, 58), func(i: int) -> void:
-		App.settings.siege = i
-		App.save_settings()
-		_build())
-	var rec := App.record(record_key(Catalog.DEFENSE.id, 2), clampi(App.settings.siege, 0, 3))
-	labels.append(["Schon %d Mal gehalten, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)] if rec.get("wins", 0) > 0 else "Noch nicht gehalten", Vector2(x + 4, y + 116)])
+	labels.append(["Deine Fraktion", Vector2(x + 4, f.position.y + 16)])
+	var lines := [["Schwierigkeit", "siege", Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title)],
+		["Wellen", "siege_waves", Swarm.WAVES.map(func(n: int) -> String: return str(n) if n > 0 else "Unendlich")],
+		["Zeit zum Aufrüsten", "siege_prep", Swarm.PREP.map(func(t: float) -> String: return "%d Minuten" % (t / 60.0))]]
+	for i in lines.size():
+		var y := f.position.y + h + i * row
+		var key: String = lines[i][1]
+		labels.append([lines[i][0], Vector2(x + 4, y + 14)])
+		_pick(lines[i][2], clampi(App.settings[key], 0, lines[i][2].size() - 1), Rect2(x, y + 22, rw, row - 30), func(k: int) -> void:
+			App.settings[key] = k
+			App.save_settings()
+			_build())
+	var lv := clampi(App.settings.siege, 0, 3)
+	var many: int = Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)]
+	var say := "Noch nicht gehalten"
+	if many == 0:
+		say = "Rekord: Welle %d" % App.settings.siege_top[lv] if int(App.settings.siege_top[lv]) > 0 else "Noch kein Rekord"
+	else:
+		var rec := App.record(siege_key(many), lv)
+		if rec.get("wins", 0) > 0:
+			say = "Schon %d Mal gehalten, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)]
+	labels.append([say, Vector2(x + 4, f.end.y + 2)])
 
 
 static func defense_config() -> Dictionary:
-	return Swarm.config(clampi(App.settings.faction, 0, 2), clampi(App.settings.siege, 0, 3))
+	return Swarm.config(clampi(App.settings.faction, 0, 2), clampi(App.settings.siege, 0, 3), -1, Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)], Swarm.PREP[clampi(App.settings.siege_prep, 0, 2)])
+
+
+## Bestzeiten der Verteidigung gelten je Zahl der Wellen.
+static func siege_key(waves: int) -> String:
+	return "%s~%d" % [Catalog.DEFENSE.id, waves]
 
 
 ## Kachel einer Fraktion: ihre Flotte, darunter der Name.
@@ -360,7 +378,7 @@ func _paint_swarm(b: UiButton, r: Rect2, _down: bool) -> void:
 	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.03, 0.06, 0.10), Color(0.16, 0.20, 0.03), Color(0.02, 0.03, 0.01), Color(0.02, 0.03, 0.01), Color(0.01, 0.015, 0.03)]))
 	Kit.icon(b, Atlas.GLOW, Vector2(r.size.x * 0.72, r.size.y * 0.30), r.size.y * 1.1, Color(0.45, 0.75, 0.05, 0.22))
 	Kit.text(b, Catalog.DEFENSE.title.to_upper(), Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
-	Kit.paragraph(b, "Zehn Wellen lang musst du dieses System halten. Der Schwarm frisst Planeten leer: Sind %d weg oder fällt deine Werft, ist es verloren." % Swarm.LOST, Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
+	Kit.paragraph(b, "Das ganze System gehört dir. Halte es gegen den Schwarm: Er kommt von allen Seiten und frisst Planeten leer. Sind %d weg oder fällt deine Werft, ist es verloren." % Swarm.LOST, Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
 
 
 func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
@@ -723,7 +741,7 @@ func _paint_setup() -> void:
 		_paint_map(r)
 		Kit.text(root, m.title, Vector2(r.position.x + 18, r.position.y + 42), 36, Kit.TEXT, 0, Kit.TITLE)
 		var rec := App.record(record_key(m.id, sides().size()), App.settings.level)
-		Kit.text(root, "%d Welten" % _field.system.spots.size(), Vector2(r.position.x + 18, r.position.y + 64), 17, Kit.DIM)
+		Kit.text(root, "%d Welten, noch unerforscht" % _field.system.spots.size(), Vector2(r.position.x + 18, r.position.y + 64), 17, Kit.DIM)
 		if rec.best > 0.0:
 			Kit.text(root, "Bestzeit " + Kit.clock(rec.best), Vector2(r.position.x + 18, r.position.y + 85), 17, Kit.GOLD)
 		Kit.text(root, m.about, Vector2(r.position.x + 18, r.end.y - 14), 17, Kit.DIM, 0, Kit.FONT, r.size.x - 40)
@@ -782,7 +800,8 @@ func _paint_map(r: Rect2) -> void:
 		cols.append(Kit.PAINT[i][0])
 	SectorLayer.paint(root, _field, k, o, false, cols)
 	for a in _field.rocks:
-		root.draw_circle(o + a.pos * k, 1.6 * a.size + 0.8, Color(Kit.ORE, 0.75))
+		if _field.fog.explored(a.pos):
+			root.draw_circle(o + a.pos * k, 1.6 * a.size + 0.8, Color(Kit.ORE, 0.75))
 
 
 ## Kleine drehende Himmelskörper in der Vorschau, etwas größer als maßstäblich.
@@ -795,16 +814,10 @@ func _raise_globes() -> void:
 		_globes.append(Globe.sun(kind, s[1] * k, o + s[0] * k))
 	for c in _field.cells.size():
 		var cp: ControlPoint = _field.cells[c]
+		if cp != null or _field.cell_owner(c) != 0:   # Was dort draußen liegt, muss man erst finden.
+			continue
 		var at := o + _field.center_of(c) * k
-		var look := ""
-		var r := 0.0
-		if cp != null:
-			look = cp.look
-			r = cp.r * k * 1.35
-		else:
-			look = _field.teams[_field.cell_owner(c)].fleet.faction.home_look
-			r = 430.0 * k
-		_globes.append(Globe.planet(look, r, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
+		_globes.append(Globe.planet(_field.teams[0].fleet.faction.home_look, 430.0 * k, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
 	for g in _globes:
 		if g.get_parent() == null:
 			_sky.add_child(g)
@@ -817,15 +830,10 @@ func _paint_marks() -> void:
 	if page != "setup" or _field == null or tab != 0:
 		return
 	var fit := _map_fit(_map_rect())
-	for cp in _field.points:
-		var p: Vector2 = fit[0] + cp.pos * float(fit[1]) + Vector2(0, cp.r * float(fit[1]) * 1.35 + 9.0)
-		marks.draw_circle(p, 9.5, Color(0.01, 0.05, 0.09, 0.85))
-		Kit.icon(marks, POINT_ICONS[cp.kind], p, 14)
 	var look := Kit.paints(sides())
 	var w := clampf(560.0 * float(fit[1]), 28, 62)
-	for t in _field.teams.size():
-		var st := _field.teams[t].station
-		Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[t] * SpriteBatch.SKIN)
+	var st := _field.teams[0].station
+	Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[0] * SpriteBatch.SKIN)
 
 
 ## Der Schwarm zieht auf den Planeten zu.

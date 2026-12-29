@@ -162,14 +162,24 @@ func _process(_d: float) -> void:
 				v.cam_pos = v.sim.teams[0].station.pos
 				if int(num) % 10 < 2:
 					v.overview()
-			"swarm":   # Verteidigung. Zahl: Sekunden * 10 + 0 dichtester Kampf, 1 Übersicht, 2 Nest, 3 befallener Planet, 4 Parade
+			"swarm":   # Verteidigung. Zahl: Sekunden * 10 + 0 dichtester Kampf, 1 Übersicht, 2 Asteroidensturm, 3 befallener Planet, 4 Parade
 				var mode := int(num) % 10
 				v = _battle(int(num) / 10.0, [], {}, "helion", [0, 3], Swarm.config(0, 2, 3).merged({"warp_in": false}))
 				v.zoom = 0.62
 				if mode == 1:
 					v.overview()
 				elif mode == 2:
-					v.cam_pos = v.sim.teams[1].station.pos
+					var sw := v.sim.swarm   # gleich kommt Welle 3
+					sw.wave = 2
+					sw._plan(v.sim)
+					sw._send_wave(v.sim)
+					for i in 30 * 11:
+						v.sim.step()
+						v.sim.events.clear()
+					for id: int in sw.eggs:
+						v.cam_pos = sw.eggs[id][0]
+					for q in v.sim.team_units[1]: print(q.id, q.def.id, q.def.sprite, q.pos, v._ids[q.def], sw.eggs)
+					v.sim.teams[0].cheats["sicht"] = true
 				elif mode == 3:
 					var pick: ControlPoint = v.sim.points[0]
 					for cp in v.sim.points:
@@ -206,6 +216,15 @@ func _process(_d: float) -> void:
 				main.screen.open("defense")
 			"start":
 				v = _battle(0.5, [[1, 2, 3], [1, 2, 3]], {}, "helion", [int(num) if num >= 0 else 0, 1])
+			"scout":   # Kampfnebel. Zahl: Sekunden * 10 + 0 Übersicht, 1 Rand des Sichtfelds
+				v = _battle(int(num) / 10.0, [], {}, "helion", [0, 1])
+				v.zoom = 0.4
+				if int(num) % 10 == 0:
+					v.overview()
+				else:
+					for cp in v.sim.points:
+						if v.sim.fog.knows(v.sim, cp.cell) and cp.owner != 0:
+							v.cam_pos = cp.pos
 			"special", "specialopen":   # Spezialschiffe in der Leiste, gesperrt und frei
 				v = _battle(1.0, [[2, 2], [2]], RICH, "frost", [int(num) if num >= 0 else 0, 1])
 				v.zoom = 0.5

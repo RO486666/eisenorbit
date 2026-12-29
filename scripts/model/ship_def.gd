@@ -29,6 +29,7 @@ enum Duty { GUN, SHIELD, MINES, DIG }
 ## Stufe des Labors, die es braucht. 0: keine Forschung nötig.
 @export var lab := 0
 ## Megaschiff: braucht die Megawerft, und jede Seite hat höchstens eines.
+@export var tempo := true          ## hat einen Reiseantrieb für lange Strecken
 @export var mega := false
 
 @export_group("Werte")

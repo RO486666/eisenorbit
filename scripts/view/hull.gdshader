@@ -2,7 +2,7 @@ shader_type canvas_item;
 // Schiffe, Stationen, Türme und Felsen als Höhenbild: Der Blick fällt schräg darauf, die Seitenwände
 // werden sichtbar, und die Sonne beleuchtet jede Drehung richtig. Ein Aufruf für alle.
 // TEXTURE = Farbe + Höhe, shape = Normale xy + Lichter + Teamfläche
-// INSTANCE_CUSTOM wie in batch.gdshader: x = Bildnummer, +256 je Mannschaftsfarbe, +4096 Geisterbild
+// INSTANCE_CUSTOM wie in batch.gdshader: x = Bildnummer, +100 je Mannschaftsfarbe, +1024 Geisterbild (alles unter 2048, sonst reicht die Genauigkeit nicht)
 //   Modell: y = Aufblitzen 0..1, z = Schaden 0..1        Wrack: y = -(Glut + 0.01), z..w = sichtbarer Abschnitt
 uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rough : filter_linear_mipmap, repeat_enable;
@@ -37,10 +37,11 @@ void vertex() {
 	ay /= size.y;
 	vec2 up = vec2(-ax.y, -ay.y);
 	int pic = int(INSTANCE_CUSTOM.x + 0.5);
-	bool ghost = pic >= 4096;
-	rect = rects[pic % 256];
-	vec4 t = traits[pic % 256];
-	val = vec4(INSTANCE_CUSTOM.yzw, t.y + 8.0 * float(ghost ? 0 : (pic / 256) % 16));
+	bool ghost = pic >= 1024;
+	int model = pic % 1024 % 100;
+	rect = rects[model];
+	vec4 t = traits[model];
+	val = vec4(INSTANCE_CUSTOM.yzw, t.y + 8.0 * float(ghost ? 0 : pic / 100));
 	vec2 mode = vec2(t.x * size.x, ghost ? 2.0 : (INSTANCE_CUSTOM.y < 0.0 ? 1.0 : 0.0));
 	vec2 s = distance(suns[0], at) < distance(suns[1], at) ? suns[0] - at : suns[1] - at;
 	s /= max(length(s), 1.0);

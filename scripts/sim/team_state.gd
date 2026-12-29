@@ -45,6 +45,7 @@ var mod_damage := 1.0
 var mod_hull := 1.0
 var mod_income := 1.0
 var mod_supply := 0
+var bonus_supply := 0             ## kommt auf das Limit obendrauf, auch über die Obergrenze
 
 ## So oft nutzen die Mannschaften ihre Module von selbst, wenn es sich lohnt. 1 heißt sofort.
 var wit := 1.0

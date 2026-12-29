@@ -53,5 +53,5 @@ static func lay(off: Vector2) -> Vector2:
 
 
 static func ratio(idx: int) -> float:
-	var s := Hulls.RECTS[idx & 255].size
+	var s := Hulls.RECTS[idx % 1024 % SpriteBatch.SKIN].size
 	return s.y / s.x

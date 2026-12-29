@@ -91,15 +91,17 @@ var _squad_last := -1
 var _squad_at := 0
 
 const SIEGE_TIPS: Array[String] = [
-	"Der Schwarm kommt in zehn Wellen. Baue Schiffe und unter „Anlagen“ Geschütze, bevor die erste da ist.",
-	"Der grüne Pfeil am Rand und auf der Minikarte zeigt, wo die nächste Welle hereinbricht.",
+	"Das ganze System gehört dir. Nutze die Zeit: Baue Schiffe, Ausbauten und unter „Anlagen“ Geschütze, bevor der Schwarm kommt.",
+	"Erst kurz vorher zeigt ein grüner Pfeil am Rand und auf der Minikarte, wo die nächste Welle hereinbricht. Sie kann von überall kommen.",
+	"Manche Wellen stecken in Asteroiden. Schieß die Brocken ab, bevor sie einen Planeten erreichen, dann überlebt nur ein Teil der Brut.",
 	"Befallene Planeten werden leer gefressen. Schicke Schiffe in ihren Ring und hole sie zurück, dann erholen sie sich.",
 	"Planetenfresser sind die mit dem runden Maul. Schieß sie zuerst ab, sonst geht es dreimal so schnell.",
 	"Ein Schildgenerator hält den Schwarm von einem Planeten fern, bis er zerstört ist.",
-	"Hinten im System sitzt das Brutnest. Ab der sechsten Welle bricht sein Panzer auf: Zerstöre es, und alles ist vorbei.",
+	"Jede zehnte Welle führt eine Brutmutter an. Heb dir dafür deine größten Schiffe auf.",
 ]
 
 const TIPS := [
+	"Das System ist unerforscht. Schicke eine Korvette ins Dunkle: Sie findet Planeten, und ihre Sonde schaut noch weiter voraus.",
 	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
 	"Halte ein eigenes Schiff kurz und zieh es: Du siehst grau, wo es hinfliegt. Auf einen Gegner gezogen greift es ihn an.",
 	"Bleib beim Ziehen kurz stehen: Der Platz rastet ein, und dein Finger dreht die Front. Bug zum Gegner hält mehr aus.",
@@ -120,7 +122,8 @@ const TIPS := [
 	"Rechts unten klappst du die Aufträge auf: Blockade, Sperrkreis, Begleiten, Patrouille. Wähle einen und tippe dann auf die Karte.",
 	"Eine Blockade auf einer Route schneidet dem Gegner Planeten ab. Ohne Verbindung bringen sie ihm nichts.",
 	"Gleich daneben klappst du die Formationen auf: Linie, Kolonne, Keil, Reihen oder Block. Jeder Verband merkt sich seine eigene.",
-	"Mit einer Korvette vorneweg siehst du mehr. Wo du Sicht hast, kann deine Flotte einspringen.",
+	"Gegner siehst du nur, wo eigene Schiffe oder Planeten hinschauen. Eine Korvette vorneweg verrät dir den Hinterhalt.",
+	"Einspringen geht nur dort, wo du schon warst und gerade Sicht hast.",
 	"Baue ab Rang 3 das Labor aus: Dann stehen im Reiter „Spezial“ Ionenkreuzer und Artillerieschiff bereit.",
 	"Mit Rang 5 und vollem Labor geht die Megawerft auf. Sie baut dein Megaschiff, davon gibt es nur eines je Seite.",
 	"„Auto-Sprung“ an: Neue Schiffe springen von selbst ein. Aus: Du setzt jedes selbst.",
@@ -1126,8 +1129,9 @@ func _draw_siege(w: Swarm) -> void:
 	Kit.glass(res, r, Kit.RED if hot else Kit.TEAM[Swarm.TEAM])
 	var y := r.position.y + 24.0
 	var acid: Color = Kit.TEAM[Swarm.TEAM]
-	Kit.text(res, "Welle %d/%d" % [w.wave, Swarm.WAVES], Vector2(14, y), 18, acid, 0, Kit.BOLD)
-	var next := "Letzte Welle, halte durch!" if w.over() else "nächste in %s" % Kit.clock(ceilf(w.wait))
+	var head := "Aufrüsten" if w.wave == 0 else ("Welle %d/%d" % [w.wave, w.waves] if w.waves > 0 else "Welle %d" % w.wave)
+	Kit.text(res, head, Vector2(14, y), 18, acid, 0, Kit.BOLD)
+	var next := "Letzte Welle, halte durch!" if w.over() else ("%s in %s" % ["Asteroiden" if w.storm and w.warned() else ("der Schwarm kommt" if w.wave == 0 else "nächste"), Kit.clock(ceilf(w.wait))])
 	Kit.text(res, next, Vector2(122, y), 17, Kit.RED if hot and fmod(view.clock, 0.8) < 0.5 else Kit.TEXT)
 	# Ein Planet je erlaubtem Verlust: heil, gerade befallen oder gefressen
 	var sick := w.infested(view.sim)
@@ -1447,15 +1451,16 @@ func _draw_board() -> void:
 		board.draw_circle(c - Vector2(9, 0), 6.0, Color(Kit.TEAM[t], a))
 		if ts.side == 0:   # du und deine Verbündeten
 			board.draw_arc(c - Vector2(9, 0), 9.0, 0, TAU, 24, Color(1, 1, 1, 0.7 * a), 1.5, true)
-		Kit.text(board, str(ts.held) if ts.alive else "×", c + Vector2(4, 6), 18, Color(Kit.TEXT, a), 0, Kit.BOLD)
+		Kit.text(board, str(sim.fog.count(sim, t)) if ts.alive else "×", c + Vector2(4, 6), 18, Color(Kit.TEXT, a), 0, Kit.BOLD)
 
 
 func _board_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
 		var t := clampi(int(e.position.x / board.size.x * view.sim.teams.size()), 0, view.sim.teams.size() - 1)
 		var ts := view.sim.teams[t]
-		toast("%s, %s: %s" % [view.title(t), ts.fleet.faction.title, "%d Planeten" % ts.held if ts.alive else "geschlagen"], Kit.TEAM[t], 3.0)
-		view.glide(ts.station.pos, maxf(view.zoom, 0.45))
+		toast("%s, %s: %s" % [view.title(t), ts.fleet.faction.title, "%d Planeten%s" % [view.sim.fog.count(view.sim, t), "" if ts.side == 0 or view.sim.fog.off else " entdeckt"] if ts.alive else "geschlagen"], Kit.TEAM[t], 3.0)
+		if view.sim.fog.knows(view.sim, view.sim.home[t]):
+			view.glide(ts.station.pos, maxf(view.zoom, 0.45))
 
 
 ## Jemand ist ausgeschieden, das Gefecht läuft weiter.
@@ -1483,17 +1488,22 @@ func _draw_mini_map() -> void:
 	Kit.glass(mini_map, r, Kit.ICE)
 	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
 	var o := (r.size - sim.size * k) * 0.5
+	if not sim.fog.off:
+		mini_map.draw_texture_rect(view.known_map(), Rect2(o, sim.size * k), false, Color(0.45, 0.68, 0.9, 0.20))
 	SectorLayer.paint(mini_map, sim, k, o, false)
 	var fire: Array = Globe.FIRE[sim.map.sun]
 	for s: Array in sim.system.suns:
 		mini_map.draw_circle(o + s[0] * k, s[1] * k + 3.0, Color(fire[1], 0.35))
 		mini_map.draw_circle(o + s[0] * k, s[1] * k, fire[1] if sim.map.sun != "loch" else Color.BLACK)
 	for cp in sim.points:
+		var own := sim.fog.owner(sim, cp.cell)
+		if own == Fog.UNKNOWN:
+			continue
 		if cp.dead:
 			mini_map.draw_line(o + cp.pos * k - Vector2(3, 3), o + cp.pos * k + Vector2(3, 3), Kit.RED, 1.6, true)
 			mini_map.draw_line(o + cp.pos * k - Vector2(3, -3), o + cp.pos * k + Vector2(3, -3), Kit.RED, 1.6, true)
 			continue
-		mini_map.draw_circle(o + cp.pos * k, 3.4, Kit.team_color(cp.owner).lightened(0.15))
+		mini_map.draw_circle(o + cp.pos * k, 3.4, Kit.team_color(own).lightened(0.15))
 
 
 func _draw_mini() -> void:
@@ -1502,7 +1512,7 @@ func _draw_mini() -> void:
 	var k := minf((r.size.x - 10) / sim.size.x, (r.size.y - 10) / sim.size.y)
 	var o := (r.size - sim.size * k) * 0.5
 	for cp in sim.points:
-		if cp.contested or cp.progress < 0.999 and cp.progress > 0.02:
+		if (cp.contested or cp.progress < 0.999 and cp.progress > 0.02) and sim.fog.clear(cp.pos):
 			mini.draw_arc(o + cp.pos * k, 5, 0, TAU, 14, Kit.GOLD if cp.contested else Kit.team_color(cp.by), 2, true)
 	for u in sim.units:
 		if not u.shown():
@@ -1519,10 +1529,10 @@ func _draw_mini() -> void:
 	if App.settings.fps:
 		Kit.text(mini, "%d FPS" % Engine.get_frames_per_second() + ("" if App.lite == 0 else "  Sparstufe %d" % App.lite), Vector2(8, r.size.y - 7), 13, Kit.DIM)
 	if sim.swarm != null:   # Hier kommt die nächste Welle.
-		for g in sim.swarm.gates:
+		for g in sim.swarm.gates if sim.swarm.warned() else PackedVector2Array():
 			var q := (o + g * k).clamp(Vector2(9, 9), r.size - Vector2(9, 9))
 			var d := (sim.system.center - g).normalized()
-			var big := 7.0 + 2.0 * sin(view.clock * (4.0 if sim.swarm.wait > 15.0 else 11.0))
+			var big := 7.0 + 2.0 * sin(view.clock * (4.0 if sim.swarm.wait > 10.0 else 11.0))
 			mini.draw_colored_polygon(PackedVector2Array([q + d * big, q + d.rotated(2.4) * big, q + d.rotated(-2.4) * big]), Kit.TEAM[Swarm.TEAM])
 	if alarm_t > 0.0 and fmod(alarm_t, 0.5) > 0.2:
 		mini.draw_arc(o + alarm_pos * k, 11, 0, TAU, 20, Kit.RED, 3, true)

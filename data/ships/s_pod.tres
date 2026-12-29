@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 12.0
+cooldown = 2.0
+burst = 1
+burst_gap = 0.1
+reach = 170.0
+shot_speed = 500.0
+versus = PackedFloat32Array(1.0, 1.0, 1.0, 0.6)
+mounts = PackedVector2Array(0, 0)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "pod"
+title = "Brutbrocken"
+hint = "Ein Asteroid, in dem sich der Schwarm versteckt. Schieß ihn ab, bevor er einen Planeten erreicht, dann überlebt nur ein Teil der Brut."
+sprite = "s_pod"
+tier = 1
+row = 1
+cost = 600
+supply = 4
+count = 1
+hull = 1500.0
+speed = 78.0
+tempo = false
+turn = 0.7
+length = 230.0
+radius = 95.0
+beam = 70.0
+sight = 400.0
+regen = 0.0
+weapons = Array[ExtResource("2")]([SubResource("w0")])

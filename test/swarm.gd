@@ -1,6 +1,6 @@
 extends SceneTree
 ## Verteidigung gegen den Schwarm: Ein Ersatzspieler baut wie die KI und zieht seine Flotte immer dorthin, wo es brennt.
-##   godot --headless --path . -s test/swarm.gd -- [Stufe] [Können des Spielers] [Fraktion] [Startwert]
+##   godot --headless --path . -s test/swarm.gd -- [Stufe] [Können des Spielers] [Fraktion] [Startwert] [Wellen] [Sekunden bis zur ersten]
 ## Zeigt je Welle Zeit, Flotten und Planeten. Schlägt fehl, wenn eine Regel nicht stimmt.
 
 class Guard extends AiCommander:
@@ -49,13 +49,18 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	var arg := func(i: int, d: int) -> int: return int(a[i]) if a.size() > i else d
 	var sim := BattleSim.new()
-	sim.setup(Swarm.config(arg.call(2, 0), arg.call(0, 1), arg.call(3, 1)))
+	sim.setup(Swarm.config(arg.call(2, 0), arg.call(0, 1), arg.call(3, 1), arg.call(4, 10), arg.call(5, 300)))
+	var free := sim.points.filter(func(cp: ControlPoint) -> bool: return cp.owner != 0).size()
+	if free > 0 or sim.points.size() != sim.cells.size() - 1:
+		print("FEHLER: Am Anfang gehören nicht alle Planeten dem Spieler")
+		quit(1)
+		return
 	var ai := Guard.new(sim, 0, 0, arg.call(1, 1), 5)
 	var last := -1
 	var lost := 0
 	var t0 := Time.get_ticks_msec()
 	var worst := 0
-	while sim.winner < 0 and sim.time < 1800.0:
+	while sim.winner < 0 and sim.time < 3600.0:
 		ai.step(BattleSim.STEP)
 		var t := Time.get_ticks_usec()
 		sim.step()

@@ -33,7 +33,11 @@ Der Signaturschlüssel liegt nicht im Repository, sondern nur im Secret `SIGNING
 
 ## Verteidigung
 
-Singleplayer, „Verteidigung“: Der Mutanten-Schwarm fällt in zehn Wellen über das System Kelvara her. Er baut nichts, sondern schlüpft im Brutnest und kommt an markierten Stellen am Rand herein. Befallene Planeten frisst er leer, sind sechs weg oder fällt die Werft, ist das System verloren. Gewonnen ist es, wenn alle Wellen abgewehrt sind oder das Nest fällt. Regeln in `scripts/sim/swarm.gd`, Modelle in `tools/relief/swarm.py`.
+Singleplayer, „Verteidigung“: Dem Spieler gehört das ganze System Kelvara. Nach 3, 5 oder 10 Minuten Vorbereitung bricht der Mutanten-Schwarm herein, in 10, 20, 30 oder endlos vielen Wellen. Er kommt von überall am Rand, angekündigt erst 25 Sekunden vorher. Jede dritte Welle steckt in Asteroiden, die von einer Seite auf die Planeten zufliegen: rechtzeitig abgeschossen, überlebt nur ein Drittel der Brut. Jede zehnte Welle führt eine Brutmutter an. Befallene Planeten frisst der Schwarm leer, sind sechs weg oder fällt die Werft, ist es verloren. Regeln in `scripts/sim/swarm.gd`.
+
+## Kampfnebel
+
+In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne. Planeten und Gegner erscheinen, sobald jemand hinschaut, danach gilt der letzte bekannte Stand. `scripts/sim/fog.gd` führt die Karte in Feldern von 100 Einheiten, `scripts/view/fog.gdshader` malt den Rauch. Die KI kennt die Karte, sieht Schiffe aber auch nur mit ihren Sensoren.
 
 ## Steuerung
 
@@ -156,7 +160,8 @@ godot --headless --path . -s test/escape.gd                # Rückzug aus dem Ka
 godot --headless --path . -s test/crowd.gd -- grenze=2    # Schiffe weichen einander aus, ohne sich zu überdecken
 godot --headless --path . -s test/modules.gd               # Schiffsmodule
 godot --headless --path . -s test/teams.gd                 # Karten für drei und vier Mannschaften, mit „-- 0,0,1,1 3“ ein Gefecht
-godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert
+godot --headless --path . -s test/fog.gd                   # Kampfnebel
+godot --headless --path . -s test/swarm.gd -- 1 1 0 1     # Verteidigung durchspielen: Stufe, Können, Fraktion, Startwert, Wellen, Vorbereitung
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht

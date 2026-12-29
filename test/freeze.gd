@@ -21,7 +21,7 @@ func _ready() -> void:
 			cfg.fleets = cfg.fleets + cfg.fleets
 			cfg.mods = cfg.mods + cfg.mods
 		if m < 0:   # Verteidigung gegen den Schwarm, mitten in der dritten Welle
-			cfg = Swarm.config(0, 1, 2)
+			cfg = Swarm.config(0, 1, 2, 20, 30.0)
 		seed(m + 3)   # die Gegner würfeln, der Test soll immer gleich laufen
 		var sim := BattleSim.new()
 		sim.setup(cfg)
@@ -36,6 +36,10 @@ func _ready() -> void:
 			sim.step()
 			sim.events.clear()
 			sim.fallen.clear()
+			if m < 0 and sim.swarm.wave == 3 and sim.swarm.eggs.size() > 0:   # Asteroiden sind unterwegs
+				break
+		if m < 0:
+			ok("Asteroiden fliegen noch", sim.swarm.eggs.size() > 0)
 		# Daueraufträge gehören zum Stand: Sperrkreis um die eigene Werft und ein begleitetes Schiff.
 		var list := sim.warships(0)
 		list.sort_custom(func(a: Unit, b: Unit) -> bool: return a.def.cost / a.def.count > b.def.cost / b.def.count)   # vorn die Großen, die halten einen Sperrkreis

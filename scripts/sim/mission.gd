@@ -70,8 +70,10 @@ static func strength(list: Array) -> float:
 ## Quer über die Route, Front zum Gegner.
 static func _plan_block(sim: BattleSim, list: Array[Unit], p: Vector2, face: float, out: Dictionary) -> void:
 	var t := list[0].team
-	var way := lane_near(sim, p)
+	var way := lane_near(sim, p, sim.teams[t].side == 0)
 	var dir := (sim.rival(t, p).station.pos - p).normalized()
+	if sim.teams[t].side == 0 and not sim.fog.off and not sim.rival(t, p).station.shown():
+		dir = (p - sim.teams[t].station.pos).normalized()   # Wo der Gegner sitzt, weiß noch niemand.
 	if way.x >= 0:
 		var from := sim.system.spots[way.x]
 		var to := sim.system.spots[way.y]
@@ -98,6 +100,9 @@ static func _plan_block(sim: BattleSim, list: Array[Unit], p: Vector2, face: flo
 ## Rund um den nächsten Planeten. Um einen feindlichen schaut die Front nach innen, sonst nach außen.
 static func _plan_ring(sim: BattleSim, list: Array[Unit], p: Vector2, out: Dictionary) -> void:
 	var c := sim.cell_at(p)
+	if sim.teams[list[0].team].side == 0 and not sim.fog.knows(sim, c):
+		out.why = "Hier ist noch kein Planet entdeckt"
+		return
 	var mid := sim.center_of(c)
 	var hostile := sim.hostile(list[0].team, sim.cell_owner(c))
 	var r: float = HOME_RING if sim.cells[c] == null else sim.cells[c].ring * 0.84
@@ -184,12 +189,12 @@ static func _plan_patrol(sim: BattleSim, list: Array[Unit], p: Vector2, out: Dic
 
 
 ## Hyperraumroute, die hier entlangführt, sonst (-1, -1).
-static func lane_near(sim: BattleSim, p: Vector2) -> Vector2i:
+static func lane_near(sim: BattleSim, p: Vector2, foggy := false) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var bd := SNAP
 	for c in sim.cells.size():
 		for n in sim.neighbours(c):
-			if n > c:
+			if n > c and not (foggy and not (sim.fog.knows(sim, c) and sim.fog.knows(sim, n))):
 				var d := Geometry2D.get_closest_point_to_segment(p, sim.system.spots[c], sim.system.spots[n]).distance_to(p)
 				if d < bd:
 					bd = d

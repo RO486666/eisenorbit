@@ -46,6 +46,7 @@ const SWARM_SHIPS: Array[ShipDef] = [
 	preload("res://data/ships/s_eater.tres"),
 	preload("res://data/ships/s_brood.tres"),
 	preload("res://data/ships/s_mother.tres"),
+	preload("res://data/ships/s_pod.tres"),
 ]
 const DRONE: ShipDef = preload("res://data/ships/drone.tres")
 const STATION: ShipDef = preload("res://data/ships/station.tres")

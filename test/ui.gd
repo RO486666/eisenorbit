@@ -219,7 +219,11 @@ func _siege() -> void:
 	ok("Seite Verteidigung liegt frei", menu.page == "defense" and clean(menu.btns))
 	await tap(btn(menu, "Dominat"))
 	await tap(btn(menu, "Schwer"))
-	ok("Fraktion und Stufe gewählt", App.settings.faction == 1 and App.settings.siege == 2)
+	await tap(btn(menu, "Unendlich"))
+	ok("Unendlich gewählt", App.settings.siege_waves == 3)
+	await tap(btn(menu, "10"))
+	await tap(btn(menu, "3 Minuten"))
+	ok("Fraktion und Stufe gewählt", App.settings.faction == 1 and App.settings.siege == 2 and App.settings.siege_waves == 0 and App.settings.siege_prep == 0)
 	await tap(btn(menu, "Zurück"))
 	ok("Zurück zum Singleplayer", menu.page == "single")
 	await tap(btn(menu, "Verteidigung"))
@@ -279,9 +283,11 @@ func _siege() -> void:
 	await wait(0.5)
 	sim = main.battle.sim
 	v = main.battle
-	sim._damage(sim.teams[1].station, 1e9, 0, Vector2.ZERO)
-	await wait(6.0)
-	ok("Nest zerstört: gewonnen", v.over and App.record(Menu.record_key(Catalog.DEFENSE.id, 2), 2).wins == 1)
+	ok("Alle Planeten gehören mir", sim.points.all(func(q: ControlPoint) -> bool: return q.owner == 0) and sim.points.size() == 11)
+	sim.swarm.wave = sim.swarm.waves
+	sim.swarm.wait = 0.1
+	await wait(5.5)
+	ok("Letzte Welle weg: gewonnen", v.over and App.record(Menu.siege_key(10), 2).wins == 1)
 	await tap(btn(main.screen, "Nochmal"))
 	await wait(0.4)
 	ok("Nochmal startet die Verteidigung neu", main.battle != null and main.battle.sim.swarm != null)
@@ -704,6 +710,7 @@ func _run() -> void:
 	ok("Verband 2 fliegt in Kolonne, Verband 1 behält die Linie", row.all(func(u: Unit) -> bool: return absf((u.goal - row[0].goal).dot(nose)) < 5.0) and v.forms[2] == Formation.Type.COLUMN and v.forms[1] == Formation.Type.LINE and v.forms[0] == Formation.Type.WEDGE)
 	await tap(mid(v.hud.squads[0]))
 	print("Aufträge")
+	sim.fog.reveal(sim)   # Routen zu unbekannten Planeten kann man nicht sperren
 	var crew := v.selected().duplicate()
 	var near_cell := sim.neighbours(sim.home[0])[0]
 	var hub := sim.center_of(near_cell)

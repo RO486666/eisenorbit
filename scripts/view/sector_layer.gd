@@ -21,17 +21,17 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 	var shapes := sys.shapes
 	on.draw_set_transform(o, 0.0, Vector2(k, k))
 	var thin := 3.0 if full else 1.2 / k
-	for a in sys.tracks:
+	for a in sys.tracks if sim.fog.off else []:   # Umlaufbahnen würden verraten, wo man suchen muss.
 		var line := ellipse(a)
 		for i in line.size():
 			line[i] += sys.center
 		on.draw_polyline(line, Color(0.55, 0.75, 0.95, 0.09 if full else 0.13), thin, full)
 	for c in sim.cells.size():
-		var own := sim.cell_owner(c)
+		var own := sim.fog.owner(sim, c)
 		if own < 0:
 			continue
 		var col: Color = cols[own]
-		var linked := sim.holds(own, c)
+		var linked := sim.holds(own, c) or sim.cell_owner(c) != own   # so, wie man ihn zuletzt sah
 		on.draw_colored_polygon(shapes[c], Color(col, (0.085 if full else 0.20) if linked else 0.03))
 		var rim := shapes[c].duplicate()
 		rim.append(rim[0])
@@ -45,10 +45,10 @@ static func paint(on: CanvasItem, sim: BattleSim, k: float, o: Vector2, full: bo
 	# Routen: gestrichelt, zwischen eigenen Planeten durchgezogen
 	for a in sim.cells.size():
 		for b in sys.lanes[a]:
-			if b < a:
+			var own := sim.fog.owner(sim, a)
+			if b < a or own == Fog.UNKNOWN or not sim.fog.knows(sim, b):
 				continue
-			var own := sim.cell_owner(a)
-			var ours := own >= 0 and own == sim.cell_owner(b)
+			var ours := own >= 0 and own == sim.fog.owner(sim, b)
 			var col := Color(cols[own], 0.42) if ours else Color(0.6, 0.8, 1.0, 0.17)
 			var p := sys.spots[a]
 			var q := sys.spots[b]

@@ -64,3 +64,5 @@ v_siege
 u_titan
 d_titan
 v_titan
+s_pod
+s_spore
