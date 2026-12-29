@@ -60,6 +60,17 @@ func reveal(sim: BattleSim) -> void:
 	drawn += 1
 
 
+## Eine alte Sternkarte: Der Umkreis ist bekannt, samt Planeten darin.
+func chart(sim: BattleSim, p: Vector2, r: float) -> void:
+	_learn(p, r)
+	for cp in sim.points:
+		if owners[cp.cell] == UNKNOWN and cp.pos.distance_to(p) < r:
+			owners[cp.cell] = cp.owner
+			_learn(cp.pos, cp.ring + 160.0)
+			sim.ev(BattleSim.Ev.FOUND, cp.pos, cp.cell, cp.owner)
+	rev += 1
+
+
 func step(sim: BattleSim) -> void:
 	_tick = sim.tick + HOLD
 	var see: bool = sim.teams[0].cheats.has("sicht")

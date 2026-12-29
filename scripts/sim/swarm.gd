@@ -5,7 +5,7 @@ extends RefCounted
 ## Dem Spieler gehört anfangs das ganze System, und er hat ein paar Minuten zum Aufrüsten.
 ## Gewonnen: alle Wellen überstanden. Verloren: Werft weg oder LOST Planeten gefressen.
 
-enum Kind { LARVA, BITER, SPIKER, SPITTER, RIPPER, EATER, BROOD, MOTHER, POD }
+enum Kind { LARVA, BITER, SPIKER, SPITTER, RIPPER, EATER, BROOD, MOTHER, POD, HIVE, SPORE }
 const TEAM := 1
 const WAVES := [10, 20, 30, 0]     ## zur Auswahl, 0 heißt unendlich
 const PREP := [180.0, 300.0, 600.0]   ## Sekunden bis zur ersten Welle, zur Auswahl
@@ -85,6 +85,16 @@ func _unseat(sim: BattleSim) -> void:
 	sim.teams[TEAM].station.seen = 0
 	sim._add_point(c, ControlPoint.Kind.DOCK, 0, "Kelva")
 	sim.cells[c].presence.resize(sim.teams.size())
+
+
+## Halbiert der Schwarm den Schaden an seinem Nest? Siehe BattleSim.ward().
+func ward() -> float:
+	return 0.0
+
+
+## Diese Werft ist zerstört. Geht es für die Mannschaft trotzdem weiter?
+func spared(_sim: BattleSim, _u: Unit) -> bool:
+	return false
 
 
 func over() -> bool:

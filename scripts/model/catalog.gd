@@ -47,8 +47,11 @@ const SWARM_SHIPS: Array[ShipDef] = [
 	preload("res://data/ships/s_brood.tres"),
 	preload("res://data/ships/s_mother.tres"),
 	preload("res://data/ships/s_pod.tres"),
+	preload("res://data/ships/s_hive.tres"),
+	preload("res://data/ships/s_spore.tres"),
 ]
 const DRONE: ShipDef = preload("res://data/ships/drone.tres")
+const BUILDER: ShipDef = preload("res://data/ships/builder.tres")
 const STATION: ShipDef = preload("res://data/ships/station.tres")
 
 ## Alle Baupläne einer Fraktion mit eingerechneten Vor- und Nachteilen.
@@ -57,6 +60,7 @@ class Fleet:
 	var ships: Array[ShipDef] = []
 	var towers: Array[ShipDef] = []
 	var drone: ShipDef
+	var builder: ShipDef       ## Bauschiff, nur in der Säuberung
 	var station: ShipDef
 
 static var _fleets := {}
@@ -87,6 +91,7 @@ static func fleet(f: int) -> Fleet:
 		out.towers.append(_tuned(d, fd))
 	out.drone = _tuned(DRONE, fd)
 	out.drone.sprite = fd.id.left(1) + "_drone"
+	out.builder = _tuned(BUILDER, fd)
 	out.station = STATION.duplicate()
 	out.station.sprite = fd.id.left(1) + "_station"
 	_fleets[f] = out
@@ -152,9 +157,16 @@ const MAPS: Array[MapDef] = [
 ]
 ## Das System für die Verteidigung, steht nicht zur Wahl.
 const DEFENSE: MapDef = preload("res://data/maps/kelvara.tres")
+## Unerforschte Systeme für die Säuberung, nach Größe.
+const FRONTIER: Array[MapDef] = [
+	preload("res://data/maps/neuland_0.tres"),
+	preload("res://data/maps/neuland_1.tres"),
+	preload("res://data/maps/neuland_2.tres"),
+	preload("res://data/maps/neuland_3.tres"),
+]
 
 static func map(id: String) -> MapDef:
-	for m in MAPS:
+	for m: MapDef in MAPS + FRONTIER:
 		if m.id == id:
 			return m
 	return DEFENSE if id == DEFENSE.id else MAPS[0]

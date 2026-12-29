@@ -295,6 +295,113 @@ func _siege() -> void:
 	parts_open -= 1
 
 
+## Säuberung: Menü, Erkunden, Werft bauen und verlieren, Einfrieren, Sieg und Niederlage
+func _purge() -> void:
+	parts_open += 1
+	print("Säuberung")
+	main.show_menu()
+	await wait(0.4)
+	await tap(btn(main.screen, "Singleplayer"))
+	await tap(btn(main.screen, "Säuberung"))
+	var menu := main.screen as Menu
+	ok("Seite Säuberung liegt frei", menu.page == "purge" and clean(menu.btns))
+	await tap(btn(menu, "Vael"))
+	await tap(btn(menu, "Klein"))
+	await tap(btn(menu, "Schwer"))
+	ok("Fraktion, Größe und Stufe gewählt", App.settings.faction == 2 and App.settings.purge_size == 0 and App.settings.purge == 2)
+	await tap(btn(menu, "Zurück"))
+	await tap(btn(menu, "Säuberung"))
+	await tap(btn(menu, "Einsatz starten"))
+	await wait(2.5)
+	var v := main.battle
+	var sim := v.sim
+	var p := sim.swarm as Purge
+	ok("Ich komme mit dem Mutterschiff und kenne keinen Planeten", p != null and p.level == 2 and sim.teams[0].station == p.mother and sim.points.filter(func(c: ControlPoint) -> bool: return sim.fog.knows(sim, c.cell)).size() < 2)
+	ok("Anzeige liegt frei", clean(parts(v.hud)))
+	sim.teams[0].ore = 9000.0
+	await tap(mid(v.hud.up_btn))
+	await tap(mid(v.hud.up_tiles[0]))
+	ok("Ohne Werft kein Ausbau", sim.teams[0].up_left[0] <= 0.0)
+	await tap(mid(v.hud.special_btn))
+	var crews := func() -> int: return sim.team_units[0].filter(func(u: Unit) -> bool: return u.def.id == "builder").size() + sim.teams[0].pool[-1]
+	var had: int = crews.call()
+	await tap(mid(v.hud.specials[0]))
+	ok("Bauschiff in Auftrag", sim.teams[0].queue.size() > 0 or crews.call() > had)
+	await tap(mid(v.hud.special_btn))
+	var site: ControlPoint = sim.points.filter(func(c: ControlPoint) -> bool: return c.site)[0]
+	for u in sim.team_units[1].duplicate():
+		if u != sim.teams[1].station and u.pos.distance_to(site.pos) < 2500.0:
+			sim.destroy(u, 0)
+	site.owner = -1
+	site.by = -1
+	site.progress = 0.0
+	sim.fog.reveal(sim)
+	for u in sim.team_units[0]:
+		if u.def.id == "builder":
+			sim._place(u, Purge.yard(sim, site) + Vector2(0, 300), 0.0)
+			u.goal = u.pos
+	await wait(1.5)
+	ok("Bauschiffe arbeiten an der alten Station", site.works > 0.0 and p.base == null)
+	v.cam_pos = site.pos
+	site.works = 0.999
+	await wait(1.5)
+	ok("Die Werft steht", p.base == site and sim.based(0) and sim.teams[0].station != p.mother)
+	sim.teams[0].ore = 9000.0
+	await tap(mid(v.hud.up_btn))
+	await tap(mid(v.hud.up_tiles[0]))
+	ok("Jetzt geht der Ausbau", sim.teams[0].up_left[0] > 0.0)
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await wait(0.2)
+	var at := sim.time
+	main.queue_free()
+	await wait(0.1)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await wait(0.4)
+	v = main.battle
+	sim = v.sim
+	p = sim.swarm as Purge
+	ok("Neustart landet in der Säuberung", p != null and p.base != null and absf(sim.time - at) < 0.01)
+	await tap(Vector2(400, 520))
+	await wait(0.4)
+	sim.destroy(sim.teams[0].station, 1)
+	await wait(1.5)
+	ok("Werft weg, Mutterschiff kämpft weiter", not v.over and p.base == null and not sim.based(0) and sim.teams[0].station == p.mother)
+	await tap(mid(v.hud.film_btn))
+	await wait(1.5)
+	ok("Kinomodus läuft auch hier", v.cinema.on)
+	await tap(mid(v.cinema._exit))
+	sim.destroy(p.mother, 1)
+	await wait(6.0)
+	ok("Mutterschiff weg: verloren", v.over)
+	await tap(btn(main.screen, "Neue Wahl"))
+	await wait(0.3)
+	ok("Neue Wahl führt zur Säuberung", main.screen is Menu and (main.screen as Menu).page == "purge")
+	await tap(btn(main.screen, "Einsatz starten"))
+	await wait(0.5)
+	v = main.battle
+	sim = v.sim
+	p = sim.swarm as Purge
+	sim.fog.reveal(sim)
+	sim.destroy(sim.teams[1].station, 0)
+	await wait(1.5)
+	ok("Brutplanet leer, er ist jetzt ein Planet wie andere", p.dead_heart and sim.cells[p.heart] != null and not v.over)
+	for u in sim.team_units[1].duplicate():
+		sim.destroy(u, 0)
+	for c in sim.points:
+		if c.owner == 1:
+			c.owner = 0
+			c.by = 0
+			c.progress = 1.0
+	await wait(7.0)
+	ok("Alles sauber: gewonnen", v.over and App.record(Menu.purge_key(0), 2).get("wins", 0) == 1)
+	await tap(btn(main.screen, "Nochmal"))
+	await wait(0.4)
+	ok("Nochmal startet eine neue Säuberung", main.battle != null and main.battle.sim.swarm is Purge)
+	App.settings.faction = 0
+	parts_open -= 1
+
+
 ## Module über den gewählten Schiffen, in einem frischen Gefecht
 func _modules() -> void:
 	parts_open += 1
@@ -401,6 +508,10 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("cheats"):   # nur dieser Teil
 		main.start_battle(Menu.make_config())
 		await _cheats()
+		parts_open -= 1
+		return
+	if OS.get_cmdline_user_args().has("purge"):
+		await _purge()
 		parts_open -= 1
 		return
 	if OS.get_cmdline_user_args().has("siege"):
@@ -1037,6 +1148,7 @@ func _run() -> void:
 	main.start_battle(Menu.make_config())
 	await _cheats()
 	await _siege()
+	await _purge()
 	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for k in 6:
 		main.show_menu()

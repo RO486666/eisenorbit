@@ -233,6 +233,24 @@ def sat():
         b.cyl((0,sg*.1,0),(0,sg*.24,0),.02,.02,LITE,8)
         for i in range(3): b.box((0,sg*(.32+.17*i),-.008),(.34,.155,.016),TEAM); b.box((0,sg*(.32+.17*i),.008),(.012,.155,.004),LITE)
     return b
+def builder():
+    """Bauschiff: Fachwerk mit Containern, Kran und breitem Bug."""
+    b=B2(67); b.box((-.05,0,-.05),(1.55,.16,.12),DARK)
+    for sg in (1,-1): b.truss(-.78,.62,sg*.12,.06,.05,.016,12,LITE)
+    b.loft([(.52,.20,-.10,.12),(.66,.30,-.13,.20),(.90,.27,-.11,.19),(1.02,.15,-.07,.11)],HULL); b.box((.80,0,.17),(.20,.30,.09),HULL,0,.80); b.box((.905,0,.205),(.012,.24,.04),WIN); b.box((.70,0,.21),(.10,.20,.03),TEAM)
+    for i,x in enumerate((-.42,-.10,.22)):   # Container beiderseits
+        for sg in (1,-1):
+            m=TEAM if (i+(sg>0))%2 else ACC; b.box((x,sg*.275,-.08),(.29,.24,.20),m,0,.97); b.box((x,sg*.275,.125),(.25,.05,.012),LITE)
+            for k in (-.11,0,.11): b.box((x+k,sg*.275,-.07),(.014,.25,.205),DARK)
+    b.loft([(-1.02,.22,-.10,.12),(-.92,.32,-.14,.18),(-.66,.30,-.13,.17),(-.58,.18,-.08,.10)],HULL); b.box((-.80,0,.17),(.22,.34,.06),HULL,0,.85); b.box((-.80,0,.23),(.10,.20,.03),TEAM)
+    for y in (-.20,0,.20): b.cyl((-.98,y,.02),(-1.10,y,.02),.085,.070,DARK,16); b.engine(-1.09,y,.02,.070)
+    b.cyl((-.26,0,.05),(-.26,0,.24),.10,.09,ACC,20); b.torus((-.26,0,.24),.10,.018,DARK,'z',24,8)   # Drehkranz mit Kranarm
+    b.pipe([(-.26,0,.28),(.10,.10,.40),(.42,.30,.36),(.60,.47,.22)],.034,ACC,8); b.pipe([(-.26,0,.28),(.06,-.12,.40),(.34,-.34,.36),(.50,-.50,.22)],.034,ACC,8)
+    for x,y in ((.10,.10),(.06,-.12)): b.ball((x,y,.40),.052,DARK,14)
+    for x,y in ((.42,.30),(.34,-.34)): b.ball((x,y,.36),.046,DARK,14)
+    for x,y in ((.62,.49),(.52,-.52)): b.cyl((x,y,.23),(x,y,.10),.035,.055,LITE,12); b.ball((x,y,.09),.030,GLOW,10)
+    for sg in (1,-1): b.ball((-.62,sg*.30,.12),.030,GLOW,10); b.ball((.52,sg*.20,.14),.026,GLOW,10)
+    return b
 def mine():
     b=B2(63); b.ball((0,0,0),.30,DARK,20); b.torus((0,0,0),.30,.03,TEAM,'z',30,8); b.ball((0,0,.24),.09,GLOW,12)
     for i in range(8): q=i*math.tau/8; b.cyl((math.cos(q)*.28,math.sin(q)*.28,0),(math.cos(q)*.48,math.sin(q)*.48,0),.05,.02,LITE,8)
@@ -245,9 +263,9 @@ def make(name):
         if k in special.SIZE: b=special.build(f,k); px=special.SIZE[k]
         else: b={'u':union,'d':dominat,'v':vael}[f](k); px=SIZE[k]
     else:
-        b=sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'mine':84,'rocketshot':72,'base':230}.get(k,180)
+        b=builder() if k=='builder' else sat() if k=='sat' else mine() if k=='mine' else tower(k); px={'sat':150,'builder':300,'mine':84,'rocketshot':72,'base':230}.get(k,180)
     b.bm.verts.ensure_lookup_table(); xs=[v.co.x for v in b.bm.verts]; ys=[v.co.y for v in b.bm.verts]; L=max(xs)-min(xs); c=(max(xs)+min(xs))/2
-    if f in 'udv' and k!='station':
+    if (f in 'udv' and k!='station') or k=='builder':
         for v in b.bm.verts: v.co.x-=c
         b.engines=[(x-c,y,z,r) for x,y,z,r in b.engines]
     eng=[list(e) for e in b.engines]; muz=[list(m) for m in b.muzzles]; o,_,_=b.obj(name,mats(f if f in 'udv' else 'n'),bevel=.004*L**.6)

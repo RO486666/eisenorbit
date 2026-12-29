@@ -61,7 +61,8 @@ const EXTRA_HULL := 0.03
 enum Ev { SHOT, HIT, SHIELD_HIT, BOOM, BEAM, SPAWN, STRIKE_WARN, STRIKE, JUMP, UPGRADE, POINT, ALARM, BUILT, RANK, TOWER, CUT, LEAVE, STAR, BREAK, DOME, DOME_DOWN, DOME_UP, MINE, OUT,
 	NET, WARD_LOST, MODULE, LAND,
 	WAVE, EATEN, HATCH,   # Schwarm: neue Welle, Planet leer gefressen, Larven geschlüpft
-	FOUND }    # Kampfnebel: Der Spieler hat einen Planeten entdeckt (Platz oder -1 für eine Werft, Mannschaft)
+	FOUND,     # Kampfnebel: Der Spieler hat einen Planeten entdeckt (Platz oder -1 für eine Werft, Mannschaft)
+	BASE, FIND, AMBUSH, HIVE }   # Säuberung: Werft gebaut (1) oder verloren (0), Fund (Art, Menge), Hinterhalt, letzter Brutstock bei einem Planeten weg (Platz)
 const EV_STRIDE := 6
 ## Ereignisse für Grafik und Ton: je 6 Zahlen (Art, x, y, a, b, c).
 var events := PackedFloat32Array()
@@ -128,7 +129,7 @@ func setup(cfg: Dictionary) -> void:
 	domination = cfg.get("domination", false)
 	bounds = Rect2(Vector2(90, 90), size - Vector2(180, 180))
 	if cfg.has("swarm"):
-		swarm = Swarm.new()
+		swarm = Purge.new() if cfg.has("purge") else Swarm.new()
 	shot_pos.resize(MAX_SHOTS)
 	shot_vel.resize(MAX_SHOTS)
 	shot_ttl.resize(MAX_SHOTS)
@@ -208,13 +209,18 @@ func setup(cfg: Dictionary) -> void:
 				u.warp_seen = u.side == 0
 		_count_supply(t)
 	if swarm != null:
-		swarm.setup(self, cfg.swarm, cfg.get("waves", 10), cfg.get("prep", 300.0))
+		swarm.setup(self, cfg.swarm, cfg.get("purge", cfg.get("waves", 10)), cfg.get("prep", 300.0))
 	_link()
 	_update_sight()
 	fog.setup(self)
 
 
 ## Gehört diese Mannschaft zum Schwarm? Der wirtschaftet nicht.
+## Steht die Werft schon? In der Säuberung kommt man nur mit dem Mutterschiff an.
+func based(t: int) -> bool:
+	return home[t] >= 0
+
+
 func _wild(t: int) -> bool:
 	return swarm != null and t == Swarm.TEAM
 
@@ -542,14 +548,19 @@ func _free_spot(p: Vector2, d: float) -> bool:
 
 func _mirror_rock(p: Vector2, ore: float) -> void:
 	for q in system.images(p):
-		var r := OreField.new()
-		r.pos = q
-		r.ore = ore
-		r.ore_max = ore
-		r.look = rocks.size() % 3
-		r.size = clampf(ore / 2600.0, 0.7, 1.4)
-		r.spin = rng.randf_range(-0.12, 0.12)
-		rocks.append(r)
+		_put_rock(q, ore)
+
+
+func _put_rock(p: Vector2, ore: float) -> void:
+	var r := OreField.new()
+	r.pos = p
+	r.ore = ore
+	r.ore_max = ore
+	r.look = rocks.size() % 3
+	r.size = clampf(ore / 2600.0, 0.7, 1.4)
+	r.spin = rng.randf_range(-0.12, 0.12)
+	r.miners.resize(teams.size())
+	rocks.append(r)
 
 
 ## Löst Verweise zwischen Schiffen, damit der Speicher frei wird.
@@ -864,7 +875,7 @@ func set_rally(t: int, p: Vector2) -> void:
 func can_upgrade(t: int, i: int) -> bool:
 	var ts := teams[t]
 	var c := ts.upgrade_cost(i)
-	return winner < 0 and ts.alive and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c and ts.upgrade_lock(i) == ""
+	return winner < 0 and ts.alive and based(t) and c > 0 and ts.up_left[i] <= 0.0 and ts.ore >= c and ts.upgrade_lock(i) == ""
 
 
 func upgrade(t: int, i: int) -> bool:
@@ -1074,7 +1085,7 @@ func _economy(t: int) -> void:
 		if o.side != ts.side:
 			ahead = maxi(ahead, o.sectors)
 	var behind := clampf((ahead - ts.sectors) / (0.6 * share()), 0.0, 1.0)
-	var gain := BASE_INCOME * (1.0 + behind) * f * STEP
+	var gain := BASE_INCOME * (1.0 + behind if based(t) else 0.4) * f * STEP
 	if ts.cheats.has("erz"):
 		ts.ore = maxf(ts.ore, 99999.0)
 	ts.alarm_t = maxf(0.0, ts.alarm_t - STEP)
@@ -1397,7 +1408,7 @@ func _points(dt: float) -> void:
 		cp.contested = false
 		for t in teams.size():
 			var w := cp.presence[t]
-			if w <= 0.0 or (cp.dome and hostile(cp.owner, t)):   # Schild oben: Der Angreifer kommt nicht heran.
+			if w <= 0.0 or ((cp.dome or cp.hives > 0) and hostile(cp.owner, t)):   # Schild oben: Der Angreifer kommt nicht heran.
 				continue
 			if here >= 0 and teams[t].side != here:
 				cp.contested = true
@@ -2437,6 +2448,8 @@ func _damage(t: Unit, dmg: float, by: int, from: Vector2, who: Unit = null) -> v
 ## kommt an sie heran. Liefert den abgewehrten Anteil 0..WARD.
 func ward(t: int) -> float:
 	if _wild(t):
+		return swarm.ward()
+	if not based(t):
 		return 0.0
 	# Am Anfang hält der Schild auch allein, bis zur Belagerungszeit lässt er nach.
 	var alone := lerpf(1.0, 0.25, clampf(time / siege_start, 0.0, 1.0))
@@ -2467,7 +2480,7 @@ func _kill(t: Unit, by: int) -> void:
 		t.home.wing_n -= 1
 	_leave_rock(t)
 	_leave_drill(t)
-	if t.def.role == ShipDef.Role.STATION:
+	if t == teams[t.team].station and not (swarm != null and swarm.spared(self, t)):
 		_fall(teams[t.team])
 
 

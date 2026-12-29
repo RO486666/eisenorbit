@@ -100,6 +100,16 @@ const SIEGE_TIPS: Array[String] = [
 	"Jede zehnte Welle führt eine Brutmutter an. Heb dir dafür deine größten Schiffe auf.",
 ]
 
+const PURGE_TIPS: Array[String] = [
+	"Niemand weiß, was in diesem System ist. Schick Korvetten los und such eine alte Station, aber pass auf dein Mutterschiff auf.",
+	"Hast du eine alte Station gefunden, schick deine Bauschiffe hin. Mehrere zusammen sind schneller. Kommt ein Gegner zu nah, warten sie.",
+	"Gelbe Signale können Erz, verschollene Schiffe oder eine alte Sternkarte sein. Oder eine Falle.",
+	"Befallene Planeten setzen Sporen aus. Schieß sie ab: Reife Sporen vermehren sich und werden zu einem Rudel.",
+	"Einen Planeten säubern: erst alle Brutstöcke zerstören, dann Schiffe in seinem Ring halten.",
+	"In Nebeln und Asteroidenfeldern kann der Schwarm auf der Lauer liegen. Schick zuerst jemanden Kleines hinein.",
+	"Der Brutplanet hält fast alles aus, solange seine Brutstöcke leben. Zerstöre zuerst alle ringsum.",
+	"Fällt dein Mutterschiff, bevor die Werft steht, ist alles verloren. Steht sie, hast du zwei Leben.",
+]
 const TIPS := [
 	"Das System ist unerforscht. Schicke eine Korvette ins Dunkle: Sie findet Planeten, und ihre Sonde schaut noch weiter voraus.",
 	"Verstärkung wartet im Hyperraum. Zieh ein Schiff von unten aufs Schlachtfeld: Genau dort springt es ein.",
@@ -152,11 +162,14 @@ func _ready() -> void:
 	gate_box.draw.connect(_draw_gate_box)
 	modules = ModulePanel.new(self)
 	root.add_child(modules)
-	for i in Catalog.SHIPS.size():
+	var sorts := view.sim.teams[0].ships.size()   # in der Säuberung kommt das Bauschiff dazu
+	for i in sorts:
 		var extra := i >= Catalog.PLAIN
 		var b := _add(UiButton.new("", -1, _card.bind(i)), (_paint_special if extra else _paint_card).bind(i), not extra)
 		b.held.connect(_card_held.bind(i))
 		(specials if extra else cards).append(b)
+		if i == Catalog.SHIPS.size():
+			specials.push_front(specials.pop_back())
 	for i in Catalog.TOWERS.size():
 		var b := _add(UiButton.new("", -1, _tower.bind(i)), _paint_tower.bind(i), false)
 		b.held.connect(func() -> void:
@@ -167,7 +180,7 @@ func _ready() -> void:
 		tower_cards.append(b)
 	for i in Catalog.UPGRADES.size():
 		up_tiles.append(_add(UiButton.new("", -1, _upgrade.bind(i)), _paint_upgrade.bind(i), false))
-	for i in Catalog.SHIPS.size():
+	for i in sorts:
 		var b := _add(UiButton.new("", -1, _gate.bind(i)), _paint_gate.bind(i), false)
 		b.pull = _gate_pull.bind(i)
 		gates.append(b)
@@ -375,8 +388,9 @@ func _process(dt: float) -> void:
 	if App.settings.tips and view.running and _tip < TIPS.size():
 		_tip_wait -= dt
 		if _tip_wait <= 0.0 and msg_t <= 0.0:
-			if view.sim.swarm != null and _siege < SIEGE_TIPS.size():
-				toast(SIEGE_TIPS[_siege], Kit.TEXT, 7.0)
+			var own: Array[String] = PURGE_TIPS if view.sim.swarm is Purge else SIEGE_TIPS
+			if view.sim.swarm != null and _siege < own.size():
+				toast(own[_siege], Kit.TEXT, 7.0)
 				_siege += 1
 				_tip_wait = 11.0
 				return
@@ -944,6 +958,9 @@ func _upgrade(i: int) -> void:
 	var ts := view.sim.teams[0]
 	if view.sim.upgrade(0, i):
 		Sfx.buzz(20)
+	elif not view.sim.based(0):
+		toast("Ausbauen geht erst, wenn deine Werft steht", Kit.GOLD, 4.0)
+		Sfx.play("deny", 0.6)
 	elif ts.upgrade_cost(i) == 0:
 		toast("Höchste Stufe erreicht")
 	elif ts.upgrade_lock(i) != "":
@@ -1125,6 +1142,16 @@ func _draw_res() -> void:
 ## Verteidigung: Welle, Zeit bis zur nächsten und wie viele Planeten noch fallen dürfen.
 func _draw_siege(w: Swarm) -> void:
 	var r := Rect2(0, 50, BAR_W, 34)
+	if w is Purge:
+		var job: Array = w.task(view.sim)
+		var done: bool = w.base != null
+		var tone: Color = Kit.TEAM[Swarm.TEAM] if done else Kit.GOLD
+		Kit.glass(res, r, tone)
+		Kit.text(res, job[0], Vector2(14, r.position.y + 24.0), 18, tone, 0, Kit.BOLD)
+		Kit.text(res, job[1], Vector2(24 + Kit.text_w(job[0], 18, Kit.BOLD), r.position.y + 24.0), 17, Kit.TEXT)
+		if job[2] >= 0.0:
+			Kit.meter(res, Rect2(BAR_W - 118, r.position.y + 15, 104, 6), job[2], Kit.GOLD)
+		return
 	var hot := w.over() or w.wait < 12.0
 	Kit.glass(res, r, Kit.RED if hot else Kit.TEAM[Swarm.TEAM])
 	var y := r.position.y + 24.0
@@ -1212,7 +1239,7 @@ func _paint_special(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	_ship_icon(b, d, Vector2(8 + pw * 0.5, 45), pw / (0.95 if d.mega else 0.82), 70, Color.WHITE if ok else (Color(0.72, 0.78, 0.84, 0.9) if lock == "" else Color(0.50, 0.57, 0.64, 0.65)))
 	var x := pw + 16.0
 	Kit.text(b, _short(d.title, r.size.x - x, 18, 14.0, Kit.BOLD), Vector2(x, 21), 18, Kit.AMBER if d.mega else Kit.TEXT, 0, Kit.BOLD)
-	Kit.paragraph(b, ["lähmt alle Gegner ringsum", "schießt am weitesten", "nur eines je Seite"][i - Catalog.PLAIN], Rect2(x, 24, r.size.x - x - 8, 36), 14)
+	Kit.paragraph(b, ["lähmt alle Gegner ringsum", "schießt am weitesten", "nur eines je Seite", "macht aus alten Stationen eine Werft"][i - Catalog.PLAIN], Rect2(x, 24, r.size.x - x - 8, 36), 14)
 	var n := 0
 	var best := 0.0
 	for j in ts.queue:
@@ -1504,6 +1531,8 @@ func _draw_mini_map() -> void:
 			mini_map.draw_line(o + cp.pos * k - Vector2(3, -3), o + cp.pos * k + Vector2(3, -3), Kit.RED, 1.6, true)
 			continue
 		mini_map.draw_circle(o + cp.pos * k, 3.4, Kit.team_color(own).lightened(0.15))
+		if cp.site and sim.swarm is Purge and sim.swarm.base == null:
+			mini_map.draw_arc(o + cp.pos * k, 7.0, 0, TAU, 20, Kit.GOLD, 2.0, true)
 
 
 func _draw_mini() -> void:
@@ -1528,6 +1557,11 @@ func _draw_mini() -> void:
 	mini.draw_rect(Rect2(o + v.position * k, v.size * k).intersection(r.grow(-3)), Color(1, 1, 1, 0.7), false, 1.5)
 	if App.settings.fps:
 		Kit.text(mini, "%d FPS" % Engine.get_frames_per_second() + ("" if App.lite == 0 else "  Sparstufe %d" % App.lite), Vector2(8, r.size.y - 7), 13, Kit.DIM)
+	if sim.swarm is Purge:
+		for f: Array in sim.swarm.finds:
+			if f[2] == 1:
+				var q: Vector2 = o + f[0] * k
+				mini.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -4), q + Vector2(4, 0), q + Vector2(0, 4), q + Vector2(-4, 0)]), Color(Kit.AMBER, 0.6 + 0.4 * sin(view.clock * 4.0)))
 	if sim.swarm != null:   # Hier kommt die nächste Welle.
 		for g in sim.swarm.gates if sim.swarm.warned() else PackedVector2Array():
 			var q := (o + g * k).clamp(Vector2(9, 9), r.size - Vector2(9, 9))

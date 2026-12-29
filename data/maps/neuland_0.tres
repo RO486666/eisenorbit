@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "neuland_0"
+title = "Klein"
+size_name = "8 Welten"
+about = "Unerforschtes System, vom Schwarm befallen."
+field_seed = 5
+wild = true
+frontier = true
+rings = PackedInt32Array(2, 6)
+ore_fields = 8
+ore_amount = 3400
+nebulas = 2
+belts = 2

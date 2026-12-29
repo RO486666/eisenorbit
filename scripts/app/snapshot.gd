@@ -11,7 +11,7 @@ const MARK := 0x4f424945
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mission": Mission, "swarm": Swarm, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen"]}
@@ -44,7 +44,8 @@ static func _book() -> void:
 			_register("%s/%s" % [id, d.id], d)
 		_register(id + "/drohne", fl.drone)
 		_register(id + "/werft", fl.station)
-	for m: MapDef in Catalog.MAPS + [Catalog.DEFENSE]:
+		_register(id + "/bauschiff", fl.builder)
+	for m: MapDef in Catalog.MAPS + Catalog.FRONTIER + [Catalog.DEFENSE]:
 		_register("karte/" + m.id, m)
 	_register("wache/leicht", BattleSim._GUN_LIGHT)
 	_register("wache/schwer", BattleSim._GUN_HEAVY)
@@ -223,7 +224,8 @@ static func take() -> Dictionary:
 		while ts.levels.size() < Catalog.UPGRADES.size():
 			ts.levels.append(1)
 		ts.up_left.resize(Catalog.UPGRADES.size())
-		ts.ships = ts.fleet.ships
+		if not (out.sim.swarm is Purge and ts.side == 0):   # dort kommt das Bauschiff dazu
+			ts.ships = ts.fleet.ships
 		ts.pool.resize(ts.ships.size())
 	(out.sim as BattleSim).rebuild()
 	if (out.sim as BattleSim).fog.cols == 0:   # Stand von vor 1.0.0.15: Da kannte man die ganze Karte.

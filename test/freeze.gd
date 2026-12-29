@@ -11,7 +11,7 @@ func ok(what: String, yes: bool) -> void:
 
 
 func _ready() -> void:
-	for m in [0, 3, 7, 8, 1, -1]:
+	for m in [0, 3, 7, 8, 1, -1, -2]:
 		var cfg := {"map": Catalog.MAPS[m], "layout": 77 + m, "seed": 5 + m, "level": 2, "factions": [m % 3, (m + 1) % 3], "title": "Test", "warp_in": true,
 			"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
 		if m == 1:   # vier Mannschaften in zwei Bündnissen
@@ -21,7 +21,7 @@ func _ready() -> void:
 			cfg.fleets = cfg.fleets + cfg.fleets
 			cfg.mods = cfg.mods + cfg.mods
 		if m < 0:   # Verteidigung gegen den Schwarm, mitten in der dritten Welle
-			cfg = Swarm.config(0, 1, 2, 20, 30.0)
+			cfg = Swarm.config(0, 1, 2, 20, 30.0) if m == -1 else Purge.setting(0, 1, 1, 2)
 		seed(m + 3)   # die Gegner würfeln, der Test soll immer gleich laufen
 		var sim := BattleSim.new()
 		sim.setup(cfg)
@@ -36,9 +36,9 @@ func _ready() -> void:
 			sim.step()
 			sim.events.clear()
 			sim.fallen.clear()
-			if m < 0 and sim.swarm.wave == 3 and sim.swarm.eggs.size() > 0:   # Asteroiden sind unterwegs
+			if m == -1 and sim.swarm.wave == 3 and sim.swarm.eggs.size() > 0:   # Asteroiden sind unterwegs
 				break
-		if m < 0:
+		if m == -1:
 			ok("Asteroiden fliegen noch", sim.swarm.eggs.size() > 0)
 		# Daueraufträge gehören zum Stand: Sperrkreis um die eigene Werft und ein begleitetes Schiff.
 		var list := sim.warships(0)
@@ -73,7 +73,7 @@ func _ready() -> void:
 		var two := var_to_bytes(Snapshot.Freezer.new().run(back))
 		ok("bitgleich zum Original", one == two)
 		var s2: BattleSim = back.sim
-		ok("Verweise zeigen ins neue Gefecht", s2 != sim and back.ais[0].sim == s2 and s2.teams[0].station == s2.team_units[0].filter(func(u: Unit) -> bool: return u.def.role == ShipDef.Role.STATION)[0] and s2.units.all(func(u: Unit) -> bool: return s2.by_id.get(u.id) == u))
+		ok("Verweise zeigen ins neue Gefecht", s2 != sim and back.ais[0].sim == s2 and s2.teams[0].station == s2.team_units[0].filter(func(u: Unit) -> bool: return u.def.role == ShipDef.Role.STATION or (m == -2 and s2.swarm.base == null and u.def.mega))[0] and s2.units.all(func(u: Unit) -> bool: return s2.by_id.get(u.id) == u))
 		ok("Baupläne sind dieselben", range(s2.units.size()).all(func(i: int) -> bool: return s2.units[i].def == sim.units[i].def))
 		# Beide laufen mit gleichem Zufall weiter und müssen gleich ausgehen.
 		var ends := []

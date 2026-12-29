@@ -11,7 +11,9 @@ const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4,
 const ROOM := [0, 10, 44, 150]
 const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei eingestellt."],
 	["Verteidigung", "Baue eine Basis und halte das System gegen den Mutanten-Schwarm."],
+	["Säuberung", "Erkunde ein fremdes System und befreie es Welt für Welt vom Schwarm."],
 	["Galaxis", "50 Welten, Handel und Krieg mit den Fraktionen."]]
+const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
 	"Wer weniger Planeten hält, verliert Punkte. Bei null ist Schluss."]
@@ -94,7 +96,7 @@ func _notification(what: int) -> void:
 
 ## Eine Seite zurück: Die Gefechtsauswahl gehört zum Singleplayer.
 func _above() -> String:
-	return "single" if page in ["setup", "defense"] else "start"
+	return "single" if page in ["setup", "defense", "purge"] else "start"
 
 
 func open(p: String) -> void:
@@ -243,6 +245,8 @@ func _build() -> void:
 			_build_setup()
 		"defense":
 			_build_defense()
+		"purge":
+			_build_purge()
 		"set":
 			_build_settings(s)
 	root.queue_redraw()
@@ -292,11 +296,12 @@ func _build_single() -> void:
 	_back_btn(Vector2(f.position.x, f.position.y - 66))
 	var c := make_config()
 	_btn("Sofort starten", Rect2(f.end.x - 330, f.position.y - 66, 330, 54), func() -> void: play.emit(make_config()), Kit.ICE, false, c.title)
-	var w := (f.size.x - 32.0) / 3.0
+	var n := MODES_SOLO.size()
+	var w := (f.size.x - 12.0 * (n - 1)) / n
 	for i in MODES_SOLO.size():
 		var m: Array = MODES_SOLO[i]
-		var b := _btn(m[0], Rect2(f.position.x + i * (w + 16), f.position.y, w, f.size.y), open.bind(["setup", "defense", ""][i]), Kit.AMBER, false, m[1])
-		b.disabled = i > 1
+		var b := _btn(m[0], Rect2(f.position.x + i * (w + 12), f.position.y, w, f.size.y), open.bind(["setup", "defense", "purge", ""][i]), Kit.AMBER, false, m[1])
+		b.disabled = i > 2
 		b.painter = _paint_solo.bind(i)
 
 
@@ -318,24 +323,11 @@ func _build_defense() -> void:
 	var rw := f.end.x - x
 	var row := 78.0 if f.size.y > 520.0 else 72.0   # drei Zeilen zur Auswahl, der Rest gehört der Fraktion
 	var h := f.size.y - 3.0 * row - 34.0
-	for i in 3:
-		var c := (rw - 16.0) / 3.0
-		_btn(Catalog.FACTIONS[i].title, Rect2(x + i * (c + 8), f.position.y + 26, c, h - 34), func() -> void:
-			App.settings.faction = i
-			App.save_settings()
-			_build(), Kit.ICE, App.settings.faction == i).painter = _paint_side.bind(i)
-	labels.append(["Deine Fraktion", Vector2(x + 4, f.position.y + 16)])
+	_flags(Rect2(x, f.position.y, rw, h))
 	var lines := [["Schwierigkeit", "siege", Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title)],
 		["Wellen", "siege_waves", Swarm.WAVES.map(func(n: int) -> String: return str(n) if n > 0 else "Unendlich")],
 		["Zeit zum Aufrüsten", "siege_prep", Swarm.PREP.map(func(t: float) -> String: return "%d Minuten" % (t / 60.0))]]
-	for i in lines.size():
-		var y := f.position.y + h + i * row
-		var key: String = lines[i][1]
-		labels.append([lines[i][0], Vector2(x + 4, y + 14)])
-		_pick(lines[i][2], clampi(App.settings[key], 0, lines[i][2].size() - 1), Rect2(x, y + 22, rw, row - 30), func(k: int) -> void:
-			App.settings[key] = k
-			App.save_settings()
-			_build())
+	_lines(lines, Rect2(x, f.position.y + h, rw, row))
 	var lv := clampi(App.settings.siege, 0, 3)
 	var many: int = Swarm.WAVES[clampi(App.settings.siege_waves, 0, 3)]
 	var say := "Noch nicht gehalten"
@@ -346,6 +338,64 @@ func _build_defense() -> void:
 		if rec.get("wins", 0) > 0:
 			say = "Schon %d Mal gehalten, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)]
 	labels.append([say, Vector2(x + 4, f.end.y + 2)])
+
+
+## Drei Fraktionen nebeneinander zur Wahl.
+func _flags(r: Rect2) -> void:
+	for i in 3:
+		var c := (r.size.x - 16.0) / 3.0
+		_btn(Catalog.FACTIONS[i].title, Rect2(r.position.x + i * (c + 8), r.position.y + 26, c, r.size.y - 34), func() -> void:
+			App.settings.faction = i
+			App.save_settings()
+			_build(), Kit.ICE, App.settings.faction == i).painter = _paint_side.bind(i)
+	labels.append(["Deine Fraktion", Vector2(r.position.x + 4, r.position.y + 16)])
+
+
+## Auswahlzeilen mit Überschrift: [Titel, Einstellung, Namen, kleine Zeilen]. r ist die erste, die anderen folgen darunter.
+func _lines(list: Array, r: Rect2) -> void:
+	for i in list.size():
+		var y := r.position.y + i * r.size.y
+		var key: String = list[i][1]
+		labels.append([list[i][0], Vector2(r.position.x + 4, y + 14)])
+		_pick(list[i][2], clampi(App.settings[key], 0, list[i][2].size() - 1), Rect2(r.position.x, y + 22, r.size.x, r.size.y - 30), func(k: int) -> void:
+			App.settings[key] = k
+			App.save_settings()
+			_build(), list[i][3] if list[i].size() > 3 else [])
+
+
+## Säuberung: links das Mutterschiff vor dem Unbekannten, rechts Fraktion, Größe und Schwierigkeit.
+func _build_purge() -> void:
+	var f := _frame()
+	var top := f.position.y - 66
+	_back_btn(Vector2(f.position.x, top))
+	_btn("Einsatz starten", Rect2(f.end.x - 300, top, 300, 54), func() -> void: play.emit(purge_config()), Kit.AMBER, false, "", true).lamp = true
+	var w := f.size.x * 0.52
+	var show := _btn("", Rect2(f.position, Vector2(w, f.size.y)), Callable(), Kit.LINE)
+	show.disabled = true
+	show.painter = _paint_unknown
+	var x := f.position.x + w + 18
+	var rw := f.end.x - x
+	var row := 84.0 if f.size.y > 520.0 else 78.0
+	var h := f.size.y - 2.0 * row - 34.0
+	_flags(Rect2(x, f.position.y, rw, h))
+	_lines([["Größe des Systems", "purge_size", SIZES.map(func(z: Array) -> String: return z[0]), SIZES.map(func(z: Array) -> String: return z[1])],
+		["Schwierigkeit", "purge", Swarm.LEVELS.map(func(l: Swarm.Level) -> String: return l.title)]], Rect2(x, f.position.y + h, rw, row))
+	var rec := App.record(purge_key(clampi(App.settings.purge_size, 0, 3)), clampi(App.settings.purge, 0, 3))
+	labels.append(["Schon %d Mal gesäubert, am schnellsten in %s" % [rec.wins, Kit.clock(rec.best)] if rec.get("wins", 0) > 0 else "Noch nicht gesäubert", Vector2(x + 4, f.end.y + 2)])
+
+
+static func purge_config() -> Dictionary:
+	return Purge.setting(clampi(App.settings.faction, 0, 2), clampi(App.settings.purge, 0, 3), clampi(App.settings.purge_size, 0, 3))
+
+
+## Bestzeiten der Säuberung gelten je Größe.
+static func purge_key(size: int) -> String:
+	return Catalog.FRONTIER[size].id
+
+
+## Dieselbe Art Gefecht noch einmal, mit der Auswahl von jetzt.
+static func again(cfg: Dictionary) -> Dictionary:
+	return purge_config() if cfg.has("purge") else defense_config() if cfg.has("swarm") else make_config()
 
 
 static func defense_config() -> Dictionary:
@@ -381,11 +431,49 @@ func _paint_swarm(b: UiButton, r: Rect2, _down: bool) -> void:
 	Kit.paragraph(b, "Das ganze System gehört dir. Halte es gegen den Schwarm: Er kommt von allen Seiten und frisst Planeten leer. Sind %d weg oder fällt deine Werft, ist es verloren." % Swarm.LOST, Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
 
 
+## Das Mutterschiff auf Erkundung: ein heller Kreis, ringsum Dunkelheit mit ungewissen Zeichen.
+func _paint_unknown(b: UiButton, r: Rect2, _down: bool) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	_paint_scout(b, inner, true)
+	Kit.text(b, "UNBEKANNTES SYSTEM", Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+	Kit.paragraph(b, "Du kommst mit dem Mutterschiff und zwei Bauschiffen. Finde eine alte Station, bau sie zur Werft aus und säubere Planet für Planet, zuletzt den Brutplaneten.", Rect2(20, r.size.y - 66, r.size.x - 40, 52), 17, Kit.TEXT)
+
+
+func _paint_scout(b: UiButton, inner: Rect2, wide: bool) -> void:
+	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.008, 0.014, 0.025), Color(0.02, 0.05, 0.09), Color(0.008, 0.014, 0.025), Color(0.008, 0.014, 0.025), Color(0.008, 0.012, 0.022)]))
+	var mid := inner.position + inner.size * Vector2(0.40 if wide else 0.5, 0.52 if wide else 0.36)
+	var big := minf(inner.size.x, inner.size.y) * (0.30 if wide else 0.40)
+	Kit.icon(b, Atlas.GLOW, mid, big * 4.2, Color(0.20, 0.45, 0.75, 0.42))
+	for i in 3:
+		b.draw_arc(mid, big * (0.62 + i * 0.28), 0, TAU, 72, Color(Kit.ICE, 0.34 - i * 0.09), 1.5, true)
+	var ship := "%s_titan" % "udv"[clampi(App.settings.faction, 0, 2)]
+	if b.get_child_count() == 0:
+		var own := HullBatch.new(1)
+		b.add_child(own)
+		own.shine([[Vector2(-900, -700)]], Color(1.0, 0.95, 0.85))
+	var hull := b.get_child(0) as HullBatch
+	hull.begin()
+	hull.sprite(HullBatch.model(ship), mid, -0.5, big * 1.05)
+	hull.end()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for i in 7 if wide else 5:   # was da draußen wartet
+		var a := i * TAU / (7.0 if wide else 5.0) + 0.5
+		var p := mid + Vector2.from_angle(a) * big * rng.randf_range(1.3, 1.6) * (Vector2(1.25, 0.85) if wide else Vector2(0.85, 1.0))
+		if not inner.grow(-26).has_point(p) or p.y > inner.end.y - (80.0 if wide else 120.0) or (wide and p.y < inner.position.y + 60.0):
+			continue
+		var col: Color = [Kit.GOLD, Color(0.62, 0.90, 0.16), Kit.ICE][i % 3]
+		Kit.icon(b, Atlas.GLOW, p, 70, Color(col, 0.30))
+		b.draw_arc(p, 13, 0, TAU, 28, Color(col, 0.8), 2.0, true)
+		Kit.text(b, "?", p + Vector2(0, 7), 20, col, 1, Kit.BOLD)
+
+
 func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 	Kit.plate(b, r, Kit.WELL)
 	var on := not b.disabled
 	var inner := r.grow(-3)
-	var tone: Color = [Color("2c5f96"), Color("4d6a12"), Color("4a4a9a")][i]
+	var tone: Color = [Color("2c5f96"), Color("4d6a12"), Color("16456e"), Color("4a4a9a")][i]
 	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.01, 0.02, 0.035), Color(tone, 0.95 if on else 0.55), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
 	var mid := Vector2(r.size.x * 0.5, r.size.y * 0.40)
 	var rng := RandomNumberGenerator.new()
@@ -400,7 +488,9 @@ func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 			var h := minf(inner.size.y * 0.78, inner.size.x * 0.85)
 			var wide := 810.0 * inner.size.x / h
 			b.draw_texture_rect_region(Stage.FLEETS[Catalog.SWARM], Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(710 - wide * 0.5, 0, wide, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
-		2:   # Sterne mit Handelsrouten
+		2:
+			_paint_scout(b, inner, false)
+		3:   # Sterne mit Handelsrouten
 			var stars: Array[Vector2] = []
 			for n in 50:
 				var a := n * 0.42
@@ -411,7 +501,10 @@ func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 				var col: Color = [Kit.ICE, Kit.TEXT, Kit.RED, Kit.GREEN][n / 5 % 4]
 				Kit.icon(b, Atlas.GLOW, stars[n], 20, Color(col, 0.5))
 				b.draw_circle(stars[n], 2.4, col)
-	Kit.icon(b, [Atlas.IC_SWORDS, Atlas.IC_SHIELD, Atlas.IC_PLANET][i], Vector2(36, r.size.y - 92), 36, Kit.ICE if on else Kit.DIM)
+	if i == 2:
+		Kit.module(b, ModuleDef.Kind.PROBE, Vector2(36, r.size.y - 92), 30, Kit.ICE)
+	else:
+		Kit.icon(b, [Atlas.IC_SWORDS, Atlas.IC_SHIELD, 0, Atlas.IC_PLANET][i], Vector2(36, r.size.y - 92), 36, Kit.ICE if on else Kit.DIM)
 	Kit.text(b, b.caption, Vector2(62, r.size.y - 80), 34, Kit.TEXT if on else Color(Kit.TEXT, 0.7), 0, Kit.TITLE, r.size.x - 70)
 	Kit.paragraph(b, b.sub, Rect2(18, r.size.y - 66, r.size.x - 34, 44), 17, Kit.DIM)
 	if on:
@@ -692,10 +785,8 @@ func _paint() -> void:
 		Kit.glass(root, r, Kit.ICE)
 	if page == "set":
 		Kit.text(root, "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
-	elif page == "single":
-		Kit.text(root, "SINGLEPLAYER", _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
-	elif page == "defense":
-		Kit.text(root, "VERTEIDIGUNG", _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
+	elif page != "setup":
+		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
 	for r in tracks:

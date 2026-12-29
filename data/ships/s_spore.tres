@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="ShipDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/ship_def.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/model/weapon_def.gd" id="2"]
+
+[sub_resource type="Resource" id="w0"]
+script = ExtResource("2")
+kind = 1
+damage = 8.0
+cooldown = 2.4
+burst = 1
+burst_gap = 0.1
+reach = 170.0
+shot_speed = 420.0
+versus = PackedFloat32Array(1.0, 1.0, 0.8, 0.5)
+mounts = PackedVector2Array(0, 0)
+secondary = false
+
+[resource]
+script = ExtResource("1")
+id = "spore"
+title = "Spore"
+hint = "Treibt im All und reift. Lässt man sie, setzt sie neue Sporen frei und wird am Ende zum Rudel."
+sprite = "s_spore"
+tier = 0
+row = 1
+cost = 90
+supply = 0
+count = 1
+hull = 260.0
+speed = 58.0
+tempo = false
+turn = 0.8
+length = 62.0
+radius = 26.0
+beam = 22.0
+sight = 420.0
+regen = 0.004
+weapons = Array[ExtResource("2")]([SubResource("w0")])

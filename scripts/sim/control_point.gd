@@ -29,6 +29,9 @@ var contested := false
 var dome := false         ## Ein Generator schirmt den Planeten ab, er ist nicht zu erobern.
 var eaten := 0.0          ## so viel hat der Schwarm schon gefressen
 var dead := false         ## ganz leer gefressen, niemand kann ihn mehr nutzen
+var site := false         ## Säuberung: Hier schwebt eine alte Station, aus der eine Werft werden kann.
+var works := 0.0          ## wie weit die Bautrupps damit sind
+var hives := 0            ## Säuberung: Brutstöcke, solange welche leben, ist er nicht zu nehmen
 var cd := 0.0
 var burst := 0
 var target: Unit

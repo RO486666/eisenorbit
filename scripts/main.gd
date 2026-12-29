@@ -71,17 +71,17 @@ func show_setup() -> void:
 ## Zurück zur Auswahl, aus der dieses Gefecht kam.
 func _again(cfg: Dictionary) -> void:
 	show_menu()
-	(screen as Menu).open("defense" if cfg.has("swarm") else "setup")
+	(screen as Menu).open("purge" if cfg.has("purge") else "defense" if cfg.has("swarm") else "setup")
 
 
 func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void:
 	var cfg := battle.cfg
 	var level: int = cfg.get("level", 1)
 	var cheated := battle.sim.cheated
-	var best := false if cheated else App.add_result(Menu.siege_key(cfg.get("waves", 10)) if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
+	var best := false if cheated else App.add_result(Menu.purge_key(cfg.purge) if cfg.has("purge") else Menu.siege_key(cfg.get("waves", 10)) if cfg.has("swarm") else Menu.record_key(cfg.map.id, battle.sim.teams.size()), level, outcome > 0, st.time)
 	var teams := battle.sim.teams
 	var top := false   # im endlosen Ansturm zählt, wie weit man kommt
-	if battle.sim.swarm != null and battle.sim.swarm.waves == 0 and not cheated and battle.sim.swarm.wave > int(App.settings.siege_top[level]):
+	if battle.sim.swarm != null and not cfg.has("purge") and battle.sim.swarm.waves == 0 and not cheated and battle.sim.swarm.wave > int(App.settings.siege_top[level]):
 		App.settings.siege_top[level] = battle.sim.swarm.wave
 		App.save_settings()
 		top = true
@@ -94,7 +94,9 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var rows := [who,
 		["Dauer", Kit.clock(st.time) + ("  (Bestzeit)" if best else "")], ["Schiffe gebaut", st.built],
 		["Schiffe verloren", st.lost], ["Gegner zerstört", st.kills], ["Erz gefördert", Kit.num(st.mined)]]
-	if siege != null:
+	if siege is Purge:
+		rows[-1] = ["Gesäuberte Planeten, noch befallen", "%d, %d" % [siege.cleaned, siege.sick]]
+	elif siege != null:
 		rows[-1] = ["Wellen, gefressene Planeten", ("%d von %d, %d" % [siege.wave, siege.waves, siege.eaten]) if siege.waves > 0 else "%d%s, %d" % [siege.wave, "  (Rekord)" if top else "", siege.eaten]]
 	var layer := CanvasLayer.new()
 	layer.layer = 8
@@ -103,7 +105,7 @@ func _battle_over(outcome: int, _left: PackedInt32Array, st: Dictionary) -> void
 	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
 		["Menü", Kit.LINE, show_menu],
 		["Neue Wahl", Kit.LINE, _again.bind(cfg)],
-		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.defense_config() if cfg.has("swarm") else Menu.make_config())],
+		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.again(cfg))],
 	], rows, Kit.GREEN if won else Kit.RED)
 	# Oben im Fenster fliegt die Flotte des Siegers.
 	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int

@@ -208,6 +208,45 @@ func _process(_d: float) -> void:
 						if s > best:
 							best = s
 							v.cam_pos = u.pos
+			"clean":
+				main.screen.open("purge")
+			"purge":   # Säuberung. Zahl: Sekunden * 10 + 0 Mutterschiff, 1 Übersicht, 2 alte Station, 3 befallener Planet, 4 Brutplanet, 5 Signal, 6 Bauschiff in der Leiste, 7 Spore
+				var mode := int(num) % 10
+				main.start_battle(Purge.setting(0, 1, 1, 2))
+				v = main.battle
+				v.hud._tip_wait = 999.0
+				var pg := v.sim.swarm as Purge
+				var man = preload("res://test/cleaner.gd").new(v.sim, 0, 0, 1, 5)
+				while v.sim.time < int(num) / 10.0 and v.sim.winner < 0:
+					man.step(BattleSim.STEP)
+					v.sim.step()
+					v.sim.events.clear()
+					v.sim.fallen.clear()
+				v._paint_worlds()
+				v.zoom = 0.62
+				v.cam_pos = v.sim.teams[0].station.pos
+				if mode in [2, 3, 4, 5, 7]:
+					v.sim.teams[0].cheats["sicht"] = true
+					v.sim.fog.reveal(v.sim)
+				if mode == 1:
+					v.overview()
+				elif mode == 4:
+					v.cam_pos = v.sim.center_of(pg.heart)
+				elif mode == 6:
+					v.hud._show_tray(Hud.Tray.SPECIAL)
+				elif mode == 7:
+					for id: int in pg.spores:
+						v.cam_pos = v.sim.by_id[id].pos
+				elif mode == 5:
+					for g: Array in pg.finds:
+						g[2] = 1
+						v.cam_pos = g[0]
+				elif mode > 1:
+					for cp in v.sim.points:
+						if (mode == 2 and cp.site) or (mode == 3 and cp.owner == 1 and cp.hives > 0):
+							v.cam_pos = cp.pos
+							if cp.site: cp.works = 0.55
+							break
 			"eaten":   # Niederlage gegen den Schwarm
 				main.start_battle(Menu.defense_config())
 				main.battle.sim.swarm.eaten = Swarm.LOST

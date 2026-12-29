@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "neuland_3"
+title = "Riesig"
+size_name = "24 Welten"
+about = "Unerforschtes System, vom Schwarm befallen."
+field_seed = 5
+wild = true
+frontier = true
+rings = PackedInt32Array(4, 8, 12)
+ore_fields = 24
+ore_amount = 3400
+nebulas = 5
+belts = 4

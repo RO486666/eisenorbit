@@ -131,4 +131,4 @@ func _win() -> void:
 	var v := hud.view
 	for ts in v.sim.teams:
 		if ts.side != 0 and ts.alive:
-			v.sim.destroy(ts.station, 0)
+			v.sim._fall(ts)

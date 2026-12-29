@@ -13,7 +13,7 @@ const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
 const ROCK: int = Hulls.NAMES["r_0"]     ## drei Brocken mit Erz
 const STONE: int = Hulls.NAMES["r_3"]    ## drei ohne
-const LOOK := 5                ## hochzählen, wenn sich die Nummern der Modelle ändern
+const LOOK := 6                ## hochzählen, wenn sich die Nummern der Modelle ändern
 const AIM_MODULE := 300        ## module ist dann das Modul
 
 var cfg := {}
@@ -115,7 +115,9 @@ func _ready() -> void:
 		ais.assign(frozen.ais)
 	Kit.dress(sim.teams.map(func(ts: TeamState) -> int: return ts.side), Swarm.TEAM if sim.swarm != null else -1)
 	for ts in sim.teams:
-		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station]:
+		for d: ShipDef in ts.fleet.ships + ts.fleet.towers + [ts.fleet.drone, ts.fleet.station, ts.fleet.builder]:
+			if d == null:
+				continue
 			_ids[d] = HullBatch.model(d.sprite)
 			if d.wing != null:
 				_ids[d.wing] = HullBatch.model(d.wing.sprite)
@@ -237,9 +239,15 @@ func _raise_worlds() -> void:
 			if at.distance_to(s[0]) < at.distance_to(sun):
 				sun = s[0]
 		var cp: ControlPoint = sim.cells[c]
+		var raid := sim.swarm as Purge
+		if cp == null and raid != null and raid.base != null and raid.base.cell == c:
+			cp = raid.base   # Die Werft steht neben ihrem Planeten.
 		var look := ""
 		var r := 430.0
-		if cp != null:
+		if raid != null and c == raid.heart:
+			look = "terra"
+			r = Purge.LAIR
+		elif cp != null:
 			look = cp.look
 			r = cp.r
 		else:
@@ -251,8 +259,8 @@ func _raise_worlds() -> void:
 		_worlds.append(g)
 		_sky.add_child(g)
 		var dome: Dome = null
-		if cp != null:
-			dome = Dome.over(cp.pos, sim.dome_radius(c))
+		if sim.cells[c] != null:
+			dome = Dome.over(at, sim.dome_radius(c))
 			_dome_layer.add_child(dome)
 		_domes.append(dome)
 	var light: Color = {"gelb": Color(1.0, 0.77, 0.50), "rot": Color(1.0, 0.56, 0.36), "blau": Color(0.74, 0.86, 1.10), "loch": Color(1.0, 0.66, 0.34)}[kind]
@@ -470,6 +478,8 @@ func _aim_camera(vs: Vector2, dt: float, roll := 0.0) -> void:
 		for cp in sim.points:
 			if (cp.eaten > 0.0 or _worlds[cp.cell].sick) and _worlds[cp.cell].visible:
 				_worlds[cp.cell].gnaw(cp.eaten, sky_time)
+		if sim.swarm is Purge and not sim.swarm.dead_heart and _worlds[sim.swarm.heart].visible:
+			_worlds[sim.swarm.heart].gnaw(0.75, sky_time)
 
 
 ## Platz, den die Anzeige links und oben (position), rechts und unten (size) verdeckt.
@@ -765,12 +775,36 @@ func _consume() -> void:
 					_splat(p, a * 0.5)
 			E.FOUND:
 				_discovered(p, int(a), int(b))
+			E.BASE:
+				_paint_worlds()
+				_sparks.emit(Atlas.RING, p, 0, 900, Kit.ICE if a > 0.0 else Kit.RED, 1.2, FxPool.Mode.WAVE)
+				if a > 0.0:
+					hud.toast("Deine Werft steht! Jetzt kannst du ausbauen, und verbundene Planeten bringen Erz", Kit.GREEN, 7.0)
+					Sfx.play("upgrade", 0.9, 0.8)
+				else:
+					hud.alarm(p, "Deine Werft ist gefallen! Bau mit dem Mutterschiff eine neue auf")
+			E.AMBUSH:
+				hud.alarm(p, "Hinterhalt! %d Tiere haben hier gelauert" % int(a))
+				Sfx.play("roar", 0.4 + 0.6 * _loud(p), 1.1)
+				Sfx.buzz(60)
+			E.FIND:
+				_found(p, int(a), int(b))
+			E.HIVE:
+				if on or sim.fog.knows(sim, int(a)):
+					hud.toast("Der letzte Brutstock von %s ist weg. Halte Schiffe in seinem Ring, bis er sauber ist" % sim.cell_name(int(a)), Kit.GREEN, 5.0)
 			E.POINT when int(b) != 0 and int(c) != 0 and not sim.fog.clear(p):
 				pass   # Davon weiß der Spieler nichts.
 			E.POINT:
 				_paint_worlds()
 				var name := sim.cell_name(sim.cell_at(p))
-				if sim._wild(int(b)):
+				if sim.swarm is Purge and (int(b) == Swarm.TEAM or int(c) == Swarm.TEAM):
+					if int(b) == Swarm.TEAM:
+						hud.alarm(p, "Der Schwarm hat %s befallen" % name)
+						Sfx.play("roar", 0.3 + 0.5 * _loud(p), 1.2)
+					else:
+						hud.toast("%s ist wieder sauber! Halte ihn, bis er ganz dir gehört" % name, Kit.GREEN, 4.0)
+						Sfx.play("point", 0.7)
+				elif sim._wild(int(b)):
 					hud.alarm(p, "Der Schwarm frisst %s! Befreie den Planeten, bevor er leer ist" % name)
 					Sfx.play("roar", 0.35 + 0.5 * _loud(p), 1.2)
 				elif sim.swarm != null and int(b) == 0 and cp_sick(p):
@@ -832,15 +866,57 @@ func _consume() -> void:
 	sim.fallen.clear()
 
 
+## Säuberung: ein Signal geortet (unter null) oder geborgen, was dort lag.
+func _found(p: Vector2, what: int, n: int) -> void:
+	if what < 0:
+		_sparks.emit(Atlas.RING, p, 0, 420, Kit.AMBER, 1.0, FxPool.Mode.WAVE)
+		hud.toast("Unbekanntes Signal geortet. Flieg hin und sieh nach, es kann alles sein", Kit.AMBER, 4.0)
+		Sfx.play("point", 0.5, 0.9)
+		return
+	if what == Purge.Find.TRAP:
+		hud.alarm(p, "Eine Falle! Aus dem Wrack brechen %d Tiere hervor" % n)
+		Sfx.play("roar", 0.5 + 0.5 * _loud(p), 1.0)
+		Sfx.buzz(80)
+		return
+	_sparks.emit(Atlas.RING, p, 0, 520, Kit.GREEN, 1.0, FxPool.Mode.WAVE)
+	hud.toast({Purge.Find.ORE: "Frachterwrack geborgen: +%d Erz" % n, Purge.Find.SHIPS: "Verschollene gefunden: %d Schiffe schließen sich dir an" % n,
+		Purge.Find.MAP: "Alte Sternkarte gefunden: Die Umgebung ist jetzt bekannt"}[what], Kit.GREEN, 5.0)
+	Sfx.play("built", 0.8)
+
+
+## Säuberung: alte Stationen, die Baustelle und die Signale.
+func _draw_ruins(raid: Purge) -> void:
+	var old := HullBatch.model(sim.teams[0].fleet.station.sprite)
+	for cp in sim.points:
+		if not cp.site or not sim.fog.knows(sim, cp.cell):
+			continue
+		var p := Purge.yard(sim, cp)
+		if not _view_rect.grow(400).has_point(p):
+			continue
+		var done := cp.works
+		_ships.sprite(old, p, (sim.system.center - cp.pos).angle() + sin(clock * 0.1 + cp.cell) * 0.04, sim.teams[0].fleet.station.length * 1.12, Color(1, 1, 1).lerp(Color(0.42, 0.40, 0.38), 1.0 - done), 0.0, lerpf(0.95, 0.25, done))
+		if raid._site == cp and raid._crew > 0 and randf() < 0.35:   # Es wird geschweißt.
+			var q := p + Vector2.from_angle(randf() * TAU) * randf_range(20.0, 170.0)
+			_sparks.emit(Atlas.CORE, q, 0, randf_range(24, 60), Color(0.75, 0.9, 1.0), 0.16, FxPool.Mode.FLASH)
+			_sparks.emit(Atlas.BOLT, q, randf() * TAU, 22, Color(1.0, 0.75, 0.35), randf_range(0.3, 0.6), FxPool.Mode.SPARK, randf_range(30, 90))
+	for f in raid.finds:
+		if f[2] == 1 and _view_rect.grow(200).has_point(f[0]):
+			_rocks.sprite(HullBatch.model("u_destroyer" if f[1] != Purge.Find.MAP else "n_sat"), f[0], f[0].x + clock * 0.06, 150.0 if f[1] != Purge.Find.MAP else 90.0, Color(0.45, 0.43, 0.42), 0.0, 0.95)
+			_glow.sprite(Atlas.GLOW, f[0], 0, 200.0 + 60.0 * sin(clock * 3.0), Color(Kit.AMBER, 0.30))
+
+
 ## Der Spieler hat einen Planeten oder eine Werft gefunden.
 func _discovered(p: Vector2, c: int, t: int) -> void:
 	_sparks.emit(Atlas.RING, p, 0, 760, Kit.ICE, 1.0, FxPool.Mode.WAVE)
 	Sfx.play("point", 0.5, 1.25)
 	if c < 0:
-		hud.toast("Gefunden: Hier sitzt %s!" % ("der Gegner" if sim.teams.size() == 2 else title(t)), Kit.GOLD, 5.0)
+		hud.toast("Das ist der Brutplanet! Zerstöre erst alle Brutstöcke ringsum" if sim.swarm is Purge else "Gefunden: Hier sitzt %s!" % ("der Gegner" if sim.teams.size() == 2 else title(t)), Kit.GOLD, 5.0)
 	else:
 		var foe := t >= 0 and sim.teams[t].side != 0
-		hud.toast("%s entdeckt: %s%s" % [sim.cell_name(c), ControlPoint.TITLES[sim.cells[c].kind], ", vom Gegner besetzt" if foe else ""], Kit.RED if foe else Kit.ICE, 3.0)
+		if sim.swarm is Purge and sim.cells[c].site and sim.swarm.base == null:
+			hud.toast("Bei %s schwebt eine alte Station! %s" % [sim.cell_name(c), "Der Planet ist befallen, säubere ihn zuerst" if foe else "Schick deine Bauschiffe hin"], Kit.GOLD, 6.0)
+			return
+		hud.toast("%s entdeckt: %s%s" % [sim.cell_name(c), ControlPoint.TITLES[sim.cells[c].kind], (", vom Schwarm befallen" if sim.swarm != null else ", vom Gegner besetzt") if foe else ""], Kit.RED if foe else Kit.ICE, 3.0)
 
 
 ## Das erkundete Gebiet als Bild, für den Nebel und die Minikarte.
@@ -876,6 +952,10 @@ func cp_sick(p: Vector2) -> bool:
 
 ## Eine Welle des Schwarms bricht herein. many: an so vielen Stellen, unter null in so vielen Asteroiden.
 func _wave(p: Vector2, n: int, many: int) -> void:
+	if sim.swarm is Purge:
+		hud.alarm(p, "Der Schwarm bricht zu deiner Werft auf" if sim.based(0) else "Der Schwarm hat dein Mutterschiff gewittert")
+		Sfx.play("roar", 0.8, 0.85)
+		return
 	var last := sim.swarm.over()
 	var what := "Welle %d ist da" % n if many == 1 else "Welle %d kommt von %s Seiten" % [n, ["", "", "zwei", "drei", "vier"][clampi(many, 0, 4)]]
 	if many < 0:
@@ -1119,7 +1199,9 @@ func _colossus(p: Vector2, team: int) -> void:
 	Sfx.play("titan", 0.95)
 	Sfx.buzz(160)
 	var name: String = sim.teams[team].fleet.faction.titan
-	if team == 0:
+	if team == 0 and sim.swarm is Purge and sim.time < 10.0:
+		hud.toast("%s ist angekommen. Fällt sie, bevor eine Werft steht, ist alles verloren" % name, Kit.GOLD, 6.0)
+	elif team == 0:
 		hud.toast("%s ist da! Dein Megaschiff trägt den Weltenstrahl" % name, Kit.GOLD, 6.0)
 	elif sim.teams[team].side == 0:
 		hud.toast("%s: Das Megaschiff deines Verbündeten ist da!" % name, Kit.GREEN, 5.0)
@@ -1292,7 +1374,12 @@ func _draw_world(k: float, dt: float) -> void:
 				_rocks.sprite(mine + Kit.SKIN[f.team], q, clock * 0.25 + i, 38.0, Color(1, 1, 1, 1.0 if ready else 0.45))
 				if ready and fmod(clock + i * 0.23, 1.6) < 0.16:
 					_glow.sprite(Atlas.GLOW, q, 0, 62.0, Color(1.0, 0.25, 0.18, 0.9))
+	if sim.swarm is Purge:
+		_draw_ruins(sim.swarm)
 	for cp in sim.points:
+		if _domes[cp.cell] == null:   # Der Brutplanet ist erst seit eben einer wie alle anderen.
+			_domes[cp.cell] = Dome.over(cp.pos, sim.dome_radius(cp.cell))
+			_dome_layer.add_child(_domes[cp.cell])
 		var dome := _domes[cp.cell]
 		var gen := sim.domes[cp.cell]
 		if gen != null or dome.show > 0.0:
@@ -1365,6 +1452,11 @@ func _draw_world(k: float, dt: float) -> void:
 				rot = clock * 0.35 + u.id
 				if fx and randf() < dt * 16.0:
 					_sparks.emit(Atlas.GLOW, p - u.vel.normalized() * 60.0 + Vector2(randf_range(-40, 40), randf_range(-40, 40)), randf() * TAU, randf_range(30, 90), Color(0.5, 0.62, 0.2, 0.35), randf_range(0.8, 1.8), FxPool.Mode.SPARK, randf_range(5, 30))
+			elif beasts and d.id == "spore":   # treibt, dreht sich und wird immer größer
+				rot = clock * 0.25 + u.id
+				var ripe: float = sim.swarm.grown(u.id) if sim.swarm is Purge else 1.0
+				width *= lerpf(0.65, 1.9, ripe) * (1.0 + 0.05 * sin(clock * (2.0 + 5.0 * ripe) + u.id))
+				_glow.sprite(Atlas.GLOW, p, 0, width * 2.6, Color(0.5, 0.95, 0.1, u.fade * (0.18 + 0.25 * ripe)))
 			elif beasts and u.team == Swarm.TEAM:   # Lebendiges schlängelt sich und atmet
 				var beat := clock * (9.0 if tier == 0 else 4.0 / tier) + u.id * 1.7
 				rot += sin(beat) * (0.10 if tier == 0 else 0.045 / tier) * clampf(u.vel.length() / maxf(d.speed, 1.0), 0.15, 1.0)
@@ -1586,9 +1678,13 @@ func _draw_tower(u: Unit, p: Vector2, rot: float, idx: int, harm: float, bar_h: 
 	var skin := Kit.SKIN[u.team]
 	var d := u.def
 	var done := u.building <= 0.0
-	if d.duty != ShipDef.Duty.DIG:
+	if d.id == "hive":   # Brutstock: wächst heran und pulsiert
+		var grow := 1.0 if done else lerpf(1.0, 0.35, u.building / d.build_time)
+		_glow.sprite(Atlas.GLOW, p, 0, 330.0 * grow, Color(0.45, 0.85, 0.08, u.fade * (0.22 + 0.10 * sin(clock * 2.0 + u.id))))
+		_ships.sprite(idx, p, u.id * 1.3 + sin(clock * 0.5 + u.id) * 0.05, d.length * 1.12 * grow * (1.0 + 0.02 * sin(clock * 1.8 + u.id)), Color(1, 1, 1, u.fade), u.flash * 0.6, harm)
+	elif d.duty != ShipDef.Duty.DIG:
 		_ships.sprite(HullBatch.model("n_base") + skin, p, 0.0, d.length * 1.5, Color(1, 1, 1, u.fade * (1.0 if done else 0.55)), u.flash * 0.5, harm if done else 0.0)
-	if done or d.duty == ShipDef.Duty.DIG:
+	if d.id != "hive" and (done or d.duty == ShipDef.Duty.DIG):
 		_ships.sprite(idx, p - Vector2(0, d.length * 0.10), rot, d.length * (1.2 if d.duty == ShipDef.Duty.GUN else 1.35), Color(1, 1, 1, u.fade * (1.0 if done else 0.5)), u.flash * 0.6)
 	if done:
 		if d.duty == ShipDef.Duty.SHIELD:

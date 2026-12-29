@@ -83,7 +83,9 @@ func _draw() -> void:
 			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * g, at.y), 36.0 * g, Kit.WARP[cp.owner].lightened(0.35))
 		if live and cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
-	if sim.swarm != null:
+	if sim.swarm is Purge:
+		_draw_purge(sim, sim.swarm, z, n, big)
+	elif sim.swarm != null:
 		_draw_swarm(sim, z, n, big)
 	if view.zoom < 0.34:
 		_draw_fleets(sim, big)
@@ -148,6 +150,49 @@ func _draw_swarm(sim: BattleSim, z: float, n: float, big: float) -> void:
 			var q := g + d * (120.0 + i * 130.0) * k
 			var l := 95.0 * k
 			draw_polyline(PackedVector2Array([q - d.rotated(0.75) * l, q, q - d.rotated(-0.75) * l]), Color(acid, a * (0.9 if soon else 0.55)), 16.0 * k, true)
+
+
+## Säuberung: Brutstöcke, alte Stationen mit Baufortschritt und geortete Signale.
+func _draw_purge(sim: BattleSim, raid: Purge, z: float, n: float, big: float) -> void:
+	var acid: Color = Kit.TEAM[Swarm.TEAM]
+	var seen := view._view_rect.grow(500)
+	var g := maxf(n, big * 0.5)
+	var lair := sim.center_of(raid.heart)
+	if not raid.dead_heart and seen.has_point(lair) and sim.fog.knows(sim, raid.heart):
+		_tag(lair + Vector2(0, Purge.LAIR + 40.0 + 40.0 * g), "Brutplanet: noch %d Brutst%s" % [raid._nest_hives, "ock" if raid._nest_hives == 1 else "öcke"] if raid._nest_hives > 0 else "Brutplanet: jetzt angreifen!", acid.lightened(0.3), g)
+	for cp in sim.points:
+		if not seen.has_point(cp.pos) or not sim.fog.knows(sim, cp.cell):
+			continue
+		if cp.owner == Swarm.TEAM and sim.fog.clear(cp.pos):
+			_tag(cp.pos + Vector2(0, cp.r + 40.0 + 40.0 * g), "%d Brutst%s" % [cp.hives, "ock" if cp.hives == 1 else "öcke"] if cp.hives > 0 else "Ring halten", acid.lightened(0.3), g)
+		if cp.site and raid.base == null:
+			var p := Purge.yard(sim, cp)
+			var hurry := raid._site == cp and raid._crew < 0
+			if cp.works > 0.0:
+				draw_arc(p, 236.0, 0, TAU, 72, Color(0, 0.02, 0.05, 0.6), 16.0 * n, true)
+				draw_arc(p, 236.0, -PI / 2, -PI / 2 + TAU * cp.works, 72, Kit.RED if hurry else Kit.GOLD, 12.0 * n, true)
+			else:
+				draw_arc(p, 236.0, view.clock * 0.3, view.clock * 0.3 + TAU * 0.8, 64, Color(Kit.GOLD, 0.45 + 0.3 * sin(view.clock * 3.0)), 5.0 * n, true)
+			_tag(p + Vector2(0, 270.0 + 24.0 * g), ("Gegner zu nah" if hurry else "Werft %d %%" % int(cp.works * 100.0)) if cp.works > 0.0 else "Alte Station", Kit.RED if hurry else Kit.GOLD, g)
+	for f: Array in raid.finds:
+		if f[2] != 1 or not seen.has_point(f[0]):
+			continue
+		var r := 60.0 * g * (1.0 + 0.08 * sin(view.clock * 4.0))
+		var at: Vector2 = f[0] - Vector2(0, 110.0 + 50.0 * g)
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), Color(0.10, 0.06, 0.01, 0.85))
+		draw_polyline(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)]), Kit.AMBER, 5.0 * g, true)
+		draw_set_transform(at + Vector2(0, 20.0 * g), 0.0, Vector2(g, g))
+		Kit.text(self, "?", Vector2.ZERO, 58, Kit.AMBER, 1, Kit.BOLD)
+		draw_set_transform(Vector2.ZERO)
+
+
+## Kleines Schild mit Text, mittig um p.
+func _tag(p: Vector2, s: String, col: Color, g: float) -> void:
+	draw_set_transform(p, 0.0, Vector2(g, g))
+	var w := Kit.text_w(s, 22, Kit.BOLD) + 24.0
+	draw_rect(Rect2(-w * 0.5, -22, w, 32), Color(0.01, 0.04, 0.08, 0.72))
+	Kit.text(self, s, Vector2(0, 3), 22, col, 1, Kit.BOLD)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Stufe der Werft und Stärke des Planetenschilds, um den Nullpunkt gezeichnet.
