@@ -13,6 +13,7 @@ var ghost_pos := Vector2.ZERO
 var ghost_from := Vector2.ZERO   ## Anfang des Ionenwalls
 var ghost_ok := false
 var _tags := PackedVector2Array([Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF])
+var _tag_z := 1.0
 
 func tick(dt: float) -> void:
 	for i in range(marks.size() - 1, -1, -1):
@@ -417,8 +418,14 @@ func tag_spot(i: int) -> Vector2:
 	return _tags[i]
 
 
+## Fläche dieses Schilds in der Welt, so wie es gemalt wird.
+func tag_rect(i: int) -> Rect2:
+	return Rect2(_tags[i] + Vector2(-34, -17) * _tag_z, Vector2(68, 40) * _tag_z)
+
+
 ## Schilder dicht beieinander stehender Verbände rücken nebeneinander.
 func _place_tags(z: float) -> void:
+	_tag_z = z
 	for i in Squads.MAX:
 		var f := view.squads.infos[i]
 		_tags[i] = Vector2.INF

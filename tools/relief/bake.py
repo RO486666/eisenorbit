@@ -7,9 +7,33 @@ from mathutils import Vector
 import models
 OUT=WERK+'bk/'
 SS=2       # Überabtastung
+EIGEN=os.path.join(HIER,'eigen','')   # von Hand geänderte Modelle: eigen/<name>.blend ersetzt die Form aus dem Code
+def eigen(name,ob):
+    """Nimmt das Objekt aus eigen/<name>.blend, sonst bleibt das gebaute. Maßstab, Triebwerke und Türme kommen weiter aus dem Code."""
+    p=EIGEN+name+'.blend'
+    if not os.path.exists(p): return ob
+    alt=ob.name; ob.name='alt_'+alt
+    with bpy.data.libraries.load(p) as (da,zu): zu.objects=list(da.objects)
+    teile=[o for o in zu.objects if o is not None and o.type=='MESH']
+    if not teile: raise SystemExit('%s: kein Körper in der Datei'%p)
+    bpy.data.objects.remove(ob)
+    for o in teile: bpy.context.scene.collection.objects.link(o)
+    bpy.context.view_layer.update()
+    for o in bpy.context.selected_objects: o.select_set(False)
+    for o in teile: o.hide_set(False); o.hide_render=False; o.select_set(True)
+    neu=next((o for o in teile if o.name.split('.')[0]==name),teile[0]); bpy.context.view_layer.objects.active=neu
+    if len(teile)>1:   # angebaute Teile gehören dazu
+        for o in teile:
+            bpy.context.view_layer.objects.active=o
+            for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+        bpy.context.view_layer.objects.active=neu; bpy.ops.object.join()
+    bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+    for m in neu.data.materials:
+        if m is not None and m.pass_index==0: m.pass_index=1   # neue Farbe: zählt als Hülle
+    print('## eigenes Modell',p,len(neu.data.polygons),'Flächen'); return neu
 def bake(name,spp=int(os.environ.get('PROBEN','24'))):
     t=time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); s=bpy.context.scene
-    ob,scale,info=models.make(name)          # Objekt mit Bug nach +X, scale = Bildpunkte je Einheit
+    ob,scale,info=models.make(name); ob=eigen(name,ob)   # Objekt mit Bug nach +X, scale = Bildpunkte je Einheit
     me=ob.data; co=np.empty(len(me.vertices)*3,np.float32)
     dg=bpy.context.evaluated_depsgraph_get(); ev=ob.evaluated_get(dg).to_mesh(); co=np.empty(len(ev.vertices)*3,np.float32); ev.vertices.foreach_get('co',co); co=co.reshape(-1,3); lo,hi=co.min(0),co.max(0)
     hx=max(-lo[0],hi[0]); hy=max(-lo[1],hi[1]); W=int(math.ceil(2*hx*scale/4)*4)+8; H=int(math.ceil(2*hy*scale/4)*4)+8

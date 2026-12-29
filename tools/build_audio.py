@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt alle Töne und die Musik rechnerisch. Braucht numpy, scipy und ffmpeg.
+"""Erzeugt die Musik und alle Töne außer den Waffen rechnerisch (Waffen: danach build_sounds.py). Braucht numpy, scipy und ffmpeg.
 Aufruf: python3 tools/build_audio.py  ->  assets/audio/*.ogg"""
 import pathlib, subprocess
 import numpy as np
@@ -7,6 +7,8 @@ from scipy.signal import butter, sosfilt
 
 SR = 44100
 OUT = pathlib.Path(__file__).resolve().parent.parent / "assets/audio"
+SOUNDS = pathlib.Path(__file__).resolve().parent / "sounds"
+RECORDED = ("laser", "plasma", "flak", "rocket", "beam")   # kommen aus Aufnahmen, siehe build_sounds.py
 OUT.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(7)
 
@@ -19,6 +21,8 @@ def filt(x, f, kind="low"):
     return sosfilt(butter(2, f, kind, fs=SR, output="sos"), x)
 
 def save(name, x, vol=.8, q=4):
+    if name in RECORDED:
+        return
     x = np.asarray(x, float)
     fade = min(400, x.shape[0] // 4)
     if name != "music":
@@ -26,7 +30,7 @@ def save(name, x, vol=.8, q=4):
     x = x / np.abs(x).max() * vol
     ch = 1 if x.ndim == 1 else 2
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", str(ch), "-i", "-",
-                    "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=(x * 32767).astype("<i2").tobytes(), check=True)
+                    "-c:a", "libvorbis", "-q:a", str(q), str((SOUNDS if name == "charge" else OUT) / f"{name}.ogg")], input=(x * 32767).astype("<i2").tobytes(), check=True)
 
 def boom(d, low, k):
     x = t(d)

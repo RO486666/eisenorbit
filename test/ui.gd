@@ -266,9 +266,12 @@ func _siege() -> void:
 	await tap(c)
 	ok("Dyson-Segment entsteht an der Sonne", sim.team_units[0].any(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.DYSON and u.seat == 0))
 	await tap(mid(v.hud.tower_cards[0]))
-	v.cam_pos = sim.teams[0].station.pos + sim.teams[0].front * 3000.0 + sim.teams[0].front.orthogonal() * 700.0
-	await wait(0.2)
-	await tap(c)
+	for side: float in [700.0, -700.0, 1300.0, -1300.0]:   # die Karte ist gewürfelt, irgendwo kann ein Fels liegen
+		v.cam_pos = sim.teams[0].station.pos + sim.teams[0].front * 3000.0 + sim.teams[0].front.orthogonal() * side
+		await wait(0.2)
+		await tap(c)
+		if sim.team_units[0].any(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.GUN):
+			break
 	ok("Geschütz steht weit draußen", sim.team_units[0].any(func(u: Unit) -> bool: return u.def.duty == ShipDef.Duty.GUN and u.pos.distance_to(sim.teams[0].station.pos) > 2500.0))
 	for u: Unit in sim.team_units[0]:
 		if u.def.role == ShipDef.Role.TOWER:
@@ -1157,9 +1160,18 @@ func _run() -> void:
 	v.cam_pos = one.pos
 	await wait(0.2)
 	await tap(screen(v, one.pos))
-	ok("Schiff antippen wählt seinen Verband (%d)" % v.selected().size(), v.selected().size() == mids)
+	ok("Schiff antippen wählt nur dieses eine, auch im Verband (%d)" % v.selected().size(), v.selected().size() == 1 and v.selected()[0] == one and one.group == 1)
+	ok("Der Finger greift nur das eine", v.input._grab_at(screen(v, one.pos)).size() == 1)
+	var twin: Unit = null
+	for u in others:
+		if u != one and u.def == one.def and u.pos.distance_to(one.pos) > one.def.radius * 2.0 and (twin == null or u.pos.distance_to(one.pos) < twin.pos.distance_to(one.pos)):
+			twin = u
+	if twin != null and v._view_rect.has_point(twin.pos):
+		await tap(screen(v, twin.pos))
+		ok("Gleich danach ein anderes: nur das andere", v.selected().size() == 1 and v.selected()[0] == twin)
+	await wait(0.5)
 	await tap(screen(v, one.pos))
-	ok("Nochmal antippen: nur dieses Schiff", v.selected().size() == 1 and v.selected()[0] == one)
+	ok("Wieder nur eins", v.selected().size() == 1 and v.selected()[0] == one)
 	touch(mid(v.hud.squads[1]), true)
 	await wait(0.6)
 	touch(mid(v.hud.squads[1]), false)

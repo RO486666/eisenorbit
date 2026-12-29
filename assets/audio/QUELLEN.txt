@@ -1,0 +1,11 @@
+Waffentöne (laser, plasma, flak, rocket, beam, charge)
+  Aufnahmen: Michel Baradari, apollo-music.de
+  Fundort:   opengameart.org
+  Lizenz:    Creative Commons Namensnennung 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+  Geändert:  gekürzt, in der Tonhöhe verändert, Lautstärke angeglichen, bei charge mit eigenen Klängen gemischt
+
+Menümusik (menu)
+  „Background Space Track“ (MyVeryOwnDeadShip) von yd, unverändert
+  Fundort und Lizenz: https://opengameart.org/content/background-space-track
+
+Alle anderen Töne und die Musik im Gefecht sind für dieses Spiel erzeugt (tools/build_audio.py).

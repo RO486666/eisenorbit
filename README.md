@@ -73,7 +73,7 @@ In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne
 
 | Geste | Wirkung |
 |---|---|
-| Schiff antippen, doppelt antippen | auswählen, alle sichtbaren desselben Typs auswählen |
+| Schiff antippen, dasselbe doppelt antippen | genau dieses eine auswählen (auch wenn es zu einem Verband gehört), alle sichtbaren desselben Typs auswählen |
 | Eigenes Schiff kurz halten, dann ziehen | graue Geisterschiffe zeigen den Platz, loslassen schickt es hin, auf einem Gegner greift es an |
 | Beim Ziehen stillhalten | der Platz rastet ein, der Finger dreht die Front |
 | Filmkamera unter der Minikarte | Kinomodus: Die Kamera fliegt selbst: Totalen, Sturzflüge, Überflüge dicht über große Schiffe, Tippen schneidet zum nächsten Bild, ✕ beendet |
@@ -83,7 +83,7 @@ In jedem Gefecht kennt der Spieler am Anfang nur die eigene Heimat und die Sonne
 | Reiter Schiffe / Anlagen / Ausbau / Spezial (links unten, solange nichts ausgewählt ist) | wechselt, was die Karten darunter zeigen |
 | Leiste unten, solange Schiffe ausgewählt sind | zeigt die gewählten Sorten: antippen behält nur diese, lange drücken nimmt sie heraus. Das Kreuz links darüber hebt alles auf und holt die Bauliste zurück |
 | „+ Verband“ (oben links, sobald etwas ausgewählt ist) | macht aus der Auswahl einen festen Verband, bis zu sechs |
-| Verband antippen (oben links, Schild auf der Karte oder eins seiner Schiffe) | ganzen Verband auswählen, zweimal kurz tippen springt hin, nochmal aufs Schiff wählt es einzeln |
+| Verband antippen (oben links oder sein Schild auf der Karte) | ganzen Verband auswählen, zweimal kurz tippen springt hin |
 | Verband lange drücken | ausgewählte Schiffe kommen dazu, ohne andere Auswahl löst er sich auf |
 | Karte antippen | Auswahl fliegt in Formation dorthin, ohne sich aufhalten zu lassen |
 | Gegner antippen | Fokusfeuer |
@@ -119,9 +119,9 @@ scripts/
   view/          Darstellung: BattleView, BattleInput (Gesten), Squads (Verbände), Globe (Planeten, Sonnen), SectorLayer, HullBatch (Schiffe mit Höhe und Schatten), Portraits (Bilder für Knöpfe), SpriteBatch, FxPool, Shader
   ui/            Kit (Farben, Schriften, Platten), Hud, ModulePanel, Menu, Stage (Flottenbild dahinter), Dialog, Cheats
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
-assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/ erzeugt)
+assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/)
 tools/           relief/ (alle Modelle, Feuer, Nebel, Wolken), ui/ (Platten der Oberfläche, Flottenbilder, Schriftzug), icon.tscn (App-Symbol), build_art.py (Symbole, Effekte),
-                 build_worlds.py, build_audio.py, build_apk.sh, build_engine.sh
+                 build_worlds.py, build_audio.py (Musik, Töne), build_sounds.py mit sounds/ (Waffentöne aus Aufnahmen), build_apk.sh, build_engine.sh
 test/            automatische Prüfungen
 android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschlüssel
 ```
@@ -201,6 +201,7 @@ godot --headless --path . -s test/siege.gd -- 1 1 0 1 10 300   # Heimatverteidig
 godot --headless --path . -s test/purge.gd -- 1 1 1 0 1   # Säuberung durchspielen: Stufe, Größe, Können, Fraktion, Startwert
 godot --headless --path . -s test/galaxy.gd -- 1,3,600,1  # Galaxis durchspielen: Stufe, Wurf, Tage, Können
 godot --headless --path . res://test/freeze.tscn          # Einfrieren und Auftauen, bitgenau
+godot --headless --path . res://test/sound.tscn           # Waffentöne: Dateien da, Explosionen gehen nicht unter
 godot --path . --resolution 1600x720 res://test/ui.tscn  # Bedienung mit künstlichen Berührungen
 godot --path . res://test/perf.tscn                      # Rechenzeit einer Großschlacht
 godot --path . --resolution 1600x720 res://test/shots.tscn -- fight bild.png   # Bildschirmfotos
@@ -208,4 +209,4 @@ godot --path . --resolution 1600x720 res://test/shots.tscn -- fight bild.png   #
 
 ## Lizenzen
 
-Grafik, Töne und Musik sind für dieses Spiel erzeugt (`tools/`). Schrift: Barlow (SIL OFL 1.1, Text in `assets/fonts/`). Godot Engine: MIT.
+Grafik, Gefechtsmusik und die meisten Töne sind für dieses Spiel erzeugt (`tools/`). Die Waffentöne beruhen auf Aufnahmen von **Michel Baradari** ([apollo-music.de](http://apollo-music.de), gefunden auf opengameart.org), Lizenz [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), gekürzt und angepasst mit `tools/build_sounds.py`. Menümusik: „Background Space Track“ von yd, [opengameart.org](https://opengameart.org/content/background-space-track). Einzelheiten in `assets/audio/QUELLEN.txt`, im Spiel unter Einstellungen, Mitwirkende. Schrift: Barlow (SIL OFL 1.1, Text in `assets/fonts/`). Godot Engine: MIT.

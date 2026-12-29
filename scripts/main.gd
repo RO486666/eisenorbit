@@ -58,6 +58,7 @@ func _clear() -> void:
 func show_menu() -> void:
 	_clear()
 	_stay(false)
+	Sfx.song("menu")
 	var m := Menu.new()
 	m.play.connect(start_battle)
 	m.travel.connect(func(fresh: Galaxy) -> void: show_galaxy(fresh))
@@ -84,6 +85,7 @@ func show_galaxy(fresh: Galaxy = null) -> bool:
 		return true   # Die Schlacht liegt noch eingefroren bereit.
 	_clear()
 	_stay(true)
+	Sfx.song("menu")
 	if fresh != null:
 		g.save()
 	var v := GalaxyView.new(g)
@@ -99,6 +101,7 @@ func show_galaxy(fresh: Galaxy = null) -> bool:
 func start_battle(cfg: Dictionary, frozen := {}) -> void:
 	_clear()
 	Snapshot.clear()
+	Sfx.song("music")
 	battle = BattleView.new()
 	battle.cfg = cfg
 	Menu.dice = randi() % 1000000   # das nächste Gefecht findet woanders statt

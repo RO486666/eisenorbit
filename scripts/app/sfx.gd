@@ -3,7 +3,9 @@ extends Node
 
 const NAMES := ["laser", "plasma", "flak", "rocket", "beam", "boom_s", "boom_m", "boom_l", "click", "deny", "built",
 	"upgrade", "point", "ability", "win", "lose", "alarm", "jump", "jump_s", "warp_out", "roar", "charge", "emp", "titan"]
-const VOICES := 14
+const VOICES := 28
+## So viele gleiche Waffentöne klingen höchstens zugleich, sonst bleibt für Explosionen keine Stimme übrig.
+const MOST := {"laser": 6, "plasma": 5, "flak": 3, "rocket": 6, "beam": 3}
 ## Kürzester Abstand zwischen zwei gleichen Tönen in ms.
 const GAP := {"laser": 55, "plasma": 60, "flak": 50, "rocket": 90, "boom_s": 60, "boom_m": 90, "boom_l": 250, "jump": 170, "jump_s": 90, "warp_out": 260, "beam": 200, "roar": 900, "charge": 700, "emp": 400, "titan": 1500}
 
@@ -11,7 +13,12 @@ var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
-var _music: AudioStreamPlayer
+## Lieder: "menu" für Hauptmenü und Sternkarte, "music" fürs Gefecht. Lautstärke in dB, menu.ogg ist viel leiser aufgenommen.
+const SONGS := {"menu": -4.0, "music": -13.0}
+const QUIET := -50.0
+var _songs := {}
+var _song := "menu"
+var _fade: Tween
 
 
 func _ready() -> void:
@@ -22,20 +29,49 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
-	_music = AudioStreamPlayer.new()
-	var s: AudioStreamOggVorbis = load("res://assets/audio/music.ogg")
-	s.loop = true
-	_music.stream = s
-	_music.volume_db = -13.0
-	add_child(_music)
+	for n: String in SONGS:
+		var s: AudioStreamOggVorbis = load("res://assets/audio/%s.ogg" % n)
+		s.loop = true
+		var p := AudioStreamPlayer.new()
+		p.stream = s
+		p.volume_db = SONGS[n]
+		add_child(p)
+		_songs[n] = p
 	music()
 
 
+## Schaltet die Musik nach den Einstellungen ein oder aus.
 func music() -> void:
-	if App.settings.music and not _music.playing:
-		_music.play()
-	elif not App.settings.music:
-		_music.stop()
+	for n: String in _songs:
+		var p: AudioStreamPlayer = _songs[n]
+		if not App.settings.music:
+			p.stop()
+		elif n == _song and not p.playing:
+			p.stream_paused = false
+			p.volume_db = SONGS[n]
+			p.play()
+
+
+## Blendet weich zum anderen Lied über. Jedes macht später da weiter, wo es aufgehört hat.
+func song(n: String) -> void:
+	if n == _song:
+		return
+	var old: AudioStreamPlayer = _songs[_song]
+	var now: AudioStreamPlayer = _songs[n]
+	_song = n
+	if _fade != null:
+		_fade.kill()
+	if not App.settings.music:
+		return
+	if now.stream_paused:
+		now.stream_paused = false
+	elif not now.playing:
+		now.volume_db = QUIET
+		now.play()
+	_fade = create_tween().set_parallel().set_ignore_time_scale()
+	_fade.tween_property(now, "volume_db", SONGS[n], 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_fade.tween_property(old, "volume_db", QUIET, 1.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	_fade.chain().tween_callback(old.set_stream_paused.bind(true))
 
 
 func play(n: String, volume := 1.0, pitch := 1.0) -> void:
@@ -44,13 +80,32 @@ func play(n: String, volume := 1.0, pitch := 1.0) -> void:
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(n, -1000)) < int(GAP.get(n, 30)):
 		return
+	var p := _voice(n)
+	if p == null:
+		return
 	_last[n] = now
-	var p := _players[_next]
-	_next = (_next + 1) % VOICES
 	p.stream = _streams[n]
 	p.volume_db = linear_to_db(volume)
 	p.pitch_scale = pitch * randf_range(0.94, 1.06)
 	p.play()
+
+
+## Eine freie Stimme, sonst die, die am längsten spielt. Nichts, wenn dieser Ton schon oft genug klingt.
+func _voice(n: String) -> AudioStreamPlayer:
+	var free := -1
+	var same := 0
+	for i in VOICES:
+		var k := (_next + i) % VOICES
+		if not _players[k].playing:
+			if free < 0:
+				free = k
+		elif _players[k].stream == _streams[n]:
+			same += 1
+	if same >= int(MOST.get(n, VOICES)):
+		return null
+	var pick := free if free >= 0 else _next
+	_next = (pick + 1) % VOICES
+	return _players[pick]
 
 
 func buzz(ms: int) -> void:

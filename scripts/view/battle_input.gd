@@ -767,10 +767,19 @@ func _more(list: Array[Unit], toggle := false) -> Array[Unit]:
 
 ## Nummernschild eines Verbands unter dem Finger, sonst -1.
 func _tag_at(p: Vector2) -> int:
+	var w := view.to_world(p)
+	var near := -1
 	for i in Squads.MAX:
-		if view.squads.infos[i].n > 0 and view._overlay.tag_spot(i).distance_to(view.to_world(p)) < reach / view.zoom:
+		if view.squads.infos[i].n == 0:
+			continue
+		if view._overlay.tag_rect(i).has_point(w):
 			return i
-	return -1
+		if view._overlay.tag_spot(i).distance_to(w) < reach / view.zoom:
+			near = i
+	# Knapp neben dem Schild gilt nur, wenn dort kein Schiff liegt: Wer ein Schiff antippt, will das Schiff.
+	if near >= 0 and sim.warships(0).any(func(u: Unit) -> bool: return u.pos.distance_to(w) < u.def.radius + 4.0 / view.zoom):
+		return -1
+	return near
 
 
 ## Eigenes Schiff samt seinem Verband an diesem Ort, ohne die Schiffe, die gerade losgeschickt werden.
@@ -792,7 +801,7 @@ func ward_at(w: Vector2, without: Array[Unit] = _units) -> Array[Unit]:
 	return Squads.members(sim, best.group - 1).filter(func(u: Unit) -> bool: return not without.has(u))
 
 
-## Wen dieser Finger greifen würde: einen Verband, die Auswahl oder ein einzelnes Schiff.
+## Wen dieser Finger greifen würde: einen Verband an seinem Schild, die Auswahl oder ein einzelnes Schiff.
 func _grab_at(p: Vector2) -> Array[Unit]:
 	var tag := _tag_at(p)
 	if tag >= 0:
@@ -810,8 +819,6 @@ func _grab_at(p: Vector2) -> Array[Unit]:
 		return out
 	if best.selected:
 		out.assign(view.selected())
-	elif best.group > 0:
-		out = Squads.members(sim, best.group - 1)
 	else:
 		out.append(best)
 	return out
@@ -879,7 +886,7 @@ func _tap(p: Vector2) -> void:
 		Sfx.play("click", 0.6, 0.8)
 		return
 	if own != null:
-		_tap_own(own, sel)
+		_tap_own(own)
 		return
 	if not sel.is_empty() and Desk.on:
 		if not Input.is_key_pressed(KEY_SHIFT):
@@ -903,7 +910,8 @@ func _tap(p: Vector2) -> void:
 	_tap_spot = p
 
 
-func _tap_own(u: Unit, sel: Array[Unit]) -> void:
+## Ein Tipp wählt genau dieses eine Schiff. Verbände wählt man oben links oder an ihrem Schild, zweimal schnell auf dasselbe Schiff alle seiner Bauart im Bild.
+func _tap_own(u: Unit) -> void:
 	if u.def.role == ShipDef.Role.STATION:
 		view.hud.toggle_upgrades()
 		return
@@ -914,11 +922,7 @@ func _tap_own(u: Unit, sel: Array[Unit]) -> void:
 	if Desk.on and Input.is_key_pressed(KEY_SHIFT):
 		view.select(_more([u] as Array[Unit], true))
 		return
-	if u.group > 0 and Squads.exactly(sim, sel) != u.group - 1 and not (sel.size() == 1 and sel[0].group == u.group):
-		view.pick_squad(u.group - 1)   # erst der ganze Verband, nochmal tippen: nur dieses Schiff
-		_tap_unit = null
-		return
-	var twice := _tap_unit != null and _tap_unit.def == u.def and Time.get_ticks_msec() - _tap_at < DOUBLE
+	var twice := _tap_unit == u and Time.get_ticks_msec() - _tap_at < DOUBLE
 	_tap_unit = u
 	_tap_at = Time.get_ticks_msec()
 	if not twice:

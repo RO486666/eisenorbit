@@ -585,7 +585,20 @@ func _build_settings(s: Vector2) -> void:
 			if o[0] == "full":
 				Desk.fullscreen(App.settings.full)
 			_build(), Kit.ICE, App.settings[o[0]], o[2]).painter = _paint_switch
+	_btn("Mitwirkende", Rect2(x + w - (314 if Desk.on else 174), _m.y + 8, 174, 54), _credits, Kit.LINE)
 	_back_btn(Vector2(x, _m.y + 8))
+
+
+## Wessen Arbeit im Spiel steckt. Die Lizenz der Waffentöne (CC BY 3.0) verlangt Name, Quelle und den Hinweis auf Änderungen.
+const CREDITS := [["Waffentöne", "Michel Baradari, apollo-music.de"], ["Fundort und Lizenz", "opengameart.org, CC BY 3.0"], ["Änderungen", "Gekürzt, Tonhöhe und Lautstärke angepasst, gemischt"],
+	["Menümusik", "„Background Space Track“ von yd, opengameart.org"],
+	["Lizenztext", "creativecommons.org/licenses/by/3.0"], ["Schrift", "Barlow, SIL Open Font License 1.1"], ["Engine", "Godot Engine, MIT-Lizenz, godotengine.org/license"]]
+
+
+func _credits() -> void:
+	var d := Dialog.make("Mitwirkende", "", [["Gut", Kit.AMBER, Callable()]], CREDITS)
+	d.btns[0].pressed.connect(d.queue_free)
+	add_child(d)
 
 
 ## Was Maus und Tastatur am PC können.
