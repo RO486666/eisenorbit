@@ -33,16 +33,20 @@ func run():
 	right_click(p)
 	assert(a.repairing)
 	for i in 800: f._process(.02)
-	assert(a.hp==100 and a.kits==3)
+	assert(a.hp==100 and a.inventory.kits==2)
 	a.hatch.pressed.emit()
 	assert(a.personnel.ids==ids and a.personnel.hp==285)
 	var depot=Node3D.new()
 	f.add_child(depot)
 	depot.position=Vector3(0,0,15)
 	f.depots.append(depot)
-	f.grenades=0
+	for id in a.personnel.ids: f.groups.people[id].inventory.grenades=0
 	right_click(depot.position)
 	for i in 1000: f._process(.02)
-	assert(a.personnel.hp==300 and f.grenades>0)
+	assert(a.personnel.hp==300)
+	f.stockroom.item="grenades"
+	f.command("Entnehmen")
+	f.stockroom.interact(depot.position,Vector2.ZERO)
+	assert(f.stockroom.total("grenades")==1)
 	print("KONTEXT OK")
 	quit()

@@ -6,9 +6,10 @@ var entrants=[]
 var boarding=false
 var mechanic={}
 var hatch:Button
-var kits=3
+var inventory={"cannon":20,"mg":600,"kits":2,"artillery":6}
+var repair_source={}
+var repair_person=-1
 var one_out=false
-var needs_kit=false
 var hp=100
 var track=false
 var engine=false
@@ -18,7 +19,6 @@ var repairing=false
 var repair_time=0.0
 var reload_time=6.0
 var shell_time=-1.0
-var shells=6
 var aim=Vector3.ZERO
 var warning
 var timer_label=Label.new()
@@ -70,9 +70,9 @@ func order(p):
 		return
 	if shell_time>=0 or field.fire_time>=0 or field.fuse>=0:
 		return field.tell("Feuerauftrag läuft")
-	if shells<=0: return field.tell("Artillerie leer   /   Schützen zum Lager")
+	if inventory.artillery<=0: return field.tell("Artillerie leer   /   Schützen zum Lager")
 	if not spotted(p): return field.tell("Kein Sichtkontakt   /   Trupp näher heranbringen")
-	shells-=1
+	inventory.artillery-=1
 	aim=p
 	shell_time=2.8
 	warning.position=p+Vector3.UP*.13
@@ -166,7 +166,7 @@ func toggle_crew():
 	if owner<0: return field.tell("Feindlicher Panzer")
 	if boarding or repairing or field.fire_time>=0: return field.tell("Auftrag läuft")
 	if owner==1:
-		if hp<100 and kits>0:
+		if hp<100 and inventory.kits>0:
 			exit_tank(true)
 			repair()
 		else: exit_tank()
@@ -212,8 +212,19 @@ func repair():
 	if hp==100: return field.tell("Panzer intakt")
 	mechanic=field.active() if field.selected!=2 else field.engineer
 	if mechanic.hp<=0: return field.tell("Keine Einheit verfügbar")
-	needs_kit=field.groups.people[mechanic.ids[0]].role!=field.engineer.title
-	if needs_kit and kits<=0: return field.tell("Keine Sets   /   Pioniere wählen")
+	repair_source=inventory
+	repair_person=-1
+	var candidates=mechanic.ids if field.selected==2 else field.groups.chosen
+	for id in ([] if one_out and mechanic==personnel else candidates):
+		var personal=field.groups.people[id].inventory
+		if personal.kits<=0: continue
+		var team=field.groups.find_unit(id)
+		if team.is_empty() or field.busy(team): continue
+		repair_source=personal
+		repair_person=id
+		mechanic=team
+		break
+	if repair_source.kits<=0: return field.tell("Keine Reparatursets   /   Zum Lager")
 	if mechanic==field.engineer and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
 	field.choose_team(mechanic)
 	field.tank_goal=field.tank.position
@@ -305,11 +316,11 @@ func tick(dt):
 		if boarding and ready and not entrants.is_empty(): enter_tank()
 	if repairing:
 		var team=mechanic
-		if team.hp<=0 or owner<0 or not field.squads.has(team): repairing=false
+		if team.hp<=0 or owner<0 or not field.squads.has(team) or repair_source.kits<=0 or (repair_person>=0 and not team.ids.has(repair_person)): repairing=false
 		elif team.pos.distance_to(tank.position)<4 and team.stress<.1:
 			repair_time+=dt
 			if repair_time>=5:
-				if needs_kit: kits-=1
+				repair_source.kits-=1
 				hp=100
 				track=false
 				gun=false
@@ -325,10 +336,15 @@ func tick(dt):
 		reload_time=7
 		for s in field.squads:
 			if s.hp<=0 or s.pos.distance_to(tank.position)>20: continue
-			if owner==1 and s.enemy and not s.mg:
-				hit(s.pos,85)
+			if owner==1 and s.enemy:
+				if not s.mg: hit(s.pos,85)
+				if inventory.mg>=6 and owner==1:
+					inventory.mg-=6
+					streak(tank.position+Vector3.UP*2,s.pos+Vector3.UP,field.CYAN)
+					field.groups.blast(s,18)
 				break
-			if owner==-1 and not gun and not s.enemy:
+			if owner==-1 and not gun and not s.enemy and inventory.cannon>0:
+				inventory.cannon-=1
 				streak(tank.position+Vector3.UP*2,s.pos+Vector3.UP,field.RED)
 				field.groups.blast(s,120)
 				break
@@ -357,7 +373,7 @@ func display():
 	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
-	status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,shells,details]
+	status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,inventory.artillery,details]
 	if shell_time>=0:
 		timer_label.visible=not field.cam.is_position_behind(aim)
 		timer_label.text="Einschlag %.1f s" % shell_time

@@ -9,6 +9,8 @@ func run():
 	await process_frame
 	var a=s.armor
 	var p=s.tank.position
+	assert(a.inventory.kits==2)
+	a.inventory.kits=3
 	a.hatch.pressed.emit()
 	assert(s.selected==4 and a.personnel.hp==300)
 	for i in 60: s._process(.02)
@@ -27,19 +29,19 @@ func run():
 	a.toggle_crew()
 	assert(a.personnel.n==1 and a.repairing)
 	for i in 340: s._process(.02)
-	assert(a.hp==100 and a.owner==1 and a.kits==1)
+	assert(a.hp==100 and a.owner==1 and a.inventory.kits==1)
 	s.select(0)
 	a.hit(p+Vector3.RIGHT*10,85)
 	a.repair()
 	for i in 750: s._process(.02)
-	assert(a.hp==100 and a.kits==0)
+	assert(a.hp==100 and a.inventory.kits==0)
 	a.hit(p+Vector3.LEFT*10,85)
 	a.repair()
 	assert(not a.repairing)
 	s.select(3)
 	a.repair()
 	for i in 600: s._process(.02)
-	assert(a.hp==100 and a.kits==0)
+	assert(a.hp==100 and a.inventory.kits==0)
 	s.select(2)
 	print("CREW OK")
 	s.command("Testtreffer")
@@ -58,9 +60,9 @@ func run():
 	assert(a.hp==100 and a.can_drive())
 	s.command("Artillerie")
 	s.target_order(Vector3(0,0,-35))
-	assert(a.shells==6 and a.shell_time<0)
+	assert(a.inventory.artillery==6 and a.shell_time<0)
 	s.target_order(s.zone)
-	assert(a.warning.visible and a.shells==5)
+	assert(a.warning.visible and a.inventory.artillery==5)
 	for i in 70: s._process(.02)
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://artillerie.png")

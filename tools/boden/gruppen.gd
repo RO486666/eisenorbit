@@ -16,7 +16,7 @@ func register(team):
 	for i in team.n:
 		next_id+=1
 		team.ids.append(next_id)
-		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":{},"crouched":false,"hold_fire":false,"enemy":team.enemy}
+		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"hold_fire":false,"enemy":team.enemy}
 
 func ids():
 	var result=[]
@@ -85,6 +85,7 @@ func hurt(s,index,amount):
 	person.hp-=loss
 	s.hp=maxf(0,s.hp-loss)
 	if person.hp>0: return
+	f.stockroom.drop(person,s.members[index])
 	chosen.erase(person.id)
 	s.follow.erase(person.id)
 	s.ids.remove_at(index)

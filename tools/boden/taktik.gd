@@ -3,6 +3,9 @@ extends Control
 var f
 var list=GridContainer.new()
 var cards=[]
+var inventory_panel=PanelContainer.new()
+var inventory_text=Label.new()
+var inventory_picker=OptionButton.new()
 var infantry_commands=[]
 var scroll=ScrollContainer.new()
 var mini=Control.new()
@@ -59,6 +62,7 @@ func setup(scene):
 	var options=f.action(self,"Karte",toggle)
 	options.set_anchors_preset(PRESET_TOP_RIGHT)
 	options.set_offsets_preset(PRESET_TOP_RIGHT,PRESET_MODE_MINSIZE,14)
+	build_inventory()
 	f.map_controls.hide()
 	f.enemy_button.hide()
 	f.armor.bar.hide()
@@ -97,6 +101,54 @@ func setup(scene):
 	row.add_theme_constant_override("separation",3)
 	f.enemy_button.offset_top=85
 	f.enemy_button.offset_bottom=136
+
+func build_inventory():
+	var button=f.action(self,"Inventar",func(): inventory_panel.visible=not inventory_panel.visible)
+	button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	button.offset_left=-130
+	button.offset_right=-14
+	button.offset_top=-239
+	button.offset_bottom=-193
+	button.custom_minimum_size=Vector2(116,44)
+	add_child(inventory_panel)
+	inventory_panel.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	inventory_panel.offset_left=-282
+	inventory_panel.offset_right=-14
+	inventory_panel.offset_top=-245
+	inventory_panel.offset_bottom=-245
+	inventory_panel.grow_horizontal=GROW_DIRECTION_BEGIN
+	inventory_panel.grow_vertical=GROW_DIRECTION_BEGIN
+	inventory_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
+	var content=VBoxContainer.new()
+	inventory_panel.add_child(content)
+	content.add_child(inventory_text)
+	content.add_child(inventory_picker)
+	var items=f.stockroom.LABELS.keys()
+	for key in items: inventory_picker.add_item(f.stockroom.LABELS[key])
+	inventory_picker.select(items.find(f.stockroom.item))
+	inventory_picker.focus_mode=FOCUS_NONE
+	inventory_picker.item_selected.connect(func(index): f.stockroom.item=items[index])
+	for order in ["Geben","Einlagern","Entnehmen"]:
+		f.action(content,order,f.command.bind(order)).custom_minimum_size=Vector2(0,32)
+	inventory_panel.hide()
+
+func refresh_inventory():
+	if not inventory_panel.visible: return
+	var carriers=f.stockroom.selected()
+	var lines=PackedStringArray()
+	var nearby=null
+	for depot in f.depots:
+		if carriers.any(func(unit): return unit.pos.distance_to(depot.position)<=9):
+			nearby=depot
+			break
+	for key in f.stockroom.LABELS:
+		var count=f.stockroom.total(key)
+		var heading=f.stockroom.LABELS[key]
+		var warehouse=""
+		if nearby!=null: warehouse="  /  Lager %d" % f.stockroom.stock(nearby).get(key,0)
+		if count>0 or key==f.stockroom.item or (key=="ammo" and f.selected!=2) or (key=="cannon" and f.selected==2):
+			lines.append("%s   %d%s" % [heading,count,warehouse])
+	inventory_text.text="\n".join(lines) if not carriers.is_empty() else "Einheit wählen"
 
 func toggle():
 	f.map_controls.visible=not f.map_controls.visible
@@ -143,6 +195,7 @@ func choose(b):
 	else: f.groups.choose(ids)
 
 func update_cards():
+	refresh_inventory()
 	var ids_selected=f.groups.chosen
 	var has_infantry=f.selected!=2 and not ids_selected.is_empty()
 	infantry_commands[0].text="C  Aufstehen" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].crouched) else "C  Ducken"
@@ -211,7 +264,12 @@ func _draw():
 	var font=ThemeDB.fallback_font
 	var x=size.x*.5
 	var y=size.y
-	var text="Vorrat %d   +%d/s     •     %d/%d Sektoren     •     %d Granaten     •     %d Artillerie     •     %d Sets" % [f.supplies,f.held,f.held,f.sectors.size(),f.grenades,f.armor.shells,f.armor.kits]
+	var text="Vorrat %d   +%d/s     •     %d/%d Sektoren" % [f.supplies,f.held,f.held,f.sectors.size()]
+	if not f.stockroom.selected().is_empty():
+		var ammunition="cannon" if f.selected==2 else "ammo"
+		var count=f.stockroom.total(ammunition)
+		text+="    •    " + ("%d Schuss" % count if count>0 else "Munition leer")
+		if f.selected!=2: text+="    •    %d Handgranaten" % f.stockroom.total("grenades")
 	draw_rect(Rect2(x-285,y-100,570,30),dark)
 	draw_string(font,Vector2(x-285,y-79),text,HORIZONTAL_ALIGNMENT_CENTER,570,14,green)
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:

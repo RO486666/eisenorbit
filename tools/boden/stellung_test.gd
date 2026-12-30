@@ -53,9 +53,7 @@ func run():
 	assert(s.depots.size()==1)
 	a.pos=s.zone
 	s.groups.hurt(a,0,50)
-	s.grenades=0
-	s.armor.shells=0
 	s.supply(5)
-	assert(a.hp==800 and s.grenades==1 and s.armor.shells==1)
+	assert(a.hp==800 and s.stockroom.stock(s.depots[0]).grenades==16)
 	print("STELLUNG OK")
 	quit()

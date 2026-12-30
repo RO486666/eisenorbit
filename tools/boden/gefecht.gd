@@ -32,8 +32,7 @@ var income=0.0
 var held=0
 var supplies = 120
 var depots=[]
-var grenades=3
-var refill=0.0
+var stockroom=preload("res://inventar.gd").new()
 var lines = []
 var plans = []
 var draft = PackedVector3Array()
@@ -139,6 +138,7 @@ func _ready():
 	var id=get_tree().get_meta("map_number",0)
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,get_tree().get_meta("climate",0))
 	groups.f=self
+	stockroom.field=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -311,7 +311,9 @@ func command(kind):
 	if paused: return
 	clear_draft()
 	mode = "" if mode==kind else kind
-	if mode=="Granate": selected=0
+	if mode=="Granate" and (selected==2 or groups.chosen.is_empty()):
+		select(0)
+		mode=kind
 	if mode=="Kanone": selected=2
 
 func snap(p):
@@ -463,7 +465,7 @@ func rejoin():
 	solo={}
 	select(origin)
 
-func pick_soldier(pixel,shift=false,dbl=false):
+func soldier_at(pixel):
 	var hit={}
 	var person=-1
 	var best=INF
@@ -481,8 +483,12 @@ func pick_soldier(pixel,shift=false,dbl=false):
 				best=score
 				hit=s
 				person=i
+	return [] if hit.is_empty() else [hit,person]
+
+func pick_soldier(pixel,shift=false,dbl=false):
+	var hit=soldier_at(pixel)
 	if hit.is_empty(): return false
-	groups.click(hit,person,shift,dbl)
+	groups.click(hit[0],hit[1],shift,dbl)
 	return true
 
 func send(s,p):
@@ -607,19 +613,27 @@ func target_order(p):
 		return
 	if armor.shell_time>=0: return tell("Artillerie im Anflug")
 	if mode=="Granate":
-		if grenades<=0: return tell("Granaten leer   /   Zum Lager")
-		var s=squads[0]
-		if s.hp>0 and s.cool<=0 and s.pos.distance_to(p)<=16 and fire_time<0:
-			launch=s.pos+Vector3.UP
-			landing=p
-			grenades-=1
-			fuse=1.6
-			s.cool=14
-			bomb.show()
-			mode=""
+		if fuse>=0 or fire_time>=0: return tell("Feuerauftrag läuft")
+		if stockroom.total("grenades")==0: return tell("Keine Handgranaten   /   Zum Lager")
+		var nearest={}
+		var distance_to_target=16.01
+		for carrier in stockroom.selected():
+			var distance=carrier.pos.distance_to(p)
+			if carrier.inventory.get("grenades",0)>0 and distance<distance_to_target:
+				nearest=carrier
+				distance_to_target=distance
+		if nearest.is_empty(): return tell("Ziel zu weit entfernt")
+		nearest.inventory.grenades-=1
+		launch=nearest.pos+Vector3.UP
+		landing=p
+		fuse=1.6
+		bomb.show()
+		mode=""
 	elif mode=="Kanone":
 		if armor.gun or armor.owner!=1 or armor.repairing: return tell("Kanone nicht verfügbar")
+		if armor.inventory.cannon<=0: return tell("Panzermunition leer")
 		if cooldown<=0 and fuse<0 and tank.position.distance_to(p)>=7:
+			armor.inventory.cannon-=1
 			target=p
 			shoot()
 			cooldown=10
@@ -716,6 +730,7 @@ func _unhandled_input(e):
 					supplies+=floori(job.cost*(1-job.progress))
 					stop_work()
 				move_selected(p)
+		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
 		elif mode=="Lager": start_depot(p)
 		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
 		elif e.double_click: pick_soldier(e.position,false,true)
@@ -774,8 +789,9 @@ func protected_by_wall(s,attacker):
 
 func volley(s,v):
 	var mg=s.mg
-	var shooters=s.ids.filter(func(id): return not groups.people[id].hold_fire)
+	var shooters=s.ids.filter(func(id): return not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0)
 	if shooters.is_empty() or v.ids.is_empty(): return
+	for id in shooters: groups.people[id].inventory.ammo-=1
 	s.delay=.16 if mg else .64
 	var victim=rng.randi_range(0,v.ids.size()-1)
 	var hit_point=v.members[victim]
@@ -926,10 +942,12 @@ func refresh():
 		occupied.append(rect)
 	show_sectors(occupied)
 	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
-	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d (%ds)   F %ds   Vorrat %d" % [grenades,ceili(squads[0].cool),ceili(cooldown),supplies]
+	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d   F %ds   Vorrat %d" % [stockroom.total("grenades"),ceili(cooldown),supplies]
 	if individual>=0 and selected!=2:
 		orders.text=active().title+"   /   Soldat "+str(individual+1)+"   •   Rechtsklick bewegt nur ihn"
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
+	elif mode in ["Geben","Einlagern","Entnehmen"]:
+		orders.text=mode+"   •   Ziel mit Linksklick wählen"
 	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
@@ -1105,11 +1123,6 @@ func start_depot(p):
 
 func supply(dt):
 	if depots.is_empty(): return
-	refill+=dt
-	var pulse=refill>=5
-	if pulse: refill-=5
-	var tank_near=armor.owner==1 and depots.any(func(d): return tank.position.distance_to(d.position)<=9)
-	var infantry=false
 	for team in squads:
 		if team.enemy or team.hp<=0: continue
 		if not depots.any(func(d): return team.pos.distance_to(d.position)<=9): continue
@@ -1118,11 +1131,6 @@ func supply(dt):
 			var person=groups.people[id]
 			person.hp=minf(100,person.hp+dt*12)
 			team.hp+=person.hp
-		infantry=true
-	if pulse:
-		if infantry: grenades=mini(3,grenades+1)
-		if tank_near: armor.kits=mini(3,armor.kits+1)
-		if infantry or tank_near: armor.shells=mini(6,armor.shells+1)
 
 func infantry_speed(stress, crouched):
 	var speed=1.15 if stress>=1 else 3.3

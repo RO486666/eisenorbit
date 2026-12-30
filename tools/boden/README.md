@@ -42,7 +42,7 @@ Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einna
 
 ## Panzer und Artillerie
 
-H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Feinde können das leere Fahrzeug aus der Nähe übernehmen. B schickt die ausgewählte Infanterie zur Reparatur. Pioniere benötigen kein Set. Andere nutzen eines der drei Sets im Panzer. X lässt bei Schäden einen Mechaniker aussteigen, reparieren und zurückkehren. Bei intaktem Panzer steigt die Besatzung aus. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
+H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Feinde können das leere Fahrzeug aus der Nähe übernehmen. B schickt die ausgewählte Infanterie zur Reparatur. Pioniere tragen eigene Reparatursets. Andere Soldaten können ein Set aus dem Panzer nutzen. X lässt bei Schäden einen Mechaniker aussteigen, reparieren und zurückkehren. Bei intaktem Panzer steigt die Besatzung aus. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
 
 T und Linksklick rufen externe Artillerie. Sechs Schüsse pro Runde, 2,8 Sekunden Warnzeit, auch eigene Truppen nehmen Schaden. Sicht wird als Entfernung zu eigenen Trupps (26 m) oder dem eigenen Panzer (24 m) geprüft. Krater schützen gegen 35 Prozent des Gewehrschadens. N setzt die Testkarte zurück.
 
@@ -64,7 +64,7 @@ Panzer wählen und unten auf Aussteigen klicken. Die Besatzung ist danach eine e
 
 X schickt bei Schäden und verfügbarem Set einen Mechaniker hinaus, sonst schaltet es zwischen Aussteigen und Wiedereinsteigen um. B bleibt für die Reparatur durch Infanterie verfügbar.
 
-Rechtsklick auf ein fertiges Lager schickt die Auswahl in den Versorgungsbereich. Im Radius von neun Metern heilt Infanterie und füllt den gemeinsamen Granatenvorrat auf. Der Panzer erhält dort Reparatursets. Beide können Artilleriemunition auffüllen. Nachschub erfolgt im Fünfsekundentakt.
+Rechtsklick auf ein fertiges Lager schickt die Auswahl in den Versorgungsbereich. Im Radius von neun Metern heilt Infanterie. Material wird über das Inventar aus dem Bestand des Lagers entnommen.
 
     godot --path tools/boden -s kontext_test.gd
 
@@ -75,3 +75,11 @@ C oder Ducken wechselt die Haltung der ausgewählten Soldaten. Geduckt bewegen s
 Bewege die Maus über einen eigenen besetzten Panzer, um die freien Positionen dahinter zu sehen. Rechtsklick schickt die Auswahl auf diese Plätze. Der Panzer drosselt sein Tempo, solange ihm Infanterie folgt. Seine Wanne schützt die Soldaten, wenn sie in der Schusslinie liegt. Ein Rechtsklick auf ein anderes Ziel beendet das Folgen für die Auswahl. Bei einem beschädigten Panzer hat die Reparatur durch ausgewählte Pioniere Vorrang.
 
     godot --path tools/boden -s deckung_test.gd
+
+## Inventar
+
+Die Auswahlleiste zeigt die verbleibende Munition. Über **Inventar** siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
+
+Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen sind bereits lager- und handelbar. Ihre Anwendung im Feld folgt mit den zugehörigen Spielfunktionen.
+
+    godot --path tools/boden -s inventar_test.gd
