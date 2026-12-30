@@ -30,11 +30,12 @@ func run():
 	assert(field.fuse<0)
 	var depot=Node3D.new()
 	field.add_child(depot)
+	depot.set_meta("inventory",{"grenades":6})
 	depot.position=soldier.pos+Vector3.BACK*3
 	field.depots.append(depot)
 	field.command("Entnehmen")
 	left_click(field,depot.position)
-	assert(soldier.inventory.grenades==1 and field.stockroom.stock(depot).grenades==15)
+	assert(soldier.inventory.grenades==1 and field.stockroom.stock(depot).grenades==5)
 	var neighbor=field.groups.people[squad.ids[1]]
 	field.command("Geben")
 	left_click(field,neighbor.pos+Vector3.UP*.85)
@@ -47,7 +48,7 @@ func run():
 	assert(soldier.inventory.grenades==1)
 	field.command("Einlagern")
 	left_click(field,depot.position)
-	assert(soldier.inventory.grenades==0 and field.stockroom.stock(depot).grenades==16)
+	assert(soldier.inventory.grenades==0 and field.stockroom.stock(depot).grenades==6)
 	field.toggle_enemies()
 	var target=field.enemies[0]
 	for member in squad.ids: field.groups.people[member].inventory.ammo=0

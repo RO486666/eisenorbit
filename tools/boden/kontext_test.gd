@@ -38,6 +38,7 @@ func run():
 	assert(a.personnel.ids==ids and a.personnel.hp==285)
 	var depot=Node3D.new()
 	f.add_child(depot)
+	depot.set_meta("inventory",{"grenades":16})
 	depot.position=Vector3(0,0,15)
 	f.depots.append(depot)
 	for id in a.personnel.ids: f.groups.people[id].inventory.grenades=0

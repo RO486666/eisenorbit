@@ -83,3 +83,11 @@ Die Auswahlleiste zeigt die verbleibende Munition. Über **Inventar** siehst du 
 Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen sind bereits lager- und handelbar. Ihre Anwendung im Feld folgt mit den zugehörigen Spielfunktionen.
 
     godot --path tools/boden -s inventar_test.gd
+
+## Fregatte und Außenlager
+
+Hinter der eigenen Startlinie steht die Union-Fregatte des Hauptspiels. Ihr 3D-Rumpf stammt aus `tools/relief/flotte.py` und verwendet die gebackenen Originalmaterialien mit Union-Blau. Die Laderampe wurde für das Bodengefecht ergänzt und zeigt auf die eigenen Starttruppen. Der Knopf **Fregatte** springt zur Zentrale und öffnet das Inventar. Rechtsklick auf das Schiff führt zur Laderampe. Dort kannst du Material aus dem Hauptlager entnehmen. Drei zusätzliche Schützen kosten 45 Nachschub und steigen an der Rampe aus.
+
+Ein neues Außenlager startet leer. Wähle einen Gegenstand im Inventar, entnimm ihn an der Fregatte, schicke die Einheit zum Außenlager und lagere ihn dort ein. Außenlager fassen beispielsweise acht Handgranaten oder 360 Schuss Gewehrmunition. Der Sektorertrag wird über `deposit_supply()` dem Nachschubkonto der Zentrale gutgeschrieben.
+
+    godot --path tools/boden -s zentrale_test.gd

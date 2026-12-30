@@ -32,6 +32,8 @@ var income=0.0
 var held=0
 var supplies = 120
 var depots=[]
+var headquarters: MeshInstance3D
+var headquarters_tag=Label.new()
 var stockroom=preload("res://inventar.gd").new()
 var lines = []
 var plans = []
@@ -87,7 +89,7 @@ func build(path,trench):
 		curve.add_point(path[i])
 		if i: pieces.append(segment(path[i-1],path[i],trench))
 	lines.append({"curve":curve,"deep":trench,"pieces":pieces,"broken":false,"hp":100})
-	roads.rebuild(lines)
+	rebuild_routes()
 	walls.append(curve.sample_baked(curve.get_baked_length()*.5))
 
 func post(idx,t,enemy=false):
@@ -166,6 +168,7 @@ func _ready():
 		spawn("MG",Vector3(3,0,6),4,false,true)
 		spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
+	setup_headquarters()
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
@@ -651,7 +654,9 @@ func _input(e):
 			if rect.size.length()>7: groups.rectangle(rect,e.shift_pressed)
 			elif not pick_soldier(e.position,e.shift_pressed,false):
 				var p=ground(e.position)
-				if p!=null and p.distance_to(tank.position)<3.5: select(2)
+				if p!=null and stockroom.store_at(p,e.position)==headquarters:
+					cockpit.inventory_panel.show()
+				elif p!=null and p.distance_to(tank.position)<3.5: select(2)
 				elif not e.shift_pressed: groups.choose([])
 			return
 	if drawing and e is InputEventMouseButton and e.button_index==1 and not e.pressed:
@@ -711,23 +716,23 @@ func _unhandled_input(e):
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
-			for depot in depots:
-				if depot.position.distance_to(p)<2.5:
-					p=depot.position+(tank.position-depot.position).normalized()*4 if selected==2 else depot.position+Vector3.BACK*3
-					tell("Zum Lager")
-					break
+			var store=stockroom.store_at(p,e.position)
+			if store!=null:
+				if store==headquarters: p=headquarters_ramp()
+				else: p=store.position+Vector3.BACK*3
+				tell("Zur Fregatte" if store==headquarters else "Zum Lager")
 			if selected==2:
 				if armor.can_drive(): tank_goal=p
 				else: tell("Panzer nicht fahrbereit")
 			else:
 				clear_draft()
 				if armor.boarding and groups.chosen.any(func(id): return armor.entrants.has(id)): armor.boarding=false
-				if points_at_tank(e.position, p):
+				if store==null and points_at_tank(e.position,p):
 					armor.context_order()
 					return
 				if armor.repairing and active()==armor.mechanic: armor.repairing=false
 				if selected==3 and job.size():
-					supplies+=floori(job.cost*(1-job.progress))
+					deposit_supply(floori(job.cost*(1-job.progress)))
 					stop_work()
 				move_selected(p)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
@@ -847,7 +852,7 @@ func damage_walls(hit,damage):
 				s.line=-1
 				s.cover=-1
 		tell("Mauer zerstört   /   Durchgang offen")
-	if changed: roads.rebuild(lines)
+	if changed: rebuild_routes()
 
 func impact():
 	super.impact()
@@ -940,6 +945,10 @@ func refresh():
 			rect.position.y-=rect.size.y+4
 		s.label.position=rect.position
 		occupied.append(rect)
+	headquarters_tag.visible=not cam.is_position_behind(headquarters.position)
+	if headquarters_tag.visible:
+		headquarters_tag.position=cam.unproject_position(headquarters.position+Vector3.UP*3.4)-headquarters_tag.size*.5
+		occupied.append(headquarters_tag.get_rect())
 	show_sectors(occupied)
 	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
 	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d   F %ds   Vorrat %d" % [stockroom.total("grenades"),ceili(cooldown),supplies]
@@ -1024,8 +1033,10 @@ func capture(dt):
 		if point.owner==1: held+=1
 		if point.title=="C": gauge=point.progress
 	income+=held*dt
-	supplies+=floori(income)
-	income-=floori(income)
+	var delivered=floori(income)
+	if delivered>0:
+		deposit_supply(delivered)
+		income-=delivered
 
 func show_sectors(occupied):
 	for point in sectors:
@@ -1211,3 +1222,48 @@ func tank_travel_speed():
 	for team in squads:
 		if not team.follow.is_empty(): return 1.3
 	return 6.0
+
+func setup_headquarters():
+	headquarters=body(preload("res://union_frigate.res"))
+	add_child(headquarters)
+	headquarters.position=Vector3(-11,0,36) if terrain_plan else Vector3(-11,0,26)
+	var toward_allies=(squads[0].pos-headquarters.position).normalized()
+	headquarters.rotation.y=atan2(toward_allies.x,toward_allies.z)
+	var ramp=body(kit.frigate_ramp())
+	headquarters.add_child(ramp)
+	rebuild_routes()
+	badge(headquarters_tag,Vector2.ZERO,0)
+	headquarters_tag.text="FREGATTE"
+	headquarters_tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	headquarters_tag.reset_size()
+
+func rebuild_routes():
+	roads.rebuild(lines)
+	if not is_instance_valid(headquarters): return
+	var center=roads.cell(headquarters.position)
+	for x in range(-13,14):
+		for z in range(-13,14):
+			var cell=center+Vector2i(x,z)
+			var local=headquarters.to_local(roads.world(cell))
+			if absf(local.x)<2.2 and absf(local.z)<5.4:
+				roads.grid.set_point_solid(cell,true)
+
+func headquarters_ramp():
+	return headquarters.to_global(Vector3(0,0,8.05))
+
+func deposit_supply(amount: int):
+	# Sektoren und spätere Orbitlieferungen zahlen hier auf dasselbe Konto ein.
+	supplies+=maxi(0,amount)
+
+func call_reinforcements():
+	if paused: return
+	if supplies<45: return tell("Verstärkung braucht 45 Nachschub")
+	var ramp=headquarters_ramp()
+	if squads.any(func(team): return team.hp>0 and team.pos.distance_to(ramp)<2.8):
+		return tell("Laderampe freimachen")
+	supplies-=45
+	spawn("Schützen",ramp,3,false,false)
+	var reinforcements=squads.back()
+	reinforcements.origin=0
+	groups.choose(reinforcements.ids)
+	tell("Drei Schützen an der Fregatte")

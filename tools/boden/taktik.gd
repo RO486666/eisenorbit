@@ -110,6 +110,16 @@ func build_inventory():
 	button.offset_top=-239
 	button.offset_bottom=-193
 	button.custom_minimum_size=Vector2(116,44)
+	var ship_button=f.action(self,"Fregatte",func():
+		f.focus=f.headquarters.position+Vector3.UP
+		inventory_panel.show()
+	)
+	ship_button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	ship_button.offset_left=-254
+	ship_button.offset_right=-134
+	ship_button.offset_top=-239
+	ship_button.offset_bottom=-193
+	ship_button.custom_minimum_size=Vector2(120,44)
 	add_child(inventory_panel)
 	inventory_panel.set_anchors_preset(PRESET_BOTTOM_RIGHT)
 	inventory_panel.offset_left=-282
@@ -130,6 +140,7 @@ func build_inventory():
 	inventory_picker.item_selected.connect(func(index): f.stockroom.item=items[index])
 	for order in ["Geben","Einlagern","Entnehmen"]:
 		f.action(content,order,f.command.bind(order)).custom_minimum_size=Vector2(0,32)
+	f.action(content,"3 Schützen  ·  45 Nachschub",f.call_reinforcements).custom_minimum_size=Vector2(0,32)
 	inventory_panel.hide()
 
 func refresh_inventory():
@@ -137,15 +148,19 @@ func refresh_inventory():
 	var carriers=f.stockroom.selected()
 	var lines=PackedStringArray()
 	var nearby=null
-	for depot in f.depots:
-		if carriers.any(func(unit): return unit.pos.distance_to(depot.position)<=9):
-			nearby=depot
-			break
+	var nearest=INF
+	for store in f.stockroom.stores():
+		var reach=10.0 if store==f.headquarters else 9.0
+		for carrier in carriers:
+			var distance=carrier.pos.distance_to(store.position)
+			if distance<=reach and distance<nearest:
+				nearest=distance
+				nearby=store
 	for key in f.stockroom.LABELS:
 		var count=f.stockroom.total(key)
 		var heading=f.stockroom.LABELS[key]
 		var warehouse=""
-		if nearby!=null: warehouse="  /  Lager %d" % f.stockroom.stock(nearby).get(key,0)
+		if nearby!=null: warehouse="  /  %s %d" % ["Fregatte" if nearby==f.headquarters else "Lager",f.stockroom.stock(nearby).get(key,0)]
 		if count>0 or key==f.stockroom.item or (key=="ammo" and f.selected!=2) or (key=="cannon" and f.selected==2):
 			lines.append("%s   %d%s" % [heading,count,warehouse])
 	inventory_text.text="\n".join(lines) if not carriers.is_empty() else "Einheit wählen"
@@ -238,6 +253,8 @@ func uv(p):
 
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
+	mini.draw_circle(uv(f.headquarters.position),4.6,blue)
+	mini.draw_circle(uv(f.headquarters.position),2.0,dark)
 	mini.draw_rect(Rect2(0,0,185,185),Color("668094"),false,2)
 	for line in f.lines:
 		if not line.broken:

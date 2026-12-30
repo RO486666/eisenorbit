@@ -32,10 +32,31 @@ func total(key):
 	for carrier in selected(): count+=carrier.inventory.get(key,0)
 	return count
 
-func stock(depot):
-	if not depot.has_meta("inventory"):
-		depot.set_meta("inventory",{"ammo":1200,"grenades":16,"bandages":16,"kits":6,"cannon":30,"mg":1200,"artillery":6})
-	return depot.get_meta("inventory")
+const DEPOT_CAPACITY={"ammo":360,"grenades":8,"bandages":12,"kits":4,"sandbags":4,"mines":12,"cannon":12,"mg":360,"artillery":3}
+const FRIGATE_STOCK={"ammo":2400,"grenades":32,"bandages":36,"kits":12,"sandbags":10,"mines":24,"cannon":40,"mg":1800,"artillery":12}
+
+func stores():
+	var result=field.depots.duplicate()
+	if is_instance_valid(field.headquarters): result.append(field.headquarters)
+	return result
+
+func stock(store):
+	if not store.has_meta("inventory"):
+		store.set_meta("inventory",FRIGATE_STOCK.duplicate() if store==field.headquarters else {})
+	return store.get_meta("inventory")
+
+func store_at(position, pixel):
+	for depot in field.depots:
+		if position.distance_to(depot.position)<=2.7: return depot
+	var ship=field.headquarters
+	if not is_instance_valid(ship): return null
+	var local=ship.to_local(position)
+	if absf(local.x)<=2.65 and local.z>=-5.6 and local.z<=7.4: return ship
+	var ray=field.cam.project_ray_normal(pixel)
+	if absf(ray.y)>.001:
+		var hull=ship.to_local(position+ray*(2.3/ray.y))
+		if absf(hull.x)<=2.5 and absf(hull.z)<=5.6: return ship
+	return null
 
 func drop(person, position):
 	if not person.inventory.values().any(func(count): return count>0): return
@@ -48,14 +69,19 @@ func interact(position, pixel):
 	var mode=field.mode
 	var kind=item
 	var carriers=selected()
-	for depot in field.depots:
-		if position.distance_to(depot.position)>2.7: continue
-		if mode=="Geben": break
+	var store=store_at(position,pixel)
+	if store!=null and mode!="Geben":
+		var stores_inventory=stock(store)
+		var receive=mode=="Entnehmen"
+		var central=store==field.headquarters
+		var distance_limit=10.0 if central else 9.0
+		var room=DEPOT_CAPACITY[item]-stores_inventory.get(item,0) if not central and not receive else 2147483647
+		if room<=0: return field.tell("Lager voll   •   "+LABELS[item])
 		for carrier in carriers:
-			if carrier.pos.distance_to(depot.position)>9: continue
-			var receive=mode=="Entnehmen"
-			if transfer(stock(depot) if receive else carrier.inventory,carrier.inventory if receive else stock(depot)):
-				return finish("Lager")
+			if carrier.pos.distance_to(store.position)>distance_limit: continue
+			if transfer(stores_inventory if receive else carrier.inventory,carrier.inventory if receive else stores_inventory,room):
+				return finish("Fregatte" if central else "Außenlager")
+		if receive and stores_inventory.get(item,0)==0: return field.tell("Kein Bestand   •   "+LABELS[item])
 		return field.tell("Kein Transfer möglich   /   Bestand und Entfernung prüfen")
 	for marker in drops.keys():
 		if position.distance_to(marker.position)>1.2 or mode!="Entnehmen": continue
@@ -76,8 +102,9 @@ func interact(position, pixel):
 				if transfer(carrier.inventory,recipient.inventory): return finish(recipient.role)
 	field.tell("Kein Ziel für %s in Reichweite" % LABELS[kind])
 
-func transfer(source, destination):
-	var count=mini(source.get(item,0),30 if item in ["ammo","mg"] else 1)
+func transfer(source, destination, room=2147483647):
+	var pack=30 if item in ["ammo","mg"] else 1
+	var count=mini(room,mini(source.get(item,0),pack))
 	if count<=0 or is_same(source,destination): return false
 	source[item]-=count
 	destination[item]=destination.get(item,0)+count

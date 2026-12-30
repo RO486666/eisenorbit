@@ -126,3 +126,13 @@ func barricade():
 	for j in 3:
 		box(Vector3((j-1)*.81,.87,0),Vector3(.78,.22,.64),TAN,Vector3(0,j*.06,0))
 	return finish()
+
+func frigate_ramp():
+	begin()
+	box(Vector3(0,.63,6.12),Vector3(1.95,.13,2.4),EDGE,Vector3(.34,0,0))
+	for side in [-1,1]:
+		box(Vector3(side*.91,.72,6.12),Vector3(.085,.11,2.4),BLUE,Vector3(.34,0,0))
+		box(Vector3(side*.82,.23,7.18),Vector3(.13,.07,.17),LIGHT)
+	for i in 6:
+		box(Vector3(0,1.0-i*.13,5.08+i*.39),Vector3(1.71,.045,.045),DARK)
+	return finish()
