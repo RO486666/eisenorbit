@@ -142,7 +142,7 @@ func explode(gun):
 			field.groups.blast(team,180*(1.0-distance/4.0))
 			team.stress=1.6
 	for vehicle in field.vehicles:
-		if vehicle.hull.position.distance_to(point)<3.8: vehicle.hit(gun.position,119)
+		if vehicle.hull.position.distance_to(point)<3.8: vehicle.hit(gun.position,119,"Feldgeschütz")
 
 func clear_enemy(preserve_loot=false):
 	for gun in emplacements.duplicate():

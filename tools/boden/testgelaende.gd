@@ -106,7 +106,7 @@ func preview(point):
 		for model in ghost_slots[i].get_children(): model.material_override=material
 
 func valid_site(point):
-	return point.length()<=136 and point.distance_to(field.headquarters.position)>=7
+	return point.length()<=field.PLAY_RADIUS and point.distance_to(field.headquarters.position)>=7
 
 func place(point):
 	if pinned==null:

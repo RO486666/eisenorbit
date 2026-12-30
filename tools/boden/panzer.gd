@@ -48,6 +48,7 @@ func bind_vehicle(scene,body_node,turret_node,side):
 	deck.vehicle_ref=weakref(self)
 
 func set_goal(position):
+	stalled=0
 	goal=position
 	if self==field.primary_armor: field.tank_goal=position
 
@@ -95,7 +96,7 @@ func spotted(p):
 
 func order(p):
 	if field.mode=="Testtreffer":
-		hit(p,85)
+		hit(p,85,"Testtreffer")
 		field.mode=""
 		return
 	if shell_time>=0 or field.fire_time>=0 or field.fuse>=0:
@@ -279,8 +280,32 @@ func streak(a,b,color):
 	if a.distance_to(b)>.01: bolt.look_at(b)
 	field.tracers.append([bolt,.18])
 
-func hit(source,power):
+var hit_time=0.0
+var hit_text=""
+var hit_source=Vector3.ZERO
+var stalled=0.0
+
+func report_hit(source,weapon,result):
+	hit_source=source
+	hit_text=weapon+"  ·  "+result
+	hit_time=5.0
+
+func stop_reason():
+	if hp<=0: return "Panzer zerstört"
+	if repairing: return "Reparatur läuft"
+	var faults=PackedStringArray()
+	if track: faults.append("Kette gerissen")
+	if engine: faults.append("Motorschaden")
+	if owner==0: faults.append("Keine Besatzung")
+	if not faults.is_empty(): return "Halt  ·  "+" + ".join(faults)
+	if not deck.waiting.is_empty(): return "Wartet auf Mitfahrer"
+	if field.shot_vehicle==self and field.fire_time>=0: return "Feuerauftrag läuft"
+	if stalled>.65: return "Weg blockiert · neues Ziel wählen"
+	return ""
+
+func hit(source,power,weapon="Panzerkanone"):
 	if hp<=0: return
+	var friendly=owner==1
 	var tank=hull
 	var dir=(source-tank.position).normalized()
 	var facing=-tank.basis.z.dot(dir)
@@ -289,7 +314,7 @@ func hit(source,power):
 	streak(source+Vector3.UP,center,field.RED)
 	if power<armor:
 		streak(center,center+dir*4+Vector3.UP*3+Vector3.RIGHT,field.GOLD)
-		field.tell("Abpraller   /   Front hält")
+		if friendly: report_hit(source,weapon,"Abpraller")
 		return
 	var damage=42 if armor==35 else 27
 	hp=maxi(0,hp-damage)
@@ -322,7 +347,7 @@ func hit(source,power):
 		exit_tank(false,true)
 		part+="   /   Besatzung ausgestiegen"
 	if not can_drive(): set_goal(hull.position)
-	field.tell("Treffer   •   "+part+("   /   Mitfahrer abgesprungen" if evacuated else ""))
+	if friendly: report_hit(source,weapon,part+"  ·  "+str(hp)+" %")
 
 func crater(p):
 	var rim=field.ring(1.65,Color("58402c"))
@@ -455,19 +480,24 @@ func blocks_fire(attacker, target):
 	return hull.intersects_segment(start,end)!=null
 
 func drive(dt):
+	hit_time=maxf(0,hit_time-dt)
 	if self==field.primary_armor: goal=field.tank_goal
 	if not can_drive() or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
 	if hull.position.distance_to(goal)<=.1: return
 	var waypoint=field.drive_grid.next_waypoint(self) if field.sandbox.enabled else goal
 	var delta=waypoint-hull.position
-	if delta.length()<=.05: return
+	if delta.length()<=.05:
+		stalled+=dt
+		return
 	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
 	if -hull.basis.z.dot(delta.normalized())>.99999:
 		var candidate=hull.position.move_toward(waypoint,dt*field.tank_travel_speed(self))
 		if field.sandbox.enabled and not field.drive_grid.can_move(self,candidate):
+			stalled+=dt
 			drive_route.blocked=true
 			drive_route.retry=Time.get_ticks_msec()+150
 			return
+		stalled=0
 		hull.position=candidate
 		if field.sandbox.enabled: field.abilities.destroy_bushes(candidate,1.45)
 

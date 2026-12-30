@@ -558,6 +558,11 @@ func draw_map():
 	for emplacement in f.guns.emplacements:
 		if emplacement.node.visible and emplacement.hp>0:
 			mini.draw_circle(uv(emplacement.position),2.8,f.RED if emplacement.side<0 else f.GOLD)
+	for v in f.vehicles:
+		if v.hit_time<=0: continue
+		var start=uv(v.hull.position)
+		mini.draw_circle(start,6,f.RED,false,2)
+		mini.draw_line(start,start+start.direction_to(uv(v.hit_source))*14,f.RED,2)
 	mini.draw_circle(uv(f.focus),minf(37,f.distance*.48),Color("caffffff"),false,1)
 
 func map_input(e):
@@ -565,7 +570,34 @@ func map_input(e):
 		var p=(e.position-Vector2(92,92))/(.64 if f.front.enabled else 1.25)
 		f.focus=Vector3(p.x,1,p.y)
 
+func draw_hits():
+	var font=ThemeDB.fallback_font
+	var row=72
+	for v in f.vehicles:
+		if v.hit_time<=0: continue
+		var point=v.hull.position
+		var origin=f.cam.unproject_position(point)
+		var heading=(f.cam.unproject_position(v.hit_source)-origin).normalized()
+		var color=Color("ff7456")
+		if not f.cam.is_position_behind(point):
+			var radius=clampf(3400/f.distance,54,130)
+			draw_arc(origin,radius,heading.angle()-.48,heading.angle()+.48,24,color,5,true)
+			var tip=origin+heading*(radius+23)
+			var base=origin+heading*(radius+4)
+			draw_colored_polygon(PackedVector2Array([tip,base+heading.orthogonal()*10,base-heading.orthogonal()*10]),color)
+		var label="TREFFER   "+v.hit_text
+		var width=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+30
+		draw_rect(Rect2((size.x-width)/2,row,width,31),Color("32191bf5"))
+		draw_string(font,Vector2((size.x-width)/2,row+21),label,HORIZONTAL_ALIGNMENT_CENTER,width,16,color)
+		row+=33
+	if f.selected==2:
+		var reason=f.armor.stop_reason()
+		if reason!="":
+			draw_rect(Rect2(size.x/2-215,row,430,30),dark)
+			draw_string(font,Vector2(size.x/2-215,row+21),reason,HORIZONTAL_ALIGNMENT_CENTER,430,16,f.GOLD)
+
 func _draw():
+	draw_hits()
 	if f.groups.drag:
 		var frame=Rect2(f.groups.start,f.groups.finish-f.groups.start).abs()
 		draw_rect(frame,Color(.13,.75,.93,.14))

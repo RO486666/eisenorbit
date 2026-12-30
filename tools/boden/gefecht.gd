@@ -9,6 +9,7 @@ var enemy_faction_button: Button
 var enemy_faction=0
 var shot_vehicle
 var guns=preload("res://geschuetz.gd").new()
+const PLAY_RADIUS=136.0
 var front=preload("res://front.gd").new()
 var sandbox=preload("res://testgelaende.gd").new()
 var drive_grid=preload("res://fahrwege.gd").new()
@@ -709,7 +710,7 @@ func extend_line(p):
 		var joint=trench_joint(b)
 		var joining=joint!=null and absf(origin.distance_to(joint)-STEP)<.28
 		if joining: b=joint
-		if b.length()>136 or (not joining and snap(b)>=0): break
+		if b.length()>PLAY_RADIUS or (not joining and snap(b)>=0): break
 		var midpoint=(b+origin)*.5
 		if lines.any(func(line): return not line.broken and midpoint.distance_to(line.curve.get_closest_point(midpoint))<.64): break
 		var near=false
@@ -918,7 +919,7 @@ func _unhandled_input(e):
 				clear_draft()
 				var start=ground(e.position)
 				var joint=trench_joint(start) if start!=null else null
-				if start!=null and start.length()<136 and (joint!=null or snap(start)<0):
+				if start!=null and start.length()<PLAY_RADIUS and (joint!=null or snap(start)<0):
 					draft.append(joint if joint!=null else start)
 					drawing=true
 				else: tell("Freien Boden oder Grabenende wählen")
@@ -928,7 +929,7 @@ func _unhandled_input(e):
 		if paused: return
 		var p = ground(e.position)
 		if p==null: return
-		p=p.limit_length(136)
+		p=p.limit_length(PLAY_RADIUS)
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
@@ -946,7 +947,7 @@ func _unhandled_input(e):
 				elif armor.can_drive():
 					armor.fire_order=null
 					armor.set_goal(p)
-				else: tell("Panzer nicht fahrbereit")
+				else: tell(armor.stop_reason())
 			else:
 				clear_draft()
 				cancel_vehicle_approaches(groups.chosen)
@@ -1296,7 +1297,7 @@ func impact():
 		if vehicle==shot_vehicle and not bomb.visible: continue
 		if vehicle.hull.position.distance_to(shot_end)<(3.0 if bomb.visible else 4.8):
 			var source=launch if bomb.visible else (shot_vehicle.hull.position if shot_vehicle!=null else shot_end)
-			vehicle.hit(source,76 if bomb.visible else 125)
+			vehicle.hit(source,76 if bomb.visible else 125,"Granate" if bomb.visible else "Panzerkanone")
 	for s in squads:
 		var d=s.pos.distance_to(shot_end)
 		if d<6:
@@ -1484,7 +1485,7 @@ func refresh():
 func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if number_field.has_focus(): move=Vector3.ZERO
-	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(136)
+	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
 	fight(battle.frame_delta(dt))
 	for s in squads: formation(s)
@@ -1581,7 +1582,7 @@ func preview_at(p):
 	for mark in preview:
 		mark.hide()
 		mark.get_child(0).transform=Transform3D.IDENTITY
-	if p==null or p.length()>136 or selected==2 or mode!="" or paused or active().hp<=0: return
+	if p==null or p.length()>PLAY_RADIUS or selected==2 or mode!="" or paused or active().hp<=0: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return

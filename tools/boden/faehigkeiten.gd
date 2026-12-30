@@ -93,7 +93,7 @@ func arc(center,yaw):
 func valid(center,yaw):
 	if not field.sandbox.valid_site(center): return false
 	for point in arc(center,yaw):
-		if field.snap(point)>=0 or point.length()>136: return false
+		if field.snap(point)>=0 or point.length()>field.PLAY_RADIUS: return false
 	for obj in field.sandbox.props:
 		if obj.solid and obj.position.distance_to(center)<obj.radius+2.25: return false
 	for vehicle in field.vehicles:
@@ -200,6 +200,7 @@ func tick(dt):
 				var owner=vehicle.owner
 				if (owner==1 and mine.enemy or owner==-1 and not mine.enemy) and vehicle.hull.position.distance_to(mine.position)<2.2:
 					vehicle.track=true
+					if owner==1: vehicle.report_hit(mine.position,"Panzermine","Kette gerissen")
 					vehicle.set_goal(vehicle.hull.position)
 					explode(mine)
 					break
