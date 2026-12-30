@@ -7,16 +7,23 @@ func run():
 	current_scene=s
 	s.set_process(false)
 	await process_frame
+	assert(s.enemies.is_empty() and s.squads.size()==3)
 	var a=s.squads[0]
+	s.send(a,s.zone)
+	for i in 1800: s.fight(.02)
+	assert(s.gauge==0 and a.hp==800 and a.pos==s.zone)
+	a.pos=Vector3(-6,0,9)
+	s.enemy_button.pressed.emit()
+	assert(s.enemies.size()==3 and s.elapsed_battle==0)
 	s.send(a,s.walls[0])
 	for i in 225: s._process(.016)
 	assert(a.cover==0)
 	assert(s.protected_by_wall(a,a.pos+Vector3.FORWARD*10))
 	assert(not s.protected_by_wall(a,a.pos+Vector3.RIGHT*10))
 	s.command("Kanone")
-	s.target_order(s.squads[2].pos)
+	s.target_order(s.enemies[0].pos)
 	for i in 85: s._process(.016)
-	assert(s.squads[2].hp<500)
+	assert(s.enemies[0].hp<500)
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://kampf.png")
 	s.command("Granate")
@@ -47,26 +54,24 @@ func run():
 	assert(s.engineer.line==-1 and a.line==4)
 	s.send(a,s.zone)
 	for i in 2400: s._process(.016)
-	print("Match ",s.result," ",s.gauge)
-	s.result=""
-	s.gauge=9.99
-	a.hp=300
-	a.pos=s.zone
-	a.goal=s.zone
-	for v in s.squads:
-		if v.enemy: v.hp=0
-	s.fight(.03)
-	assert(s.result.begins_with("SIEG"))
-	s.result=""
+	if s.enemies.is_empty(): s.enemy_button.pressed.emit()
+	s.gauge=-10
 	a.hp=0
 	s.squads[1].hp=0
-	s.fight(.03)
-	assert(s.result.begins_with("NIEDERLAGE"))
+	s.tank_goal=s.tank.position+Vector3.FORWARD*2
+	for i in 80: s._process(.02)
+	assert(s.tank.position.distance_to(s.tank_goal)<.11)
+	s.enemy_button.pressed.emit()
+	assert(s.enemies.is_empty() and s.squads.size()==3 and s.lines.size()==5)
+	s.enemy_button.pressed.emit()
+	for team in s.enemies: team.hp=0
+	s.fight(.02)
+	assert(s.enemies.is_empty())
 	s.restart()
 	await process_frame
 	await process_frame
 	await process_frame
-	assert(current_scene!=null and current_scene.result=="")
+	assert(current_scene!=null and current_scene.enemies.is_empty())
 	print("BATTLE OK")
 	await create_timer(.3).timeout
 	quit()

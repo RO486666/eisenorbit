@@ -6,7 +6,8 @@ var walls = []
 var selected = 0
 var zone = Vector3(0,0,-5)
 var gauge = 0.0
-var result = ""
+var enemies = []
+var enemy_button: Button
 var orders = Label.new()
 var objective = Label.new()
 var elapsed_battle = 0.0
@@ -121,9 +122,6 @@ func _ready():
 	wall(Vector3(11,0,-19))
 	spawn("Schützen",Vector3(-6,0,9),8,false,false)
 	spawn("MG",Vector3(3,0,6),4,false,true)
-	spawn("Dominat",Vector3(-3,0,-18),8,true,false)
-	spawn("Sturm",Vector3(12,0,-24),8,true,false)
-	spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
 	spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
 	ghost=body(kit.barricade())
@@ -155,12 +153,45 @@ func reset_camera():
 	elevation = .81
 	distance = 48
 
+func clear_enemies():
+	for team in enemies:
+		squads.erase(team)
+		team.node.queue_free()
+		team.label.queue_free()
+		for mark in team.marks: mark.queue_free()
+	enemies.clear()
+	for team in squads:
+		team.stress=0
+		team.flank=false
+	for shot in tracers: shot[0].queue_free()
+	tracers.clear()
+	gauge=0
+	enemy_button.text="Gegner spawnen"
+
+func toggle_enemies():
+	if not enemies.is_empty():
+		clear_enemies()
+		return
+	elapsed_battle=0
+	clock_ai=0
+	gauge=0
+	spawn("Dominat",Vector3(-3,0,-18),8,true,false)
+	spawn("Sturm",Vector3(12,0,-24),8,true,false)
+	spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
+	enemies=squads.filter(func(team): return team.enemy)
+	for team in enemies: formation(team,0)
+	enemy_button.text="Gegner entfernen"
+
 func setup_hud():
 	hud.add_child(stats)
 	stats.hide()
 	hud.add_child(info)
 	info.hide()
 	add_child(hud)
+	enemy_button=action(hud,"Gegner spawnen",toggle_enemies)
+	enemy_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	enemy_button.set_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,20)
+	enemy_button.add_theme_color_override("font_color",GOLD)
 	badge(objective,Vector2(20,18),420)
 	badge(orders,Vector2(20,77),400)
 	orders.modulate = CYAN
@@ -188,7 +219,7 @@ func select(i):
 	mode = ""
 
 func command(kind):
-	if paused or result!="": return
+	if paused: return
 	clear_draft()
 	mode = "" if mode==kind else kind
 	if mode=="Granate": selected=0
@@ -231,7 +262,7 @@ func tell(msg):
 	notice_time=2.2
 
 func dig():
-	if paused or result!="": return
+	if paused: return
 	if job.size(): return tell("Pioniere arbeiten   /   Rechtsklick mit 4 bricht ab")
 	if engineer.hp<=0: return tell("Keine Pioniere mehr")
 	if supplies<32: return tell("Zu wenig Nachschub")
@@ -323,7 +354,7 @@ func target_order(p):
 
 func _input(e):
 	if drawing and e is InputEventMouseButton and e.button_index==1 and not e.pressed:
-		if paused or result!="": clear_draft()
+		if paused: clear_draft()
 		else: confirm_line()
 		get_viewport().set_input_as_handled()
 
@@ -344,7 +375,7 @@ func _unhandled_input(e):
 	if drawing and e is InputEventMouseButton and not e.pressed and e.button_index==1 and paused:
 		clear_draft()
 		return
-	if mode=="Graben" and not paused and result=="":
+	if mode=="Graben" and not paused:
 		if e is InputEventMouseMotion and drawing:
 			var spot=ground(e.position)
 			if spot!=null: extend_line(spot)
@@ -360,7 +391,7 @@ func _unhandled_input(e):
 			elif drawing: confirm_line()
 			return
 	if e is InputEventMouseButton and e.pressed and e.button_index in [1,2]:
-		if paused or result!="": return
+		if paused: return
 		var p = ground(e.position)
 		if p==null: return
 		p=p.limit_length(36)
@@ -376,11 +407,11 @@ func _unhandled_input(e):
 		elif mode in ["Granate","Kanone"]: target_order(p)
 		elif p.distance_to(tank.position)<3.5: select(2)
 		else:
-			for i in [0,1,5]:
+			for i in [0,1,2]:
 				if squads[i].hp<=0: continue
 				for j in ceili(squads[i].hp/100):
 					if squads[i].members[j].distance_to(p)<2:
-						select(3 if i==5 else i)
+						select(3 if i==2 else i)
 						return
 	elif not e is InputEventScreenTouch:
 		super._unhandled_input(e)
@@ -458,13 +489,13 @@ func impact():
 			s.stress=2
 
 func think():
-	for i in range(2,5):
-		var s=squads[i]
+	for i in enemies.size():
+		var s=enemies[i]
 		if s.hp<=0: continue
-		var p = [walls[2],Vector3(10,0,-6),Vector3(-11,0,-13)][i-2]
-		if elapsed_battle>12 and i==3: p=zone+Vector3.RIGHT*2
-		if elapsed_battle>24 and i==2: p=zone-Vector3.RIGHT*2
-		if gauge>2 and i==4: p=zone
+		var p = [walls[2],Vector3(10,0,-6),Vector3(-11,0,-13)][i]
+		if elapsed_battle>12 and i==1: p=zone+Vector3.RIGHT*2
+		if elapsed_battle>24 and i==0: p=zone-Vector3.RIGHT*2
+		if gauge>2 and i==2: p=zone
 		if s.goal.distance_to(p)>1.2: send(s,p)
 
 func fight(dt):
@@ -516,12 +547,12 @@ func fight(dt):
 		if s!=engineer and s.pos.distance_to(zone)<5:
 			if s.enemy: hostile=true
 			else: friendly=true
-	gauge=clampf(gauge+dt*(int(friendly)-int(hostile)),-10,10)
-	if gauge>=10: result="SIEG   /   Korrun gesichert"
-	if gauge<=-10 or (squads[0].hp<=0 and squads[1].hp<=0): result="NIEDERLAGE   /   Brückenkopf verloren"
+	if not enemies.is_empty():
+		gauge=clampf(gauge+dt*(int(friendly)-int(hostile)),-10,10)
+		if enemies.all(func(team): return team.hp<=0): clear_enemies()
 
 func refresh():
-	var occupied = [objective.get_rect(),orders.get_rect()]
+	var occupied = [objective.get_rect(),orders.get_rect(),enemy_button.get_rect()]
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
@@ -531,13 +562,13 @@ func refresh():
 		s.label.position=rect.position
 		occupied.append(rect)
 	var side="Union" if gauge>=0 else "Dominat"
-	objective.text="C    /    10 s halten      %s  %d%%     •     %d FPS" % [side,abs(gauge)*10,Engine.get_frames_per_second()]
+	var status="Keine Gegner" if enemies.is_empty() else "C   %s %d%%" % [side,abs(gauge)*10]
+	objective.text="FREIES TESTEN    •    %s    •    %d FPS" % [status,Engine.get_frames_per_second()]
 	orders.text=["Schützen","MG","Panzer","Pioniere"][selected]+"   •   Rechtsklick bewegt   /   G %ds   F %ds   Vorrat %d" % [ceili(squads[0].cool),ceili(cooldown),supplies]
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
 	if paused: orders.text="Pause   •   P zum Fortsetzen"
-	if result!="": orders.text=result+"    •    N für Neustart"
 	var p=ground(get_viewport().get_mouse_position())
 	var idx=snap(p) if p!=null else -1
 	for i in preview.size():
@@ -557,7 +588,7 @@ func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(42)
 	update_camera()
-	if not paused and result=="":
+	if not paused:
 		dt=minf(dt,.05)
 		var d=tank_goal-tank.position
 		if d.length()>.1 and fire_time<0:

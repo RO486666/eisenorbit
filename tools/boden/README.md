@@ -24,7 +24,7 @@ Prüft Treffer, Anzahl der dargestellten Soldaten und Panzerbewegung. Die Bilder
 
 Bodengefecht.bat startet die eigene Szene gefecht.tscn. Der bisherige Grafiktest bleibt unter Bodenprobe.bat verfügbar.
 
-Halte C mit Infanterie. Zehn Sekunden Vorsprung gewinnen, bei beidseitiger Besetzung stoppt der Fortschritt. Der Verlust beider eigenen Trupps beendet die Runde.
+Freies Testen startet ohne Gegner. Oben rechts lassen sich drei Gegnertrupps spawnen und wieder entfernen. Sektor C und Verluste beenden die Simulation nicht. N setzt die Karte zurück.
 
 1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
 
