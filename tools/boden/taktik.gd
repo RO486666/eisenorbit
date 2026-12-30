@@ -249,6 +249,11 @@ func build_spawn_picker(menu):
 	button.add_theme_font_size_override("font_size",12)
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
+	if f.front.enabled:
+		f.action(menu,"Bei Fregatte spawnen",func():
+			f.front.recruit(f,f.sandbox.OBJECTS[picker.get_item_text(picker.selected)],int(count.value))
+			toggle())
+
 func focus_ship():
 	f.focus=f.headquarters.position+Vector3.UP
 	inspect_ship=true
@@ -519,11 +524,15 @@ func update_cards():
 	queue_redraw()
 
 func uv(p):
-	return Vector2(92,92)+Vector2(p.x,p.z)*1.25
+	return Vector2(92,92)+Vector2(p.x,p.z)*(.64 if f.front.enabled else 1.25)
 
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
-	mini.draw_circle(uv(f.headquarters.position),4.6,blue)
+	if f.front.enabled:
+		for edge in f.front.links: mini.draw_line(uv(edge[0]),uv(edge[1]),Color("84919e"),2)
+		mini.draw_rect(Rect2(uv(f.front.factory)-Vector2.ONE*4,Vector2.ONE*8),f.RED)
+		mini.draw_circle(uv(f.headquarters.position),10,green,false,1.8)
+	mini.draw_circle(uv(f.headquarters.position),4.6,green)
 	mini.draw_circle(uv(f.headquarters.position),2.0,dark)
 	mini.draw_rect(Rect2(0,0,185,185),Color("668094"),false,2)
 	for line in f.lines:
@@ -532,9 +541,9 @@ func draw_map():
 			for p in line.curve.get_baked_points(): pts.append(uv(p))
 			mini.draw_polyline(pts,Color("957e60"),2)
 	for point in f.sectors:
-		mini.draw_circle(uv(point.pos),9,blue if point.owner==1 else (f.RED if point.owner==-1 else f.GOLD),false,1.7)
+		mini.draw_circle(uv(point.pos),7,blue if point.owner==1 else Color("ffdc39") if f.front.enabled else (f.RED if point.owner==-1 else f.GOLD),false,1.7)
 	for bush in f.abilities.bushes:
-		mini.draw_circle(uv(bush),4.5,Color("3a5947"))
+		mini.draw_circle(uv(bush),1.6 if f.front.enabled else 4.5,Color("3a5947"))
 	for s in f.squads:
 		if s.hp<=0: continue
 		if not s.enemy:
@@ -553,7 +562,7 @@ func draw_map():
 
 func map_input(e):
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		var p=(e.position-Vector2(92,92))/1.25
+		var p=(e.position-Vector2(92,92))/(.64 if f.front.enabled else 1.25)
 		f.focus=Vector3(p.x,1,p.y)
 
 func _draw():

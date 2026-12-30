@@ -6,7 +6,7 @@ var grid=AStarGrid2D.new()
 var revision=-1
 
 func _init():
-	grid.region=Rect2i(-77,-77,155,155)
+	grid.region=Rect2i(-143,-143,287,287)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 

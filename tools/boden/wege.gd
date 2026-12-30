@@ -4,7 +4,7 @@ var grid = AStarGrid2D.new()
 var revision = 0
 
 func _init():
-	grid.region = Rect2i(-156,-156,313,313)
+	grid.region = Rect2i(-284,-284,569,569)
 	grid.cell_size = Vector2(.5,.5)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE

@@ -121,7 +121,7 @@ func batch(mesh: Mesh, n: int) -> MultiMesh:
 	return m
 
 func height(x: float,z: float) -> float:
-	if terrain_plan and terrain_plan.number==486: return 12*smoothstep(74,108,Vector2(x,z).length())
+	if terrain_plan and terrain_plan.number==486: return 12*smoothstep(140,160,Vector2(x,z).length())
 	var outside = smoothstep(56,99,Vector2(x,z).length())
 	return (terrain_plan.height_at(x,z) if terrain_plan else 0.0)+outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
 
@@ -218,6 +218,10 @@ func landscape():
 			var p = Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1))*[65,84,48][k]
 			var scale_factor = rng.randf_range(.45,1.4)
 			if k == 1 and p.length()<49: p = p.normalized()*rng.randf_range(50,74)
+			if terrain_plan and terrain_plan.number==486 and get("front")!=null and get("front").enabled:
+				if k==1: p=p.normalized()*rng.randf_range(138,155)
+				elif k==0: scale_factor*=.085
+				else: p*=2.8
 			if k == 0 and p.length()<40: scale_factor *= .1
 			if k == 2 and abs(p.x-3.8+1.6*sin(p.z*.13))<3: scale_factor *= .09
 			p.y = height(p.x,p.z)

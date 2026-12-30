@@ -9,6 +9,7 @@ var enemy_faction_button: Button
 var enemy_faction=0
 var shot_vehicle
 var guns=preload("res://geschuetz.gd").new()
+var front=preload("res://front.gd").new()
 var sandbox=preload("res://testgelaende.gd").new()
 var drive_grid=preload("res://fahrwege.gd").new()
 var deck:
@@ -169,6 +170,7 @@ func _ready():
 	sandbox.field=self
 	sandbox.enabled=not get_tree().has_meta("legacy_scenes")
 	drive_grid.field=self
+	front.enabled=sandbox.enabled and not get_tree().has_meta("practice")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	groups.f=self
@@ -190,13 +192,14 @@ func _ready():
 	for role in ["MG","Pioniere","Sanitäter","Aufklärer"]:
 		role_meshes[role]=kit.soldier(role)
 	if terrain_plan:
-		terrain_plan.decorate(self)
+		if not front.enabled: terrain_plan.decorate(self)
+		var shift=front.shift()
 		zone=Vector3.ZERO
-		tank.position=Vector3(10,0,26)
+		tank.position=Vector3(10,0,26)+shift
 		tank_goal=tank.position
-		spawn("Schützen",Vector3(-6,0,26),8,false,false)
-		spawn("MG",Vector3(4,0,26),4,false,true)
-		spawn("Pioniere",Vector3(0,0,29),4,false,false)
+		spawn("Schützen",Vector3(-6,0,26)+shift,8,false,false)
+		spawn("MG",Vector3(4,0,26)+shift,4,false,true)
+		spawn("Pioniere",Vector3(0,0,29)+shift,4,false,false)
 	else:
 		wall(Vector3(-7,0,2),true)
 		wall(Vector3(7,0,-1))
@@ -211,14 +214,15 @@ func _ready():
 	var specialists_z=25.0 if terrain_plan else 14.0
 	for role in ["Sanitäter","Aufklärer"]:
 		var x=-4.5 if role=="Sanitäter" else 4.5
-		spawn(role,Vector3(x,0,specialists_z),1,false,false)
+		spawn(role,Vector3(x,0,specialists_z)+front.shift(),1,false,false)
 		squads.back().origin=0
-	plant_concealment()
-	if terrain_plan:
+	if not front.enabled: plant_concealment()
+	if terrain_plan and not front.enabled:
 		place_house(Vector3(-25,0,9))
 		place_house(Vector3(25,0,-9))
-	guns.create(Vector3(15,0,15) if not terrain_plan else Vector3(19,0,17))
-	if sandbox.enabled: sandbox.arrange()
+	guns.create(Vector3(15,0,15) if not terrain_plan else Vector3(19,0,17)+front.shift())
+	if front.enabled: front.build(self)
+	elif sandbox.enabled: sandbox.arrange()
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
@@ -230,7 +234,8 @@ func _ready():
 	badge(work,Vector2.ZERO,0)
 	work.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	work.hide()
-	if terrain_plan:
+	if front.enabled: front.deploy(self)
+	elif terrain_plan:
 		for i in 5: add_sector("ABCDE"[i],terrain_plan.sites[i],4.3)
 	else: add_sector("C",zone,5.0)
 	bomb = body(SphereMesh.new())
@@ -266,7 +271,7 @@ func reset_camera():
 	distance = 48
 	if terrain_plan:
 		distance=64.0 if sandbox.enabled else 94.0
-		focus=Vector3(0,1,11) if sandbox.enabled else Vector3(0,1,3)
+		focus=Vector3(0,1,26)+front.shift() if sandbox.enabled else Vector3(0,1,3)
 		elevation=.95 if sandbox.enabled else 1.04
 		yaw=0
 
@@ -301,6 +306,9 @@ func clear_enemies(preserve_loot=false):
 func toggle_enemies(infantry_only=false):
 	if enemy_deployed:
 		clear_enemies()
+		return
+	if front.enabled:
+		front.guards(self)
 		return
 	enemy_deployed=true
 	battle.restart_encounter()
@@ -701,7 +709,7 @@ func extend_line(p):
 		var joint=trench_joint(b)
 		var joining=joint!=null and absf(origin.distance_to(joint)-STEP)<.28
 		if joining: b=joint
-		if b.length()>68 or (not joining and snap(b)>=0): break
+		if b.length()>136 or (not joining and snap(b)>=0): break
 		var midpoint=(b+origin)*.5
 		if lines.any(func(line): return not line.broken and midpoint.distance_to(line.curve.get_closest_point(midpoint))<.64): break
 		var near=false
@@ -910,7 +918,7 @@ func _unhandled_input(e):
 				clear_draft()
 				var start=ground(e.position)
 				var joint=trench_joint(start) if start!=null else null
-				if start!=null and start.length()<68 and (joint!=null or snap(start)<0):
+				if start!=null and start.length()<136 and (joint!=null or snap(start)<0):
 					draft.append(joint if joint!=null else start)
 					drawing=true
 				else: tell("Freien Boden oder Grabenende wählen")
@@ -920,7 +928,7 @@ func _unhandled_input(e):
 		if paused: return
 		var p = ground(e.position)
 		if p==null: return
-		p=p.limit_length(68)
+		p=p.limit_length(136)
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
@@ -1326,6 +1334,7 @@ func think():
 func fight(dt):
 	if paused or dt<=0: return
 	battle.advance(dt)
+	if front.enabled: front.tick(self,dt)
 	fx.advance(self,dt)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
@@ -1421,7 +1430,7 @@ func fight(dt):
 	for team in squads:
 		if team.hp>0: advance_members(team,dt)
 	capture(dt)
-	if enemy_deployed and not squads.any(func(team): return team.enemy and team.hp>0) and not vehicles.any(func(vehicle): return vehicle.owner<0 and vehicle.hp>0):
+	if enemy_deployed and (not front.enabled or not front.plant.solid) and not squads.any(func(team): return team.enemy and team.hp>0) and not vehicles.any(func(vehicle): return vehicle.owner<0 and vehicle.hp>0):
 		clear_enemies(true)
 
 func refresh():
@@ -1475,7 +1484,7 @@ func refresh():
 func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if number_field.has_focus(): move=Vector3.ZERO
-	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(70)
+	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(136)
 	update_camera()
 	fight(battle.frame_delta(dt))
 	for s in squads: formation(s)
@@ -1548,7 +1557,7 @@ func capture(dt):
 func show_sectors(occupied):
 	for point in sectors:
 		var col=CYAN if point.owner==1 else (RED if point.owner==-1 else GOLD)
-		point.marker.material_override.albedo_color=col
+		point.marker.material_override.albedo_color=Color("ffdc39") if front.enabled and point.owner!=1 else col
 		var label=point.tag
 		label.visible=not cam.is_position_behind(point.pos)
 		if not label.visible: continue
@@ -1572,7 +1581,7 @@ func preview_at(p):
 	for mark in preview:
 		mark.hide()
 		mark.get_child(0).transform=Transform3D.IDENTITY
-	if p==null or p.length()>68 or selected==2 or mode!="" or paused or active().hp<=0: return
+	if p==null or p.length()>136 or selected==2 or mode!="" or paused or active().hp<=0: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return
@@ -1898,7 +1907,7 @@ func tank_travel_speed(vehicle):
 func setup_headquarters():
 	headquarters=body(preload("res://union_frigate.res"))
 	add_child(headquarters)
-	headquarters.position=Vector3(-11,0,36) if terrain_plan else Vector3(-11,0,26)
+	headquarters.position=Vector3(-11,0,36)+front.shift() if terrain_plan else Vector3(-11,0,26)
 	var toward_allies=(squads[0].pos-headquarters.position).normalized()
 	headquarters.rotation.y=atan2(toward_allies.x,toward_allies.z)
 	var ramp=body(kit.frigate_ramp())
@@ -1910,6 +1919,7 @@ func setup_headquarters():
 	headquarters_tag.reset_size()
 
 func rebuild_routes():
+	if front.building: return
 	roads.rebuild(lines)
 	for obj in sandbox.props:
 		if not obj.solid: continue

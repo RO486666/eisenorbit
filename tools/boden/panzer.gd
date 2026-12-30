@@ -502,8 +502,10 @@ func resolve_ground(point):
 		if other!=self and other.hull.position.distance_to(point)<3.15:
 			other.hit(hull.position,120)
 	for squad in field.squads:
-		var distance=squad.pos.distance_to(point)
-		if distance<3.6: field.groups.blast(squad,150*(1.0-distance/3.6))
+		if field.is_vehicle_rider(squad): continue
+		for i in range(squad.ids.size()-1,-1,-1):
+			var distance=squad.members[i].distance_to(point)
+			if distance<3.6: field.groups.hurt(squad,i,160 if distance<=1.2 else 115*(1-distance/3.6))
 
 func duel(dt):
 	duel_time=maxf(0,duel_time-dt)
@@ -522,7 +524,7 @@ func duel(dt):
 		if field.fx.obscured(hull.position,other.hull.position) or distance>=nearest or not field.vision.detected(other.hull.position,owner<0,false,false,false): continue
 		nearest=distance
 		enemy=other
-	if owner<0:
+	if owner<0 and not field.front.enabled:
 		if enemy!=null and nearest>17.0: set_goal(enemy.hull.position+(hull.position-enemy.hull.position).normalized()*15.0)
 		elif enemy!=null: set_goal(hull.position)
 		elif hull.position.z<-8: set_goal(Vector3(11,0,-8))

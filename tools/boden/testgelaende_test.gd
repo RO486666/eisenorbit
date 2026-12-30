@@ -3,6 +3,7 @@ extends SceneTree
 var f
 
 func _initialize():
+	set_meta("practice",true)
 	call_deferred("run")
 
 func advance(seconds):

@@ -3,6 +3,7 @@ extends SceneTree
 const Search=preload("res://stellungssuche.gd")
 
 func _initialize():
+	set_meta("practice",true)
 	call_deferred("run")
 
 func run():

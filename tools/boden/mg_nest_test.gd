@@ -2,6 +2,7 @@ extends SceneTree
 
 var f
 func _initialize():
+	set_meta("practice",true)
 	call_deferred("run")
 
 func click(point,button=1):
