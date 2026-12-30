@@ -123,11 +123,14 @@ func tick(dt):
 		mine.arming-=dt
 		if mine.arming>0: continue
 		if mine.tank_mine:
-			var owner=field.armor.owner
-			if (owner==1 and mine.enemy or owner==-1 and not mine.enemy) and field.tank.position.distance_to(mine.position)<2.2:
-				field.armor.track=true
-				field.tank_goal=field.tank.position
-				explode(mine)
+			for vehicle in field.vehicles:
+				if vehicle.hp<=0: continue
+				var owner=vehicle.owner
+				if (owner==1 and mine.enemy or owner==-1 and not mine.enemy) and vehicle.hull.position.distance_to(mine.position)<2.2:
+					vehicle.track=true
+					vehicle.set_goal(vehicle.hull.position)
+					explode(mine)
+					break
 		else:
 			for squad in field.squads:
 				if squad.enemy==mine.enemy or squad.hp<=0: continue

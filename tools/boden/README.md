@@ -127,3 +127,13 @@ Wähle Infanterie und fahre mit der Maus über den Panzer. Das Pfeilsymbol zeigt
 Mit **Absitzen** oder einem Bewegungsbefehl steigen die ausgewählten Mitfahrer ab. Wenn der Panzer ausgewählt ist, lässt **Absitzen** alle Mitfahrer absteigen. Ein MG-Schütze kann während der Fahrt seine eigene Munition einsetzen und hält sich an **Feuer einstellen**. Außen sitzende Soldaten sind ungeschützt und springen bei einem schweren Treffer ab. Ausgewählte Pioniere reparieren einen beschädigten Panzer weiterhin per Rechtsklick.
 
     godot --path tools/boden -s aufsitzen_test.gd
+
+## Panzerduelle und Feldgeschütze
+
+Über **Karte → Gegner spawnen** kommen ein feindlicher Panzer und eine Feldgeschützmannschaft zum Gefecht dazu. Der Knopf **Gegner: Dominat** wechselt zwischen Dominat-Rot und Vael-Türkis für das nächste Gefecht. Beide nutzen dasselbe Modell wie die Union, mit eigener Besatzung und eigenen Beständen pro Fahrzeug.
+
+Panzer bekämpfen sichtbare gegnerische Fahrzeuge automatisch mit ihrer Kanone. Treffer können Kette, Motor oder Kanone beschädigen. Bei schwerem Schaden steigt die Besatzung aus. Ein Rechtsklick mit Infanterie auf einen verlassenen Panzer übernimmt ihn. Pioniere können ihn reparieren. Ein eroberter Panzer erscheint in der Übersicht und lässt sich separat steuern.
+
+Ein Rechtsklick mit Infanterie auf ein freies Feldgeschütz schickt bis zu zwei ausgewählte Soldaten als Mannschaft dorthin. Ein bemanntes Geschütz schießt automatisch auf sichtbare Ziele. Vor dem Einschlag erscheint ein Warnkreis. Feuer einstellen und das Abziehen der Mannschaft unterbrechen weitere Schüsse. Externe Artillerie bleibt über **T** verfügbar.
+
+    godot --path tools/boden -s gefechtsschwere_test.gd

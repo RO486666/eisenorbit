@@ -2,6 +2,9 @@ extends RefCounted
 
 const SEATS=[Vector3(-1.12,1.8,1.93),Vector3(1.12,1.8,1.93),Vector3(-1.12,1.8,2.77),Vector3(1.12,1.8,2.77)]
 var field
+var vehicle_ref: WeakRef
+var vehicle:
+	get: return vehicle_ref.get_ref()
 var waiting={}
 var riders={}
 
@@ -28,7 +31,7 @@ func order():
 			field.tell("Aufsitzen abgebrochen")
 
 func board(selection):
-	if field.paused or field.armor.owner!=1 or field.armor.hp<=0 or field.armor.repairing or field.armor.boarding:
+	if field.paused or vehicle.owner!=1 or vehicle.hp<=0 or vehicle.repairing or vehicle.boarding:
 		return field.tell("Aufsitzen braucht einen besetzten eigenen Panzer")
 	var remaining=[]
 	for index in SEATS.size():
@@ -54,20 +57,20 @@ func board(selection):
 		queued+=1
 	field.groups.choose(requested)
 	if queued==0: return field.tell("Keine verfügbare Infanterie")
-	field.tank_goal=field.tank.position
+	vehicle.set_goal(vehicle.hull.position)
 	field.tell("%d Soldaten sitzen auf" % queued)
 
 func ground_position(index):
 	var seat=SEATS[index]
 	var x=signf(seat.x)*3.2
-	var point=field.tank.to_global(Vector3(x,0,seat.z))
+	var point=vehicle.hull.to_global(Vector3(x,0,seat.z))
 	point.y=0
 	if field.roads.grid.is_point_solid(field.roads.cell(point)):
 		point=field.roads.world(field.roads.free_cell(point))
 	return point
 
 func passenger_position(id):
-	return field.tank.to_global(SEATS[riders[id]])
+	return vehicle.hull.to_global(SEATS[riders[id]])
 
 func sync_positions():
 	for id in riders.keys():
@@ -82,7 +85,7 @@ func sync_positions():
 		field.groups.people[id].pos=point
 
 func advance():
-	if field.armor.owner!=1 or field.armor.hp<=0:
+	if vehicle.owner!=1 or vehicle.hp<=0:
 		waiting.clear()
 		dismount(riders.keys())
 		return
@@ -111,7 +114,7 @@ func dismount(selection):
 		team.members[0]=point
 		team.routes[0].clear()
 		team.route.clear()
-		team.yaw=field.tank.rotation.y
+		team.yaw=vehicle.hull.rotation.y
 		field.groups.people[id].pos=point
 
 func forget(id):

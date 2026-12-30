@@ -37,9 +37,10 @@ func update(dt):
 		for i in squad.ids.size():
 			var person=field.groups.people[squad.ids[i]]
 			observers[side].append({"pos":squad.members[i],"scout":person.role=="Aufklärer"})
-	var owner=field.armor.owner
-	if owner!=0 and field.armor.hp>0:
-		observers[int(owner<0)].append({"pos":field.tank.position,"scout":false})
+	for vehicle in field.vehicles:
+		if vehicle.owner!=0 and vehicle.hp>0:
+			observers[int(vehicle.owner<0)].append({"pos":vehicle.hull.position,"scout":false})
+
 	for squad in field.squads:
 		if squad.hp<=0: continue
 		for i in squad.ids.size(): update_person(squad.ids[i],squad.members[i])
@@ -48,7 +49,7 @@ func update_person(id,position):
 	var person=field.groups.people[id]
 	var side=not person.enemy
 	var disclosed=person.get("revealed_until",0.0)>time
-	var mounted=field.deck.riders.has(id)
+	var mounted=field.vehicles.any(func(vehicle): return vehicle.deck.riders.has(id))
 	if detected(position,side,person.crouched and not mounted,not mounted and in_bush(position),disclosed):
 		contacts[int(side)][id]=true
 

@@ -37,7 +37,7 @@ func run():
 	s.sectors[0].owner=0
 	s.sectors[0].progress=0
 	a.pos=Vector3(-6,0,9)
-	s.enemy_button.pressed.emit()
+	s.toggle_enemies(true)
 	assert(s.enemies.size()==3 and s.elapsed_battle==0)
 	s.send(a,s.walls[0])
 	for i in 225: s._process(.016)
@@ -78,16 +78,16 @@ func run():
 	assert(s.engineer.line==-1 and a.line==4)
 	s.send(a,s.zone)
 	for i in 2400: s._process(.016)
-	if s.enemies.is_empty(): s.enemy_button.pressed.emit()
+	if s.enemies.is_empty(): s.toggle_enemies(true)
 	s.gauge=-10
 	a.hp=0
 	s.squads[1].hp=0
 	s.tank_goal=s.tank.position+Vector3.FORWARD*2
 	for i in 80: s._process(.02)
 	assert(s.tank.position.distance_to(s.tank_goal)<.11)
-	s.enemy_button.pressed.emit()
+	s.toggle_enemies(true)
 	assert(s.enemies.is_empty() and s.squads.size()==5 and s.lines.size()==5)
-	s.enemy_button.pressed.emit()
+	s.toggle_enemies(true)
 	for team in s.enemies: team.hp=0
 	s.fight(.02)
 	assert(s.enemies.is_empty())

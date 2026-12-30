@@ -20,7 +20,7 @@ func selected():
 	var carriers=[]
 	if field.selected==2:
 		if field.armor.owner==1 and field.armor.hp>0:
-			carriers.append({"inventory":field.armor.inventory,"pos":field.tank.position})
+			carriers.append({"inventory":field.armor.inventory,"pos":field.armor.hull.position})
 	else:
 		for id in field.groups.chosen:
 			var person=field.groups.people[id]

@@ -79,6 +79,7 @@ func setup(scene):
 	build_skills()
 	f.map_controls.hide()
 	f.enemy_button.hide()
+	f.enemy_faction_button.hide()
 	f.armor.bar.hide()
 	f.armor.status.hide()
 	f.objective.hide()
@@ -87,7 +88,7 @@ func setup(scene):
 	add_child(infantry_row)
 	for setting in ["crouched","hold_fire"]:
 		infantry_commands.append(f.action(infantry_row,"",f.infantry_order.bind(setting)))
-	ride_command=f.action(infantry_row,"Aufsitzen",f.deck.order)
+	ride_command=f.action(infantry_row,"Aufsitzen",f.ride_selection)
 	ride_command.custom_minimum_size=Vector2(122,40)
 	ride_command.add_theme_font_size_override("font_size",14)
 	for button in infantry_commands:
@@ -217,6 +218,7 @@ func refresh_inventory():
 func toggle():
 	f.map_controls.visible=not f.map_controls.visible
 	f.enemy_button.visible=f.map_controls.visible
+	f.enemy_faction_button.visible=f.map_controls.visible
 	if not f.map_controls.visible: f.number_field.release_focus()
 
 func add_card():
@@ -249,7 +251,7 @@ func add_card():
 
 func choose(b):
 	var ids=b.get_meta("ids")
-	if ids.is_empty(): f.select(2)
+	if ids.is_empty(): f.select_vehicle(b.get_meta("vehicle"))
 	elif Input.is_key_pressed(KEY_SHIFT):
 		var result=f.groups.chosen.duplicate()
 		for id in ids:
@@ -274,7 +276,7 @@ func update_cards():
 	infantry_commands[0].text="C  Aufstehen" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].crouched) else "C  Ducken"
 	infantry_commands[1].text="V  Feuer frei" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].hold_fire) else "V  Feuer einstellen"
 	for button in infantry_commands: button.visible=has_infantry
-	var chosen_riders=ids_selected.any(func(id): return f.deck.riders.has(id))
+	var chosen_riders=ids_selected.any(func(id): return f.riding_vehicle(f.groups.find_unit(id))!=null)
 	var occupied=f.deck.riders.size()
 	ride_command.text="Absitzen (%d/4)" % occupied if chosen_riders or f.selected==2 and occupied>0 else "Aufsitzen (%d/4)" % occupied
 	if (f.selected==2 and occupied==0 and not f.deck.waiting.is_empty()) or (not chosen_riders and ids_selected.any(func(id): return f.deck.waiting.has(id))):
@@ -282,7 +284,12 @@ func update_cards():
 	ride_command.visible=has_infantry or (f.selected==2 and (occupied>0 or not f.deck.waiting.is_empty()))
 	ride_command.disabled=f.armor.owner!=1 or f.armor.hp<=0
 	var teams=f.groups.teams().values()
-	teams.insert(mini(2,teams.size()),[])
+	var row_vehicles=[]
+	for vehicle in f.vehicles:
+		if vehicle==f.primary_armor or vehicle.owner==1:
+			teams.insert(mini(2+row_vehicles.size(),teams.size()),[])
+			row_vehicles.append(vehicle)
+	var vehicle_index=0
 	while cards.size()<teams.size(): add_card()
 	for i in cards.size():
 		var b=cards[i]
@@ -290,10 +297,13 @@ func update_cards():
 		if not b.visible: continue
 		var ids=teams[i]
 		var tank=ids.is_empty()
-		var hp=f.armor.hp/100.0 if tank else 0.0
-		var picked=f.selected==2 if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
+		var vehicle=row_vehicles[vehicle_index] if tank else null
+		if tank: vehicle_index+=1
+		b.set_meta("vehicle",vehicle)
+		var hp=vehicle.hp/100.0 if tank else 0.0
+		var picked=f.selected==2 and f.armor==vehicle if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
 		b.set_meta("ids",ids)
-		var title="Panzer"
+		var title="Beutepanzer" if tank and vehicle!=f.primary_armor else "Panzer"
 		if not tank:
 			title=f.groups.people[ids[0]].role
 			for id in ids:
@@ -302,7 +312,7 @@ func update_cards():
 				if title!=person.role: title="Verband"
 			title=title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
 		b.get_child(0).texture=role_icons.get(title,icons[int(tank)])
-		var detail="%d%%" % f.armor.hp if tank else "%d · %d%%" % [ids.size(),roundi(hp*100)]
+		var detail="%d%%" % vehicle.hp if tank else "%d · %d%%" % [ids.size(),roundi(hp*100)]
 		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail
 		b.get_child(1).modulate=blue if picked else Color.WHITE
@@ -337,8 +347,13 @@ func draw_map():
 			continue
 		var contacts=f.vision.visible_members(s,false)
 		if not contacts.is_empty(): mini.draw_circle(uv(s.members[contacts[0]]),3,f.RED)
-	if f.tank.visible:
-		mini.draw_rect(Rect2(uv(f.tank.position)-Vector2.ONE*3,Vector2.ONE*6),f.RED if f.armor.owner<0 else blue)
+	for vehicle in f.vehicles:
+		if vehicle.hull.visible:
+			var color=f.RED if vehicle.owner<0 else (blue if vehicle.owner==1 else f.GOLD)
+			mini.draw_rect(Rect2(uv(vehicle.hull.position)-Vector2.ONE*3,Vector2.ONE*6),color)
+	for emplacement in f.guns.emplacements:
+		if emplacement.node.visible and emplacement.hp>0:
+			mini.draw_circle(uv(emplacement.position),2.8,f.RED if emplacement.side<0 else f.GOLD)
 	mini.draw_circle(uv(f.focus),minf(37,f.distance*.48),Color("caffffff"),false,1)
 
 func map_input(e):
@@ -363,7 +378,7 @@ func _draw():
 	draw_rect(Rect2(x-285,y-100,570,30),dark)
 	draw_string(font,Vector2(x-285,y-79),text,HORIZONTAL_ALIGNMENT_CENTER,570,14,green)
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
-		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.armor.status.text
+		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
 			msg="%d ausgewählt" % f.groups.chosen.size()
 			if f.groups.chosen.size()==1:

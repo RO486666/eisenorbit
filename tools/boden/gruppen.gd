@@ -43,6 +43,8 @@ func choose(items):
 	if chosen.is_empty(): return
 	var first=find_unit(chosen[0])
 	if first.is_empty(): return
+	var carrier=f.riding_vehicle(first)
+	if carrier!=null: f.armor=carrier
 	if first.has("origin"): f.solo=first
 	f.selected=f.unit_key(first)
 	f.mode=""
@@ -85,11 +87,18 @@ func hurt(s,index,amount):
 	person.hp-=loss
 	s.hp=maxf(0,s.hp-loss)
 	if person.hp>0: return
-	var seat=f.deck.riders.get(person.id,-1)
-	f.stockroom.drop(person,f.deck.ground_position(seat) if seat>=0 else s.members[index])
-	f.deck.forget(person.id)
-	chosen.erase(person.id)
-	s.follow.erase(person.id)
+	var carrier=f.riding_vehicle(s)
+	var drop_position=s.members[index]
+	if carrier!=null: drop_position=carrier.deck.ground_position(carrier.deck.riders[person.id])
+	f.stockroom.drop(person,drop_position)
+	for vehicle in f.vehicles: vehicle.deck.forget(person.id)
+	remove_member(s,index,false)
+
+func remove_member(s,index,adjust_health=true):
+	var id=s.ids[index]
+	if adjust_health: s.hp=maxf(0,s.hp-people[id].hp)
+	chosen.erase(id)
+	s.follow.erase(id)
 	s.ids.remove_at(index)
 	for j in range(index,s.ids.size()):
 		s.members[j]=s.members[j+1]

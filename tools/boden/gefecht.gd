@@ -1,8 +1,16 @@
 extends "res://feld.gd"
 
 const RED = Color("ff6953")
-var armor=preload("res://panzer.gd").new()
-var deck=preload("res://aufsitzen.gd").new()
+var primary_armor=preload("res://panzer.gd").new()
+var armor=primary_armor
+var vehicles=[]
+var enemy_deployed=false
+var enemy_faction_button: Button
+var enemy_faction=0
+var shot_vehicle
+var guns=preload("res://geschuetz.gd").new()
+var deck:
+	get: return armor.deck
 var squads = []
 var walls = []
 var roads = preload("res://wege.gd").new()
@@ -149,7 +157,7 @@ func _ready():
 	stockroom.field=self
 	abilities.field=self
 	vision.field=self
-	deck.field=self
+	guns.field=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -158,7 +166,8 @@ func _ready():
 	DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
-	armor.setup(self)
+	primary_armor.setup(self)
+	vehicles.append(primary_armor)
 	troop_mesh = kit.soldier()
 	for role in ["MG","Pioniere","Sanitäter","Aufklärer"]:
 		role_meshes[role]=kit.soldier(role)
@@ -187,6 +196,7 @@ func _ready():
 		spawn(role,Vector3(x,0,specialists_z),1,false,false)
 		squads.back().origin=0
 	plant_concealment()
+	guns.create(Vector3(15,0,15) if not terrain_plan else Vector3(19,0,17))
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
@@ -234,12 +244,21 @@ func reset_camera():
 		elevation=1.04
 		yaw=0
 
-func clear_enemies():
-	for team in enemies:
+func clear_enemies(preserve_loot=false):
+	enemy_deployed=false
+	for team in squads.duplicate():
+		if not team.enemy: continue
 		squads.erase(team)
 		team.node.queue_free()
 		team.label.queue_free()
 		for mark in team.marks: mark.queue_free()
+	for vehicle in vehicles.duplicate():
+		if not vehicle.deployed_enemy or vehicle.owner==1 or (preserve_loot and vehicle.owner==0): continue
+		vehicle.deck.dismount(vehicle.deck.riders.keys())
+		if armor==vehicle: armor=primary_armor
+		vehicle.hull.queue_free()
+		vehicles.erase(vehicle)
+	guns.clear_enemy(preserve_loot)
 	enemies.clear()
 	for mine in abilities.mines.duplicate():
 		if not mine.enemy: continue
@@ -253,10 +272,11 @@ func clear_enemies():
 	gauge=0
 	enemy_button.text="Gegner spawnen"
 
-func toggle_enemies():
-	if not enemies.is_empty():
+func toggle_enemies(infantry_only=false):
+	if enemy_deployed:
 		clear_enemies()
 		return
+	enemy_deployed=true
 	elapsed_battle=0
 	clock_ai=0
 	gauge=0
@@ -269,6 +289,12 @@ func toggle_enemies():
 		spawn("Sturm",Vector3(12,0,-24),8,true,false)
 		spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
 	enemies=squads.filter(func(team): return team.enemy)
+	if not infantry_only:
+		var hostile_tank=spawn_vehicle(Vector3(11,0,-28),-1,[Color("d36b55"),Color("53cabb")][enemy_faction])
+		hostile_tank.set_goal(Vector3(11,0,-8))
+		var enemy_gun=guns.create(Vector3(-12,0,-21),true)
+		spawn("Feind-Artillerie",enemy_gun.position+Vector3.BACK*2,2,true,false)
+		guns.assign_enemy(enemy_gun,squads.back())
 	vision.update(0)
 	for team in enemies: formation(team,0)
 	abilities.add_mine(Vector3(25,0,-13),true,false)
@@ -282,6 +308,11 @@ func setup_hud():
 	info.hide()
 	add_child(hud)
 	enemy_button=action(hud,"Gegner spawnen",toggle_enemies)
+	enemy_faction_button=action(hud,"Gegner: Dominat",change_enemy_faction)
+	enemy_faction_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	enemy_faction_button.set_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,20)
+	enemy_faction_button.offset_top=141
+	enemy_faction_button.offset_bottom=196
 	enemy_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	enemy_button.set_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,20)
 	enemy_button.add_theme_color_override("font_color",GOLD)
@@ -324,6 +355,11 @@ func setup_hud():
 	action(row,"L  Lager",depot_mode)
 	action(row,"Neu",restart)
 	action(row,"Ende",get_tree().quit)
+
+func change_enemy_faction():
+	enemy_faction=1-enemy_faction
+	enemy_faction_button.text="Gegner: "+["Dominat","Vael"][enemy_faction]
+	if enemy_deployed: tell("Farbe gilt für das nächste Gefecht")
 
 func restart():
 	get_tree().reload_current_scene.call_deferred()
@@ -415,17 +451,20 @@ func member_plan(s,i):
 
 func move_selected(p):
 	if groups.chosen.is_empty(): return
-	deck.dismount(groups.chosen)
+	leave_vehicle_decks(groups.chosen)
 	if groups.whole(active()): send(active(),p)
 	else: groups.move(p)
 
 func busy(s):
-	return deck.rides(s) or deck.is_boarding(s) or (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
+	return is_vehicle_rider(s) or vehicles.any(func(vehicle): return vehicle.deck.is_boarding(s) or vehicle.repairing and vehicle.mechanic==s or vehicle.boarding and vehicle.personnel==s) or (s==builder and job.size())
 
 func unit_key(s):
 	if s.has("origin"): return 5
 	if s==engineer: return 3
-	if s==armor.personnel: return 4
+	for vehicle in vehicles:
+		if s==vehicle.personnel:
+			armor=vehicle
+			return 4
 	return 0 if s==squads[0] else 1
 
 func choose_team(s):
@@ -679,10 +718,14 @@ func excavate(dt):
 
 
 func target_order(p):
-	if mode in ["Artillerie","Testtreffer"]:
-		armor.order(p)
+	if mode=="Artillerie":
+		primary_armor.order(p)
 		return
-	if armor.shell_time>=0: return tell("Artillerie im Anflug")
+	if mode=="Testtreffer":
+		armor.hit(p,85)
+		mode=""
+		return
+	if primary_armor.shell_time>=0: return tell("Artillerie im Anflug")
 	if mode=="Granate":
 		if fuse>=0 or fire_time>=0: return tell("Feuerauftrag läuft")
 		if stockroom.total("grenades")==0: return tell("Keine Handgranaten   /   Zum Lager")
@@ -704,10 +747,14 @@ func target_order(p):
 	elif mode=="Kanone":
 		if armor.gun or armor.owner!=1 or armor.repairing: return tell("Kanone nicht verfügbar")
 		if armor.inventory.cannon<=0: return tell("Panzermunition leer")
-		if cooldown<=0 and fuse<0 and tank.position.distance_to(p)>=7:
+		if cooldown<=0 and fire_time<0 and fuse<0 and armor.hull.position.distance_to(p)>=7:
 			armor.inventory.cannon-=1
 			target=p
+			shot_vehicle=armor
+			var original=tank
+			tank=armor.hull
 			shoot()
+			tank=original
 			cooldown=10
 			mode=""
 
@@ -725,8 +772,10 @@ func _input(e):
 				var p=ground(e.position)
 				if p!=null and stockroom.store_at(p,e.position)==headquarters:
 					cockpit.inventory_panel.show()
-				elif points_at_tank(e.position): select(2)
-				elif not e.shift_pressed: groups.choose([])
+				else:
+					var picked_vehicle=vehicle_at(e.position)
+					if picked_vehicle!=null and picked_vehicle.owner>=0: select_vehicle(picked_vehicle)
+					elif not e.shift_pressed: groups.choose([])
 			return
 	if drawing and e is InputEventMouseButton and e.button_index==1 and not e.pressed:
 		if paused: clear_draft()
@@ -793,19 +842,24 @@ func _unhandled_input(e):
 				tell("Zur Fregatte" if store==headquarters else "Zum Lager")
 			if selected==2:
 				if not deck.waiting.is_empty(): return tell("Infanterie sitzt gerade auf")
-				if armor.can_drive(): tank_goal=p
+				if armor.can_drive(): armor.set_goal(p)
 				else: tell("Panzer nicht fahrbereit")
 			else:
 				clear_draft()
-				if armor.boarding and groups.chosen.any(func(id): return armor.entrants.has(id)): armor.boarding=false
-				if store==null and points_at_tank(e.position):
+				cancel_vehicle_approaches(groups.chosen)
+				var picked_vehicle=vehicle_at(e.position) if store==null else null
+				if picked_vehicle!=null:
+					if picked_vehicle.owner<0: return tell("Feindlicher Panzer")
+					armor=picked_vehicle
 					armor.context_order()
 					return
-				if store==null and behind_tank(p):
-					deck.dismount(groups.chosen)
+				var cover_vehicle=vehicle_behind(p) if store==null else null
+				if cover_vehicle!=null:
+					leave_vehicle_decks(groups.chosen)
+					armor=cover_vehicle
 					follow_tank()
 					return
-				if armor.repairing and active()==armor.mechanic: armor.repairing=false
+				if guns.order_at(p): return
 				if active()==builder and job.size():
 					deposit_supply(floori(job.cost*(1-job.progress)))
 					stop_work()
@@ -813,7 +867,9 @@ func _unhandled_input(e):
 		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
 		elif mode=="Lager": start_depot(p)
-		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
+		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]:
+			var under_aim=vehicle_at(e.position) if mode=="Kanone" else null
+			target_order(under_aim.hull.position if under_aim!=null else p)
 		elif e.double_click: pick_soldier(e.position,false,true)
 		else:
 			groups.start=e.position
@@ -831,7 +887,8 @@ func formation(s,dt):
 	s.node.multimesh.visible_instance_count=n
 	var bits=0
 	var first_visible=-1
-	var seated=deck.rides(s)
+	var carrier=riding_vehicle(s)
+	var seated=carrier!=null
 	s.node.material_override.set_shader_parameter("seated",seated)
 	s.node.material_override.set_shader_parameter("phase",elapsed_battle*11)
 	s.kick = maxf(0,s.kick-dt)
@@ -842,7 +899,7 @@ func formation(s,dt):
 		var dest=member_plan(s,i).goal
 		var crouched=groups.people[s.ids[i]].crouched
 		var speed=infantry_speed(s.stress,crouched)
-		var point=deck.passenger_position(s.ids[i]) if seated else roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i),s.follow.has(s.ids[i]))
+		var point=carrier.deck.passenger_position(s.ids[i]) if seated else roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i),s.follow.has(s.ids[i]))
 		var delta_pos=point-s.members[i]
 		s.members[i]=point
 		groups.people[s.ids[i]].pos=point
@@ -896,19 +953,19 @@ func volley(s,v,targets=[]):
 	if protected_hit:
 		var cover=lines[spot.idx]
 		power*=.07 if cover.deep else (.12 if cover.get("nest",false) else .22)
-	elif not deck.rides(v):
-		if armor.blocks_fire(s.pos,hit_point): power*=.12
-		elif armor.sheltered(hit_point): power*=.65
+	elif not is_vehicle_rider(v):
+		if vehicles.any(func(vehicle): return vehicle.blocks_fire(s.pos,hit_point)): power*=.12
+		elif primary_armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
-	var missed=not deck.rides(v) and groups.people[v.ids[victim]].crouched and rng.randf()<.5
+	var missed=not is_vehicle_rider(v) and groups.people[v.ids[victim]].crouched and rng.randf()<.5
 	if not missed:
 		groups.hurt(v,victim,power)
 		v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
-	var a=s.members[s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)])]+Vector3.UP*(.83 if deck.rides(s) else 1.22)
-	var b=hit_point+Vector3.UP*(.83 if deck.rides(v) else 1.1)+Vector3.RIGHT*rng.randf_range(-1,1)
+	var a=s.members[s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)])]+Vector3.UP*(.83 if is_vehicle_rider(s) else 1.22)
+	var b=hit_point+Vector3.UP*(.83 if is_vehicle_rider(v) else 1.1)+Vector3.RIGHT*rng.randf_range(-1,1)
 	if missed: b+=Vector3.UP*.8
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
@@ -943,8 +1000,14 @@ func damage_walls(hit,damage):
 
 func impact():
 	super.impact()
-	armor.crater(shot_end-Vector3.UP*.15)
+	primary_armor.crater(shot_end-Vector3.UP*.15)
 	damage_walls(shot_end,50 if bomb.visible else 100)
+	guns.damage_at(shot_end,55 if bomb.visible else 100)
+	for vehicle in vehicles:
+		if vehicle==shot_vehicle and not bomb.visible: continue
+		if vehicle.hull.position.distance_to(shot_end)<(3.0 if bomb.visible else 4.8):
+			var source=launch if bomb.visible else (shot_vehicle.hull.position if shot_vehicle!=null else shot_end)
+			vehicle.hit(source,76 if bomb.visible else 125)
 	for s in squads:
 		var d=s.pos.distance_to(shot_end)
 		if d<6:
@@ -980,10 +1043,13 @@ func think():
 		if s.goal.distance_to(p)>1.2: send(s,p)
 
 func fight(dt):
-	deck.advance()
+	for vehicle in vehicles: vehicle.deck.advance()
 	vision.update(dt)
-	armor.tick(dt)
-	tank.visible=armor.owner>=0 or vision.detected(tank.position,false,false,false,false)
+	for vehicle in vehicles:
+		vehicle.tick(dt)
+		vehicle.duel(dt)
+		vehicle.hull.visible=vehicle.owner>=0 or vision.detected(vehicle.hull.position,false,false,false,false)
+	guns.tick(dt)
 	for marker in stockroom.drops:
 		marker.visible=not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
 	elapsed_battle+=dt
@@ -1016,9 +1082,10 @@ func fight(dt):
 		s.cool=maxf(0,s.cool-dt)
 		s.stress=maxf(0,s.stress-dt*.42)
 		s.delay-=dt
-		var passenger=deck.rides(s)
+		var carrier=riding_vehicle(s)
+		var passenger=carrier!=null
 		if passenger and not s.mg:
-			s.yaw=tank.rotation.y
+			s.yaw=carrier.hull.rotation.y
 			continue
 		update_tank_followers(s)
 		var heading=s.goal-s.pos
@@ -1057,13 +1124,14 @@ func fight(dt):
 			heading=target_position-s.pos
 			if s.delay<=0: volley(s,victim,targets)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
-		elif passenger: s.yaw=tank.rotation.y
+		elif passenger: s.yaw=carrier.hull.rotation.y
 	capture(dt)
-	if not enemies.is_empty() and enemies.all(func(team): return team.hp<=0): clear_enemies()
+	if enemy_deployed and not squads.any(func(team): return team.enemy and team.hp>0) and not vehicles.any(func(vehicle): return vehicle.owner<0 and vehicle.hp>0):
+		clear_enemies(true)
 
 func refresh():
 	armor.display()
-	var occupied = [hud.get_node("Befehle").get_rect(),armor.status.get_rect(),armor.bar.get_rect(),objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
+	var occupied = [hud.get_node("Befehle").get_rect(),primary_armor.status.get_rect(),primary_armor.bar.get_rect(),objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
@@ -1094,7 +1162,7 @@ func refresh():
 	cockpit.update_cards()
 	preview_at(p)
 	highlights[0].visible=selected==2
-	highlights[0].position=tank.position+Vector3.UP*.07
+	highlights[0].position=armor.hull.position+Vector3.UP*.07
 	highlights[0].scale=Vector3.ONE*1.55
 	highlights[1].visible=mode in ["Granate","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
@@ -1106,11 +1174,16 @@ func _process(dt):
 	update_camera()
 	if not paused:
 		dt=minf(dt,.05)
-		var d=tank_goal-tank.position
-		if armor.can_drive() and deck.waiting.is_empty() and d.length()>.1 and fire_time<0:
-			tank.rotation.y=rotate_toward(tank.rotation.y,atan2(-d.x,-d.z),dt*2)
-			if -tank.basis.z.dot(d.normalized())>.93: tank.position=tank.position.move_toward(tank_goal,dt*tank_travel_speed())
+		for vehicle in vehicles: vehicle.drive(dt)
+		var original_tank=tank
+		var original_turret=turret
+		if shot_vehicle!=null and fire_time>=0:
+			tank=shot_vehicle.hull
+			turret=shot_vehicle.gun_node
 		effects(dt)
+		tank=original_tank
+		turret=original_turret
+		if fire_time<0: shot_vehicle=null
 		fight(dt)
 	for s in squads: formation(s,0 if paused else dt)
 	refresh()
@@ -1149,7 +1222,7 @@ func capture(dt):
 		var blue=false
 		var red=false
 		for team in squads:
-			if team.hp<=0 or deck.rides(team) or team.title in ["Pioniere","Sanitäter","Aufklärer"] or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.hp<=0 or is_vehicle_rider(team) or team.title in ["Pioniere","Sanitäter","Aufklärer"] or vehicles.any(func(vehicle): return team==vehicle.personnel) or team.pos.distance_to(point.pos)>point.radius: continue
 			if team.enemy: red=true
 			else: blue=true
 		point.battle=blue and red
@@ -1194,12 +1267,13 @@ func preview_at(p):
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return
 	var mouse=get_viewport().get_mouse_position()
-	if points_at_tank(mouse): return
-	if behind_tank(p):
-		var slots=follow_slots(groups.chosen)
+	if vehicle_at(mouse)!=null: return
+	var cover_vehicle=vehicle_behind(p)
+	if cover_vehicle!=null:
+		var slots=follow_slots(groups.chosen,cover_vehicle)
 		for i in mini(slots.size(),preview.size()):
-			preview[i].position=follow_position(slots[groups.chosen[i]])+Vector3.UP*.1
-			preview[i].rotation.y=tank.rotation.y
+			preview[i].position=follow_position(slots[groups.chosen[i]],cover_vehicle)+Vector3.UP*.1
+			preview[i].rotation.y=cover_vehicle.hull.rotation.y
 			preview[i].show()
 		return
 	if not groups.whole(s):
@@ -1295,17 +1369,18 @@ func follow_tank():
 			detach(team,team.ids.find(id))
 			team=solo
 		team.follow[id]=slots[id]
+		team.follow_vehicle=armor.hull
 		team.cover=-1
 		team.line=-1
 	groups.choose(selected_ids)
 	tell("Folgt dem Panzer")
 
-func follow_slots(selected_ids):
+func follow_slots(selected_ids,vehicle=armor):
 	var slots={}
 	var occupied_slots=[]
 	for squad in squads:
 		for id in squad.ids:
-			if squad.follow.has(id) and not selected_ids.has(id):
+			if squad.get("follow_vehicle")==vehicle.hull and squad.follow.has(id) and not selected_ids.has(id):
 				occupied_slots.append(squad.follow[id])
 	var next_slot=0
 	for id in selected_ids:
@@ -1314,37 +1389,115 @@ func follow_slots(selected_ids):
 		next_slot+=1
 	return slots
 
-func follow_position(index: int):
-	var target=tank.to_global(Vector3((index%3-1)*1.02,0,3.8+floorf(index/3.0)*1.04))
+func follow_position(index: int, vehicle=armor):
+	var target=vehicle.hull.to_global(Vector3((index%3-1)*1.02,0,3.8+floorf(index/3.0)*1.04))
 	if roads.grid.is_point_solid(roads.cell(target)): target=roads.world(roads.free_cell(target))
 	return target
 
-func points_at_tank(screen):
-	if not tank.visible: return false
+func vehicle_at(screen):
 	var origin=cam.project_ray_origin(screen)
 	var direction=cam.project_ray_normal(screen)
-	var hull=AABB(Vector3(-2.16,.04,-3.15),Vector3(4.32,2.52,6.3))
-	return hull.intersects_segment(tank.to_local(origin),tank.to_local(origin+direction*200))!=null
+	var hull_box=AABB(Vector3(-2.16,.04,-3.15),Vector3(4.32,2.52,6.3))
+	var nearest=null
+	var distance=200.0
+	for vehicle in vehicles:
+		if not vehicle.hull.visible: continue
+		var body_node=vehicle.hull
+		var point=hull_box.intersects_segment(body_node.to_local(origin),body_node.to_local(origin+direction*200))
+		if point==null: continue
+		var depth=origin.distance_to(body_node.to_global(point))
+		if depth<distance:
+			distance=depth
+			nearest=vehicle
+	return nearest
 
-func behind_tank(point):
-	if armor.hp<=0 or armor.owner!=1: return false
-	var local=tank.to_local(point)
-	return absf(local.x)<=2.65 and local.z>3.15 and local.z<=8.3
+func vehicle_behind(point):
+	for vehicle in vehicles:
+		if vehicle.hp<=0 or vehicle.owner!=1: continue
+		var local=vehicle.hull.to_local(point)
+		if absf(local.x)<=2.65 and local.z>3.15 and local.z<=8.3: return vehicle
+	return null
 
 func tank_hover_text(screen):
 	if selected==2 or groups.chosen.is_empty() or paused or mode!="" or groups.drag: return ""
-	if not points_at_tank(screen) or armor.hp<=0 or armor.owner<0: return ""
-	if armor.repairing or armor.boarding: return ""
-	if armor.pioneers_repair_on_click(): return "⚒  Reparieren"
-	if armor.owner==0: return "↪  Einsteigen"
-	if groups.chosen.any(func(id): return deck.riders.has(id)): return "↓  Absitzen"
-	if groups.chosen.any(func(id): return deck.waiting.has(id)): return "×  Aufsitzen abbrechen"
-	if deck.riders.size()+deck.waiting.size()>=4: return "Außenplätze belegt"
+	var vehicle=vehicle_at(screen)
+	if vehicle==null:
+		var p=ground(screen)
+		if p==null: return ""
+		var emplacement=guns.near(p)
+		if not emplacement.is_empty() and emplacement.side>=0: return "↪  Geschütz besetzen"
+		return ""
+	if vehicle.hp<=0 or vehicle.owner<0 or vehicle.repairing or vehicle.boarding: return ""
+	if vehicle.pioneers_repair_on_click(): return "⚒  Reparieren"
+	if vehicle.owner==0: return "↪  Einsteigen"
+	var seats=vehicle.deck
+	if groups.chosen.any(func(id): return seats.riders.has(id)): return "↓  Absitzen"
+	if groups.chosen.any(func(id): return seats.waiting.has(id)): return "×  Aufsitzen abbrechen"
+	if seats.riders.size()+seats.waiting.size()>=4: return "Außenplätze belegt"
 	return "↑  Aufsitzen"
+
+func cancel_vehicle_approaches(ids):
+	for vehicle in vehicles:
+		if vehicle.boarding and ids.any(func(id): return vehicle.entrants.has(id)): vehicle.boarding=false
+		if vehicle.repairing and ids.any(func(id): return vehicle.mechanic.ids.has(id)): vehicle.repairing=false
+
+func leave_vehicle_decks(ids):
+	for vehicle in vehicles: vehicle.deck.dismount(ids)
+
+func riding_vehicle(team):
+	if team.is_empty(): return null
+	for vehicle in vehicles:
+		if vehicle.deck.rides(team): return vehicle
+	return null
+
+func is_vehicle_rider(team):
+	return riding_vehicle(team)!=null
+
+func ride_selection():
+	if paused: return
+	if selected!=2:
+		var mounted=groups.chosen.filter(func(id): return riding_vehicle(groups.find_unit(id))!=null)
+		if not mounted.is_empty():
+			leave_vehicle_decks(mounted)
+			tell("%d abgesessen" % mounted.size())
+			return
+	deck.order()
+
+func select_vehicle(vehicle):
+	armor=vehicle
+	select(2)
+
+func spawn_vehicle(position,side,paint):
+	var hull=Node3D.new()
+	add_child(hull)
+	hull.position=position
+	hull.rotation.y=PI if side<0 else 0.0
+	var body_mesh=body(kit.tank())
+	var paint_material=body_mesh.mesh.surface_get_material(0).duplicate()
+	paint_material.albedo_color=paint
+	body_mesh.material_override=paint_material
+	hull.add_child(body_mesh)
+	var turret_base=Node3D.new()
+	hull.add_child(turret_base)
+	turret_base.position.y=1.8
+	var turret_mesh=body(kit.turret())
+	turret_mesh.material_override=paint_material
+	turret_base.add_child(turret_mesh)
+	var vehicle=preload("res://panzer.gd").new()
+	vehicle.bind_vehicle(self,hull,turret_base,side)
+	vehicle.deployed_enemy=side<0
+	vehicles.append(vehicle)
+	return vehicle
 
 func update_tank_followers(team):
 	if team.follow.is_empty(): return
-	if armor.owner!=1 or armor.hp<=0:
+	var followed=team.get("follow_vehicle")
+	var vehicle=null
+	for candidate in vehicles:
+		if candidate.hull==followed:
+			vehicle=candidate
+			break
+	if vehicle==null or vehicle.owner!=1 or vehicle.hp<=0:
 		team.follow.clear()
 		team.goal=team.pos
 		for i in team.ids.size():
@@ -1355,15 +1508,15 @@ func update_tank_followers(team):
 	for i in team.ids.size():
 		var id=team.ids[i]
 		if not team.follow.has(id): continue
-		var target=follow_position(team.follow[id])
+		var target=follow_position(team.follow[id],vehicle)
 		team.posts[i]={"idx":-1,"anchor":.5,"goal":target}
 		center+=target
 		count+=1
 	if count>0: team.goal=center/count
 
-func tank_travel_speed():
+func tank_travel_speed(vehicle):
 	for team in squads:
-		if not team.follow.is_empty(): return 1.3
+		if team.get("follow_vehicle")==vehicle.hull and not team.follow.is_empty(): return 1.3
 	return 6.0
 
 func setup_headquarters():

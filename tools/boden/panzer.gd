@@ -1,5 +1,11 @@
 extends RefCounted
 
+var hull: Node3D
+var gun_node: Node3D
+var deck=preload("res://aufsitzen.gd").new()
+var goal=Vector3.ZERO
+var duel_time=0.0
+var deployed_enemy=false
 var personnel={}
 var aboard=[]
 var entrants=[]
@@ -21,15 +27,31 @@ var reload_time=6.0
 var shell_time=-1.0
 var aim=Vector3.ZERO
 var warning
-var timer_label=Label.new()
-var status=Label.new()
+var timer_label: Label
+var status: Label
 var projectile
 var holes=[]
 var field
-var bar=HBoxContainer.new()
+var bar: HBoxContainer
+
+func bind_vehicle(scene,body_node,turret_node,side):
+	field=scene
+	hull=body_node
+	gun_node=turret_node
+	owner=side
+	goal=hull.position
+	deck.field=scene
+	deck.vehicle_ref=weakref(self)
+
+func set_goal(position):
+	goal=position
+	if self==field.primary_armor: field.tank_goal=position
 
 func setup(scene):
-	field=scene
+	bind_vehicle(scene,scene.tank,scene.turret,1)
+	timer_label=Label.new()
+	status=Label.new()
+	bar=HBoxContainer.new()
 	warning=field.ring(6,field.RED)
 	warning.hide()
 	projectile=field.body(SphereMesh.new())
@@ -49,13 +71,13 @@ func setup(scene):
 	bar.offset_top=90
 	bar.offset_bottom=148
 	bar.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	hatch=field.action(bar,"Aussteigen",hatch_click)
+	hatch=field.action(bar,"Aussteigen",func(): field.armor.hatch_click())
 	field.action(bar,"T  Artillerie",field.command.bind("Artillerie"))
-	field.action(bar,"B  Reparatur",repair)
+	field.action(bar,"B  Reparatur",func(): field.armor.repair())
 	field.action(bar,"H  Testtreffer",field.command.bind("Testtreffer"))
 
 func can_drive():
-	return hp>0 and owner==1 and not track and not engine and not repairing
+	return hp>0 and owner!=0 and not track and not engine and not repairing
 
 func spotted(p):
 	if field.vision.sees_ground(p,false): return true
@@ -82,20 +104,21 @@ func order(p):
 	projectile.show()
 	field.mode=""
 
-func exit_tank(single=false):
-	if owner!=1 or hp<=0 or not personnel.is_empty(): return
+func exit_tank(single=false,forced=false):
+	if owner==0 or hp<=0 or (not forced and owner<0) or not personnel.is_empty(): return
+	var hostile=owner<0
 	if aboard.is_empty():
-		var initial={"n":3,"title":"Besatzung","members":[field.tank.position,field.tank.position,field.tank.position],"enemy":false}
+		var initial={"n":3,"title":"Besatzung","members":[hull.position,hull.position,hull.position],"enemy":hostile}
 		field.groups.register(initial)
 		aboard=initial.ids
-	field.deck.waiting.clear()
-	field.deck.dismount(field.deck.riders.keys())
+	deck.waiting.clear()
+	deck.dismount(deck.riders.keys())
 	one_out=single
 	owner=0
-	field.tank_goal=field.tank.position
-	var spot=field.tank.position+field.tank.basis.x*3.4
+	set_goal(hull.position)
+	var spot=hull.position+hull.basis.x*3.4
 	var count=1 if single else (3 if aboard.is_empty() else aboard.size())
-	field.spawn("Mechaniker" if single else "Besatzung",spot,count,false,false)
+	field.spawn("Mechaniker" if single else "Besatzung",spot,count,hostile,false)
 	personnel=field.squads.back()
 	if not aboard.is_empty():
 		personnel.hp=0.0
@@ -110,15 +133,15 @@ func exit_tank(single=false):
 	for i in personnel.n:
 		personnel.members[i]=spot if single else spot+field.slot(i,3,false)
 	field.formation(personnel,0)
-	field.select(4)
+	if not hostile and field.armor==self: field.select(4)
 
 func approach(team):
 	team.follow.clear()
 	team.posts.clear()
 	team.line=-1
 	team.cover=-1
-	var side=1 if (team.pos-field.tank.position).dot(field.tank.basis.x)>=0 else -1
-	team.goal=field.tank.position+field.tank.basis.x*3.4*side
+	var side=1 if (team.pos-hull.position).dot(hull.basis.x)>=0 else -1
+	team.goal=hull.position+hull.basis.x*3.4*side
 
 func hatch_click():
 	if field.paused or repairing or boarding or field.fire_time>=0: return
@@ -135,9 +158,9 @@ func context_order():
 	var g=field.groups
 	for id in g.chosen:
 		var team=g.find_unit(id)
-		if team.is_empty() or (field.busy(team) and not field.deck.rides(team) and not field.deck.is_boarding(team)): return field.tell("Einheit beschäftigt")
+		if team.is_empty() or (field.busy(team) and not deck.rides(team) and not deck.is_boarding(team)): return field.tell("Einheit beschäftigt")
 	if pioneers_repair_on_click():
-		field.deck.dismount(g.chosen)
+		deck.dismount(g.chosen)
 		for id in g.chosen:
 			if g.people[id].role!=field.engineer.title: continue
 			var team=g.find_unit(id)
@@ -146,8 +169,8 @@ func context_order():
 				team=field.solo
 			field.choose_team(team)
 			return repair()
-	if owner==1: return field.deck.order()
-	field.deck.dismount(g.chosen)
+	if owner==1: return deck.order()
+	deck.dismount(g.chosen)
 	entrants=g.chosen.slice(0,3-aboard.size())
 	if entrants.is_empty(): return
 	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
@@ -160,7 +183,7 @@ func context_order():
 				field.detach(team,team.ids.find(id))
 				team=field.solo
 			approach(team)
-			team.goal+=field.tank.basis.z*(entrants.find(id)-1)
+			team.goal+=hull.basis.z*(entrants.find(id)-1)
 		g.choose(entrants)
 	boarding=true
 	field.tell("%d steigen ein" % entrants.size())
@@ -204,7 +227,7 @@ func enter_tank():
 	one_out=false
 	owner=1
 	boarding=false
-	field.select(2)
+	if field.armor==self: field.select(2)
 	field.tell("Besatzung an Bord")
 
 func repair():
@@ -216,7 +239,7 @@ func repair():
 	if owner<0: return field.tell("Feindlicher Panzer")
 	if hp==100: return field.tell("Panzer intakt")
 	mechanic=field.active() if field.selected!=2 else field.engineer
-	if mechanic.hp<=0 or field.deck.rides(mechanic) or field.deck.is_boarding(mechanic): return field.tell("Zum Reparieren zuerst absitzen")
+	if mechanic.hp<=0 or deck.rides(mechanic) or deck.is_boarding(mechanic): return field.tell("Zum Reparieren zuerst absitzen")
 	repair_source=inventory
 	repair_person=-1
 	var candidates=mechanic.ids if field.selected==2 else field.groups.chosen
@@ -232,7 +255,7 @@ func repair():
 	if repair_source.kits<=0: return field.tell("Keine Reparatursets   /   Zum Lager")
 	if mechanic==field.builder and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
 	field.choose_team(mechanic)
-	field.tank_goal=field.tank.position
+	set_goal(hull.position)
 	approach(mechanic)
 	boarding=false
 	repairing=true
@@ -250,7 +273,7 @@ func streak(a,b,color):
 
 func hit(source,power):
 	if hp<=0: return
-	var tank=field.tank
+	var tank=hull
 	var dir=(source-tank.position).normalized()
 	var facing=-tank.basis.z.dot(dir)
 	var armor=105 if facing>.6 else (35 if facing<-.6 else 65)
@@ -262,20 +285,22 @@ func hit(source,power):
 		return
 	var damage=42 if armor==35 else 27
 	hp=maxi(0,hp-damage)
-	var evacuated=not field.deck.riders.is_empty()
-	field.deck.dismount(field.deck.riders.keys())
-	field.deck.waiting.clear()
+	var evacuated=not deck.riders.is_empty()
+	deck.dismount(deck.riders.keys())
+	deck.waiting.clear()
 	var part=""
 	if hp==0:
 		owner=0
 		repairing=false
-		field.tank_goal=tank.position
+		set_goal(hull.position)
 		var burnt=StandardMaterial3D.new()
 		burnt.albedo_color=Color("302927")
-		for mesh in [tank.get_child(0),field.turret.get_child(0)]: mesh.material_override=burnt
-		field.turret.rotation.z=.38
-		field.turret.position.y-=.53
+		for mesh in [tank.get_child(0),gun_node.get_child(0)]: mesh.material_override=burnt
+		gun_node.rotation.z=.38
+		gun_node.position.y-=.53
 		part="Wrack"
+	elif armor==105:
+		part="Frontpanzerung"
 	elif armor==35:
 		engine=true
 		part="Motor"
@@ -286,10 +311,9 @@ func hit(source,power):
 		track=true
 		part="Kette"
 	if hp>0 and hp<=50 and owner!=0:
-		if owner==1: exit_tank()
-		else: owner=0
+		exit_tank(false,true)
 		part+="   /   Besatzung ausgestiegen"
-	if not can_drive(): field.tank_goal=tank.position
+	if not can_drive(): set_goal(hull.position)
 	field.tell("Treffer   •   "+part+("   /   Mitfahrer abgesprungen" if evacuated else ""))
 
 func crater(p):
@@ -305,14 +329,19 @@ func sheltered(p):
 	return false
 
 func tick(dt):
-	var tank=field.tank
+	var tank=hull
 	if hp>0 and owner==0:
 		for s in field.squads:
-			if s.hp>0 and s.enemy and s.pos.distance_to(tank.position)<3.6:
-				owner=-1 if s.enemy else 1
-				field.tell("Panzer übernommen" if owner==1 else "Panzer an Gegner verloren")
+			if s.hp>0 and s.enemy and s!=personnel and not field.is_vehicle_rider(s) and s.pos.distance_to(tank.position)<3.6:
+				if s.ids.is_empty(): continue
+				var member=s.ids[0]
+				aboard.append(member)
+				field.groups.remove_member(s,0)
+				owner=-1
+				personnel={}
+				field.tell("Gegnerische Besatzung übernimmt Panzer")
 				break
-	if owner<0 and field.enemies.is_empty(): owner=0
+	if owner<0 and not deployed_enemy and field.enemies.is_empty(): owner=0
 	if boarding:
 		var ready=true
 		for id in entrants:
@@ -348,7 +377,6 @@ func tick(dt):
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
 			if owner==1 and s.enemy:
-				if not s.mg: hit(target,85)
 				if inventory.mg>=6 and owner==1:
 					inventory.mg-=6
 					streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.CYAN)
@@ -370,34 +398,72 @@ func tick(dt):
 			timer_label.hide()
 			warning.hide()
 			field.shot_end=aim+Vector3.UP*.15
+			var saved=field.shot_vehicle
+			field.shot_vehicle=null
 			field.impact()
-			if aim.distance_to(tank.position)<5: hit(aim,130)
+			field.shot_vehicle=saved
 
 func display():
-	hatch.text="Aussteigen" if owner==1 else "Einsteigen"
-	hatch.disabled=hp<=0 or owner<0 or boarding or repairing
+	var active_hatch=field.primary_armor.hatch
+	active_hatch.text="Aussteigen" if owner==1 else "Einsteigen"
+	active_hatch.disabled=hp<=0 or owner<0 or boarding or repairing
 	var details=""
 	if track: details+=" Kette"
 	if engine: details+=" Motor"
 	if gun: details+=" Kanone"
 	if boarding: details+="  Einsteigen"
 	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
-	if not field.deck.waiting.is_empty(): details+="  Aufsitzen"
-	if not field.deck.riders.is_empty(): details+="  Außen %d/4" % field.deck.riders.size()
+	if not deck.waiting.is_empty(): details+="  Aufsitzen"
+	if not deck.riders.is_empty(): details+="  Außen %d/4" % deck.riders.size()
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
-	status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,inventory.artillery,details]
-	if shell_time>=0:
-		timer_label.visible=not field.cam.is_position_behind(aim)
-		timer_label.text="Einschlag %.1f s" % shell_time
-		timer_label.position=field.cam.unproject_position(aim)+Vector2(-70,-70)
-		timer_label.modulate=field.RED
+	field.primary_armor.status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,field.primary_armor.inventory.artillery,details]
+	if field.primary_armor.shell_time>=0:
+		field.primary_armor.timer_label.visible=not field.cam.is_position_behind(field.primary_armor.aim)
+		var label=field.primary_armor.timer_label
+		label.text="Einschlag %.1f s" % field.primary_armor.shell_time
+		label.position=field.cam.unproject_position(field.primary_armor.aim)+Vector2(-70,-70)
+		label.modulate=field.RED
 
 func blocks_fire(attacker, target):
 	if hp<=0: return false
-	var start=field.tank.to_local(attacker)
-	var end=field.tank.to_local(target)
-	var delta=end-start
+	var start=hull.to_local(attacker)
+	var end=hull.to_local(target)
 	var hull=AABB(Vector3(-1.5,-.4,-2.35),Vector3(3.0,.8,4.7))
 	if hull.has_point(start) or hull.has_point(end): return false
 	return hull.intersects_segment(start,end)!=null
+
+func drive(dt):
+	if self==field.primary_armor: goal=field.tank_goal
+	if not can_drive() or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
+	var delta=goal-hull.position
+	if delta.length()<=.1: return
+	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
+	if -hull.basis.z.dot(delta.normalized())>.93:
+		hull.position=hull.position.move_toward(goal,dt*field.tank_travel_speed(self))
+
+func duel(dt):
+	duel_time=maxf(0,duel_time-dt)
+	if owner==0 or hp<=0: return
+	var enemy=null
+	var nearest=43.0
+	for other in field.vehicles:
+		if other.owner==0 or other.owner==owner or other.hp<=0: continue
+		var distance=hull.position.distance_to(other.hull.position)
+		if distance>=nearest or not field.vision.detected(other.hull.position,owner<0,false,false,false): continue
+		nearest=distance
+		enemy=other
+	if owner<0:
+		if enemy!=null and nearest>17.0: set_goal(enemy.hull.position)
+		elif enemy!=null: set_goal(hull.position)
+		elif hull.position.z<-8: set_goal(Vector3(11,0,-8))
+	if enemy==null or gun or inventory.cannon<=0 or repairing or field.shot_vehicle==self and field.fire_time>=0: return
+	var delta=enemy.hull.position-hull.position
+	if nearest>32.0: return
+	var desired=atan2(-delta.x,-delta.z)-hull.rotation.y
+	gun_node.rotation.y=rotate_toward(gun_node.rotation.y,desired,dt*3.1)
+	if duel_time>0 or absf(angle_difference(gun_node.rotation.y,desired))>.1: return
+	duel_time=3.4
+	inventory.cannon-=1
+	streak(gun_node.to_global(Vector3(0,.62,-5.84)),enemy.hull.position+Vector3.UP*1.6,field.CYAN if owner==1 else field.RED)
+	enemy.hit(hull.position,114)
