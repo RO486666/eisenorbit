@@ -8,6 +8,26 @@ func run():
 	s.set_process(false)
 	await process_frame
 	assert(s.enemies.is_empty() and s.squads.size()==3)
+	var start=Vector3(7,0,4)
+	var finish=Vector3(7,0,-6)
+	var pos=start
+	var route={}
+	var detour=0.0
+	for i in 400:
+		pos=s.roads.advance(route,pos,finish,.06)
+		detour=maxf(detour,absf(pos.x-7))
+		assert(s.lines[1].curve.get_closest_point(pos).distance_to(pos)>.4)
+	assert(pos==finish and detour>4.8)
+	s.damage_walls(s.walls[1],50)
+	assert(not s.lines[1].broken)
+	s.damage_walls(s.walls[1],50)
+	assert(s.lines[1].broken and s.snap(s.walls[1])<0)
+	pos=start
+	for i in 200:
+		pos=s.roads.advance(route,pos,finish,.06)
+		assert(absf(pos.x-7)<.01)
+	assert(pos==finish)
+	print("WEGE OK ",detour)
 	var a=s.squads[0]
 	s.send(a,s.zone)
 	for i in 1800: s.fight(.02)
@@ -23,7 +43,7 @@ func run():
 	s.command("Kanone")
 	s.target_order(s.enemies[0].pos)
 	for i in 85: s._process(.016)
-	assert(s.enemies[0].hp<500)
+	assert(s.enemies[0].hp<500 and s.lines[2].broken)
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://kampf.png")
 	s.command("Granate")

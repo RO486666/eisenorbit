@@ -3,6 +3,7 @@ extends "res://feld.gd"
 const RED = Color("ff6953")
 var squads = []
 var walls = []
+var roads = preload("res://wege.gd").new()
 var selected = 0
 var zone = Vector3(0,0,-5)
 var gauge = 0.0
@@ -64,12 +65,16 @@ func segment(a,b,trench):
 		kit.box(Vector3(0,.17,1.87),Vector3(2.44,.34,.15),Color("534638"))
 		part.add_child(body(kit.finish()))
 
+	return part
+
 func build(path,trench):
+	var pieces=[]
 	var curve=Curve3D.new()
 	for i in path.size():
 		curve.add_point(path[i])
-		if i: segment(path[i-1],path[i],trench)
-	lines.append({"curve":curve,"deep":trench})
+		if i: pieces.append(segment(path[i-1],path[i],trench))
+	lines.append({"curve":curve,"deep":trench,"pieces":pieces,"broken":false,"hp":100})
+	roads.rebuild(lines)
 	walls.append(curve.sample_baked(curve.get_baked_length()*.5))
 
 func post(idx,t,enemy=false):
@@ -102,6 +107,9 @@ func spawn(title,p,n,enemy,mg):
 	label.add_theme_stylebox_override("normal",panel(Color("101d2ad9"),RED if enemy else CYAN))
 	var team = { "title":title,"pos":p,"goal":p,"hp":n*100.0,"n":n,"enemy":enemy,"mg":mg,"node":root,"label":label,"delay":.4,"stress":0.0,"cool":0.0,"yaw":PI if enemy else 0.0,"cover":-1,"line":-1,"marks":[],"kick":0.0,"flank":false }
 	for i in n: team.marks.append(ring(.43,CYAN))
+	team.route={}
+	team.routes=[]
+	for i in n: team.routes.append({})
 	team.members=[]
 	for i in n: team.members.append(p+slot(i,n,false))
 	squads.append(team)
@@ -229,6 +237,7 @@ func snap(p):
 	var best = 2.6
 	var idx = -1
 	for i in walls.size():
+		if lines[i].broken: continue
 		var d = p.distance_to(lines[i].curve.get_closest_point(p))
 		if d<best:
 			best=d
@@ -430,14 +439,12 @@ func formation(s,dt):
 		var mark=s.marks[i]
 		mark.visible = i<n and selected!=2 and active()==s
 		if i>=n: continue
-		var dest=s.pos+slot(i,n,false)
-		if s.line>=0:
-			var offset=place(s.line,i,n,s.enemy)-s.goal
-			dest=s.pos+slot(i,n,false).lerp(offset,1-smoothstep(0,6,s.pos.distance_to(s.goal)))
-		var delta_pos=dest-s.members[i]
-		var point=s.members[i].move_toward(dest,dt*(4.4+.12*i))
+		var dest=s.goal+slot(i,n,false) if s.line<0 else place(s.line,i,n,s.enemy)
+		var speed=1.15 if s.stress>=1 else 3.3
+		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i))
+		var delta_pos=point-s.members[i]
 		s.members[i]=point
-		if delta_pos.length()>.12: run=true
+		if delta_pos.length()>.001: run=true
 		mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,s.yaw)
 		if s.cover>=0 or s.stress>=1: basis=basis.scaled(Vector3(1,.79,1))
@@ -480,8 +487,30 @@ func volley(s,v):
 	if a.distance_to(b)>.2: bolt.look_at(b)
 	tracers.append([bolt,.075])
 
+func damage_walls(hit,damage):
+	var changed=false
+	for i in lines.size():
+		var line=lines[i]
+		if line.deep or line.broken: continue
+		var d=line.curve.get_closest_point(hit).distance_to(hit)
+		if d>3.5: continue
+		line.hp-=damage
+		if line.hp>0: continue
+		line.broken=true
+		changed=true
+		for piece in line.pieces:
+			piece.scale.y=.12
+			piece.rotation.x=.09
+		for s in squads:
+			if s.line==i or s.cover==i:
+				s.line=-1
+				s.cover=-1
+		tell("Mauer zerstört   /   Durchgang offen")
+	if changed: roads.rebuild(lines)
+
 func impact():
 	super.impact()
+	damage_walls(shot_end,50 if bomb.visible else 100)
 	for s in squads:
 		var d=s.pos.distance_to(shot_end)
 		if d<6:
@@ -516,9 +545,9 @@ func fight(dt):
 		bomb.position=launch.lerp(landing,f)+Vector3.UP*sin(f*PI)*4
 		if fuse<=0:
 			fuse=-1
-			bomb.hide()
 			shot_end=landing+Vector3.UP*.15
 			impact()
+			bomb.hide()
 	notice_time-=dt
 	excavate(dt)
 
@@ -530,7 +559,9 @@ func fight(dt):
 		s.stress=maxf(0,s.stress-dt*.42)
 		s.delay-=dt
 		var heading=s.goal-s.pos
-		s.pos=s.pos.move_toward(s.goal,dt*(1.15 if s.stress>=1 else 3.3))
+		var old=s.pos
+		s.pos=roads.advance(s.route,s.pos,s.goal,dt*(1.15 if s.stress>=1 else 3.3))
+		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var best=29 if s.mg else 22
 		var victim=null
