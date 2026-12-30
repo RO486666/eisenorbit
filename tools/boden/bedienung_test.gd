@@ -10,6 +10,7 @@ func visible_ids(cockpit):
 	return result
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)
@@ -23,6 +24,9 @@ func run():
 	ui.command_buttons.crouch.pressed.emit()
 	ui.update_cards()
 	assert(ui.command_buttons.crouch.text=="Aufstehen")
+	assert(not ui.inventory_panel.visible)
+	ui.inventory_panel.show()
+	ui.update_cards()
 	assert(ui.inventory_text.text.contains("Gewehrmunition"))
 	field.select(1)
 	ui.update_cards()
@@ -58,7 +62,7 @@ func run():
 	var ammo=field.armor.inventory.mg
 	var target=field.tank.position+Vector3.BACK*14
 	field.spawn("Test",target,1,true,false)
-	field.vision.update(0)
+	field.vision.update()
 	field.armor.reload_time=0
 	field.armor.tick(.1)
 	assert(field.armor.inventory.mg==ammo)

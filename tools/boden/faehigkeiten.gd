@@ -6,6 +6,7 @@ var field
 var treatments={}
 var mines=[]
 var bushes=[]
+var bush_meshes={}
 
 func has_role(role):
 	return field.selected!=2 and field.groups.chosen.any(func(id): return field.groups.people[id].role==role)
@@ -165,3 +166,11 @@ func plant_bush(position):
 	field.add_child(node)
 	node.position=position
 	bushes.append(position)
+	bush_meshes[position]=node
+
+func destroy_bushes(point,radius):
+	for center in bushes.duplicate():
+		if center.distance_to(point)>radius: continue
+		bushes.erase(center)
+		bush_meshes[center].queue_free()
+		bush_meshes.erase(center)

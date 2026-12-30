@@ -18,9 +18,11 @@ func relocate(field, team, point):
 	for i in team.ids.size():
 		team.routes[i].clear()
 		team.members[i]=field.member_plan(team,i).goal
-	field.formation(team,0)
+	field.advance_members(team,0)
+	field.formation(team)
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)

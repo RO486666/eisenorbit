@@ -16,7 +16,7 @@ func register(team):
 	for i in team.n:
 		next_id+=1
 		team.ids.append(next_id)
-		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"hold_fire":false,"enemy":team.enemy}
+		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"prone":false,"hold_fire":false,"enemy":team.enemy}
 
 func ids():
 	var result=[]

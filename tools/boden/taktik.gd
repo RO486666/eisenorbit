@@ -88,6 +88,13 @@ func setup(scene):
 	f.orders.hide()
 
 func build_inventory():
+	var toggle_inventory=f.action(left_rail,"Inventar öffnen",func():
+		inventory_panel.visible=not inventory_panel.visible
+		refresh_inventory())
+	toggle_inventory.custom_minimum_size=Vector2(0,37)
+	toggle_inventory.add_theme_font_size_override("font_size",15)
+	inventory_panel.visibility_changed.connect(func():
+		toggle_inventory.text="Inventar schließen" if inventory_panel.visible else "Inventar öffnen")
 	left_rail.add_child(inventory_panel)
 	inventory_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
 	var content=VBoxContainer.new()
@@ -115,10 +122,11 @@ func build_inventory():
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size",13)
 		inventory_actions.append(button)
-	reinforcement=f.action(content,"3 Schützen  ·  45 Nachschub",f.call_reinforcements)
+	reinforcement=f.action(left_rail,"3 Schützen  ·  45 Nachschub",f.call_reinforcements)
 	reinforcement.custom_minimum_size=Vector2(0,34)
 	reinforcement.add_theme_font_size_override("font_size",14)
 	reinforcement.hide()
+	inventory_panel.hide()
 
 func build_menu():
 	add_child(top_menu)
@@ -155,6 +163,9 @@ func build_menu():
 	for child in f.map_controls.get_children():
 		child.custom_minimum_size=Vector2(72,34)
 		child.add_theme_font_size_override("font_size",13)
+	if f.sandbox.enabled:
+		f.map_controls.hide()
+		build_spawn_picker(menu)
 	for button in [f.enemy_button,f.enemy_faction_button]:
 		button.reparent(menu,false)
 		button.custom_minimum_size=Vector2(0,36)
@@ -170,6 +181,28 @@ func build_menu():
 		button.add_theme_font_size_override("font_size",15)
 	test_panel.hide()
 
+func build_spawn_picker(menu):
+	var picker=OptionButton.new()
+	picker.focus_mode=FOCUS_NONE
+	picker.add_theme_font_size_override("font_size",15)
+	for label in f.sandbox.OBJECTS: picker.add_item(label)
+	menu.add_child(picker)
+	var row=HBoxContainer.new()
+	menu.add_child(row)
+	var count=SpinBox.new()
+	count.min_value=1
+	count.max_value=12
+	count.value=1
+	count.tooltip_text="Anzahl der ausgewählten Objekte oder Trupps"
+	row.add_child(count)
+	count.custom_minimum_size=Vector2(70,36)
+	var button=f.action(row,"Auf Karte platzieren",func():
+		toggle()
+		f.sandbox.arm(picker.get_item_text(picker.selected),int(count.value)))
+	button.custom_minimum_size=Vector2(0,36)
+	button.add_theme_font_size_override("font_size",15)
+	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+
 func focus_ship():
 	f.focus=f.headquarters.position+Vector3.UP
 	inspect_ship=true
@@ -178,6 +211,7 @@ func build_commands():
 	command_row=f.hud.get_node("Befehle")
 	command_row.item_rect_changed.connect(queue_redraw)
 	add_command("crouch","Ducken",f.infantry_order.bind("crouched"),"C")
+	add_command("prone","Hinlegen",f.infantry_order.bind("prone"),"Z")
 	add_command("fire","Feuer einstellen",f.infantry_order.bind("hold_fire"),"V")
 	add_command("group","Gruppe bilden",f.groups.group,"U")
 	add_command("split","Teilen",f.groups.group.bind(true),"I")
@@ -233,8 +267,9 @@ func update_commands():
 		var stock={}
 		for carrier in f.stockroom.selected():
 			for key in carrier.inventory: stock[key]=stock.get(key,0)+carrier.inventory[key]
-		visible_commands=["crouch","fire","bandage"]
+		visible_commands=["crouch","prone","fire","bandage"]
 		command_buttons.crouch.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].crouched) else "Ducken"
+		command_buttons.prone.text="Aufstehen vom Boden" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
 		command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer einstellen"
 		command_buttons.bandage.disabled=stock.get("bandages",0)==0
 		if ids.size()>1: visible_commands.append("group")
@@ -268,13 +303,14 @@ func update_commands():
 	command_row.visible=not visible_commands.is_empty()
 
 func refresh_inventory():
-	var carriers=f.stockroom.selected()
-	var has_selection=not carriers.is_empty()
 	if inspect_ship and f.focus.distance_to(f.headquarters.position)>17: inspect_ship=false
-	inventory_picker.visible=has_selection
-	for button in inventory_actions: button.visible=has_selection
 	reinforcement.visible=inspect_ship
 	reinforcement.disabled=f.supplies<45
+	if not inventory_panel.visible: return
+	var carriers=f.stockroom.selected()
+	var has_selection=not carriers.is_empty()
+	inventory_picker.visible=has_selection
+	for button in inventory_actions: button.visible=has_selection
 	var lines=PackedStringArray()
 	var nearby=f.headquarters if inspect_ship else null
 	var nearest=INF
@@ -450,5 +486,15 @@ func _draw():
 				return f.vision.in_bush(soldier.pos) and soldier.get("revealed_until",0.0)<=f.vision.time
 			)
 			if concealed: msg+="   •   Im Busch"
+			elif f.groups.chosen.all(func(id):
+				var team=f.groups.find_unit(id)
+				return team.cover>=0 and f.lines[team.cover].get("house",false)
+			): msg+="   •   Hauswand"
+			elif f.groups.chosen.all(func(id):
+				var team=f.groups.find_unit(id)
+				return team.follow.has(id) and team.follow_edge!="heck"
+			): msg+="   •   Seitendeckung"
+			if f.groups.chosen.all(func(id): return f.groups.people[id].prone): msg+="   •   Liegend"
+			elif f.groups.chosen.all(func(id): return f.groups.people[id].crouched): msg+="   •   Geduckt"
 		draw_rect(Rect2(x-256,status_y-31,512,31),dark)
 		draw_string(font,Vector2(x-256,status_y-9),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)

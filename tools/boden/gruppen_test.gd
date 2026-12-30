@@ -2,6 +2,7 @@ extends SceneTree
 func _initialize():
 	call_deferred("run")
 func run():
+	set_meta("legacy_scenes",true)
 	var f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	f.set_process(false)

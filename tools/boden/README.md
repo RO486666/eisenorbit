@@ -34,7 +34,7 @@ Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste 
 
 ## Karten
 
-Oben Würfeln für eine neue Karte wählen. Die Landschaftstaste wechselt zwischen Grasland, Wüste und Eis. Nummer eingeben und Laden drücken, um dieselbe Karte im aktuellen Klima aufzurufen. 0 steht für Korrun. Neu setzt die laufende Karte zurück. Jeder Wechsel verwirft den bisherigen Gefechtsstand.
+Bodengefecht startet auf einer festen Testkarte. **Neu starten** setzt diese Karte zurück. Die früheren Kartenabläufe werden intern weiterhin als Regressionstests geprüft.
 
 Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einnahme eines neutralen Sektors liefert er einen Nachschubpunkt pro Sekunde. Beide Seiten im Kreis stoppen den Fortschritt. Der Test läuft auch bei fünf eigenen Sektoren weiter. Hügel und Baumgruppen am Rand sind Kulisse. Die Ruinen im Spielfeld bieten zerstörbare Deckung.
 
@@ -78,7 +78,7 @@ Ziele auf den Boden direkt hinter dem Heck eines eigenen besetzten Panzers. Die 
 
 ## Inventar
 
-Die Auswahlleiste zeigt die verbleibende Munition. Im Inventar links siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
+Die Auswahlleiste zeigt die verbleibende Munition. Mit **Inventar öffnen** links siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
 
 Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen können gelagert, weitergegeben und im Feld eingesetzt werden.
 
@@ -86,7 +86,7 @@ Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet 
 
 ## Fregatte und Außenlager
 
-Hinter der eigenen Startlinie steht die Union-Fregatte des Hauptspiels. Ihr 3D-Rumpf stammt aus `tools/relief/flotte.py` und verwendet die gebackenen Originalmaterialien mit Union-Blau. Die Laderampe wurde für das Bodengefecht ergänzt und zeigt auf die eigenen Starttruppen. Der Knopf **Fregatte** springt zur Zentrale und öffnet das Inventar. Rechtsklick auf das Schiff führt zur Laderampe. Dort kannst du Material aus dem Hauptlager entnehmen. Drei zusätzliche Schützen kosten 45 Nachschub und steigen an der Rampe aus.
+Hinter der eigenen Startlinie steht die Union-Fregatte des Hauptspiels. Ihr 3D-Rumpf stammt aus `tools/relief/flotte.py` und verwendet die gebackenen Originalmaterialien mit Union-Blau. Die Laderampe wurde für das Bodengefecht ergänzt und zeigt auf die eigenen Starttruppen. Der Knopf **Fregatte** springt zur Zentrale und zeigt den Verstärkungsknopf. Das Inventar öffnest du separat. Rechtsklick auf das Schiff führt zur Laderampe. Dort kannst du Material aus dem Hauptlager entnehmen. Drei zusätzliche Schützen kosten 45 Nachschub und steigen an der Rampe aus.
 
 Ein neues Außenlager startet leer. Wähle einen Gegenstand im Inventar, entnimm ihn an der Fregatte, schicke die Einheit zum Außenlager und lagere ihn dort ein. Außenlager fassen beispielsweise acht Handgranaten oder 360 Schuss Gewehrmunition. Der Sektorertrag wird über `deposit_supply()` dem Nachschubkonto der Zentrale gutgeschrieben.
 
@@ -142,6 +142,19 @@ Ein Rechtsklick mit Infanterie auf ein freies Feldgeschütz schickt bis zu zwei 
 
 Unten stehen die Befehle der ausgewählten Einheit. Bei gemischter Auswahl sind die Aktionen aller gewählten Rollen verfügbar und werden bei Bedarf auf zwei Zeilen verteilt. Die Karten mit Gesundheit und das Inventar der Auswahl stehen links. Die Kopfzeile zeigt den Nachschub der Fregatte, den Ertrag und die gehaltenen Sektoren.
 
-Bei ausgewähltem Panzer schaltet **V** das Bord-MG um. Bei Infanterie wechselt **V** ihren Feuerbefehl. Kanone, Besatzung und Mitfahrer haben eigene Knöpfe. Unter **Testmenü** stehen Gegner, Testtreffer, Kartennummer und Würfeln. **Fregatte** springt zur Zentrale und öffnet dort die Verstärkungsauswahl.
+Bei ausgewähltem Panzer schaltet **V** das Bord-MG um. Bei Infanterie wechselt **V** ihren Feuerbefehl. Kanone, Besatzung und Mitfahrer haben eigene Knöpfe. Unter **Testmenü** stehen Gegner, Testtreffer und die Platzierung für Testobjekte. **Fregatte** springt zur Zentrale und öffnet dort die Verstärkungsauswahl.
 
     godot --path tools/boden -s bedienung_test.gd
+
+## Freie Testkarte und Platzierung
+
+Das Bodengefecht startet auf der festen Spielwiese. Im **Testmenü** kannst du eigene oder feindliche Trupps, Panzer und Geschütze platzieren. Die Stückzahl ist frei einstellbar. Häuser mit begehbarem Innenraum, Betonwände, Gräben, MG-Nester, Büsche, Einschlaglöcher, Container, Fässer, Sperren und weitere kleine Objekte stehen in derselben Liste.
+
+Wähle den gewünschten Eintrag, die Anzahl und **Auf Karte platzieren**. Die Vorschau folgt der Maus. Der erste Linksklick setzt den Standort. Drehe mit der Maus oder dem Mausrad und bestätige mit einem weiteren Linksklick. Rechtsklick bricht ab. Rot markierte Plätze sind belegt oder außerhalb der Testfläche.
+
+**C** duckt Soldaten, **Z** lässt sie sich hinlegen. Die Auswahlleiste zeigt die Haltung und Deckung im Busch, an einer Hauswand oder seitlich am Panzer. Hauswände haben Durchgänge zum Innenraum und blockieren direkte Schüsse. Feuer über niedriger Deckung und indirekte Artillerie bleiben möglich. Mit der Panzerkanone lassen sich Büsche, Deckung und Testobjekte beschädigen. Fässer und Kraftstofftanks können weitere Objekte in der Nähe beschädigen. Panzer fahren um Hindernisse herum und halten vor anderen Fahrzeugen oder Infanterie an, wenn der Weg blockiert ist. Mit Rechtsklick auf ein sichtbares Ziel gibst du dem ausgewählten Panzer einen Feuerbefehl.
+
+Die Kampfzeit und der Nachschub laufen über den Gefechtszustand. Die Methode combat_snapshot() liefert eine Kopie der Gefechtsdaten ohne Verweise auf Modelle oder Bedienelemente. Das ist eine interne Schnittstelle für Prüfung und weitere Arbeit am Boden.
+
+    godot --path tools/boden -s testgelaende_test.gd
+    godot --path tools/boden -s boden_abschluss_test.gd

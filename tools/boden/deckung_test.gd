@@ -17,6 +17,7 @@ func right_click(field, point):
 	field._unhandled_input(event)
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)

@@ -2,6 +2,7 @@ extends SceneTree
 func _initialize():
 	call_deferred("run")
 func run():
+	set_meta("legacy_scenes",true)
 	var s=load("res://gefecht.tscn").instantiate()
 	root.add_child(s)
 	current_scene=s
@@ -37,6 +38,9 @@ func run():
 	s.sectors[0].owner=0
 	s.sectors[0].progress=0
 	a.pos=Vector3(-6,0,9)
+	a.goal=a.pos
+	for i in a.ids.size(): a.members[i]=s.member_plan(a,i).goal
+	s.advance_members(a,0)
 	s.toggle_enemies(true)
 	assert(s.enemies.size()==3 and s.elapsed_battle==0)
 	s.send(a,s.walls[0])

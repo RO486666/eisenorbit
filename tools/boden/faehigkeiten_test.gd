@@ -11,6 +11,7 @@ func left(field, point):
 	field._unhandled_input(event)
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)
@@ -25,7 +26,8 @@ func run():
 	medic.pos=patient.pos+Vector3.BACK*2
 	medic.goal=medic.pos
 	medic.members[0]=medic.pos
-	field.formation(medic,0)
+	field.advance_members(medic,0)
+	field.formation(medic)
 	field.groups.hurt(rifle,0,70)
 	field.groups.choose(medic.ids)
 	skills.begin("Kamerad heilen")

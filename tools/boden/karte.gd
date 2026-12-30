@@ -74,6 +74,7 @@ func decorate(field):
 		for i in (15 if climate==0 else 4):
 			var p=center+Vector3(dice.randf_range(-6,6),0,dice.randf_range(-5,5))
 			if p.length()<30 or absf(p.x-bend*sin(p.z*.12))<5: continue
+			if p.distance_to(Vector3(-25,0,9))<7 or p.distance_to(Vector3(25,0,-9))<7: continue
 			p.y=field.height(p.x,p.z)
 			transforms.append(Transform3D(Basis(Vector3.UP,dice.randf()*TAU).scaled(Vector3.ONE*dice.randf_range(.55,1.3)),p))
 	trees.multimesh=field.batch(kit.finish(),transforms.size())

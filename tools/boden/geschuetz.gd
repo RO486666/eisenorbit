@@ -91,7 +91,7 @@ func tick(dt):
 		var aim=target(gun)
 		if aim==null: continue
 		var offset=aim-gun.position
-		var bearing=atan2(-offset.x,-offset.z)
+		var bearing=atan2(-offset.x,-offset.z)-gun.node.rotation.y
 		gun.pivot.rotation.y=rotate_toward(gun.pivot.rotation.y,bearing,dt*2)
 		if gun.reload>0 or absf(angle_difference(gun.pivot.rotation.y,bearing))>.08: continue
 		gun.ammo-=1
@@ -130,7 +130,9 @@ func explode(gun):
 	gun.impact=null
 	gun.warning.queue_free()
 	field.primary_armor.crater(point)
-	field.damage_walls(point,55)
+	field.damage_walls(point,95)
+	field.abilities.destroy_bushes(point,4.0)
+	field.sandbox.damage(point,115,3.8)
 	field.primary_armor.streak(point+Vector3(.32,6,0),point,field.GOLD)
 	for team in field.squads:
 		var distance=team.pos.distance_to(point)

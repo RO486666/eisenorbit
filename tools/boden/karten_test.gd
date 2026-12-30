@@ -3,6 +3,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
+	set_meta("legacy_scenes",true)
 	var source=load("res://gefecht.tscn")
 	for climate in 3:
 		set_meta("map_number",486)

@@ -4,6 +4,8 @@ var hull: Node3D
 var gun_node: Node3D
 var deck=preload("res://aufsitzen.gd").new()
 var goal=Vector3.ZERO
+var drive_route={}
+var fire_order=null
 var duel_time=0.0
 var deployed_enemy=false
 var personnel={}
@@ -136,7 +138,8 @@ func exit_tank(single=false,forced=false):
 			personnel.hp+=person.hp
 	for i in personnel.n:
 		personnel.members[i]=spot if single else spot+field.slot(i,3,false)
-	field.formation(personnel,0)
+	field.advance_members(personnel,0)
+	field.formation(personnel)
 	if not hostile and field.armor==self: field.select(4)
 
 func approach(team):
@@ -218,7 +221,7 @@ func enter_tank():
 		team.hp-=field.groups.people[id].hp
 		if not team.ids.is_empty(): continue
 		team.hp=0
-		field.formation(team,0)
+		field.formation(team)
 		if team==personnel or team.has("origin"):
 			field.squads.erase(team)
 			team.node.queue_free()
@@ -324,6 +327,15 @@ func crater(p):
 	var rim=field.ring(1.65,Color("58402c"))
 	rim.position=p+Vector3.UP*.08
 	rim.scale=Vector3(1,2.4,1)
+	var dark_floor=CylinderMesh.new()
+	dark_floor.top_radius=1.58
+	dark_floor.bottom_radius=1.58
+	dark_floor.height=.009
+	dark_floor.radial_segments=15
+	var soot=field.body(dark_floor)
+	soot.material_override=field.color_mat(Color(.15,.105,.076,.82))
+	rim.add_child(soot)
+	soot.position.y=-.022
 	holes.append(rim)
 	if holes.size()>16: holes.pop_front().queue_free()
 
@@ -380,10 +392,13 @@ func tick(dt):
 			var contacts=field.vision.visible_members(s,owner<0)
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
+			if field.wall_intercept(gun_node.to_global(Vector3(-.84,1.51,-.8)),target+Vector3.UP)!=null: continue
 			if owner==1 and s.enemy:
 				if inventory.mg>=6 and owner==1 and not mg_hold_fire:
 					inventory.mg-=6
-					streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.CYAN)
+					if field.shot_vehicle!=self: point_turret(target,dt*8)
+					streak(gun_node.to_global(Vector3(-.84,1.61,-1.46)),target+Vector3.UP,field.CYAN)
+					streak(gun_node.to_global(Vector3(.50,.63,-2.68)),target+Vector3.UP*.8,field.CYAN)
 					field.groups.hurt(s,contacts[0],18)
 				break
 			if owner==-1 and not gun and not s.enemy and inventory.cannon>0:
@@ -440,15 +455,60 @@ func blocks_fire(attacker, target):
 func drive(dt):
 	if self==field.primary_armor: goal=field.tank_goal
 	if not can_drive() or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
-	var delta=goal-hull.position
-	if delta.length()<=.1: return
+	if hull.position.distance_to(goal)<=.1: return
+	var waypoint=field.drive_grid.next_waypoint(self) if field.sandbox.enabled else goal
+	var delta=waypoint-hull.position
+	if delta.length()<=.05: return
 	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
-	if -hull.basis.z.dot(delta.normalized())>.93:
-		hull.position=hull.position.move_toward(goal,dt*field.tank_travel_speed(self))
+	if -hull.basis.z.dot(delta.normalized())>.92:
+		var candidate=hull.position.move_toward(waypoint,dt*field.tank_travel_speed(self))
+		if field.sandbox.enabled and not field.drive_grid.can_move(self,candidate):
+			drive_route.blocked=true
+			return
+		hull.position=candidate
+		if field.sandbox.enabled: field.abilities.destroy_bushes(candidate,1.45)
+
+func attack_order(point):
+	if owner!=1 or hp<=0 or gun or inventory.cannon<=0:
+		return field.tell("Kanone nicht verfügbar")
+	if point.distance_to(hull.position)<4.0: return field.tell("Ziel zu nah")
+	fire_order=point
+	set_goal(hull.position)
+	field.tell("Feuerbefehl erteilt")
+
+func point_turret(point,step):
+	var delta=point-hull.position
+	var desired=atan2(-delta.x,-delta.z)-hull.rotation.y
+	gun_node.rotation.y=rotate_toward(gun_node.rotation.y,desired,step)
+	return absf(angle_difference(gun_node.rotation.y,desired))<.1
+
+func fire_at(point):
+	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),point+Vector3.UP*.8)
+	if obstruction!=null: point=obstruction
+	inventory.cannon-=1
+	duel_time=3.4
+	if field.sounds[0].stream and not field.sounds[0].playing: field.sounds[0].play()
+	streak(gun_node.to_global(Vector3(0,.62,-5.84)),point+Vector3.UP*.8,field.CYAN if owner==1 else field.RED)
+	field.primary_armor.crater(point)
+	field.abilities.destroy_bushes(point,4)
+	field.damage_walls(point,110)
+	field.sandbox.damage(point,140,4)
+	for other in field.vehicles:
+		if other!=self and other.hull.position.distance_to(point)<3.15:
+			other.hit(hull.position,120)
+	for squad in field.squads:
+		var distance=squad.pos.distance_to(point)
+		if distance<3.6: field.groups.blast(squad,150*(1.0-distance/3.6))
 
 func duel(dt):
 	duel_time=maxf(0,duel_time-dt)
 	if owner==0 or hp<=0: return
+	if fire_order!=null and owner==1:
+		if gun or inventory.cannon<=0 or repairing: fire_order=null
+		elif field.shot_vehicle!=self and point_turret(fire_order,dt*3.1) and duel_time<=0:
+			fire_at(fire_order)
+			fire_order=null
+		return
 	var enemy=null
 	var nearest=43.0
 	for other in field.vehicles:
@@ -458,16 +518,21 @@ func duel(dt):
 		nearest=distance
 		enemy=other
 	if owner<0:
-		if enemy!=null and nearest>17.0: set_goal(enemy.hull.position)
+		if enemy!=null and nearest>17.0: set_goal(enemy.hull.position+(hull.position-enemy.hull.position).normalized()*15.0)
 		elif enemy!=null: set_goal(hull.position)
 		elif hull.position.z<-8: set_goal(Vector3(11,0,-8))
 	if enemy==null or gun or inventory.cannon<=0 or repairing or field.shot_vehicle==self and field.fire_time>=0: return
-	var delta=enemy.hull.position-hull.position
 	if nearest>32.0: return
-	var desired=atan2(-delta.x,-delta.z)-hull.rotation.y
-	gun_node.rotation.y=rotate_toward(gun_node.rotation.y,desired,dt*3.1)
-	if duel_time>0 or absf(angle_difference(gun_node.rotation.y,desired))>.1: return
+	if not point_turret(enemy.hull.position,dt*3.1) or duel_time>0: return
 	duel_time=3.4
 	inventory.cannon-=1
 	streak(gun_node.to_global(Vector3(0,.62,-5.84)),enemy.hull.position+Vector3.UP*1.6,field.CYAN if owner==1 else field.RED)
+	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),enemy.hull.position+Vector3.UP*1.6)
+	if obstruction!=null:
+		field.damage_walls(obstruction,110)
+		field.sandbox.damage(obstruction,105,3.6)
+		field.primary_armor.crater(obstruction)
+		return
 	enemy.hit(hull.position,114)
+	field.sandbox.damage(enemy.hull.position,105,3.6)
+	field.abilities.destroy_bushes(enemy.hull.position,3.6)

@@ -11,9 +11,11 @@ func relocate(field, team, center):
 	for i in team.ids.size():
 		team.routes[i].clear()
 		team.members[i]=field.member_plan(team,i).goal
-	field.formation(team,0)
+	field.advance_members(team,0)
+	field.formation(team)
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)
@@ -55,21 +57,23 @@ func run():
 	assert(vision.visible_members(team,true).size()==3)
 	assert(team.ids.all(func(id): return field.groups.people[id].revealed_until>vision.time))
 	field.infantry_order("hold_fire")
-	vision.update(3.1)
+	for i in 156: field.fight(.02)
 	assert(vision.visible_members(team,true).is_empty())
 	# Mirror the test. The enemy disappears from contact data and the scene.
 	var bush=Vector3(24,0,4)
 	relocate(field,guard,bush)
 	field.groups.people[guard_id].crouched=true
+	field.groups.people[guard_id].hold_fire=true
 	relocate(field,team,Vector3(24,0,13))
-	vision.update(0)
-	field.formation(guard,0)
+	for i in 156: field.fight(.02)
+	vision.update()
+	field.formation(guard)
 	assert(vision.visible_members(guard,false).is_empty())
 	assert(not guard.node.visible and not guard.label.visible)
 	var scout=field.squads[4]
 	relocate(field,scout,Vector3(32,0,4))
-	vision.update(0)
-	field.formation(guard,0)
+	vision.update()
+	field.formation(guard)
 	assert(vision.sees(guard_id,false) and guard.node.visible)
 	print("SICHT OK")
 	quit()

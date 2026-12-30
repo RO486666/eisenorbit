@@ -11,6 +11,7 @@ func right_click(field, point):
 	field._unhandled_input(event)
 
 func run():
+	set_meta("legacy_scenes",true)
 	var field=load("res://gefecht.tscn").instantiate()
 	root.add_child(field)
 	field.set_process(false)
@@ -24,7 +25,7 @@ func run():
 	field.groups.choose(passengers+[fifth])
 	var roof=tank.to_global(Vector3.UP*1.65)
 	assert(field.tank_hover_text(field.cam.unproject_position(roof)).contains("Aufsitzen"))
-	assert(field.tank_hover_text(field.cam.unproject_position(tank.to_global(Vector3(0,0,6.5)))).is_empty())
+	assert(field.tank_hover_text(field.cam.unproject_position(tank.to_global(Vector3(0,0,6.5)))).contains("Deckung"))
 	right_click(field,roof)
 	assert(deck.waiting.size()==4 and not deck.waiting.has(fifth))
 	for i in 550: field._process(.02)
