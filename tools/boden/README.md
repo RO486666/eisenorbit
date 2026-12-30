@@ -67,3 +67,11 @@ X schickt bei Schäden und verfügbarem Set einen Mechaniker hinaus, sonst schal
 Rechtsklick auf ein fertiges Lager schickt die Auswahl in den Versorgungsbereich. Im Radius von neun Metern heilt Infanterie und füllt den gemeinsamen Granatenvorrat auf. Der Panzer erhält dort Reparatursets. Beide können Artilleriemunition auffüllen. Nachschub erfolgt im Fünfsekundentakt.
 
     godot --path tools/boden -s kontext_test.gd
+
+## Haltung, Feuer und Panzerdeckung
+
+C oder Ducken wechselt die Haltung der ausgewählten Soldaten. Geduckt bewegen sie sich halb so schnell, werden erst aus kürzerer Entfernung beschossen und haben bei jedem Schuss eine zusätzliche Ausweichchance von 50 Prozent. V oder Feuer einstellen hält das automatische Feuer an. Die Auswahl kann sich weiterhin bewegen.
+
+Bewege die Maus über einen eigenen besetzten Panzer, um die freien Positionen dahinter zu sehen. Rechtsklick schickt die Auswahl auf diese Plätze. Der Panzer drosselt sein Tempo, solange ihm Infanterie folgt. Seine Wanne schützt die Soldaten, wenn sie in der Schusslinie liegt. Ein Rechtsklick auf ein anderes Ziel beendet das Folgen für die Auswahl. Bei einem beschädigten Panzer hat die Reparatur durch ausgewählte Pioniere Vorrang.
+
+    godot --path tools/boden -s deckung_test.gd

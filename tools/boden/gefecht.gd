@@ -122,7 +122,7 @@ func spawn(title,p,n,enemy,mg):
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size",14)
 	label.add_theme_stylebox_override("normal",panel(Color("101d2ad9"),RED if enemy else CYAN))
-	var team = { "title":title,"pos":p,"goal":p,"hp":n*100.0,"n":n,"enemy":enemy,"mg":mg,"node":root,"label":label,"delay":.4,"stress":0.0,"cool":0.0,"yaw":PI if enemy else 0.0,"cover":-1,"line":-1,"marks":[],"kick":0.0,"flank":false }
+	var team = { "title":title,"pos":p,"goal":p,"hp":n*100.0,"n":n,"enemy":enemy,"mg":mg,"node":root,"label":label,"delay":.4,"stress":0.0,"cool":0.0,"yaw":PI if enemy else 0.0,"cover":-1,"line":-1,"marks":[],"kick":0.0,"flank":false,"follow":{} }
 	for i in n: team.marks.append(ring(.43,CYAN))
 	team.anchor=.5
 	team.gap=1.15
@@ -415,6 +415,7 @@ func detach(s,j):
 	solo.origin=s.get("origin",unit_key(s))
 	groups.people.erase(solo.ids[0])
 	solo.ids[0]=s.ids[j]
+	s.follow.erase(s.ids[j])
 	s.ids.remove_at(j)
 	solo.hp=groups.people[solo.ids[0]].hp
 	solo.mg=s.mg
@@ -493,6 +494,7 @@ func send(s,p):
 		engineer.line=-1
 		engineer.cover=-1
 		engineer.goal=engineer.pos+Vector3.BACK*4
+	s.follow.clear()
 	s.posts.clear()
 	s.line=plan.idx
 	s.anchor=plan.anchor
@@ -554,6 +556,7 @@ func confirm_line():
 	engineer.line=-1
 	engineer.cover=-1
 	engineer.posts.clear()
+	engineer.follow.clear()
 	engineer.goal=(draft[mid]+draft[mid+1])*.5+(draft[mid+1]-draft[mid]).normalized().cross(Vector3.UP)
 	for piece in plans: piece.position.y=-.79
 	job.pieces=plans.duplicate()
@@ -651,6 +654,8 @@ func _unhandled_input(e):
 		match e.keycode:
 			KEY_U: groups.group()
 			KEY_I: groups.group(true)
+			KEY_C: infantry_order("crouched")
+			KEY_V: infantry_order("hold_fire")
 			KEY_1: select(0)
 			KEY_2: select(1)
 			KEY_3: select(2)
@@ -703,11 +708,7 @@ func _unhandled_input(e):
 			else:
 				clear_draft()
 				if armor.boarding and groups.chosen.any(func(id): return armor.entrants.has(id)): armor.boarding=false
-				var aim=tank.to_local(p)
-				var top=ground(e.position)
-				var ray=cam.project_ray_normal(e.position)
-				if absf(ray.y)>.001: top=tank.to_local(top+ray*(1.4/ray.y))
-				if (absf(aim.x)<=2.1 and absf(aim.z)<=3.4) or (absf(top.x)<=1.9 and absf(top.z)<=3.1):
+				if points_at_tank(e.position, p):
 					armor.context_order()
 					return
 				if armor.repairing and active()==armor.mechanic: armor.repairing=false
@@ -740,8 +741,9 @@ func formation(s,dt):
 		mark.visible = i<n and selected!=2 and groups.chosen.has(s.ids[i])
 		if i>=n: continue
 		var dest=member_plan(s,i).goal
-		var speed=1.15 if s.stress>=1 else 3.3
-		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i))
+		var crouched=groups.people[s.ids[i]].crouched
+		var speed=infantry_speed(s.stress,crouched)
+		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i),s.follow.has(s.ids[i]))
 		var delta_pos=point-s.members[i]
 		s.members[i]=point
 		groups.people[s.ids[i]].pos=point
@@ -750,8 +752,8 @@ func formation(s,dt):
 		if walking: bits |= 1 << i
 		mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
-		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1: basis=basis.scaled(Vector3(1,.79,1))
-		s.node.multimesh.set_instance_transform(i,Transform3D(basis,point+basis.z*s.kick))
+		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1 or crouched: basis=basis.scaled(Vector3(1,.79,1))
+		s.node.multimesh.set_instance_transform(i,Transform3D(basis,point+basis.z*(0.0 if groups.people[s.ids[i]].hold_fire else s.kick)))
 	s.node.material_override.set_shader_parameter("moving_mask",bits)
 	s.label.visible=s.enemy and n>0 and not cam.is_position_behind(s.pos)
 	if s.label.visible:
@@ -772,28 +774,34 @@ func protected_by_wall(s,attacker):
 
 func volley(s,v):
 	var mg=s.mg
+	var shooters=s.ids.filter(func(id): return not groups.people[id].hold_fire)
+	if shooters.is_empty() or v.ids.is_empty(): return
 	s.delay=.16 if mg else .64
 	var victim=rng.randi_range(0,v.ids.size()-1)
 	var hit_point=v.members[victim]
 	var spot=member_plan(v,victim)
 	var protected_hit=false
-	if spot.idx>=0 and hit_point.distance_to(spot.goal)<.3:
+	if spot.idx>=0 and not lines[spot.idx].broken and hit_point.distance_to(spot.goal)<.3:
 		var curve=lines[spot.idx].curve
 		var normal=curve.sample_baked(curve.get_baked_length()*spot.anchor)-spot.goal
 		var direction=s.pos-hit_point
 		protected_hit=direction.length()>2 and normal.dot(direction.normalized())>.49
 	v.flank=not protected_hit
-	var power=(6 if mg else 27)*s.ids.size()/float(8 if s.has("origin") and not s.mg else (4 if s.mg else s.n))
+	var power=(6 if mg else 27)*shooters.size()/float(8 if s.has("origin") and not s.mg else (4 if s.mg else s.n))
 	if protected_hit: power*=.07 if lines[spot.idx].deep else .22
+	elif armor.blocks_fire(s.pos,hit_point): power*=.12
 	elif armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
-	groups.hurt(v,victim,power)
-	v.stress=minf(2,v.stress+(.33 if mg else .075))
+	var missed=groups.people[v.ids[victim]].crouched and rng.randf()<.5
+	if not missed:
+		groups.hurt(v,victim,power)
+		v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
-	var a=s.members[rng.randi_range(0,s.ids.size()-1)]+Vector3.UP*1.22
+	var a=s.members[s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)])]+Vector3.UP*1.22
 	var b=hit_point+Vector3.UP*1.1+Vector3.RIGHT*rng.randf_range(-1,1)
+	if missed: b+=Vector3.UP*.8
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
 	bolt.material_override=color_mat(RED if s.enemy else CYAN)
@@ -881,9 +889,11 @@ func fight(dt):
 		s.cool=maxf(0,s.cool-dt)
 		s.stress=maxf(0,s.stress-dt*.42)
 		s.delay-=dt
+		update_tank_followers(s)
 		var heading=s.goal-s.pos
 		var old=s.pos
-		s.pos=roads.advance(s.route,s.pos,s.goal,dt*(1.15 if s.stress>=1 else 3.3))
+		var crouched=s.ids.all(func(id): return groups.people[id].crouched)
+		s.pos=roads.advance(s.route,s.pos,s.goal,dt*infantry_speed(s.stress,crouched),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var best=29 if s.mg else 22
@@ -891,10 +901,12 @@ func fight(dt):
 		for v in squads:
 			if v.enemy==s.enemy or v.hp<=0: continue
 			var d=s.pos.distance_to(v.pos)
-			if d<best:
+			var reduced=v.ids.all(func(id): return groups.people[id].crouched)
+			var range_limit=(23 if s.mg else 17) if reduced else INF
+			if d<best and d<range_limit:
 				best=d
 				victim=v
-		if victim!=null and (s!=engineer or job.is_empty()):
+		if victim!=null and (s!=engineer or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
 			heading=victim.pos-s.pos
 			if s.delay<=0: volley(s,victim)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
@@ -943,7 +955,7 @@ func _process(dt):
 		var d=tank_goal-tank.position
 		if armor.can_drive() and d.length()>.1 and fire_time<0:
 			tank.rotation.y=rotate_toward(tank.rotation.y,atan2(-d.x,-d.z),dt*2)
-			if -tank.basis.z.dot(d.normalized())>.93: tank.position=tank.position.move_toward(tank_goal,dt*6)
+			if -tank.basis.z.dot(d.normalized())>.93: tank.position=tank.position.move_toward(tank_goal,dt*tank_travel_speed())
 		effects(dt)
 		fight(dt)
 	for s in squads: formation(s,0 if paused else dt)
@@ -1025,6 +1037,14 @@ func preview_at(p):
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return
+	if armor.hp>0 and armor.owner==1 and points_at_tank(get_viewport().get_mouse_position(),p):
+		if not armor.repairing and not armor.boarding and not armor.pioneers_repair_on_click():
+			var slots=follow_slots(groups.chosen)
+			for i in mini(slots.size(),preview.size()):
+				preview[i].position=follow_position(slots[groups.chosen[i]])+Vector3.UP*.1
+				preview[i].rotation.y=tank.rotation.y
+				preview[i].show()
+		return
 	if not groups.whole(s):
 		if snap(p)<0: return
 		var plans=groups.plan(p)
@@ -1079,6 +1099,7 @@ func start_depot(p):
 	engineer.posts.clear()
 	engineer.line=-1
 	engineer.cover=-1
+	engineer.follow.clear()
 	engineer.goal=p+Vector3.BACK*2
 	mode=""
 
@@ -1102,3 +1123,83 @@ func supply(dt):
 		if infantry: grenades=mini(3,grenades+1)
 		if tank_near: armor.kits=mini(3,armor.kits+1)
 		if infantry or tank_near: armor.shells=mini(6,armor.shells+1)
+
+func infantry_speed(stress, crouched):
+	var speed=1.15 if stress>=1 else 3.3
+	return speed*.5 if crouched else speed
+
+func infantry_order(setting):
+	if paused or groups.chosen.is_empty(): return
+	var enabled=not groups.chosen.all(func(id): return groups.people[id][setting])
+	for id in groups.chosen: groups.people[id][setting]=enabled
+	if setting=="crouched": tell("Geduckt" if enabled else "Aufgestanden")
+	else: tell("Feuer eingestellt" if enabled else "Feuer frei")
+
+func follow_tank():
+	if paused or groups.chosen.is_empty(): return
+	if armor.owner!=1 or armor.hp<=0: return tell("Kein eigener Panzer")
+	var selected_ids=groups.chosen.duplicate()
+	for id in selected_ids:
+		if busy(groups.find_unit(id)): return tell("Auswahl im Einsatz")
+	var slots=follow_slots(selected_ids)
+	for id in selected_ids:
+		var team=groups.find_unit(id)
+		if team.ids.size()>1 and team.ids.any(func(other): return not selected_ids.has(other)):
+			detach(team,team.ids.find(id))
+			team=solo
+		team.follow[id]=slots[id]
+		team.cover=-1
+		team.line=-1
+	groups.choose(selected_ids)
+	tell("Folgt dem Panzer")
+
+func follow_slots(selected_ids):
+	var slots={}
+	var occupied_slots=[]
+	for squad in squads:
+		for id in squad.ids:
+			if squad.follow.has(id) and not selected_ids.has(id):
+				occupied_slots.append(squad.follow[id])
+	var next_slot=0
+	for id in selected_ids:
+		while occupied_slots.has(next_slot): next_slot+=1
+		slots[id]=next_slot
+		next_slot+=1
+	return slots
+
+func follow_position(index: int):
+	var target=tank.to_global(Vector3((index%3-1)*1.02,0,3.8+floorf(index/3.0)*1.04))
+	if roads.grid.is_point_solid(roads.cell(target)): target=roads.world(roads.free_cell(target))
+	return target
+
+func points_at_tank(screen, ground_point):
+	var aim=tank.to_local(ground_point)
+	if absf(aim.x)<=2.1 and absf(aim.z)<=3.4: return true
+	var ray=cam.project_ray_normal(screen)
+	if absf(ray.y)<=.001: return false
+	var top=tank.to_local(ground_point+ray*(1.4/ray.y))
+	return absf(top.x)<=1.9 and absf(top.z)<=3.1
+
+func update_tank_followers(team):
+	if team.follow.is_empty(): return
+	if armor.owner!=1 or armor.hp<=0:
+		team.follow.clear()
+		team.goal=team.pos
+		for i in team.ids.size():
+			team.posts[i]={"idx":-1,"anchor":.5,"goal":team.members[i]}
+		return
+	var center=Vector3.ZERO
+	var count=0
+	for i in team.ids.size():
+		var id=team.ids[i]
+		if not team.follow.has(id): continue
+		var target=follow_position(team.follow[id])
+		team.posts[i]={"idx":-1,"anchor":.5,"goal":target}
+		center+=target
+		count+=1
+	if count>0: team.goal=center/count
+
+func tank_travel_speed():
+	for team in squads:
+		if not team.follow.is_empty(): return 1.3
+	return 6.0

@@ -110,6 +110,7 @@ func exit_tank(single=false):
 	field.select(4)
 
 func approach(team):
+	team.follow.clear()
 	team.posts.clear()
 	team.line=-1
 	team.cover=-1
@@ -122,6 +123,9 @@ func hatch_click():
 	elif owner==0 and field.selected!=2 and not field.groups.chosen.is_empty(): context_order()
 	else: toggle_crew()
 
+func pioneers_repair_on_click():
+	return hp<100 and field.groups.chosen.any(func(id): return field.groups.people[id].role==field.engineer.title)
+
 func context_order():
 	if hp<=0 or owner<0 or repairing or boarding or field.fire_time>=0:
 		return field.tell("Panzer nicht verfügbar")
@@ -129,7 +133,7 @@ func context_order():
 	for id in g.chosen:
 		var team=g.find_unit(id)
 		if team.is_empty() or field.busy(team): return field.tell("Einheit beschäftigt")
-	if hp<100:
+	if pioneers_repair_on_click():
 		for id in g.chosen:
 			if g.people[id].role!=field.engineer.title: continue
 			var team=g.find_unit(id)
@@ -138,7 +142,7 @@ func context_order():
 				team=field.solo
 			field.choose_team(team)
 			return repair()
-	if owner==1: return field.tell("Panzer besetzt")
+	if owner==1: return field.follow_tank()
 	entrants=g.chosen.slice(0,3-aboard.size())
 	if entrants.is_empty(): return
 	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
@@ -177,6 +181,7 @@ func enter_tank():
 	for id in entrants:
 		var team=field.groups.find_unit(id)
 		aboard.append(id)
+		team.follow.erase(id)
 		team.ids.erase(id)
 		team.hp-=field.groups.people[id].hp
 		if not team.ids.is_empty(): continue
@@ -358,3 +363,12 @@ func display():
 		timer_label.text="Einschlag %.1f s" % shell_time
 		timer_label.position=field.cam.unproject_position(aim)+Vector2(-70,-70)
 		timer_label.modulate=field.RED
+
+func blocks_fire(attacker, target):
+	if hp<=0: return false
+	var start=field.tank.to_local(attacker)
+	var end=field.tank.to_local(target)
+	var delta=end-start
+	var hull=AABB(Vector3(-1.5,-.4,-2.35),Vector3(3.0,.8,4.7))
+	if hull.has_point(start) or hull.has_point(end): return false
+	return hull.intersects_segment(start,end)!=null

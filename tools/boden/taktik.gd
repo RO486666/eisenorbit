@@ -3,6 +3,7 @@ extends Control
 var f
 var list=GridContainer.new()
 var cards=[]
+var infantry_commands=[]
 var scroll=ScrollContainer.new()
 var mini=Control.new()
 var blue=Color("69d8ff")
@@ -64,6 +65,18 @@ func setup(scene):
 	f.armor.status.hide()
 	f.objective.hide()
 	f.orders.hide()
+	var infantry_row=HBoxContainer.new()
+	add_child(infantry_row)
+	for setting in ["crouched","hold_fire"]:
+		infantry_commands.append(f.action(infantry_row,"",f.infantry_order.bind(setting)))
+	for button in infantry_commands:
+		button.custom_minimum_size=Vector2(122,40)
+		button.add_theme_font_size_override("font_size",14)
+	infantry_row.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	infantry_row.offset_left=-282
+	infantry_row.offset_right=-14
+	infantry_row.offset_top=-184
+	infantry_row.offset_bottom=-144
 	var row=f.hud.get_node("Befehle")
 	for i in 4: row.get_child(i).hide()
 	for child in f.armor.bar.get_children():
@@ -130,6 +143,11 @@ func choose(b):
 	else: f.groups.choose(ids)
 
 func update_cards():
+	var ids_selected=f.groups.chosen
+	var has_infantry=f.selected!=2 and not ids_selected.is_empty()
+	infantry_commands[0].text="C  Aufstehen" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].crouched) else "C  Ducken"
+	infantry_commands[1].text="V  Feuer frei" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].hold_fire) else "V  Feuer einstellen"
+	for button in infantry_commands: button.visible=has_infantry
 	var teams=f.groups.teams().values()
 	teams.insert(mini(2,teams.size()),[])
 	while cards.size()<teams.size(): add_card()

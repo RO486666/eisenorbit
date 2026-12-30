@@ -16,7 +16,7 @@ func register(team):
 	for i in team.n:
 		next_id+=1
 		team.ids.append(next_id)
-		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":{},"enemy":team.enemy}
+		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":{},"crouched":false,"hold_fire":false,"enemy":team.enemy}
 
 func ids():
 	var result=[]
@@ -86,6 +86,7 @@ func hurt(s,index,amount):
 	s.hp=maxf(0,s.hp-loss)
 	if person.hp>0: return
 	chosen.erase(person.id)
+	s.follow.erase(person.id)
 	s.ids.remove_at(index)
 	for j in range(index,s.ids.size()):
 		s.members[j]=s.members[j+1]
@@ -157,6 +158,7 @@ func move(p):
 		if s.ids.size()>1:
 			f.detach(s,s.ids.find(keep[i]))
 			s=f.solo
+		s.follow.clear()
 		s.posts.clear()
 		s.goal=goals[i].goal
 		s.line=goals[i].idx

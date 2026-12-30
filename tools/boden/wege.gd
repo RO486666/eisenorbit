@@ -45,8 +45,12 @@ func free_cell(p):
 				found=id
 	return found
 
-func advance(state,p,goal,step):
+func advance(state,p,goal,step,moving_goal=false):
 	if step<=0 or p.is_equal_approx(goal): return p
+	if moving_goal and state.get("rev",-1)==revision and cell(state.goal)==cell(goal):
+		# Keep the current route as a moving destination shifts within its cell.
+		state.goal=goal
+		if not grid.is_point_solid(cell(goal)): state.end=goal
 	if state.get("rev",-1)!=revision or state.goal!=goal:
 		state.rev=revision
 		state.goal=goal
