@@ -43,7 +43,22 @@ var previous_fire := false
 const CYAN = Color("7edaff")
 const GOLD = Color("ffb454")
 
+var mobile = OS.has_feature("android") or "--touch-test" in OS.get_cmdline_user_args()
+var aiming = false
+var fingers = {}
+
+func aim_mode():
+	if paused: return
+	aiming = not aiming
+	update_info()
+var origin_touch = Vector2.ZERO
+var dragged = false
+
 func _ready():
+	if mobile:
+		Input.emulate_mouse_from_touch = false
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale = .8
 	Engine.max_fps = 144
 	rng.seed = 803
 	DisplayServer.window_set_title("Eisenorbit   /   Bodenprobe   •   Korrun")
@@ -84,7 +99,9 @@ func _ready():
 	for key in ["boom_m","boom_l"]:
 		var path = ProjectSettings.globalize_path("res://../../assets/audio/"+key+".ogg").simplify_path()
 		var a = AudioStreamPlayer.new()
-		if FileAccess.file_exists(path):
+		if OS.has_feature("android"):
+			a.stream = load("res://"+key+".ogg")
+		elif FileAccess.file_exists(path):
 			a.stream = AudioStreamOggVorbis.load_from_file(path)
 		a.volume_db = -15
 		add_child(a)
@@ -129,7 +146,7 @@ func landscape():
 	sun.light_color = Color("ffe7bf")
 	sun.light_energy = .95
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 72
+	sun.directional_shadow_max_distance = 35 if mobile else 72
 	sun.shadow_bias = .04
 	add_child(sun)
 	var plane = PlaneMesh.new()
@@ -245,14 +262,14 @@ func setup_fx():
 	var ball = SphereMesh.new()
 	ball.radial_segments = 8
 	ball.rings = 4
-	var sheet = Image.load_from_file(ProjectSettings.globalize_path("res://../../assets/fire.webp").simplify_path())
+	var sheet = null if OS.has_feature("android") else Image.load_from_file(ProjectSettings.globalize_path("res://../../assets/fire.webp").simplify_path())
 	var quad = QuadMesh.new()
 	quad.size = Vector2(9,9)
 	fire.mesh = quad
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var flame = ShaderMaterial.new()
 	flame.shader = preload("res://feuer.gdshader")
-	flame.set_shader_parameter("frames",ImageTexture.create_from_image(sheet))
+	flame.set_shader_parameter("frames",load("res://fire.webp") if OS.has_feature("android") else ImageTexture.create_from_image(sheet))
 	fire.material_override = flame
 	add_child(fire)
 	fire.hide()
@@ -365,6 +382,10 @@ func action(parent,title,callable):
 	b.add_theme_stylebox_override("hover",panel(Color("244a63"),CYAN))
 	b.add_theme_stylebox_override("pressed",panel(Color("174861"),GOLD))
 	b.pressed.connect(callable)
+	if mobile:
+		b.custom_minimum_size = Vector2(108,86)
+		b.add_theme_font_size_override("font_size",23)
+		b.text = title.split("[")[0].strip_edges()
 	parent.add_child(b)
 	return b
 
@@ -383,7 +404,7 @@ func setup_hud():
 	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	row.offset_bottom = -24
-	row.offset_top = -82
+	row.offset_top = -110 if mobile else -82
 	row.add_theme_constant_override("separation",7)
 	for n in [8,100,300,600,1000]:
 		var b = action(row,"8" if n==8 else str(n),populate.bind(n))
@@ -391,7 +412,7 @@ func setup_hud():
 		buttons.append(b)
 	action(row,"Trupp [1]",choose.bind(0))
 	action(row,"Panzer  [2]",choose.bind(1))
-	action(row,"Feuer  [F]",shoot).add_theme_color_override("font_color",GOLD)
+	action(row,"Zielen" if mobile else "Feuer  [F]",aim_mode if mobile else shoot).add_theme_color_override("font_color",GOLD)
 	action(row,"Kamera  [R]",reset_camera)
 	action(row,"Pause  [P]",pause_game)
 	action(row,"Ende",get_tree().quit)
@@ -405,11 +426,22 @@ func setup_hud():
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.offset_bottom = -91
 	hint.offset_top = -117
+	if mobile:
+		hint.text = "Tippen zum Bewegen   •   Zielen + Tippen zum Feuern   •   Ziehen für Kamera   •   Zwei Finger zum Zoomen und Drehen"
+		hint.add_theme_font_size_override("font_size",21)
+		hint.offset_top = -155
+		hint.offset_bottom = -119
+		for label in [info,stats]:
+			label.position.x = 80
+			label.add_theme_font_size_override("font_size",22)
 
 func update_info():
-	info.text = ("PAUSE    •    " if paused else "")+("01   SCHÜTZEN" if picked==0 else "02   KAMPFPANZER")+"     /     Ziel setzen und F drücken"
+	info.text = ("PAUSE    •    " if paused else "")+("01   SCHÜTZEN" if picked==0 else "02   KAMPFPANZER")+("     /     Tippen zum Bewegen" if mobile else "     /     Ziel setzen und F drücken")
+
+	if mobile and aiming: info.text = "PANZER   /   Ziel antippen   •   Zielen zum Abbrechen"
 
 func choose(i):
+	aiming = false
 	picked = i
 	update_info()
 
@@ -428,7 +460,57 @@ func update_camera():
 	cam.position = focus + back*distance
 	cam.look_at(focus)
 
+func ground(point):
+	return Plane(Vector3.UP).intersects_ray(cam.project_ray_origin(point),cam.project_ray_normal(point))
+
+func touch_event(e):
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			fingers[e.index] = e.position
+			origin_touch = e.position
+			dragged = fingers.size()>1
+		elif fingers.has(e.index):
+			fingers.erase(e.index)
+			if not dragged and not e.canceled and not paused and fingers.is_empty():
+				var p = ground(e.position)
+				if p == null: return
+				p = p.limit_length(46)
+				if aiming:
+					target = p
+					aiming = false
+					shoot()
+					update_info()
+				elif p.distance_to(tank.position)<3.6: choose(1)
+				elif p.distance_to(player.position)<3.7: choose(0)
+				elif picked==1: tank_goal = p
+				else: walk_goal = p.limit_length(12 if count>8 else 45)
+	elif e is InputEventScreenDrag and fingers.has(e.index):
+		var old = fingers[e.index]
+		fingers[e.index] = e.position
+		if fingers.size()==2:
+			var other = Vector2.ZERO
+			for index in fingers:
+				if index != e.index: other = fingers[index]
+			var a = old-other
+			var b = e.position-other
+			if minf(a.length(),b.length())>18:
+				distance = clampf(distance*a.length()/b.length(),4,118)
+				yaw += a.angle_to(b)
+		elif fingers.size()==1 and (dragged or origin_touch.distance_to(e.position)>14):
+			dragged = true
+			var before = ground(old)
+			var after = ground(e.position)
+			if before!=null and after!=null: focus += before-after
+
+func _input(e):
+	if mobile and (e is InputEventScreenDrag or e is InputEventScreenTouch) and fingers.has(e.index):
+		touch_event(e)
+		get_viewport().set_input_as_handled()
+
 func _unhandled_input(e):
+	if mobile and e is InputEventScreenTouch:
+		touch_event(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_1: choose(0)
