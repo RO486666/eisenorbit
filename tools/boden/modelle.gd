@@ -1,0 +1,128 @@
+extends RefCounted
+## Lokale Blickrichtung -Z. Die Bauteile werden einmal zu einem gemeinsamen Mesh verbunden.
+const WHITE = Color("c2caca")
+const EDGE = Color("77868d")
+const DARK = Color("253240")
+const BLACK = Color("121c26")
+const BLUE = Color("145fcb")
+const LIGHT = Color("84efff")
+const TAN = Color("b39b74")
+var surface := SurfaceTool.new()
+
+func begin():
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+func part(m: PrimitiveMesh, pos: Vector3, col: Color, angles := Vector3.ZERO):
+	var a = m.get_mesh_arrays()
+	var basis = Basis.from_euler(angles)
+	for i in a[Mesh.ARRAY_INDEX]:
+		surface.set_color(col.srgb_to_linear())
+		surface.set_normal(basis * a[Mesh.ARRAY_NORMAL][i])
+		surface.add_vertex(pos + basis * a[Mesh.ARRAY_VERTEX][i])
+
+func box(p: Vector3, size: Vector3, c: Color, rot := Vector3.ZERO):
+	var b = BoxMesh.new()
+	b.size = size
+	part(b,p,c,rot)
+
+func tube(p: Vector3, r: float, h: float, c: Color, rot := Vector3.ZERO, taper := 1.0, sides := 8):
+	var b = CylinderMesh.new()
+	b.radial_segments = sides
+	b.rings = 0
+	b.top_radius = r * taper
+	b.bottom_radius = r
+	b.height = h
+	part(b,p,c,rot)
+
+func finish():
+	surface.index()
+	var mesh = surface.commit()
+	var mat = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = false
+	mat.roughness = 0.62
+	mesh.surface_set_material(0,mat)
+	return mesh
+
+func soldier():
+	begin()
+	for s in [-1,1]:
+		var x = s*0.135
+		box(Vector3(x,0.12,s*0.12-0.05),Vector3(.19,.21,.34),BLACK)
+		box(Vector3(x,.36,s*.12),Vector3(.17,.34,.19),WHITE,Vector3(-s*.14,0,0))
+		box(Vector3(x,.54,s*.08-.09),Vector3(.18,.15,.13),EDGE)
+		box(Vector3(x,.71,s*.03),Vector3(.2,.37,.22),DARK,Vector3(-s*.2,0,0))
+		box(Vector3(x+s*.045,.72,s*.03),Vector3(.15,.26,.23),WHITE)
+		box(Vector3(s*.304,1.31,-.03),Vector3(.19,.3,.23),BLUE,Vector3(.2,0,s*.14))
+		box(Vector3(s*.28,1.15,-.2),Vector3(.15,.16,.37),WHITE,Vector3(.33,-s*.25,0))
+		box(Vector3(s*.2,1.22,-.38),Vector3(.14,.14,.17),DARK)
+	tube(Vector3(0,1.12,0),.285,.56,DARK,Vector3.ZERO,1.08,6)
+	box(Vector3(0,1.32,-.12),Vector3(.47,.25,.3),WHITE)
+	box(Vector3(0,1.32,-.275),Vector3(.1,.24,.02),BLUE)
+	box(Vector3(0,1.21,.29),Vector3(.4,.51,.22),EDGE)
+	box(Vector3(0,1.23,.41),Vector3(.31,.36,.06),BLUE)
+	box(Vector3(0,1.32,.45),Vector3(.23,.05,.024),LIGHT)
+	tube(Vector3(0,1.66,0),.224,.29,WHITE,Vector3.ZERO,.94)
+	tube(Vector3(0,1.83,0),.211,.08,WHITE,Vector3.ZERO,.66)
+	box(Vector3(0,1.70,-.19),Vector3(.35,.116,.087),BLACK)
+	box(Vector3(0,1.71,-.24),Vector3(.29,.048,.025),LIGHT)
+	box(Vector3(0,1.87,0),Vector3(.084,.025,.27),BLUE)
+	box(Vector3(.11,1.33,-.45),Vector3(.13,.14,.68),BLACK)
+	box(Vector3(.11,1.43,-.42),Vector3(.085,.061,.16),EDGE)
+	box(Vector3(.11,1.33,-.94),Vector3(.061,.067,.35),EDGE)
+	return finish()
+
+func tank():
+	begin()
+	box(Vector3(0,1.04,0),Vector3(3.42,1.1,5.7),EDGE)
+	box(Vector3(0,1.48,0),Vector3(3.7,.45,5.95),WHITE)
+	box(Vector3(0,1.21,-3.04),Vector3(3.28,.6,.79),WHITE,Vector3(-.44,0,0))
+	for s in [-1,1]:
+		var x = s*1.72
+		box(Vector3(x,.63,0),Vector3(.81,1.03,5.82),BLACK)
+		for j in 9:
+			tube(Vector3(x+s*.3,.59,j*.65-2.6),.42,.27,EDGE,Vector3(0,0,PI/2))
+			tube(Vector3(x+s*.45,.59,j*.65-2.6),.21,.06,DARK,Vector3(0,0,PI/2))
+		for j in 23:
+			for y in [.11,1.12]:
+				box(Vector3(x,y,j*.26-2.86),Vector3(.95,.12,.19),DARK)
+		for j in 4:
+			box(Vector3(x,1.4,j*1.47-2.21),Vector3(1,.7,1.42),BLUE if j in [1,2] else WHITE)
+		box(Vector3(x,1.41,-2.945),Vector3(.42,.13,.06),LIGHT)
+		box(Vector3(x,1.41,2.945),Vector3(.38,.09,.06),Color.ORANGE_RED)
+		for j in 4:
+			for u in [-.5,.5]:
+				box(Vector3(x+s*.51,1.5,j*1.47-2.21+u),Vector3(.06,.085,.085),DARK)
+			box(Vector3(x,1.78,j*1.47-2.21),Vector3(.55,.05,1.22),EDGE)
+		for j in 9:
+			box(Vector3(.81*s,1.73,1.6+j*.139),Vector3(1.02,.08,.08),DARK)
+	return finish()
+
+func turret():
+	begin()
+	tube(Vector3.ZERO,1.69,.29,DARK)
+	tube(Vector3(0,.56,0),1.85,.88,WHITE,Vector3.ZERO,.84)
+	tube(Vector3(0,1,0),1.57,.14,EDGE)
+	for j in 5:
+		box(Vector3(.0,1.1,.24+j*.16),Vector3(.65,.08,.08),DARK)
+	for s in [-1,1]:
+		box(Vector3(s*1.56,.62,.03),Vector3(.22,.44,1.59),BLUE)
+		box(Vector3(.95*s,.52,1.48),Vector3(.76,.49,.48),DARK)
+		tube(Vector3(s*.87,1.69,.74),.027,1.53,BLACK)
+		tube(Vector3(s*.62,1.1,.26),.42,.14,DARK)
+		tube(Vector3(s*.62,1.2,.26),.39,.12,WHITE)
+	box(Vector3(.84,1.31,-.6),Vector3(.55,.41,.61),DARK)
+	box(Vector3(.84,1.32,-.914),Vector3(.42,.18,.04),LIGHT)
+	box(Vector3(0,.55,-1.62),Vector3(.93,.8,.82),BLUE)
+	for seg in [[-2.31,.27,1.17,WHITE],[-4.12,.15,2.6,DARK],[-5.47,.22,.73,EDGE],[-5.79,.23,.09,LIGHT]]:
+		tube(Vector3(0,.62,seg[0]),seg[1],seg[2],seg[3],Vector3(PI/2,0,0))
+	return finish()
+
+func barricade():
+	begin()
+	box(Vector3(0,.4,0),Vector3(2.42,.8,.46),EDGE)
+	for s in [-1,1]:
+		box(Vector3(s*1.1,.42,0),Vector3(.12,.84,.59),DARK)
+	for j in 3:
+		box(Vector3((j-1)*.81,.87,0),Vector3(.78,.22,.64),TAN,Vector3(0,j*.06,0))
+	return finish()
