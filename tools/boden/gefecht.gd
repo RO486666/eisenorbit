@@ -1442,11 +1442,11 @@ func fight(dt):
 		vehicle.tracks.update(vehicle)
 	step_effects(dt)
 	for vehicle in vehicles: vehicle.deck.advance()
-	vision.update()
+	vision.scan()
 	for vehicle in vehicles:
 		vehicle.tick(dt)
 		vehicle.duel(dt)
-		vehicle.hull.visible=vehicle.owner>=0 or vision.detected(vehicle.hull.position,false,false,false,vehicle.disclosed_until>battle.time)
+		vehicle.hull.visible=vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
 	guns.tick(dt)
 	for marker in stockroom.drops:
 		marker.visible=not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)

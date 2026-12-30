@@ -572,7 +572,7 @@ func duel(dt):
 	for other in field.vehicles:
 		if other.owner==0 or other.owner==owner or other.hp<=0: continue
 		var distance=hull.position.distance_to(other.hull.position)
-		if field.fx.obscured(hull.position,other.hull.position) or distance>=nearest or not field.vision.detected(other.hull.position,owner<0,false,false,false): continue
+		if field.fx.obscured(hull.position,other.hull.position) or distance>=nearest or not field.vision.sees_vehicle(other,owner<0): continue
 		nearest=distance
 		enemy=other
 	if owner<0 and not field.front.enabled:

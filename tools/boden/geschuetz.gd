@@ -123,7 +123,7 @@ func target(gun):
 		var position=vehicle.hull.position
 		if not field.vision.clear(gun.position+Vector3.UP*1.35,position+Vector3.UP*1.18): continue
 		var distance=gun.position.distance_to(position)
-		if distance>=10 and distance<nearest and field.vision.detected(position,gun.side<0,false,false,false):
+		if distance>=10 and distance<nearest and field.vision.sees_vehicle(vehicle,gun.side<0):
 			nearest=distance
 			point=position
 	return point

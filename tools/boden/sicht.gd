@@ -7,6 +7,18 @@ var time: float:
 	get: return field.battle.time
 var contacts=[{},{}]
 var observers=[[],[]]
+var next_scan=0.0
+var rays={}
+var revision=-1
+
+func unobstructed(a,b):
+	if not field.front.enabled: return field.wall_intercept(a,b)==null
+	if revision!=field.roads.revision or rays.size()>16000:
+		rays.clear()
+		revision=field.roads.revision
+	var key=AABB(a,b-a)
+	if not rays.has(key): rays[key]=field.wall_intercept(a,b)==null
+	return rays[key]
 
 func in_bush(point):
 	for center in field.abilities.bushes:
@@ -14,6 +26,12 @@ func in_bush(point):
 	return false
 
 func detection_range(crouched,concealed,scout,disclosed,prone=false):
+	if field.front.enabled:
+		if disclosed: return 85.0
+		if not concealed:
+			if prone: return 44.0 if scout else 28.0
+			if crouched: return 64.0 if scout else 46.0
+			return 80.0 if scout else 60.0
 	if disclosed: return 45.0 if scout or field.sandbox.enabled else 30.0
 	if prone:
 		if concealed: return 8.0 if scout else 2.8
@@ -32,18 +50,38 @@ func clear(a,b):
 		var end=vehicle.hull.to_local(b)
 		if box.has_point(start) or box.has_point(end): continue
 		if box.intersects_segment(start,end)!=null: return false
-	return field.wall_intercept(a,b)==null
+	return unobstructed(a,b)
 
 func detected(position,side,crouched,concealed,disclosed,prone=false):
 	for observer in observers[int(side)]:
-		var reach=detection_range(crouched,concealed,observer.scout,disclosed,prone)
 		var offset=position-observer.pos
-		if observer.get("watch",false) and offset.length_squared()<2025 and observer.forward.dot(offset.normalized())>.55:
-			reach=45 if observer.silent else 32
+		if offset.length_squared()>180*180: continue
+		var reach=detection_range(crouched,concealed,observer.scout,disclosed,prone)
+		if observer.get("optics",false) and not concealed and not prone and not crouched: reach=maxf(reach,70)
+		if observer.get("watch",false) and offset.length_squared()<(6400 if field.front.enabled else 2025) and observer.forward.dot(offset.normalized())>.55:
+			reach=maxf(reach,(80 if observer.silent else 60) if field.front.enabled else (45 if observer.silent else 32))
+		if field.front.enabled and offset.length_squared()>reach*reach and (disclosed or not concealed):
+			var forward=observer.get("forward",Vector3.ZERO)
+			if forward.dot(offset.normalized())>.5:
+				var long_view=observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent)
+				var horizon=180.0 if long_view else 140.0
+				if not disclosed: horizon*=.52 if prone else (.78 if crouched else 1.0)
+				reach=maxf(reach,horizon)
 		if offset.length_squared()>reach*reach: continue
 		var height=.43 if prone else (.88 if crouched else 1.18)
 		if clear(observer.pos+Vector3.UP*observer.get("height",1.35),position+Vector3.UP*height): return true
 	return false
+
+func sees_vehicle(vehicle,side):
+	var p=vehicle.hull.position
+	var exposed=vehicle.disclosed_until>time
+	if not field.front.enabled: return detected(p,side,false,false,exposed)
+	return detected(p+Vector3.UP*1.35,side,false,false,exposed) or detected(p,side,false,false,exposed)
+
+func scan():
+	if field.front.enabled and time<next_scan and revision==field.roads.revision: return
+	next_scan=time+.12
+	update()
 
 func update():
 	for side in 2:
@@ -60,7 +98,7 @@ func update():
 			observers[side].append({"pos":squad.members[i],"scout":person.role=="Aufklärer","watch":in_bush(squad.members[i]),"silent":person.hold_fire,"forward":Vector3.FORWARD.rotated(Vector3.UP,yaw),"height":.5 if person.prone else (1.0 if person.crouched else 1.45)})
 	for vehicle in field.vehicles:
 		if vehicle.owner!=0 and vehicle.hp>0:
-			observers[int(vehicle.owner<0)].append({"pos":vehicle.hull.position,"scout":false})
+			observers[int(vehicle.owner<0)].append({"pos":vehicle.hull.position,"scout":false,"forward":-vehicle.hull.basis.z,"optics":field.front.enabled,"height":2.65 if field.front.enabled else 1.35})
 
 	for squad in field.squads:
 		if squad.hp<=0: continue
