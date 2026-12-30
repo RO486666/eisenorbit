@@ -1,5 +1,6 @@
 extends RefCounted
 
+const HARD=["rock","container","barrier","depot"]
 var field
 var grid=AStarGrid2D.new()
 var revision=-1
@@ -30,15 +31,10 @@ func sync():
 	if revision==field.roads.revision+field.sandbox.obstacle_revision: return
 	revision=field.roads.revision+field.sandbox.obstacle_revision
 	grid.fill_solid_region(grid.region,false)
-	for line in field.lines:
-		if line.broken: continue
-		var curve=line.curve
-		var length=curve.get_baked_length()
-		for i in ceili(length)+1: mark(curve.sample_baked(minf(i,length)),2.35)
 	for object in field.sandbox.props:
-		if object.solid: mark(object.position,object.radius+2.25)
+		if object.solid and object.kind in HARD: mark(object.position,object.radius+2.85)
 	for z in range(-5,6,2):
-		mark(field.headquarters.to_global(Vector3(0,0,z)),4.6)
+		mark(field.headquarters.to_global(Vector3(0,0,z)),5.25)
 
 func closest_free(point):
 	var origin=cell(point)
@@ -55,22 +51,44 @@ func closest_free(point):
 				found=near
 	return found
 
+func clear_path(start,end):
+	var steps=maxi(1,ceili(start.distance_to(end)*3))
+	for i in range(1,steps+1):
+		var index=cell(start.lerp(end,float(i)/steps))
+		if not grid.is_in_boundsv(index) or grid.is_point_solid(index): return false
+	return true
+
 func next_waypoint(vehicle):
 	sync()
 	var goal=vehicle.goal
 	var state=vehicle.drive_route
 	var position=vehicle.hull.position
 	var goal_cell=cell(goal)
+	if state.get("blocked",false) and state.goal==goal_cell and state.get("retry",0)>Time.get_ticks_msec(): return position
 	var replan=state.is_empty() or state.revision!=revision or state.goal!=goal_cell or state.blocked
 	if replan:
 		var temporary=[]
 		for other in field.vehicles:
-			if other!=vehicle: mark(other.hull.position,5.75,temporary)
+			if other!=vehicle: mark(other.hull.position,6.25,temporary)
+		if not state.is_empty() and state.blocked:
+			for team in field.squads:
+				if team.hp<=0 or field.is_vehicle_rider(team): continue
+				for point in team.members.slice(0,team.ids.size()): mark(point,2.65,temporary)
 		var start=closest_free(position)
 		var end=closest_free(goal)
 		var path=[]
 		if grid.is_in_boundsv(start) and grid.is_in_boundsv(end) and not grid.is_point_solid(start) and not grid.is_point_solid(end):
-			path=grid.get_id_path(start,end)
+			# Zerstörbare Deckung kostet keine zusätzliche Fahrzeit.
+			# Gerade Teilstrecken vermeiden unnötige Lenkbewegungen im Raster.
+			var raw=grid.get_id_path(start,end)
+			var anchor=position
+			var i=0
+			while i<raw.size():
+				var last=raw.size()-1
+				while last>i and not clear_path(anchor,world(raw[last])): last-=1
+				path.append(raw[last])
+				anchor=world(raw[last])
+				i=last+1
 		var exact=end==goal_cell
 		for near in temporary: grid.set_point_solid(near,false)
 		vehicle.drive_route={"revision":revision,"goal":goal_cell,"path":path,"index":0,"end":end,
@@ -80,7 +98,10 @@ func next_waypoint(vehicle):
 		var point=world(state.path[state.index])
 		if position.distance_to(point)>.65: return point
 		state.index+=1
-	if state.path.is_empty(): return position
+	if state.path.is_empty():
+		state.blocked=true
+		state.retry=Time.get_ticks_msec()+400
+		return position
 	return goal if state.exact else world(state.end)
 
 func can_move(vehicle, candidate):
@@ -89,18 +110,28 @@ func can_move(vehicle, candidate):
 		if other==vehicle: continue
 		if candidate.distance_squared_to(other.hull.position)<31 and candidate.distance_squared_to(other.hull.position)<origin.distance_squared_to(other.hull.position):
 			return false
-	for line in field.lines:
-		if line.broken: continue
-		var curve=line.curve
-		var clearance=candidate.distance_to(curve.get_closest_point(candidate))
-		if clearance<2.1 and clearance<origin.distance_to(curve.get_closest_point(origin)): return false
+	for z in range(-5,6,2):
+		var point=field.headquarters.to_global(Vector3(0,0,z))
+		if candidate.distance_to(point)<4.6 and candidate.distance_to(point)<origin.distance_to(point): return false
+	var impacts=[]
 	for object in field.sandbox.props:
 		if not object.solid: continue
-		var clearance=candidate.distance_to(object.position)
-		if clearance<object.radius+2.2 and clearance<origin.distance_to(object.position): return false
+		var distance=candidate.distance_to(object.position)
+		if distance>=object.radius+2.2 or distance>=origin.distance_to(object.position): continue
+		if object.kind in HARD: return false
+		impacts.append(object)
 	for team in field.squads:
 		if team.hp<=0 or field.is_vehicle_rider(team): continue
 		if team.pos.distance_squared_to(candidate)>64: continue
 		for point in team.members.slice(0,team.ids.size()):
 			if candidate.distance_squared_to(point)<3.65 and candidate.distance_squared_to(point)<origin.distance_squared_to(point): return false
+	# Erst nach Prüfung aller festen Hindernisse Kontakt auslösen.
+	for object in impacts:
+		field.sandbox.damage(object.position,object.hp,0,object)
+	for line in field.lines:
+		if line.broken or line.deep: continue
+		var curve=line.curve
+		var hit=curve.get_closest_point(candidate)
+		if candidate.distance_to(hit)<2.1 and candidate.distance_to(hit)<origin.distance_to(curve.get_closest_point(origin)):
+			field.damage_walls(hit,line.hp,line)
 	return true

@@ -3,8 +3,8 @@ extends RefCounted
 var hull: Node3D
 var gun_node: Node3D
 var deck=preload("res://aufsitzen.gd").new()
-var goal=Vector3.ZERO
 var drive_route={}
+var goal=Vector3.ZERO
 var fire_order=null
 var duel_time=0.0
 var deployed_enemy=false
@@ -460,10 +460,11 @@ func drive(dt):
 	var delta=waypoint-hull.position
 	if delta.length()<=.05: return
 	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
-	if -hull.basis.z.dot(delta.normalized())>.92:
+	if -hull.basis.z.dot(delta.normalized())>.99999:
 		var candidate=hull.position.move_toward(waypoint,dt*field.tank_travel_speed(self))
 		if field.sandbox.enabled and not field.drive_grid.can_move(self,candidate):
 			drive_route.blocked=true
+			drive_route.retry=Time.get_ticks_msec()+150
 			return
 		hull.position=candidate
 		if field.sandbox.enabled: field.abilities.destroy_bushes(candidate,1.45)

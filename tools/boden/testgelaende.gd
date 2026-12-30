@@ -367,9 +367,11 @@ func make_prop(kind,point,heading=0.0):
 	obstacle_revision+=1
 	return object
 
-func damage(point,amount,radius):
+func damage(point,amount,radius,only_object=null):
 	var barrels=[]
 	for object in props:
+		if object.kind=="rock": continue
+		if only_object!=null and object!=only_object: continue
 		if not object.solid or object.position.distance_to(point)>radius: continue
 		object.hp-=amount
 		if object.hp>0: continue

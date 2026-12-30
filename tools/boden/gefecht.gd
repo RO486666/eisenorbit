@@ -1123,10 +1123,11 @@ func wall_intercept(start,finish):
 			nearest=point
 	return nearest
 
-func damage_walls(hit,damage):
+func damage_walls(hit,damage,only_line=null):
 	var changed=false
 	for i in lines.size():
 		var line=lines[i]
+		if only_line!=null and line!=only_line: continue
 		if line.broken or (line.deep and damage<95): continue
 		var d=line.curve.get_closest_point(hit).distance_to(hit)
 		if d>3.5: continue

@@ -73,14 +73,28 @@ func run():
 	f.clear_enemies()
 	var wall=Vector3(9,0,-12)
 	f.wall(wall)
+	var obstacle=f.lines.back()
+	var crate=f.sandbox.make_prop("crate",Vector3(9,0,-15))
 	var past=Vector3(9,0,-18)
 	tank.hull.position=Vector3(9,0,-6)
 	tank.hull.rotation.y=0
 	tank.set_goal(past)
 	var before=tank.hull.position
-	advance(6)
+	for step in 180:
+		tank.drive(1.0/30)
+		assert(absf(tank.hull.position.x-before.x)<.001)
+	assert(obstacle.broken and not crate.solid)
 	assert(tank.hull.position.distance_to(before)>2)
 	assert(tank.hull.position.distance_to(past)<1.9)
+	var rock=f.sandbox.make_prop("rock",wall)
+	var rock_hp=rock.hp
+	f.sandbox.damage(wall,99999,1)
+	assert(rock.solid and rock.hp==rock_hp)
+	tank.set_goal(before)
+	for step in 480:
+		tank.drive(1.0/30)
+		assert(tank.hull.position.distance_to(wall)>=rock.radius+2.2)
+	assert(rock.solid and tank.hull.position.distance_to(before)<1)
 	var block=Vector3(24,0,1)
 	f.wall(block)
 	var protection=f.lines.back()
