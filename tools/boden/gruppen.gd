@@ -16,7 +16,7 @@ func register(team):
 	for i in team.n:
 		next_id+=1
 		team.ids.append(next_id)
-		people[next_id]={"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"prone":false,"hold_fire":false,"enemy":team.enemy}
+		people[next_id]={"body":preload("res://koerper.gd").new(),"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"prone":false,"hold_fire":false,"enemy":team.enemy}
 
 func ids():
 	var result=[]
@@ -80,9 +80,18 @@ func click(team,index,shift,dbl):
 		choose(result)
 	else: choose([id])
 
+func bullet(s,index,power):
+	var person=people[s.ids[index]]
+	var roll=f.rng.randf()
+	var zone="Kopf" if roll<.055 else ("Bauch" if roll<.53 else ("Arm" if roll<.76 else "Bein"))
+	var loss=person.body.strike(zone,power)
+	hurt(s,index,loss)
+
 func hurt(s,index,amount):
 	if s.ids.is_empty(): return
 	var person=people[s.ids[index]]
+	if f.vehicles.any(func(v): return v.deck.inside(person.id)): return
+	s.last_fire=f.battle.time
 	var loss=minf(person.hp,amount)
 	person.hp-=loss
 	s.hp=maxf(0,s.hp-loss)
@@ -110,6 +119,7 @@ func remove_member(s,index,adjust_health=true):
 	if s.ids.is_empty(): s.hp=0
 
 func blast(s,amount):
+	if f.is_vehicle_rider(s) and f.riding_vehicle(s).deck.inside(s.ids[0]): return
 	while amount>0 and s.ids.size()>0:
 		var last=s.ids.size()-1
 		var loss=minf(amount,people[s.ids[last]].hp)

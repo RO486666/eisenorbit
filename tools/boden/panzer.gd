@@ -12,6 +12,7 @@ var deployed_enemy=false
 var personnel={}
 var aboard=[]
 var entrants=[]
+var overflow=[]
 var boarding=false
 var mechanic={}
 var hatch:Button
@@ -47,7 +48,10 @@ func bind_vehicle(scene,body_node,turret_node,side):
 	deck.field=scene
 	deck.vehicle_ref=weakref(self)
 
+var final_yaw=null
+
 func set_goal(position):
+	final_yaw=null
 	stalled=0
 	goal=position
 	if self==field.primary_armor: field.tank_goal=position
@@ -178,9 +182,11 @@ func context_order():
 				team=field.solo
 			field.choose_team(team)
 			return repair()
-	if owner==1: return deck.order()
+	if owner==1: return deck.order(field.sandbox.enabled)
 	deck.dismount(g.chosen)
-	entrants=g.chosen.slice(0,3-aboard.size())
+	var capacity=4 if field.sandbox.enabled else 3
+	entrants=g.chosen.slice(0,capacity-aboard.size())
+	overflow=g.chosen.slice(entrants.size(),entrants.size()+4) if field.sandbox.enabled else []
 	if entrants.is_empty(): return
 	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
 		approach(personnel)
@@ -236,6 +242,9 @@ func enter_tank():
 	one_out=false
 	owner=1
 	boarding=false
+	if not overflow.is_empty():
+		deck.board(overflow)
+		overflow=[]
 	if field.armor==self: field.select(2)
 	field.tell("Besatzung an Bord")
 
@@ -280,6 +289,7 @@ func streak(a,b,color):
 	if a.distance_to(b)>.01: bolt.look_at(b)
 	field.tracers.append([bolt,.18])
 
+var disclosed_until=0.0
 var hit_time=0.0
 var hit_text=""
 var hit_source=Vector3.ZERO
@@ -419,7 +429,8 @@ func tick(dt):
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
 			if field.fx.obscured(tank.position,target): continue
-			if field.wall_intercept(gun_node.to_global(Vector3(-.84,1.51,-.8)),target+Vector3.UP)!=null: continue
+			if not field.vision.clear(gun_node.to_global(Vector3(-.84,1.51,-.8)),target+Vector3.UP): continue
+			if not field.vision.clear(gun_node.to_global(Vector3(.5,.63,-2.68)),target+Vector3.UP): continue
 			if owner==1 and s.enemy:
 				if inventory.mg>=6 and owner==1 and not mg_hold_fire:
 					inventory.mg-=6
@@ -431,6 +442,7 @@ func tick(dt):
 				break
 			if owner==-1 and not gun and not s.enemy and inventory.cannon>0:
 				inventory.cannon-=1
+				disclosed_until=field.battle.time+3
 				field.fx.launch(field,gun_node.to_global(Vector3(0,.62,-5.84)),target+Vector3.UP,true,0,resolve_ground.bind(target))
 				break
 	if shell_time>=0:
@@ -460,7 +472,7 @@ func display():
 	if boarding: details+="  Einsteigen"
 	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
 	if not deck.waiting.is_empty(): details+="  Aufsitzen"
-	if not deck.riders.is_empty(): details+="  Außen %d/4" % deck.riders.size()
+	if not deck.riders.is_empty(): details+="  Innen %d/4 · Außen %d/4" % [deck.count_inside(),deck.riders.size()-deck.count_inside()]
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
 	field.primary_armor.status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,field.primary_armor.inventory.artillery,details]
@@ -483,10 +495,13 @@ func drive(dt):
 	hit_time=maxf(0,hit_time-dt)
 	if self==field.primary_armor: goal=field.tank_goal
 	if not can_drive() or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
-	if hull.position.distance_to(goal)<=.1: return
+	if hull.position.distance_to(goal)<=.1:
+		align_front(dt)
+		return
 	var waypoint=field.drive_grid.next_waypoint(self) if field.sandbox.enabled else goal
 	var delta=waypoint-hull.position
 	if delta.length()<=.05:
+		if not drive_route.get("blocked",false) and final_yaw!=null: align_front(dt)
 		stalled+=dt
 		return
 	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
@@ -500,6 +515,11 @@ func drive(dt):
 		stalled=0
 		hull.position=candidate
 		if field.sandbox.enabled: field.abilities.destroy_bushes(candidate,1.45)
+
+func align_front(dt):
+	if final_yaw==null: return
+	hull.rotation.y=rotate_toward(hull.rotation.y,final_yaw,dt*2)
+	if absf(angle_difference(hull.rotation.y,final_yaw))<.001: final_yaw=null
 
 func attack_order(point):
 	if owner!=1 or hp<=0 or gun or inventory.cannon<=0:
@@ -518,6 +538,7 @@ func point_turret(point,step):
 func fire_at(point):
 	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),point+Vector3.UP*.8)
 	if obstruction!=null: point=obstruction
+	disclosed_until=field.battle.time+3
 	inventory.cannon-=1
 	duel_time=3.4
 	if field.sounds[0].stream and not field.sounds[0].playing: field.sounds[0].play()
@@ -558,10 +579,12 @@ func duel(dt):
 		if enemy!=null and nearest>17.0: set_goal(enemy.hull.position+(hull.position-enemy.hull.position).normalized()*15.0)
 		elif enemy!=null: set_goal(hull.position)
 		elif hull.position.z<-8: set_goal(Vector3(11,0,-8))
+	if enemy!=null and not field.vision.clear(gun_node.global_position+Vector3.UP*.62,enemy.hull.position+Vector3.UP*1.6): return
 	if enemy==null or gun or inventory.cannon<=0 or repairing or field.shot_vehicle==self and field.fire_time>=0: return
 	if nearest>32.0: return
 	if not point_turret(enemy.hull.position,dt*3.1) or duel_time>0: return
 	duel_time=3.4
+	disclosed_until=field.battle.time+3
 	inventory.cannon-=1
 	var target=enemy.hull.position+Vector3.UP*1.6
 	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),target)

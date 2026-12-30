@@ -498,6 +498,9 @@ func cover_cursor(p,screen):
 			target=Vector3(hit.x,0,hit.z)
 	return target
 
+func sprinting(team):
+	return not team.ids.is_empty() and team.ids.all(func(id): return groups.people[id].get("sprint",false))
+
 func move_selected(p):
 	if groups.chosen.is_empty(): return
 	leave_vehicle_decks(groups.chosen)
@@ -832,6 +835,13 @@ func target_order(p):
 			mode=""
 
 func _input(e):
+	if facing_drag!=null and e is InputEventMouseButton and not e.pressed and e.button_index==2:
+		_unhandled_input(e)
+		get_viewport().set_input_as_handled()
+		return
+	if facing_drag!=null and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+		facing_drag=null
+		return
 	if groups.drag:
 		if e is InputEventMouseMotion:
 			groups.finish=e.position
@@ -855,7 +865,75 @@ func _input(e):
 		else: confirm_line()
 		get_viewport().set_input_as_handled()
 
+var facing_drag=null
+var tank_ghost: Node3D
+
+func show_tank_goal(p):
+	if tank_ghost!=null: tank_ghost.hide()
+	if facing_drag==null or not facing_drag.has("vehicle") or p==null: return
+	if paused or selected!=2 or armor!=facing_drag.vehicle:
+		facing_drag=null
+		return
+	var dir=p-facing_drag.point
+	if dir.length()<.55: return
+	if tank_ghost==null:
+		tank_ghost=Node3D.new()
+		add_child(tank_ghost)
+		var tint=color_mat(Color(.07,.82,1,.48))
+		for mesh in [armor.hull.get_child(0),armor.gun_node.get_child(0)]:
+			var part=body(mesh.mesh)
+			part.material_override=tint
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tank_ghost.add_child(part)
+		tank_ghost.get_child(1).position=armor.gun_node.position
+	tank_ghost.position=facing_drag.point
+	tank_ghost.rotation.y=atan2(-dir.x,-dir.z)
+	tank_ghost.show()
+
+func facing_plan(p):
+	if facing_drag==null or p==null or facing_drag.point.distance_to(p)<.55: return []
+	var center=facing_drag.point
+	var dir=center.direction_to(p)
+	var angle=atan2(-dir.x,-dir.z)
+	var spots=Search.plan(self,center)
+	if spots.is_empty():
+		var n=groups.chosen.size()
+		var occupied=[]
+		for team in squads:
+			for i in team.ids.size():
+				if not groups.chosen.has(team.ids[i]): occupied.append(team.members[i])
+		for i in n:
+			var width=mini(8,n-8*(i/8))
+			var q=center+Vector3((i-(i/8)*8-(width-1)*.5)*1.3,0,(i/8-floori((n-1)/8)*.5)*1.5).rotated(Vector3.UP,angle)
+			if not Search.available(self,q,occupied): return []
+			occupied.append(q)
+			spots.append({"goal":q,"idx":-1,"anchor":.5,"auto_pose":false})
+	for spot in spots: spot.face=angle
+	return spots
+
 func _unhandled_input(e):
+	if facing_drag!=null and e is InputEventMouseButton and e.button_index==2 and not e.pressed:
+		var drag=facing_drag
+		var end=ground(e.position)
+		if drag.has("vehicle"):
+			facing_drag=null
+			if tank_ghost!=null: tank_ghost.hide()
+			if paused or selected!=2 or armor!=drag.vehicle or not armor.can_drive(): return
+			armor.fire_order=null
+			armor.set_goal(drag.point)
+			if end!=null and drag.point.distance_to(end)>=.55:
+				var dir=end-drag.point
+				armor.final_yaw=atan2(-dir.x,-dir.z)
+			return
+		var plans=facing_plan(end)
+		facing_drag=null
+		if paused or groups.chosen!=drag.ids: return
+		if end!=null and drag.point.distance_to(end)>=.55:
+			if plans.is_empty(): return tell("Formation blockiert")
+			leave_vehicle_decks(groups.chosen)
+			Search.assign(self,drag.point,plans)
+		else: move_selected(drag.point)
+		return
 	if mode=="MG-Nest" and sandbox.enabled and e is InputEventMouseButton and e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT:
 			mode=""
@@ -945,8 +1023,11 @@ func _unhandled_input(e):
 				if foe!=null and foe.owner<0 and foe.hp>0: armor.attack_order(foe.hull.position)
 				elif enemy_target!=null: armor.attack_order(enemy_target)
 				elif armor.can_drive():
-					armor.fire_order=null
-					armor.set_goal(p)
+					if sandbox.enabled:
+						facing_drag={"point":p,"vehicle":armor}
+					else:
+						armor.fire_order=null
+						armor.set_goal(p)
 				else: tell(armor.stop_reason())
 			else:
 				clear_draft()
@@ -975,7 +1056,17 @@ func _unhandled_input(e):
 				if active()==builder and job.size():
 					deposit_supply(floori(job.cost*(1-job.progress)))
 					stop_work()
+				for id in groups.chosen:
+					var runner=groups.people[id]
+					runner.sprint=e.double_click
+					if runner.sprint:
+						runner.prone=false
+						runner.crouched=false
+				if sandbox.enabled and not e.double_click and store==null:
+					facing_drag={"point":p,"ids":groups.chosen.duplicate()}
+					return
 				move_selected(p)
+				if e.double_click: tell("Sprint · Feuer erst im Stand")
 		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
 		elif mode=="Reparieren":
@@ -1026,6 +1117,9 @@ func advance_members(s,dt):
 		if carrier!=null: moved=carrier.deck.passenger_position(person.id)
 		else:
 			var speed=infantry_speed(s.stress,person.crouched,person.prone)
+			if person.get("sprint",false):
+				if point.distance_to(dest)<.15: person.sprint=false
+				else: speed=infantry_speed(0,false,false)*1.85
 			if rescue.jobs.has(person.id) and rescue.jobs[person.id].phase==1: speed*=.48
 			if person.has("level") or post_plan.has("upper"):
 				moved=Ruin.step(self,person,s.routes[i],point,post_plan,dt*speed)
@@ -1057,6 +1151,11 @@ func formation(s):
 	var bits=0
 	var first_visible=-1
 	var seated=is_vehicle_rider(s)
+	if seated and riding_vehicle(s).deck.inside(s.ids[0]):
+		s.node.hide()
+		s.label.hide()
+		for mark in s.marks: mark.hide()
+		return
 	s.node.material_override.set_shader_parameter("seated",seated)
 	s.node.material_override.set_shader_parameter("phase",battle.time*11)
 	for i in s.n:
@@ -1135,7 +1234,7 @@ func firing_origin(s,i,aim):
 
 func volley(s,v,targets=[]):
 	var mg=s.mg
-	var ready=s.ids.filter(func(id): return not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0 and groups.people[id].get("next_round",0.0)<=battle.time)
+	var ready=s.ids.filter(func(id): return not groups.people[id].get("sprint",false) and not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0 and groups.people[id].get("next_round",0.0)<=battle.time)
 	if ready.is_empty() or v.ids.is_empty(): return
 	if targets.is_empty(): targets=vision.visible_members(v,s.enemy)
 	var candidates=targets.duplicate()
@@ -1150,7 +1249,7 @@ func volley(s,v,targets=[]):
 		var aim=rifle_point(v,index)
 		for id in ready:
 			var origin=firing_origin(s,s.ids.find(id),aim)
-			if origin!=null:
+			if origin!=null and vision.clear(origin,aim):
 				origins[id]=origin
 				shooters.append(id)
 		if shooters.is_empty(): continue
@@ -1186,15 +1285,16 @@ func volley(s,v,targets=[]):
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
 	var missed=not is_vehicle_rider(v) and (groups.people[v.ids[victim]].crouched or groups.people[v.ids[victim]].prone) and rng.randf()<.5
+	v.last_fire=battle.time
 	if not missed:
-		groups.hurt(v,victim,power)
+		if sandbox.enabled: groups.bullet(v,victim,power)
+		else: groups.hurt(v,victim,power)
 		v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
 	var a=origins[shooters[rng.randi_range(0,shooters.size()-1)]]
 	var b=target_muzzle
-	b+=Vector3.RIGHT*rng.randf_range(-.42,.42)
-	if missed: b+=Vector3.UP*.8
+	if missed and vision.clear(a,b+Vector3.UP*.8): b+=Vector3.UP*.8
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
 	bolt.material_override=color_mat(RED if s.enemy else CYAN)
@@ -1346,7 +1446,7 @@ func fight(dt):
 	for vehicle in vehicles:
 		vehicle.tick(dt)
 		vehicle.duel(dt)
-		vehicle.hull.visible=vehicle.owner>=0 or vision.detected(vehicle.hull.position,false,false,false,false)
+		vehicle.hull.visible=vehicle.owner>=0 or vision.detected(vehicle.hull.position,false,false,false,vehicle.disclosed_until>battle.time)
 	guns.tick(dt)
 	for marker in stockroom.drops:
 		marker.visible=not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
@@ -1385,7 +1485,7 @@ func fight(dt):
 		s.delay-=dt
 		var carrier=riding_vehicle(s)
 		var passenger=carrier!=null
-		if passenger and not s.mg:
+		if passenger and (not s.mg or carrier.deck.inside(s.ids[0])):
 			s.yaw=carrier.hull.rotation.y
 			continue
 		update_tank_followers(s)
@@ -1393,7 +1493,7 @@ func fight(dt):
 		var old=s.pos
 		var crouched=s.ids.all(func(id): return groups.people[id].crouched)
 		var prone=s.ids.any(func(id): return groups.people[id].prone)
-		if not passenger: s.pos=roads.advance(s.route,s.pos,s.goal,dt*infantry_speed(s.stress,crouched,prone),not s.follow.is_empty())
+		if not passenger: s.pos=roads.advance(s.route,s.pos,s.goal,dt*(infantry_speed(0,false,false)*1.85 if sprinting(s) else infantry_speed(s.stress,crouched,prone)),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
@@ -1578,6 +1678,7 @@ func show_sectors(occupied):
 		occupied.append(rect)
 
 func preview_at(p):
+	show_tank_goal(p)
 	ensure_markers(groups.chosen.size())
 	for mark in preview:
 		mark.hide()
@@ -1588,6 +1689,17 @@ func preview_at(p):
 	if groups.chosen.is_empty() or groups.drag: return
 	var mouse=get_viewport().get_mouse_position()
 	if vehicle_at(mouse)!=null: return
+	if facing_drag!=null:
+		if facing_drag.has("vehicle"): return
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			facing_drag=null
+			return
+		var plans=facing_plan(p)
+		for j in plans.size():
+			preview[j].position=plans[j].goal+Vector3.UP*.1
+			preview[j].rotation.y=plans[j].face
+			preview[j].show()
+		return
 	var upper=Ruin.pick(self,mouse)
 	if upper!=null:
 		var places=Ruin.places(self,upper)
@@ -1819,6 +1931,11 @@ func tank_hover_text(screen):
 	var seats=vehicle.deck
 	if groups.chosen.any(func(id): return seats.riders.has(id)): return "↓  Absitzen"
 	if groups.chosen.any(func(id): return seats.waiting.has(id)): return "×  Aufsitzen abbrechen"
+	if sandbox.enabled:
+		var free=8-seats.riders.size()-seats.waiting.size()
+		if free<=0: return "Panzer voll"
+		var interior=4-seats.count_inside()-seats.waiting.values().filter(func(slot): return slot>=4).size()
+		return "Einsteigen · %d innen frei · %d außen frei" % [interior,free-interior]
 	if seats.riders.size()+seats.waiting.size()>=4: return "Außenplätze belegt"
 	return "↑  Aufsitzen"
 

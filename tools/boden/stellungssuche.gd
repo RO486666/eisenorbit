@@ -152,7 +152,7 @@ static func assign(f,p,plans):
 			f.detach(s,s.ids.find(id))
 			s=f.solo
 		var spot=plans[i].duplicate()
-		spot.face=f.buildings[spot.upper].heading if spot.has("upper") else facing(f,spot,p)
+		spot.face=f.buildings[spot.upper].heading if spot.has("upper") else spot.get("face",facing(f,spot,p))
 		if not done.has(s):
 			done.append(s)
 			s.posts.clear()
@@ -166,7 +166,7 @@ static func assign(f,p,plans):
 			s.follow_edge=spot.edge
 			s.follow[id]=spot.slot
 			spot.erase("tank")
-		spot.auto_pose=true
+		spot.auto_pose=spot.get("auto_pose",true)
 		s.posts[s.ids.find(id)]=spot
 	f.groups.choose(ids)
 	var down=plans.filter(func(a): return a.get("down",false)).size()

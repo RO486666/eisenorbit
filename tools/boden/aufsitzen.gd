@@ -8,7 +8,13 @@ var vehicle:
 var waiting={}
 var riders={}
 
-func order():
+func inside(id):
+	return riders.get(id,-1)>=4
+
+func count_inside():
+	return riders.values().filter(func(slot): return slot>=4).size()
+
+func order(interior=false):
 	if field.paused: return
 	if field.selected==2:
 		if riders.is_empty():
@@ -25,16 +31,16 @@ func order():
 		field.tell("%d abgesessen" % seated.size())
 	else:
 		var approaching=field.groups.chosen.filter(func(id): return waiting.has(id))
-		if approaching.is_empty(): board(field.groups.chosen)
+		if approaching.is_empty(): board(field.groups.chosen,interior)
 		else:
 			dismount(approaching)
 			field.tell("Aufsitzen abgebrochen")
 
-func board(selection):
+func board(selection,interior=false):
 	if field.paused or vehicle.owner!=1 or vehicle.hp<=0 or vehicle.repairing or vehicle.boarding:
 		return field.tell("Aufsitzen braucht einen besetzten eigenen Panzer")
 	var remaining=[]
-	for index in SEATS.size():
+	for index in ([4,5,6,7,0,1,2,3] if interior else [0,1,2,3]):
 		if not riders.values().has(index) and not waiting.values().has(index): remaining.append(index)
 	if remaining.is_empty(): return field.tell("Alle vier Plätze sind belegt")
 	var requested=selection.duplicate()
@@ -50,6 +56,7 @@ func board(selection):
 		var index=remaining.pop_front()
 		waiting[id]=index
 		team.follow.clear()
+		field.groups.people[id].sprint=false
 		team.posts.clear()
 		team.line=-1
 		team.cover=-1
@@ -61,7 +68,8 @@ func board(selection):
 	field.tell("%d Soldaten sitzen auf" % queued)
 
 func ground_position(index):
-	var seat=SEATS[index]
+	var seat=SEATS[index%4]
+	if index>=4: seat.z-=3.5
 	var x=signf(seat.x)*3.2
 	var point=vehicle.hull.to_global(Vector3(x,0,seat.z))
 	point.y=0
@@ -70,6 +78,7 @@ func ground_position(index):
 	return point
 
 func passenger_position(id):
+	if inside(id): return vehicle.hull.position+Vector3.UP
 	return vehicle.hull.to_global(SEATS[riders[id]])
 
 func sync_positions():

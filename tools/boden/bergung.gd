@@ -5,7 +5,7 @@ var jobs={}
 var patient=null
 
 func casualty(f,person,p,amount):
-	var wounded=not person.enemy and amount<115
+	var wounded=not person.enemy and amount<115 and not person.body.fatal
 	var node=f.body(f.role_meshes.get(person.role,f.troop_mesh))
 	f.add_child(node)
 	node.rotation=Vector3(-PI*.5,person.id*1.72,0)
@@ -14,6 +14,7 @@ func casualty(f,person,p,amount):
 	var record={"node":node,"point":p,"person":person,"wounded":wounded,"remaining":100.0,"medic":-1}
 	fallen.append(record)
 	if not wounded:
+		if amount>=150: scatter(f,record)
 		f.stockroom.drop(person,p)
 		return
 	var mark=f.ring(.72,f.RED)
@@ -30,6 +31,24 @@ func casualty(f,person,p,amount):
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	mark.add_child(label)
 	label.position.y=1.1
+
+func scatter(f,record):
+	record.node.queue_free()
+	var root=Node3D.new()
+	f.add_child(root)
+	record.node=root
+	root.position=record.point
+	for i in 6:
+		var mesh=BoxMesh.new()
+		mesh.size=[Vector3(.38,.38,.38),Vector3(.58,.68,.39),Vector3(.19,.62,.22),Vector3(.19,.62,.22),Vector3(.24,.75,.28),Vector3(.24,.75,.28)][i]
+		var piece=f.body(mesh)
+		root.add_child(piece)
+		piece.material_override=f.color_mat(Color("923f35") if record.person.enemy else (Color("4256ad") if i==1 else Color("aebac4")))
+		var offset=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*f.rng.randf_range(.8,3.8)
+		var duration=f.rng.randf_range(.5,1.15)
+		var tween=piece.create_tween().set_parallel()
+		tween.tween_method(func(t): piece.position=offset*t+Vector3.UP*(.2+.65*(1-t)+7*t*(1-t)),0.0,1.0,duration)
+		tween.tween_property(piece,"rotation",Vector3(PI*1.5,i*2,TAU),duration)
 
 func choose(f,pixel):
 	var best=55.0
@@ -109,6 +128,7 @@ func tick(f,dt):
 		unit.pos=body.point
 		unit.goal=body.point
 		unit.hp=55
+		unit.body.recover()
 		unit.prone=true
 		unit.crouched=false
 		unit.erase("auto_pose")

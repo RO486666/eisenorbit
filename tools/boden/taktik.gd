@@ -368,7 +368,7 @@ func update_commands():
 		var approaching=ids.any(func(id): return f.deck.waiting.has(id))
 		if mounted or approaching or vehicle.owner==1 and vehicle.hp>0:
 			visible_commands.append("ride")
-			ride_command.text="Absitzen" if mounted else ("Aufsitzen abbrechen" if approaching else "Aufsitzen (%d/4)" % f.deck.riders.size())
+			ride_command.text="Absitzen" if mounted else ("Aufsitzen abbrechen" if approaching else "Aufsitzen (%d/4)" % (f.deck.riders.size()-f.deck.count_inside()))
 		if selection_roles.has("Schützen") or selection_roles.has("Aufklärer") or stock.get("grenades",0)>0:
 			visible_commands.append("grenade")
 			command_buttons.grenade.disabled=stock.get("grenades",0)==0
@@ -598,6 +598,12 @@ func draw_hits():
 
 func _draw():
 	draw_hits()
+	if f.facing_drag!=null:
+		var center=f.cam.unproject_position(f.facing_drag.point)
+		var d=center.direction_to(get_viewport().get_mouse_position())
+		draw_arc(center,49,0,TAU,64,blue,2,true)
+		draw_line(center,center+d*64,blue,3,true)
+		draw_colored_polygon(PackedVector2Array([center+d*78,center+d*60+d.orthogonal()*9,center+d*60-d.orthogonal()*9]),blue)
 	if f.groups.drag:
 		var frame=Rect2(f.groups.start,f.groups.finish-f.groups.start).abs()
 		draw_rect(frame,Color(.13,.75,.93,.14))

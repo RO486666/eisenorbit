@@ -65,7 +65,7 @@ func active_crew(gun):
 
 func tick(dt):
 	for gun in emplacements:
-		gun.node.visible=not gun.enemy_start or gun.side==1 or field.vision.detected(gun.position,false,false,false,false)
+		gun.node.visible=not gun.enemy_start or gun.side==1 or field.vision.detected(gun.position,false,false,false,gun.get("disclosed",0.0)>field.battle.time)
 		gun.marker.visible=gun.node.visible and gun.hp>0
 		if gun.impact!=null:
 			gun.time-=dt
@@ -96,6 +96,7 @@ func tick(dt):
 		if gun.reload>0 or absf(angle_difference(gun.pivot.rotation.y,bearing))>.08: continue
 		gun.ammo-=1
 		gun.shots+=1
+		gun.disclosed=field.battle.time+3
 		gun.reload=9.0
 		gun.impact=aim
 		gun.time=2.0
@@ -112,7 +113,7 @@ func target(gun):
 		if team.hp<=0 or team.enemy==(gun.side<0): continue
 		for i in field.vision.visible_members(team,gun.side<0):
 			var position=team.members[i]
-			if field.fx.obscured(gun.position,position): continue
+			if not field.vision.clear(gun.position+Vector3.UP*1.35,position+Vector3.UP*1.18): continue
 			var distance=gun.position.distance_to(position)
 			if distance>=10 and distance<nearest:
 				nearest=distance
@@ -120,7 +121,7 @@ func target(gun):
 	for vehicle in field.vehicles:
 		if vehicle.owner==0 or vehicle.owner==gun.side or vehicle.hp<=0: continue
 		var position=vehicle.hull.position
-		if field.fx.obscured(gun.position,position): continue
+		if not field.vision.clear(gun.position+Vector3.UP*1.35,position+Vector3.UP*1.18): continue
 		var distance=gun.position.distance_to(position)
 		if distance>=10 and distance<nearest and field.vision.detected(position,gun.side<0,false,false,false):
 			nearest=distance

@@ -33,7 +33,7 @@ func dress(healer, patient, duration, amount):
 	if treatments.has(healer) or actor.inventory.bandages<=0 or unit.hp>=100 or unit.hp<=0 or team.is_empty() or field.busy(team) or team.stress>.1: return false
 	for job in treatments.values():
 		if job.patient==patient: return false
-	treatments[healer]={"patient":patient,"time":duration,"amount":amount,"origin":actor.pos,"patient_origin":unit.pos,"healer_hp":actor.hp,"patient_hp":unit.hp}
+	treatments[healer]={"started":field.battle.time,"patient":patient,"time":duration,"amount":amount,"origin":actor.pos,"patient_origin":unit.pos,"healer_hp":actor.hp,"patient_hp":unit.hp}
 	return true
 
 func target(position, pixel):
@@ -170,14 +170,24 @@ func scout_near(position, enemy, reach):
 			if field.groups.people[squad.ids[i]].role=="Aufklärer" and squad.members[i].distance_to(position)<=reach: return true
 	return false
 
+var medical_clock=0.0
 func tick(dt):
+	medical_clock-=dt
+	if field.sandbox.enabled and medical_clock<=0:
+		medical_clock=.5
+		for team in field.squads:
+			if team.hp<=0 or team.stress>.1 or field.battle.time-team.get("last_fire",-10)<5: continue
+			for id in team.ids:
+				var p=field.groups.people[id]
+				if p.hp<100 and p.pos.distance_to(p.goal)<.25 and not field.rescue.jobs.has(id):
+					dress(id,id,4,35)
 	for id in treatments.keys():
 		var job=treatments[id]
 		var healer=field.groups.people[id]
 		var patient=field.groups.people[job.patient]
 		var team=field.groups.find_unit(id)
 		var receiver=field.groups.find_unit(job.patient)
-		if team.is_empty() or receiver.is_empty() or healer.inventory.bandages<=0 or healer.hp<job.healer_hp or patient.hp<job.patient_hp or team.stress>.1 or receiver.stress>.1 or healer.pos.distance_to(job.origin)>.4 or patient.pos.distance_to(job.patient_origin)>.4:
+		if team.get("last_fire",-10)>job.started or receiver.get("last_fire",-10)>job.started or team.is_empty() or receiver.is_empty() or healer.inventory.bandages<=0 or healer.hp<job.healer_hp or patient.hp<job.patient_hp or team.stress>.1 or receiver.stress>.1 or healer.pos.distance_to(job.origin)>.4 or patient.pos.distance_to(job.patient_origin)>.4:
 			treatments.erase(id)
 			field.tell("Behandlung unterbrochen")
 			continue
@@ -187,6 +197,7 @@ func tick(dt):
 		if amount>0:
 			healer.inventory.bandages-=1
 			patient.hp+=amount
+			patient.body.recover()
 			receiver.hp+=amount
 			field.tell("Soldat versorgt")
 		treatments.erase(id)
