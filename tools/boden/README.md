@@ -26,8 +26,8 @@ Bodengefecht.bat startet die eigene Szene gefecht.tscn. Der bisherige Grafiktest
 
 Halte C mit Infanterie. Zehn Sekunden Vorsprung gewinnen, bei beidseitiger Besetzung stoppt der Fortschritt. Der Verlust beider eigenen Trupps beendet die Runde.
 
-1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. E baut im Stand eine von zwei festen Stellungen, Beschuss kann den Bau unterbrechen. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
+1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
 
-Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen unverwundbaren Unterstützungspanzer. Freie Grabenlinien und Fahrzeugschäden sind noch offen.
+Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen unverwundbaren Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Hindernisse umgehen sie noch nicht selbstständig. Fahrzeugschäden sind noch offen.
 
     godot --path tools/boden -s gefecht_test.gd
