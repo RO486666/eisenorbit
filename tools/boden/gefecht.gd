@@ -65,6 +65,7 @@ var notice = ""
 var notice_time = 0.0
 const STEP = 2.4
 
+const Search=preload("res://stellungssuche.gd")
 var preview = []
 var tracers = []
 var troop_mesh
@@ -232,8 +233,17 @@ func _ready():
 	bomb.material_override = color_mat(GOLD)
 	add_child(bomb)
 	bomb.hide()
-	for i in 24:
+	ensure_markers(24)
+	reset_camera()
+	update_camera()
+	vision.update()
+	for s in squads: formation(s)
+	refresh()
+
+func ensure_markers(count):
+	while preview.size()<count:
 		var m = ring(.42,CYAN)
+		m.material_override.no_depth_test=true
 		m.hide()
 		var silhouette=body(troop_mesh)
 		var tint=color_mat(Color(.04,.84,1,.62))
@@ -243,11 +253,6 @@ func _ready():
 		silhouette.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.add_child(silhouette)
 		preview.append(m)
-	reset_camera()
-	update_camera()
-	vision.update()
-	for s in squads: formation(s)
-	refresh()
 
 func reset_camera():
 	focus = Vector3(0,1,-4)
@@ -398,6 +403,7 @@ func snap(p):
 	for i in walls.size():
 		if lines[i].broken: continue
 		var d = p.distance_to(lines[i].curve.get_closest_point(p))
+		if lines[i].get("nest",false): d=minf(d,lines[i].seat.distance_to(p))
 		if d<best:
 			best=d
 			idx=i
@@ -460,9 +466,29 @@ func member_plan(s,i):
 	plan.goal=point
 	return plan
 
+func cover_cursor(p,screen):
+	if not sandbox.enabled: return p
+	var ray=cam.project_ray_origin(screen)
+	var end=ray+cam.project_ray_normal(screen)*200
+	var best=INF
+	var target=p
+	for obj in sandbox.props:
+		if not obj.solid or not Search.SIZE.has(obj.kind): continue
+		var extent=Search.SIZE[obj.kind]
+		var box=AABB(Vector3(-extent.x,0,-extent.z),Vector3(extent.x*2,extent.y,extent.z*2))
+		var local=box.intersects_segment(obj.node.to_local(ray),obj.node.to_local(end))
+		if local==null: continue
+		var hit=obj.node.to_global(local)
+		if hit.distance_to(ray)<best:
+			best=hit.distance_to(ray)
+			target=Vector3(hit.x,0,hit.z)
+	return target
+
 func move_selected(p):
 	if groups.chosen.is_empty(): return
 	leave_vehicle_decks(groups.chosen)
+	var spots=Search.plan(self,p)
+	if not spots.is_empty(): return Search.assign(self,p,spots)
 	if groups.whole(active()): send(active(),p)
 	else: groups.move(p)
 
@@ -811,6 +837,16 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
+	if mode=="MG-Nest" and sandbox.enabled and e is InputEventMouseButton and e.pressed:
+		if e.button_index==MOUSE_BUTTON_RIGHT:
+			mode=""
+			abilities.pinned=null
+			return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var step=PI/12 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -PI/12
+			abilities.wheel+=step
+			abilities.angle+=step
+			return
 	if mode=="Test platzieren" and e is InputEventMouseButton and e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT:
 			mode=""
@@ -902,8 +938,9 @@ func _unhandled_input(e):
 					armor=picked_vehicle
 					armor.context_order()
 					return
+				if store==null: p=cover_cursor(p,e.position)
 				var cover_vehicle=vehicle_behind(p) if store==null else null
-				if cover_vehicle!=null:
+				if cover_vehicle!=null and (not sandbox.enabled or snap(p)<0 and Search.nearby(self,p)==null):
 					leave_vehicle_decks(groups.chosen)
 					armor=cover_vehicle
 					follow_tank(cover_edge(cover_vehicle,p))
@@ -946,7 +983,16 @@ func advance_members(s,dt):
 	s.motion.clear()
 	for i in s.ids.size():
 		var person=groups.people[s.ids[i]]
-		var dest=member_plan(s,i).goal
+		var post_plan=member_plan(s,i)
+		var dest=post_plan.goal
+		if person.has("auto_pose") and (not post_plan.get("auto_pose",false) or dest!=person.auto_pose):
+			person.prone=false
+			person.crouched=false
+			person.erase("auto_pose")
+		if post_plan.get("auto_pose",false) and s.members[i].distance_to(dest)<.2 and not person.has("auto_pose") and not person.prone and not person.crouched:
+			person.auto_pose=dest
+			person.prone=post_plan.get("down",false)
+			person.crouched=not person.prone
 		var point=s.members[i]
 		var moved=point
 		if carrier!=null: moved=carrier.deck.passenger_position(person.id)
@@ -993,11 +1039,17 @@ func formation(s):
 		mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
 		var plan=member_plan(s,i)
+		if not walking and not seated and plan.has("face") and not s.get("aiming",false):
+			basis=Basis(Vector3.UP,plan.face)
 		if not seated and person.prone:
 			basis=basis*Basis(Vector3.RIGHT,-PI*.43)
 			point+=Vector3.UP*.52
 		elif not seated and ((plan.idx>=0 and point.distance_to(plan.goal)<.2) or s.stress>=1 or person.crouched):
 			basis=basis.scaled(Vector3(1,.65,1))
+		if s.kick>0 and not walking and not seated and not plan.get("gunner",false):
+			var lean=person.get("peek",Vector3.ZERO)*(s.kick/.12)
+			if lean.y>0: basis=basis.scaled(Vector3(1,1+lean.y,1))
+			else: point+=lean
 		var visible_to_player=not s.enemy or vision.sees(person.id,false)
 		if visible_to_player and first_visible<0: first_visible=i
 		var draw_basis=basis if visible_to_player else Basis.from_scale(Vector3.ZERO)
@@ -1019,9 +1071,33 @@ func protected_by_wall(s,attacker):
 	var normal=(c.sample_baked(c.get_baked_length()*s.anchor)-post(s.cover,s.anchor,s.enemy)).normalized()
 	return d.length()>2 and normal.dot(d.normalized())>.49
 
+func firing_origin(s,i,aim):
+	var mounted=member_plan(s,i)
+	if mounted.get("gunner",false) and mounted.idx>=0 and s.members[i].distance_to(mounted.goal)<.3:
+		var nest=lines[mounted.idx]
+		var muzzle=nest.seat+nest.front*2.56+Vector3.UP*1.19
+		if nest.front.dot((aim-muzzle).normalized())<.49: return null
+		if wall_intercept(nest.seat+Vector3.UP*1.19,muzzle)!=null or wall_intercept(muzzle,aim)!=null: return null
+		return muzzle
+	var start=rifle_point(s,i)
+	if wall_intercept(start,aim)==null: return start
+	var spot=member_plan(s,i)
+	var person=groups.people[s.ids[i]]
+	if person.prone or s.members[i].distance_to(spot.goal)>.3: return null
+	var normal=Vector3.ZERO
+	if spot.idx>=0 and not lines[spot.idx].broken:
+		normal=spot.goal-lines[spot.idx].curve.get_closest_point(spot.goal)
+	elif spot.has("prop"): normal=spot.goal-spot.prop
+	else: return null
+	var side=normal.normalized().cross(Vector3.UP)
+	for offset in [Vector3.UP*.39,side*.9,-side*.9]:
+		var muzzle=start+offset
+		if wall_intercept(start,muzzle)==null and wall_intercept(muzzle,aim)==null: return muzzle
+	return null
+
 func volley(s,v,targets=[]):
 	var mg=s.mg
-	var ready=s.ids.filter(func(id): return not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0)
+	var ready=s.ids.filter(func(id): return not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0 and groups.people[id].get("next_round",0.0)<=battle.time)
 	if ready.is_empty() or v.ids.is_empty(): return
 	if targets.is_empty(): targets=vision.visible_members(v,s.enemy)
 	var candidates=targets.duplicate()
@@ -1029,11 +1105,16 @@ func volley(s,v,targets=[]):
 	var hit_point=Vector3.ZERO
 	var target_muzzle=Vector3.ZERO
 	var shooters=[]
+	var origins={}
 	while not candidates.is_empty():
 		var roll=rng.randi_range(0,candidates.size()-1)
 		var index=candidates.pop_at(roll)
 		var aim=rifle_point(v,index)
-		shooters=ready.filter(func(id): return wall_intercept(rifle_point(s,s.ids.find(id)),aim)==null)
+		for id in ready:
+			var origin=firing_origin(s,s.ids.find(id),aim)
+			if origin!=null:
+				origins[id]=origin
+				shooters.append(id)
 		if shooters.is_empty(): continue
 		victim=index
 		hit_point=v.members[index]
@@ -1042,10 +1123,13 @@ func volley(s,v,targets=[]):
 	if victim<0:
 		s.delay=.16
 		return
+	for id in s.ids: groups.people[id].erase("peek")
 	for id in shooters:
+		groups.people[id].peek=origins[id]-rifle_point(s,s.ids.find(id))
 		groups.people[id].inventory.ammo-=1
+		groups.people[id].next_round=battle.time+(.16 if mg else .64)*(.55 if groups.people[id].get("rapid",false) else 1.0)
 		vision.reveal(id,s.members[s.ids.find(id)])
-	s.delay=.16 if mg else .64
+	s.delay=(.16 if mg else .64)*(.55 if shooters.any(func(id): return groups.people[id].get("rapid",false)) else 1.0)
 	var spot=member_plan(v,victim)
 	var protected_hit=false
 	if spot.idx>=0 and not lines[spot.idx].broken and hit_point.distance_to(spot.goal)<.3:
@@ -1069,7 +1153,7 @@ func volley(s,v,targets=[]):
 		v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
-	var a=rifle_point(s,s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)]))
+	var a=origins[shooters[rng.randi_range(0,shooters.size()-1)]]
 	var b=target_muzzle
 	b+=Vector3.RIGHT*rng.randf_range(-.42,.42)
 	if missed: b+=Vector3.UP*.8
@@ -1110,10 +1194,9 @@ func wall_intercept(start,finish):
 				nearest=point
 	for prop in sandbox.props:
 		if not prop.solid or prop.position.distance_to(midpoint)>length+2.6: continue
-		if prop.kind not in ["container","fuel","crate","generator","sandbags","rock","barrel"]: continue
-		var height=1.9 if prop.kind in ["container","fuel"] else (1.2 if prop.kind in ["barrel","generator","rock"] else .84)
-		var radius=prop.radius
-		var box=AABB(Vector3(-radius,0,-radius),Vector3(radius*2,height,radius*2))
+		if not Search.SIZE.has(prop.kind): continue
+		var extent=Search.SIZE[prop.kind]
+		var box=AABB(Vector3(-extent.x,0,-extent.z),Vector3(extent.x*2,extent.y,extent.z*2))
 		var local=box.intersects_segment(prop.node.to_local(start),prop.node.to_local(finish))
 		if local==null: continue
 		var point=prop.node.to_global(local)
@@ -1134,6 +1217,7 @@ func damage_walls(hit,damage,only_line=null):
 		line.hp-=damage
 		if line.hp>0: continue
 		line.broken=true
+		if line.has("model"): line.model.hide()
 		changed=true
 		for piece in line.pieces:
 			piece.scale.y=.12
@@ -1275,6 +1359,7 @@ func fight(dt):
 				victim=other
 				target_position=aim
 				targets=reachable
+		s.aiming=victim!=null
 		if victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
 			heading=target_position-s.pos
 			if s.delay<=0: volley(s,victim,targets)
@@ -1316,11 +1401,13 @@ func refresh():
 		orders.text="Linksklick setzt den Standort" if sandbox.pinned==null else "Maus oder Rad dreht · Linksklick platziert · Rechtsklick bricht ab"
 	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
+	elif mode=="MG-Nest": orders.text="Standort wählen" if abilities.pinned==null else "Maus dreht · Linksklick baut · Rechtsklick bricht ab"
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
 	if paused: orders.text="Pause   •   P zum Fortsetzen"
 	var p=ground(get_viewport().get_mouse_position())
+	abilities.show_nest(p)
 	sandbox.preview(p if get_viewport().gui_get_hovered_control()==null else null)
 	cockpit.update_cards()
 	preview_at(p)
@@ -1426,14 +1513,33 @@ func show_sectors(occupied):
 		occupied.append(rect)
 
 func preview_at(p):
-	for mark in preview: mark.hide()
+	ensure_markers(groups.chosen.size())
+	for mark in preview:
+		mark.hide()
+		mark.get_child(0).transform=Transform3D.IDENTITY
 	if p==null or p.length()>36 or selected==2 or mode!="" or paused or active().hp<=0: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return
 	var mouse=get_viewport().get_mouse_position()
 	if vehicle_at(mouse)!=null: return
+	p=cover_cursor(p,mouse)
 	var cover_vehicle=vehicle_behind(p)
+	if cover_vehicle==null or snap(p)>=0 or Search.nearby(self,p)!=null:
+		var spots=Search.plan(self,p)
+		if not spots.is_empty():
+			for j in mini(spots.size(),preview.size()):
+				var hint=preview[j]
+				var spot=spots[j]
+				hint.position=spot.goal+Vector3.UP*.1
+				hint.rotation.y=Search.facing(self,spot,p)
+				var model=hint.get_child(0)
+				if spot.get("down",false):
+					model.rotation.x=-PI*.43
+					model.position.y=.52
+				else: model.scale.y=.65
+				hint.show()
+			return
 	if cover_vehicle!=null:
 		var edge=cover_edge(cover_vehicle,p)
 		var slots=follow_slots(groups.chosen,cover_vehicle,edge)
@@ -1516,12 +1622,24 @@ func infantry_speed(stress,crouched,prone=false):
 	if prone: return speed*.28
 	return speed*.5 if crouched else speed
 
+func rapid_fire():
+	if paused or groups.chosen.is_empty(): return
+	var enabled=not groups.chosen.all(func(id): return groups.people[id].get("rapid",false))
+	for id in groups.chosen:
+		groups.people[id].rapid=enabled
+		if enabled: groups.people[id].hold_fire=false
+
 func infantry_order(setting):
 	if paused or groups.chosen.is_empty(): return
 	var enabled=not groups.chosen.all(func(id): return groups.people[id][setting])
 	for id in groups.chosen:
 		var person=groups.people[id]
+		if setting!="hold_fire":
+			person.erase("auto_pose")
+			var squad=groups.find_unit(id)
+			if squad.posts.has(squad.ids.find(id)): squad.posts[squad.ids.find(id)].erase("auto_pose")
 		person[setting]=enabled
+		if setting=="hold_fire" and enabled: person.rapid=false
 		if setting=="prone" and enabled: person.crouched=false
 		if setting=="crouched" and enabled: person.prone=false
 	match setting:
@@ -1610,6 +1728,7 @@ func tank_hover_text(screen):
 		if p==null: return ""
 		var shelter=vehicle_behind(p)
 		if shelter!=null: return "Deckung am Heck" if cover_edge(shelter,p)=="heck" else "Seitendeckung am Panzer"
+		if Search.nearby(self,cover_cursor(p,screen))!=null: return "Deckung · Stellung"
 		var wall_index=snap(p)
 		if wall_index>=0 and lines[wall_index].get("house",false): return "Hauswand · Stellung"
 		if vision.in_bush(p): return "Busch · Tarnung"
@@ -1698,10 +1817,10 @@ func update_tank_followers(team):
 		var id=team.ids[i]
 		if not team.follow.has(id): continue
 		var target=follow_position(team.follow[id],vehicle,team.follow_edge)
-		team.posts[i]={"idx":-1,"anchor":.5,"goal":target}
+		team.posts[i]={"idx":-1,"anchor":.5,"goal":target,"auto_pose":true}
 		center+=target
 		count+=1
-	if count>0: team.goal=center/count
+	if count==team.ids.size() and count>0: team.goal=center/count
 
 func tank_travel_speed(vehicle):
 	for team in squads:
@@ -1724,6 +1843,17 @@ func setup_headquarters():
 
 func rebuild_routes():
 	roads.rebuild(lines)
+	for obj in sandbox.props:
+		if not obj.solid: continue
+		var size=Search.SIZE.get(obj.kind,Vector3(.68,.25,.68))
+		var origin=roads.cell(obj.position)
+		for x in range(-5,6):
+			for z in range(-5,6):
+				var cell=origin+Vector2i(x,z)
+				if not roads.grid.is_in_boundsv(cell): continue
+				var local=obj.node.to_local(roads.world(cell)).abs()
+				if local.x<size.x+.18 and local.z<size.z+.18:
+					roads.grid.set_point_solid(cell,true)
 	if not is_instance_valid(headquarters): return
 	var center=roads.cell(headquarters.position)
 	for x in range(-13,14):

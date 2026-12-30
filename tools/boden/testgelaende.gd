@@ -156,7 +156,8 @@ func preview_shapes(kind):
 	]
 	if kind in ["Schützen","MG","Pioniere","Sanitäter","Aufklärer","enemy_rifle","enemy_mg"]:
 		return [{"mesh":kit.soldier("MG" if kind=="enemy_mg" else kind),"position":Vector3.ZERO}]
-	if kind in ["wall","trench","nest"]:
+	if kind=="nest": return [{"mesh":kit.mg_nest(),"position":Vector3.ZERO}]
+	if kind in ["wall","trench"]:
 		var pieces=[]
 		var count=4
 		for i in count:
@@ -195,7 +196,8 @@ func can_place(kind,point):
 		if field.vehicles.any(func(v): return v.hull.position.distance_to(point)<6): return false
 		return not field.lines.any(func(line): return not line.broken and point.distance_to(line.curve.get_closest_point(point))<3.2)
 	if kind=="house": return not field.buildings.any(func(building): return building.center.distance_to(point)<11)
-	if kind in ["wall","trench","nest","depot"]: return field.snap(point)<0
+	if kind=="nest": return field.abilities.valid(point,angle)
+	if kind in ["wall","trench","depot"]: return field.snap(point)<0
 	return true
 
 func place_one(kind,point,heading=0.0):
@@ -224,10 +226,10 @@ func place_one(kind,point,heading=0.0):
 	match kind:
 		"house":
 			field.place_house(point,heading)
-		"wall","trench","nest":
+		"nest": field.abilities.build_nest(point,heading)
+		"wall","trench":
 			field.wall(point,kind=="trench",heading)
 			if kind=="wall": field.upgrade_test_wall(field.lines.back())
-			if kind=="nest": field.lines.back().nest=true
 		"crater":
 			field.primary_armor.crater(point)
 		"gun","enemy_gun":
@@ -365,9 +367,11 @@ func make_prop(kind,point,heading=0.0):
 	var object={"node":node,"position":point,"radius":shape.radius,"hp":shape.hp,"kind":kind,"heading":heading,"solid":true}
 	props.append(object)
 	obstacle_revision+=1
+	field.rebuild_routes()
 	return object
 
 func damage(point,amount,radius,only_object=null):
+	var previous=obstacle_revision
 	var barrels=[]
 	for object in props:
 		if object.kind=="rock": continue
@@ -381,6 +385,7 @@ func damage(point,amount,radius,only_object=null):
 		object.node.rotation.z=.12
 		if field.depots.has(object.node): field.depots.erase(object.node)
 		if object.kind in ["barrel","fuel"]: barrels.append(object.position)
+	if previous!=obstacle_revision: field.rebuild_routes()
 	for location in barrels:
 		field.primary_armor.crater(location)
 		field.abilities.destroy_bushes(location,2.7)

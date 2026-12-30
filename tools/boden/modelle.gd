@@ -157,3 +157,28 @@ func frigate_ramp():
 	for i in 6:
 		box(Vector3(0,1.0-i*.13,5.08+i*.39),Vector3(1.71,.045,.045),DARK)
 	return finish()
+
+func mg_nest():
+	begin()
+	var steel=Color("343e49")
+	var dark=Color("1a232e")
+	tube(Vector3.UP*.055,1.96,.11,steel,Vector3.ZERO,1,24)
+	for row in 3:
+		for i in 15:
+			var angle=(i-7+(.24 if row==1 else 0.0))*.29
+			var pos=Vector3(0,.15+row*.27,-2).rotated(Vector3.UP,angle)
+			var cloth=Color("b19a70").darkened(.035*((row+i)%4))
+			box(pos,Vector3(.56,.265,.48),cloth,Vector3(0,angle,0))
+			for side in [-1,1]:
+				tube(pos+Vector3(.245*side,0,0).rotated(Vector3.UP,angle),.13,.46,cloth,Vector3(PI/2,angle,0))
+	tube(Vector3(0,.55,-1.62),.095,1.0,dark)
+	tube(Vector3(0,1.0,-1.62),.21,.1,steel)
+	box(Vector3(0,1.16,-1.62),Vector3(.32,.27,.87),steel)
+	box(Vector3(0,1.16,-1.07),Vector3(.19,.16,.37),dark)
+	box(Vector3(-.32,1.09,-1.65),Vector3(.33,.4,.52),Color("586041"))
+	for i in 5: box(Vector3(-.20,1.25,-1.48-i*.065),Vector3(.22,.04,.05),Color("daa44b"))
+	tube(Vector3(0,1.19,-2.62),.064,1.26,dark,Vector3(PI/2,0,0))
+	for i in 6: tube(Vector3(0,1.19,-2.06-i*.095),.092,.05,steel,Vector3(PI/2,0,0))
+	tube(Vector3(0,1.19,-3.22),.095,.24,steel,Vector3(PI/2,0,0))
+	box(Vector3(0,1.38,-1.62),Vector3(.06,.17,.1),dark)
+	return finish()

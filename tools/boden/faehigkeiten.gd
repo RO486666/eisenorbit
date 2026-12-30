@@ -13,6 +13,9 @@ func has_role(role):
 
 func begin(order):
 	if not has_role(ROLES[order]): return field.tell("Benötigt: "+ROLES[order])
+	pinned=null
+	angle=0
+	wheel=0
 	field.command(order)
 
 func self_heal():
@@ -43,6 +46,13 @@ func target(position, pixel):
 		field.mode=""
 		return field.tell("Sanitäter versorgt den Kameraden")
 	var nest=field.mode=="MG-Nest"
+	if nest and field.sandbox.enabled:
+		if pinned==null:
+			if find_actor("MG","sandbags",position,10)<0: return field.tell("MG mit Sandsäcken näher heranbringen")
+			pinned=position
+			return field.tell("Maus oder Mausrad zum Drehen · Linksklick baut · Rechtsklick bricht ab")
+		orient(position)
+		position=pinned
 	var mine_role="MG" if nest else "Pioniere"
 	var item="sandbags" if nest else "mines"
 	var id=find_actor(mine_role,item,position,10.0 if nest else 3.8)
@@ -69,21 +79,82 @@ func find_actor(role,item,position,reach):
 			reach=distance
 	return closest
 
+var pinned=null
+var angle=0.0
+var wheel=0.0
+var ghost
+
+func arc(center,yaw):
+	var path=PackedVector3Array()
+	for i in 17:
+		path.append(center+Vector3(0,0,-2).rotated(Vector3.UP,yaw+(8-i)*.27))
+	return path
+
+func valid(center,yaw):
+	if not field.sandbox.valid_site(center): return false
+	for point in arc(center,yaw):
+		if field.snap(point)>=0 or point.length()>36: return false
+	for obj in field.sandbox.props:
+		if obj.solid and obj.position.distance_to(center)<obj.radius+2.25: return false
+	for vehicle in field.vehicles:
+		if vehicle.hull.position.distance_to(center)<5: return false
+	return true
+
+func orient(p):
+	if p==null or pinned==null: return
+	var vector=p-pinned
+	if vector.length()>.32: angle=atan2(-vector.x,-vector.z)+wheel
+
+func show_nest(p):
+	if field.mode!="MG-Nest" or not field.sandbox.enabled or field.paused:
+		if is_instance_valid(ghost): ghost.hide()
+		return
+	if not is_instance_valid(ghost):
+		ghost=field.body(field.kit.mg_nest())
+		field.add_child(ghost)
+		ghost.material_override=field.color_mat(Color(.1,.8,1,.58))
+		ghost.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		field.kit.begin()
+		for sign_side in [-1,1]:
+			field.kit.box(Vector3(.29*sign_side,.12,-4),Vector3(.1,.08,.91),Color.WHITE,Vector3(0,.72*sign_side,0))
+		var arrow=field.body(field.kit.finish())
+		arrow.material_override=ghost.material_override
+		ghost.add_child(arrow)
+	orient(p)
+	var center=pinned if pinned!=null else p
+	ghost.visible=center!=null
+	if center==null: return
+	ghost.position=center
+	ghost.rotation.y=angle
+	var ok=valid(center,angle) and find_actor("MG","sandbags",center,10)>=0
+	ghost.material_override.albedo_color=Color(.1,.8,1,.6) if ok else Color(1,.17,.12,.6)
+
+func build_nest(center,yaw):
+	field.build(arc(center,yaw),false)
+	var line=field.lines.back()
+	line.nest=true
+	line.height=.84
+	line.front=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	line.seat=center+line.front*.78
+	for piece in line.pieces: piece.get_child(0).hide()
+	var model=field.body(field.kit.mg_nest())
+	line.pieces[8].add_child(model)
+	model.global_transform=Transform3D(Basis(Vector3.UP,yaw),center)
+	line.model=model
+
 func make_nest(actor, toward):
 	var front=(toward-actor.pos).normalized()
-	if toward.distance_to(actor.pos)<1:
-		field.tell("Schussrichtung vor dem MG anklicken")
+	var center=pinned if pinned!=null else actor.pos
+	var yaw=angle if pinned!=null else atan2(-front.x,-front.z)
+	if not valid(center,yaw):
+		field.tell("Platz für MG-Nest belegt")
 		return false
-	var center=actor.pos+front*1.35
-	var axis=front.cross(Vector3.UP)
-	var path=PackedVector3Array([center-axis*2.4,center,center+axis*2.4])
-	for point in path:
-		if field.snap(point)>=0 or point.length()>36:
-			field.tell("Platz für MG-Nest belegt")
-			return false
-	field.build(path,false)
-	field.lines.back().nest=true
-	field.tell("MG-Nest fertig   •   Rechtsklick besetzt es")
+	build_nest(center,yaw)
+	if field.sandbox.enabled:
+		field.groups.choose([actor.id])
+		field.move_selected(field.lines.back().seat)
+	pinned=null
+	field.tell("MG-Nest fertig")
 	return true
 
 func add_mine(position, enemy, tank_mine):

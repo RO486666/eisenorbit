@@ -18,6 +18,9 @@ func run():
 	var ui=field.cockpit
 	field.select(0)
 	ui.update_cards()
+	ui.command_buttons.auto.pressed.emit()
+	assert(field.groups.chosen.all(func(id): return field.groups.people[id].rapid))
+	ui.command_buttons.auto.pressed.emit()
 	var rifles=visible_ids(ui)
 	assert(rifles.has("grenade") and rifles.has("crouch") and rifles.has("bandage") and rifles.has("group"))
 	for id in ["nest","trench","mine","depot","medic","cannon","tank_mg"]: assert(not rifles.has(id))
@@ -53,6 +56,15 @@ func run():
 	root.get_texture().get_image().save_png("user://bedienung.png")
 	field.select(2)
 	ui.update_cards()
+	field.armor.hp=73
+	field.armor.track=true
+	field.refresh()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("user://schaden.png")
+	assert(not ui.command_buttons.service.disabled)
+	field.armor.hp=100
+	field.armor.track=false
 	var tank=visible_ids(ui)
 	assert(tank.has("cannon") and tank.has("hatch") and tank.has("tank_mg"))
 	for id in ["crouch","fire","nest","grenade","mine","medic"]: assert(not tank.has(id))

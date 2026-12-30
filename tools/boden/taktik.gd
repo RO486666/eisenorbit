@@ -7,6 +7,7 @@ var inventory_panel=PanelContainer.new()
 var inventory_text=Label.new()
 var inventory_picker=OptionButton.new()
 var command_buttons={}
+var command_plate=Control.new()
 var command_row: HFlowContainer
 var top_menu=HBoxContainer.new()
 var test_panel=PanelContainer.new()
@@ -75,8 +76,10 @@ func setup(scene):
 	list.columns=2
 	add_child(mini)
 	mini.size=Vector2(185,185)
-	mini.set_anchors_preset(PRESET_BOTTOM_LEFT)
-	mini.set_offsets_preset(PRESET_BOTTOM_LEFT,PRESET_MODE_KEEP_SIZE,14)
+	mini.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	mini.set_offsets_preset(PRESET_BOTTOM_RIGHT,PRESET_MODE_KEEP_SIZE,10)
+	mini.pivot_offset=mini.size
+	mini.scale=Vector2.ONE*.72
 	mini.draw.connect(draw_map)
 	mini.gui_input.connect(map_input)
 	build_inventory()
@@ -144,7 +147,7 @@ func build_menu():
 		f.action(top_menu,"Testmenü",toggle)]
 	for button in buttons:
 		button.custom_minimum_size=Vector2(92,45)
-		button.add_theme_font_size_override("font_size",15)
+		button.add_theme_font_size_override("font_size",12)
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
 	test_panel.grow_horizontal=GROW_DIRECTION_BEGIN
@@ -169,7 +172,7 @@ func build_menu():
 	for button in [f.enemy_button,f.enemy_faction_button]:
 		button.reparent(menu,false)
 		button.custom_minimum_size=Vector2(0,36)
-		button.add_theme_font_size_override("font_size",15)
+		button.add_theme_font_size_override("font_size",12)
 	var hit=f.action(menu,"Testtreffer",func():
 		toggle()
 		f.command("Testtreffer"))
@@ -178,7 +181,7 @@ func build_menu():
 	for entry in [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
 		var button=f.action(menu,entry[0],entry[1])
 		button.custom_minimum_size=Vector2(0,36)
-		button.add_theme_font_size_override("font_size",15)
+		button.add_theme_font_size_override("font_size",12)
 	test_panel.hide()
 
 func build_spawn_picker(menu):
@@ -200,7 +203,7 @@ func build_spawn_picker(menu):
 		toggle()
 		f.sandbox.arm(picker.get_item_text(picker.selected),int(count.value)))
 	button.custom_minimum_size=Vector2(0,36)
-	button.add_theme_font_size_override("font_size",15)
+	button.add_theme_font_size_override("font_size",12)
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
 func focus_ship():
@@ -209,7 +212,19 @@ func focus_ship():
 
 func build_commands():
 	command_row=f.hud.get_node("Befehle")
+	f.hud.add_child(command_plate)
+	f.hud.move_child(command_plate,command_row.get_index())
+	command_plate.set_anchors_preset(PRESET_BOTTOM_WIDE)
 	command_row.item_rect_changed.connect(queue_redraw)
+	command_row.z_index=1
+	command_row.offset_left=245
+	command_row.offset_right=-160
+	command_row.offset_top=-68
+	add_command("auto","Dauerfeuer",f.rapid_fire)
+	add_command("service","Reparatur",func():
+		if f.armor.repairing or f.armor.inventory.kits==0: f.armor.repair()
+		else: f.armor.toggle_crew()
+	)
 	add_command("crouch","Ducken",f.infantry_order.bind("crouched"),"C")
 	add_command("prone","Hinlegen",f.infantry_order.bind("prone"),"Z")
 	add_command("fire","Feuer einstellen",f.infantry_order.bind("hold_fire"),"V")
@@ -232,6 +247,7 @@ func build_commands():
 	hatch.reparent(command_row,false)
 	style_command(hatch)
 	command_buttons["hatch"]=hatch
+	for id in command_buttons: command_buttons[id].icon=command_icon(id)
 
 func add_command(id,title,callback,key=""):
 	var button=f.action(command_row,title,callback)
@@ -241,10 +257,16 @@ func add_command(id,title,callback,key=""):
 	return button
 
 func style_command(button):
-	button.custom_minimum_size=Vector2(82,43)
-	button.add_theme_font_size_override("font_size",15)
+	button.custom_minimum_size=Vector2(69,54)
+	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+	button.add_theme_font_size_override("font_size",12)
 	var style=f.panel(dark,Color("405261"))
-	style.set_content_margin_all(9)
+	style.set_content_margin_all(5)
+	for state in ["hover","pressed","disabled"]:
+		var alt=f.panel(Color("214055") if state!="disabled" else dark,blue if state=="hover" else Color("374858"))
+		alt.set_content_margin_all(5)
+		button.add_theme_stylebox_override(state,alt)
 	button.add_theme_stylebox_override("normal",style)
 
 func update_commands():
@@ -253,10 +275,12 @@ func update_commands():
 	var vehicle=f.armor
 	if f.selected==2:
 		if vehicle.owner==1 and vehicle.hp>0:
-			visible_commands=["cannon","tank_mg","hatch","artillery"]
+			visible_commands=["cannon","tank_mg","hatch","artillery","service"]
+			command_buttons.service.disabled=vehicle.hp==100 or vehicle.boarding
+			command_buttons.service.text="Abbrechen" if vehicle.repairing else "Reparatur"
 			if not f.deck.riders.is_empty() or not f.deck.waiting.is_empty(): visible_commands.append("ride")
 			command_buttons.cannon.disabled=vehicle.gun or vehicle.inventory.cannon==0 or vehicle.repairing
-			command_buttons.tank_mg.text="MG Feuer frei" if vehicle.mg_hold_fire else "MG Feuer einstellen"
+			command_buttons.tank_mg.text="MG Feuer frei" if vehicle.mg_hold_fire else "MG stoppen"
 			command_buttons.tank_mg.disabled=vehicle.inventory.mg<=0
 			ride_command.text="Absitzen (%d/4)" % f.deck.riders.size() if not f.deck.riders.is_empty() else "Aufsitzen abbrechen"
 		elif vehicle.owner==0 and vehicle.hp>0 and not vehicle.personnel.is_empty():
@@ -267,7 +291,8 @@ func update_commands():
 		var stock={}
 		for carrier in f.stockroom.selected():
 			for key in carrier.inventory: stock[key]=stock.get(key,0)+carrier.inventory[key]
-		visible_commands=["crouch","prone","fire","bandage"]
+		visible_commands=["crouch","prone","fire","bandage","auto"]
+		command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.people[id].get("rapid",false)) else "Dauerfeuer"
 		command_buttons.crouch.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].crouched) else "Ducken"
 		command_buttons.prone.text="Aufstehen vom Boden" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
 		command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer einstellen"
@@ -301,6 +326,8 @@ func update_commands():
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
 	command_row.visible=not visible_commands.is_empty()
+	command_plate.visible=f.selected==2 or not ids.is_empty()
+	command_plate.offset_top=minf(-137,command_row.position.y-size.y-43) if command_row.visible else -137
 
 func refresh_inventory():
 	if inspect_ship and f.focus.distance_to(f.headquarters.position)>17: inspect_ship=false
@@ -381,7 +408,7 @@ func update_cards():
 	tank_hint.visible=not tank_hint.text.is_empty()
 	if tank_hint.visible:
 		tank_hint.reset_size()
-		tank_hint.position=(cursor+Vector2(17,19)).clamp(Vector2.ZERO,size-tank_hint.size)
+		tank_hint.position=Vector2((size.x-tank_hint.size.x)*.5,65)
 	update_commands()
 	var teams=f.groups.teams().values()
 	var row_vehicles=[]
@@ -473,7 +500,13 @@ func _draw():
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)
-	var status_y=command_row.position.y-10 if command_row.visible else y-18
+	var status_y=command_row.position.y-6 if command_row.visible else y-18
+	if f.selected==2 or not f.groups.chosen.is_empty():
+		var top=y+command_plate.offset_top
+		draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
+		draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
+		draw_unit_panel(y)
+		x=(245+size.x-160)*.5
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
@@ -498,3 +531,83 @@ func _draw():
 			elif f.groups.chosen.all(func(id): return f.groups.people[id].crouched): msg+="   •   Geduckt"
 		draw_rect(Rect2(x-256,status_y-31,512,31),dark)
 		draw_string(font,Vector2(x-256,status_y-9),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)
+
+const GLYPHS={
+	"grenade":"M9 8V5H16L21 10 M12 5V2H17 M8 8H15L19 13V18L15 22H8L4 18V13Z M5 15H18 M11 9V21",
+	"bandage":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
+	"medic":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z M1 2V22 M23 2V22",
+	"cannon":"M12 1V7 M12 17V23 M1 12H7 M17 12H23 M12 4A8 8 0 1 1 11.99 4 M11 12H13",
+	"tank_mg":"M2 5H14L21 8H2Z M2 12H15L22 15H2Z M2 19H13L20 22H2Z",
+	"auto":"M2 4H14L21 7H2Z M2 11H15L22 14H2Z M2 18H13L20 21H2Z",
+	"hatch":"M13 6V3H3V21H13V18 M9 12H22L17 7 M22 12L17 17",
+	"ride":"M12 2V15L7 10 M12 15L17 10 M3 13V20H21V13",
+	"fire":"M12 3A9 9 0 1 1 11.99 3 M6 6L18 18",
+	"crouch":"M10 3A2 2 0 1 1 9.99 3 M10 8L7 14L16 15L18 21 M8 13L4 20H10 M10 9L14 12L21 9",
+	"prone":"M19 9A2 2 0 1 1 18.99 9 M2 16L7 13L11 16L16 13L21 16 M2 20H22",
+	"group":"M3 9V3H9 M15 3H21V9 M3 15V21H9 M15 21H21V15 M7 12H17 M12 7V17",
+	"split":"M3 12H21 M8 7L3 12L8 17 M16 7L21 12L16 17",
+	"repair":"M4 20L13 11Q10 3 17 3L15 8L18 10L22 7Q22 15 15 14L7 22Z",
+	"service":"M4 20L13 11Q10 3 17 3L15 8L18 10L22 7Q22 15 15 14L7 22Z",
+	"nest":"M2 18H22V22H2Z M5 7H13V12H5Z M13 9H22 M10 12L6 18 M10 12L14 18",
+	"trench":"M1 7H7L10 19H14L17 7H23 M9 2L15 8 M15 2L9 8",
+	"depot":"M2 10L12 2L22 10V21H2Z M8 21V12H16V21",
+	"mine":"M3 18H21L18 11H6Z M12 11V5 M4 5L7 8 M20 5L17 8",
+	"tank_mine":"M2 19H22L19 12H5Z M8 12V8H16V12 M12 8V2 M3 4L6 7 M21 4L18 7",
+	"artillery":"M2 20H22 M5 17L10 12H14L19 17 M10 12L18 2L21 5L14 12"
+}
+
+func command_icon(id):
+	var image=Image.new()
+	var path=GLYPHS.get(id,"M3 12H21")
+	image.load_svg_from_string('<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="%s" fill="none" stroke="#92dcff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>' % path)
+	return ImageTexture.create_from_image(image)
+
+func draw_unit_panel(y):
+	var v=f.armor
+	var font=ThemeDB.fallback_font
+	var origin=Vector2(12,y-126)
+	draw_set_transform(origin)
+	draw_rect(Rect2(0,0,222,116),Color("112231"))
+	draw_rect(Rect2(0,0,222,116),Color("466275"),false,1)
+	var ids=f.groups.chosen
+	if f.selected==2:
+		var steel=Color("7594a6")
+		var warn=Color("ffca48")
+		var dead=Color("ff505d")
+		var shell=dead if v.hp<=0 else (warn if v.hp<100 else steel)
+		for x in [9,68]:
+			draw_rect(Rect2(x,22,12,83),dead if v.track or v.hp<=0 else steel)
+			for i in 10: draw_line(Vector2(x,25+i*8),Vector2(x+12,25+i*8),dark,2)
+		draw_rect(Rect2(23,21,43,86),shell)
+		draw_rect(Rect2(26,26,37,77),Color("243849"))
+		draw_rect(Rect2(27,79,35,22),dead if v.engine or v.hp<=0 else steel)
+		for i in 4: draw_line(Vector2(30,82+i*5),Vector2(59,82+i*5),dark,2)
+		draw_circle(Vector2(44,55),17,steel)
+		draw_circle(Vector2(44,55),12,Color("263b4a"))
+		draw_rect(Rect2(40,5,8,47),dead if v.gun or v.hp<=0 else blue)
+		draw_string(font,Vector2(90,20),"PANZER   %d%%" % v.hp,HORIZONTAL_ALIGNMENT_LEFT,130,14,shell if v.hp<100 else green)
+		var entries=[["Wanne",v.hp<=0],["Kette",v.track],["Motor",v.engine],["Kanone",v.gun]]
+		for i in entries.size():
+			var off=entries[i][1] or v.hp<=0
+			var damaged=i==0 and v.hp<100
+			var tint=dead if off else (warn if damaged else green)
+			draw_rect(Rect2(91,29+i*16,6,6),tint)
+			draw_string(font,Vector2(103,36+i*16),entries[i][0]+("  AUS" if off else ("  Treffer" if damaged else "")),HORIZONTAL_ALIGNMENT_LEFT,116,12,tint)
+		draw_string(font,Vector2(90,106),"Gran. %d   MG %d" % [v.inventory.cannon,v.inventory.mg],HORIZONTAL_ALIGNMENT_LEFT,131,12,blue)
+	elif not ids.is_empty():
+		var unit=f.groups.people[ids[0]]
+		var hp=0.0
+		var ammo=0
+		var grenades=0
+		for id in ids:
+			var person=f.groups.people[id]
+			hp+=person.hp
+			ammo+=person.inventory.get("ammo",0)
+			grenades+=person.inventory.get("grenades",0)
+		draw_texture_rect(role_icons.get(unit.role,icons[0]),Rect2(-21,9,130,96),false)
+		draw_string(font,Vector2(85,24),unit.role if ids.size()==1 else "%d SOLDATEN" % ids.size(),HORIZONTAL_ALIGNMENT_LEFT,136,14,blue)
+		draw_rect(Rect2(85,35,122,6),dark)
+		draw_rect(Rect2(85,35,122*hp/(100*ids.size()),6),green)
+		for i in 3:
+			draw_string(font,Vector2(85,61+20*i),["Leben   %d%%" % roundi(hp/ids.size()),"Munition   %d" % ammo,"Granaten   %d" % grenades][i],HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
+	draw_set_transform(Vector2.ZERO)
