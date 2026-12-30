@@ -7,6 +7,7 @@ var inventory_panel=PanelContainer.new()
 var inventory_text=Label.new()
 var inventory_picker=OptionButton.new()
 var command_buttons={}
+var utility=GridContainer.new()
 var command_plate=Control.new()
 var command_row: HFlowContainer
 var top_menu=HBoxContainer.new()
@@ -65,21 +66,25 @@ func setup(scene):
 	for role in f.role_meshes:
 		role_icons[role]=portrait(false,role)
 	add_child(left_rail)
-	left_rail.position=Vector2(14,18)
-	left_rail.custom_minimum_size.x=270
+	left_rail.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	left_rail.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	left_rail.offset_left=12
+	left_rail.offset_bottom=-142
+	left_rail.offset_top=-142
+	left_rail.custom_minimum_size.x=222
 	left_rail.add_theme_constant_override("separation",8)
 	left_rail.add_child(scroll)
-	scroll.custom_minimum_size=Vector2(270,218)
+	scroll.custom_minimum_size=Vector2(222,144)
 	scroll.mouse_filter=Control.MOUSE_FILTER_PASS
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(list)
 	list.columns=2
 	add_child(mini)
 	mini.size=Vector2(185,185)
-	mini.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	mini.set_offsets_preset(PRESET_BOTTOM_RIGHT,PRESET_MODE_KEEP_SIZE,10)
-	mini.pivot_offset=mini.size
-	mini.scale=Vector2.ONE*.72
+	mini.set_anchors_preset(PRESET_TOP_LEFT)
+	mini.set_offsets_preset(PRESET_TOP_LEFT,PRESET_MODE_KEEP_SIZE,12)
+	mini.pivot_offset=Vector2.ZERO
+	mini.scale=Vector2.ONE*.90
 	mini.draw.connect(draw_map)
 	mini.gui_input.connect(map_input)
 	build_inventory()
@@ -98,7 +103,12 @@ func build_inventory():
 	toggle_inventory.add_theme_font_size_override("font_size",15)
 	inventory_panel.visibility_changed.connect(func():
 		toggle_inventory.text="Inventar schließen" if inventory_panel.visible else "Inventar öffnen")
-	left_rail.add_child(inventory_panel)
+	add_child(inventory_panel)
+	inventory_panel.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	inventory_panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	inventory_panel.offset_left=242
+	inventory_panel.offset_top=-149
+	inventory_panel.offset_bottom=-149
 	inventory_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
 	var content=VBoxContainer.new()
 	inventory_panel.add_child(content)
@@ -248,6 +258,20 @@ func build_commands():
 	style_command(hatch)
 	command_buttons["hatch"]=hatch
 	for id in command_buttons: command_buttons[id].icon=command_icon(id)
+	add_child(utility)
+	utility.columns=3
+	utility.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	utility.offset_left=-144
+	utility.offset_top=-124
+	utility.offset_right=-12
+	utility.offset_bottom=-12
+	for id in ["group","split","ride","mine","tank_mine","depot","artillery","service","repair"]:
+		var button=command_buttons[id]
+		button.reparent(utility,false)
+		button.custom_minimum_size=Vector2(40,36)
+		button.tooltip_text=button.text
+		button.text=""
+		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
 
 func add_command(id,title,callback,key=""):
 	var button=f.action(command_row,title,callback)
@@ -325,6 +349,10 @@ func update_commands():
 		if selection_roles.has("Aufklärer"): visible_commands.append("artillery")
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
+	for button in utility.get_children():
+		if button.text!="":
+			button.tooltip_text=button.text
+			button.text=""
 	command_row.visible=not visible_commands.is_empty()
 	command_plate.visible=f.selected==2 or not ids.is_empty()
 	command_plate.offset_top=minf(-137,command_row.position.y-size.y-43) if command_row.visible else -137
@@ -364,23 +392,23 @@ func toggle():
 func add_card():
 	var b=Button.new()
 	b.focus_mode=FOCUS_NONE
-	b.custom_minimum_size=Vector2(128,64)
+	b.custom_minimum_size=Vector2(101,44)
 	list.add_child(b)
 	var picture=TextureRect.new()
 	b.add_child(picture)
 	picture.position=Vector2(1,2)
-	picture.size=Vector2(61,56)
+	picture.size=Vector2(39,38)
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter=MOUSE_FILTER_IGNORE
 	var label=Label.new()
 	b.add_child(label)
-	label.position=Vector2(53,5)
-	label.add_theme_font_size_override("font_size",13)
+	label.position=Vector2(35,3)
+	label.add_theme_font_size_override("font_size",11)
 	label.mouse_filter=MOUSE_FILTER_IGNORE
 	var health=ColorRect.new()
 	b.add_child(health)
-	health.position=Vector2(4,58)
+	health.position=Vector2(4,39)
 	health.mouse_filter=MOUSE_FILTER_IGNORE
 	b.pressed.connect(choose.bind(b))
 	for style in ["normal","hover","pressed"]:
@@ -443,7 +471,7 @@ func update_cards():
 		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail
 		b.get_child(1).modulate=blue if picked else Color.WHITE
-		b.get_child(2).size=Vector2(120*hp,3)
+		b.get_child(2).size=Vector2(93*hp,3)
 		b.get_child(2).color=green if hp>.4 else f.RED
 		b.get_theme_stylebox("normal").border_color=blue if picked else Color("415561")
 		b.modulate=Color.WHITE if hp>0 else Color(.5,.5,.5)
@@ -593,7 +621,8 @@ func draw_unit_panel(y):
 			var tint=dead if off else (warn if damaged else green)
 			draw_rect(Rect2(91,29+i*16,6,6),tint)
 			draw_string(font,Vector2(103,36+i*16),entries[i][0]+("  AUS" if off else ("  Treffer" if damaged else "")),HORIZONTAL_ALIGNMENT_LEFT,116,12,tint)
-		draw_string(font,Vector2(90,106),"Gran. %d   MG %d" % [v.inventory.cannon,v.inventory.mg],HORIZONTAL_ALIGNMENT_LEFT,131,12,blue)
+		ammo_symbol(Vector2(90,100),v.inventory.cannon,false)
+		ammo_symbol(Vector2(151,100),v.inventory.mg,true)
 	elif not ids.is_empty():
 		var unit=f.groups.people[ids[0]]
 		var hp=0.0
@@ -608,6 +637,15 @@ func draw_unit_panel(y):
 		draw_string(font,Vector2(85,24),unit.role if ids.size()==1 else "%d SOLDATEN" % ids.size(),HORIZONTAL_ALIGNMENT_LEFT,136,14,blue)
 		draw_rect(Rect2(85,35,122,6),dark)
 		draw_rect(Rect2(85,35,122*hp/(100*ids.size()),6),green)
-		for i in 3:
-			draw_string(font,Vector2(85,61+20*i),["Leben   %d%%" % roundi(hp/ids.size()),"Munition   %d" % ammo,"Granaten   %d" % grenades][i],HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
+		draw_string(font,Vector2(85,61),"Leben   %d%%" % roundi(hp/ids.size()),HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
+		ammo_symbol(Vector2(86,87),ammo,true)
+		draw_texture(command_buttons.grenade.icon,Vector2(151,75))
+		draw_string(font,Vector2(180,92),str(grenades),HORIZONTAL_ALIGNMENT_LEFT,43,13,blue)
 	draw_set_transform(Vector2.ZERO)
+
+func ammo_symbol(at,count,belt):
+	for i in (3 if belt else 1):
+		var pos=at+Vector2(0,i*5-5 if belt else 0)
+		var h=1.6 if belt else 4.0
+		draw_colored_polygon(PackedVector2Array([pos+Vector2(0,-h),pos+Vector2(14,-h),pos+Vector2(20,0),pos+Vector2(14,h),pos+Vector2(0,h)]),f.GOLD)
+	draw_string(ThemeDB.fallback_font,at+Vector2(24,5),str(count),HORIZONTAL_ALIGNMENT_LEFT,44,13,blue)

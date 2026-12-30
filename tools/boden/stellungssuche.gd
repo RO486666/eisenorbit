@@ -150,7 +150,7 @@ static func assign(f,p,plans):
 			f.detach(s,s.ids.find(id))
 			s=f.solo
 		var spot=plans[i].duplicate()
-		spot.face=facing(f,spot,p)
+		spot.face=f.buildings[spot.upper].heading if spot.has("upper") else facing(f,spot,p)
 		if not done.has(s):
 			done.append(s)
 			s.posts.clear()
@@ -158,7 +158,7 @@ static func assign(f,p,plans):
 			s.cover=-1
 			s.line=spot.idx
 			s.anchor=spot.anchor
-			s.goal=spot.goal
+			s.goal=f.buildings[spot.upper].ladder if spot.has("upper") else spot.goal
 		if spot.has("tank"):
 			s.follow_vehicle=spot.tank.hull
 			s.follow_edge=spot.edge

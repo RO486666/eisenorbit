@@ -49,6 +49,7 @@ var supplies: int:
 	get: return battle.supplies
 	set(value): battle.supplies=value
 var depots=[]
+const Ruin=preload("res://ruine.gd")
 var buildings=[]
 var headquarters: MeshInstance3D
 var headquarters_tag=Label.new()
@@ -535,6 +536,9 @@ func detach(s,j):
 	solo.line=saved[j].idx
 	solo.anchor=saved[j].anchor
 	solo.goal=saved[j].goal
+	if saved[j].has("upper"):
+		solo.posts[0]=saved[j]
+		solo.goal=buildings[saved[j].upper].ladder
 	solo.cover=s.cover
 	s.hp-=solo.hp
 	s.posts.clear()
@@ -938,6 +942,13 @@ func _unhandled_input(e):
 					armor=picked_vehicle
 					armor.context_order()
 					return
+				var upper=Ruin.pick(self,e.position)
+				if upper!=null:
+					var places=Ruin.places(self,upper)
+					if places.size()!=groups.chosen.size(): return tell("Zu wenig freie Plätze oben")
+					leave_vehicle_decks(groups.chosen)
+					Search.assign(self,upper.point,places)
+					return
 				if store==null: p=cover_cursor(p,e.position)
 				var cover_vehicle=vehicle_behind(p) if store==null else null
 				if cover_vehicle!=null and (not sandbox.enabled or snap(p)<0 and Search.nearby(self,p)==null):
@@ -998,7 +1009,9 @@ func advance_members(s,dt):
 		if carrier!=null: moved=carrier.deck.passenger_position(person.id)
 		else:
 			var speed=infantry_speed(s.stress,person.crouched,person.prone)
-			moved=roads.advance(s.routes[i],point,dest,dt*speed*(1+.012*i),s.follow.has(person.id))
+			if person.has("level") or post_plan.has("upper"):
+				moved=Ruin.step(self,person,s.routes[i],point,post_plan,dt*speed)
+			else: moved=roads.advance(s.routes[i],point,dest,dt*speed*(1+.012*i),s.follow.has(person.id))
 			if sandbox.enabled and moved!=point: moved=skirt_hulls(point,moved)
 		s.motion.append(moved-point)
 		s.members[i]=moved
@@ -1085,6 +1098,10 @@ func firing_origin(s,i,aim):
 	var person=groups.people[s.ids[i]]
 	if person.prone or s.members[i].distance_to(spot.goal)>.3: return null
 	var normal=Vector3.ZERO
+	if spot.has("upper"):
+		var up=start+Vector3.UP*.43
+		if wall_intercept(start,up)==null and wall_intercept(up,aim)==null: return up
+		return null
 	if spot.idx>=0 and not lines[spot.idx].broken:
 		normal=spot.goal-lines[spot.idx].curve.get_closest_point(spot.goal)
 	elif spot.has("prop"): normal=spot.goal-spot.prop
@@ -1187,11 +1204,25 @@ func wall_intercept(start,finish):
 		for piece in line.pieces:
 			var local=slab.intersects_segment(piece.to_local(start),piece.to_local(finish))
 			if local==null: continue
+			if line.get("house",false) and absf(local.x)<.57 and local.y>1.0 and local.y<1.86:
+				var exit_hit=slab.intersects_segment(piece.to_local(finish),piece.to_local(start))
+				if exit_hit!=null and absf(exit_hit.x)<.57 and exit_hit.y>1.0 and exit_hit.y<1.86: continue
 			var point=piece.to_global(local)
 			var distance=start.distance_squared_to(point)
 			if distance<best:
 				best=distance
 				nearest=point
+	for house in buildings:
+		if not house.upper.visible or midpoint.distance_to(house.center)>length+7: continue
+		var from=house.floor.to_local(start)
+		var to=house.floor.to_local(finish)
+		for surface in house.surfaces:
+			var contact=surface.intersects_segment(from,to)
+			if contact==null: continue
+			var world=house.floor.to_global(contact)
+			if start.distance_squared_to(world)<best:
+				best=start.distance_squared_to(world)
+				nearest=world
 	for prop in sandbox.props:
 		if not prop.solid or prop.position.distance_to(midpoint)>length+2.6: continue
 		if not Search.SIZE.has(prop.kind): continue
@@ -1212,7 +1243,8 @@ func damage_walls(hit,damage,only_line=null):
 		var line=lines[i]
 		if only_line!=null and line!=only_line: continue
 		if line.broken or (line.deep and damage<95): continue
-		var d=line.curve.get_closest_point(hit).distance_to(hit)
+		var ground_hit=Vector3(hit.x,0,hit.z) if line.get("house",false) else hit
+		var d=line.curve.get_closest_point(ground_hit).distance_to(ground_hit)
 		if d>3.5: continue
 		line.hp-=damage
 		if line.hp>0: continue
@@ -1229,7 +1261,9 @@ func damage_walls(hit,damage,only_line=null):
 				s.line=-1
 				s.cover=-1
 		tell("Deckung zerstört   /   Durchgang offen")
-	if changed: rebuild_routes()
+	if changed:
+		Ruin.collapse(self)
+		rebuild_routes()
 
 func impact():
 	super.impact()
@@ -1523,6 +1557,16 @@ func preview_at(p):
 	if groups.chosen.is_empty() or groups.drag: return
 	var mouse=get_viewport().get_mouse_position()
 	if vehicle_at(mouse)!=null: return
+	var upper=Ruin.pick(self,mouse)
+	if upper!=null:
+		var places=Ruin.places(self,upper)
+		if places.size()!=groups.chosen.size(): return
+		for i in places.size():
+			preview[i].position=places[i].goal+Vector3.UP*.1
+			preview[i].rotation.y=upper.house.heading
+			preview[i].get_child(0).scale.y=.65
+			preview[i].show()
+		return
 	p=cover_cursor(p,mouse)
 	var cover_vehicle=vehicle_behind(p)
 	if cover_vehicle==null or snap(p)>=0 or Search.nearby(self,p)!=null:
@@ -1726,6 +1770,9 @@ func tank_hover_text(screen):
 	if vehicle==null:
 		var p=ground(screen)
 		if p==null: return ""
+		var upstairs=Ruin.pick(self,screen)
+		if upstairs!=null:
+			return "Obergeschoss · Leiter" if Ruin.places(self,upstairs).size()==groups.chosen.size() else "Obergeschoss voll"
 		var shelter=vehicle_behind(p)
 		if shelter!=null: return "Deckung am Heck" if cover_edge(shelter,p)=="heck" else "Seitendeckung am Panzer"
 		if Search.nearby(self,cover_cursor(p,screen))!=null: return "Deckung · Stellung"
@@ -1902,6 +1949,8 @@ func place_house(center,heading=0.0):
 	var corners=[Vector3(-wing,0,-depth),Vector3(wing,0,-depth),Vector3(wing,0,depth),Vector3(-wing,0,depth)]
 	var walls_to_build=[[corners[0],corners[1]],[corners[1],corners[2]],
 		[corners[2],Vector3(1.2,0,depth)],[Vector3(-1.2,0,depth),corners[3]],[corners[3],corners[0]]]
+	abilities.destroy_bushes(center,6.5)
+	var edges=[]
 	for edge in walls_to_build:
 		var path=PackedVector3Array()
 		var count=ceili(edge[0].distance_to(edge[1])/STEP)
@@ -1910,18 +1959,8 @@ func place_house(center,heading=0.0):
 		var line=lines.back()
 		line.house=true
 		line.hp=135
-		for piece in line.pieces:
-			piece.get_child(0).hide()
-			kit.begin()
-			var exterior=Color("908578") if center.x<0 else Color("707e85")
-			kit.box(Vector3(0,.82,0),Vector3(2.42,1.64,.42),exterior)
-			for side in [-1,1]:
-				kit.box(Vector3(0,1.14,side*.226),Vector3(.83,.45,.031),Color("414a52"))
-				kit.box(Vector3(0,.88,side*.25),Vector3(1.08,.067,.13),exterior.lightened(.14))
-				kit.box(Vector3(0,1.14,side*.248),Vector3(.065,.48,.029),exterior.lightened(.12))
-			kit.box(Vector3(0,1.67,0),Vector3(2.42,.09,.56),Color("535f69"))
-			kit.box(Vector3(0,.24,.22),Vector3(2.42,.1,.11),Color("526170"))
-			piece.add_child(body(kit.finish()))
+		edges.append(lines.size()-1)
+		Ruin.decorate(self,line)
 	kit.begin()
 	kit.box(Vector3(0,-.015,0),Vector3(9.6,.03,7.2),Color("535951"))
 	for x in [-3.9,3.9]:
@@ -1936,7 +1975,10 @@ func place_house(center,heading=0.0):
 	add_child(floor_mesh)
 	floor_mesh.position=center
 	floor_mesh.rotation.y=heading
-	buildings.append({"center":center,"heading":heading,"floor":floor_mesh})
+	var gallery=body(Ruin.gallery(kit))
+	floor_mesh.add_child(gallery)
+	buildings.append({"center":center,"heading":heading,"floor":floor_mesh,"upper":gallery,
+		"id":buildings.size(),"surfaces":Ruin.surfaces(),"edges":edges,"ladder":floor_mesh.to_global(Vector3(0,0,-.35))})
 
 func upgrade_test_wall(line):
 	line.height=1.72

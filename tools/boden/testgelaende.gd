@@ -39,7 +39,7 @@ func arrange():
 	for position in [Vector3(-13,0,-5),Vector3(17,0,-15)]:
 		make_prop("barrier",position)
 	make_prop("rock",Vector3(17,0,16))
-	make_prop("tree",Vector3(-21,0,5))
+	make_prop("tree",Vector3(-17,0,4))
 	field.primary_armor.crater(Vector3(-4,0,-7))
 	for entry in [
 		["container",Vector3(-19,0,20)],["pallet",Vector3(-15,0,20)],["generator",Vector3(-14,0,23)],
@@ -156,6 +156,7 @@ func preview_shapes(kind):
 	]
 	if kind in ["Schützen","MG","Pioniere","Sanitäter","Aufklärer","enemy_rifle","enemy_mg"]:
 		return [{"mesh":kit.soldier("MG" if kind=="enemy_mg" else kind),"position":Vector3.ZERO}]
+	if kind=="house": return [{"mesh":preload("res://ruine.gd").gallery(kit),"position":Vector3.ZERO},{"mesh":house_shell(),"position":Vector3.ZERO}]
 	if kind=="nest": return [{"mesh":kit.mg_nest(),"position":Vector3.ZERO}]
 	if kind in ["wall","trench"]:
 		var pieces=[]
@@ -165,12 +166,7 @@ func preview_shapes(kind):
 		return pieces
 	kit.begin()
 	match kind:
-		"house":
-			kit.box(Vector3(0,.82,-3.6),Vector3(9.6,1.64,.42),Color.WHITE)
-			for side in [-1,1]:
-				kit.box(Vector3(side*4.8,.82,0),Vector3(.42,1.64,7.2),Color.WHITE)
-				kit.box(Vector3(side*3,.82,3.6),Vector3(3.6,1.64,.42),Color.WHITE)
-			kit.box(Vector3(0,.01,0),Vector3(9.6,.02,7.2),Color.WHITE)
+
 		"bush":
 			for i in 7:
 				var a=i*TAU/7.0
@@ -195,7 +191,7 @@ func can_place(kind,point):
 	if kind.ends_with("tank"):
 		if field.vehicles.any(func(v): return v.hull.position.distance_to(point)<6): return false
 		return not field.lines.any(func(line): return not line.broken and point.distance_to(line.curve.get_closest_point(point))<3.2)
-	if kind=="house": return not field.buildings.any(func(building): return building.center.distance_to(point)<11)
+	if kind=="house": return not field.buildings.any(func(building): return building.floor.visible and building.center.distance_to(point)<11)
 	if kind=="nest": return field.abilities.valid(point,angle)
 	if kind in ["wall","trench","depot"]: return field.snap(point)<0
 	return true
@@ -392,3 +388,13 @@ func damage(point,amount,radius,only_object=null):
 		field.primary_armor.streak(location+Vector3(.2,.15,0),location+Vector3(.3,2.4,.15),field.GOLD)
 		field.damage_walls(location,65)
 		damage(location,50,2.6)
+
+func house_shell():
+	var kit=field.kit
+	kit.begin()
+	kit.box(Vector3(0,1.28,-3.6),Vector3(9.6,2.56,.42),Color.WHITE)
+	for side in [-1,1]:
+		kit.box(Vector3(side*4.8,1.28,0),Vector3(.42,2.56,7.2),Color.WHITE)
+		kit.box(Vector3(side*3,1.28,3.6),Vector3(3.6,2.56,.42),Color.WHITE)
+	kit.box(Vector3(0,.01,0),Vector3(9.6,.02,7.2),Color.WHITE)
+	return kit.finish()
