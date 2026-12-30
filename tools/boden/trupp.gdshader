@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform bool enemy = false;
 uniform float phase;
 uniform float run;
 void vertex(){
@@ -10,6 +11,6 @@ void vertex(){
 	VERTEX.y+=run*(max(0.,cos(step)*side)*leg*.19+abs(swing)*.056);
 }
 void fragment(){
-	ALBEDO=COLOR.rgb;
+	ALBEDO=enemy ? (COLOR.b>COLOR.r*2.6 ? vec3(.96,.075,.022) : COLOR.rgb*.29) : COLOR.rgb;
 	ROUGHNESS=.72;
 }

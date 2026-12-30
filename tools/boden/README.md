@@ -19,3 +19,15 @@ Automatischer Grafiktest aus dem Stammordner mit Godot im Suchpfad
     godot --path tools/boden --disable-vsync -s probe.gd
 
 Prüft Treffer, Anzahl der dargestellten Soldaten und Panzerbewegung. Die Bilder probe.png und masse.png liegen danach unter user:// im Godot-Benutzerdatenordner der Bodenprobe.
+
+## PC-Gefecht – Brückenkopf
+
+Bodengefecht.bat startet die eigene Szene gefecht.tscn. Der bisherige Grafiktest bleibt unter Bodenprobe.bat verfügbar.
+
+Halte C mit Infanterie. Zehn Sekunden Vorsprung gewinnen, bei beidseitiger Besetzung stoppt der Fortschritt. Der Verlust beider eigenen Trupps beendet die Runde.
+
+1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. E baut im Stand eine von zwei festen Stellungen, Beschuss kann den Bau unterbrechen. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
+
+Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen unverwundbaren Unterstützungspanzer. Freie Grabenlinien und Fahrzeugschäden sind noch offen.
+
+    godot --path tools/boden -s gefecht_test.gd
