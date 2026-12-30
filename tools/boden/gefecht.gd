@@ -336,25 +336,20 @@ func setup_hud():
 	badge(objective,Vector2(20,18),420)
 	badge(orders,Vector2(20,77),400)
 	orders.modulate = CYAN
-	var row = HBoxContainer.new()
+	var row=HFlowContainer.new()
 	hud.add_child(row)
-	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.offset_left=0
-	row.offset_right=0
-	row.offset_top=-82
-	row.offset_bottom=-24
+	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	row.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	row.offset_left=210
+	row.offset_right=-210
+	row.offset_top=-59
+	row.offset_bottom=-14
 	row.name="Befehle"
-	row.add_theme_constant_override("separation",7)
-	for i in 4: action(row,["1  Schützen","2  MG","3  Panzer","4  Pioniere"][i],select.bind(i))
-	action(row,"G  Granate",command.bind("Granate"))
-	action(row,"E  Graben",dig)
-	action(row,"F  Kanone",command.bind("Kanone"))
-	action(row,"P  Pause",pause_game)
-	action(row,"L  Lager",depot_mode)
-	action(row,"Neu",restart)
-	action(row,"Ende",get_tree().quit)
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.alignment=FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation",5)
+	row.add_theme_constant_override("v_separation",5)
+
 
 func change_enemy_faction():
 	enemy_faction=1-enemy_faction
@@ -771,7 +766,7 @@ func _input(e):
 			elif not pick_soldier(e.position,e.shift_pressed,false):
 				var p=ground(e.position)
 				if p!=null and stockroom.store_at(p,e.position)==headquarters:
-					cockpit.inventory_panel.show()
+					cockpit.focus_ship()
 				else:
 					var picked_vehicle=vehicle_at(e.position)
 					if picked_vehicle!=null and picked_vehicle.owner>=0: select_vehicle(picked_vehicle)
@@ -792,7 +787,9 @@ func _unhandled_input(e):
 			KEY_U: groups.group()
 			KEY_I: groups.group(true)
 			KEY_C: infantry_order("crouched")
-			KEY_V: infantry_order("hold_fire")
+			KEY_V:
+				if selected==2: armor.toggle_mg()
+				else: infantry_order("hold_fire")
 			KEY_1: select(0)
 			KEY_2: select(1)
 			KEY_3: select(2)
@@ -800,10 +797,14 @@ func _unhandled_input(e):
 			KEY_T: command("Artillerie")
 			KEY_X: armor.toggle_crew()
 			KEY_B: armor.repair()
-			KEY_H: command("Testtreffer")
+			KEY_H:
+				if cockpit.test_panel.visible:
+					cockpit.toggle()
+					command("Testtreffer")
 			KEY_G: command("Granate")
 			KEY_F,KEY_SPACE: command("Kanone")
 			KEY_E: dig()
+			KEY_L: depot_mode()
 			KEY_ESCAPE: select(selected)
 			KEY_N: restart()
 			_: super._unhandled_input(e)
@@ -866,6 +867,14 @@ func _unhandled_input(e):
 				move_selected(p)
 		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
+		elif mode=="Reparieren":
+			var repair_target=vehicle_at(e.position)
+			if repair_target==null or repair_target.owner<0 or repair_target.hp<=0 or repair_target.hp>=100:
+				tell("Beschädigten eigenen oder verlassenen Panzer anklicken")
+			else:
+				armor=repair_target
+				mode=""
+				armor.repair()
 		elif mode=="Lager": start_depot(p)
 		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]:
 			var under_aim=vehicle_at(e.position) if mode=="Kanone" else null
@@ -1131,7 +1140,9 @@ func fight(dt):
 
 func refresh():
 	armor.display()
-	var occupied = [hud.get_node("Befehle").get_rect(),primary_armor.status.get_rect(),primary_armor.bar.get_rect(),objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
+	var occupied=[]
+	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.command_row,cockpit.mini]:
+		if panel.is_visible_in_tree(): occupied.append(panel.get_global_rect())
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
@@ -1152,6 +1163,7 @@ func refresh():
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
 	elif mode in ["Geben","Einlagern","Entnehmen"]:
 		orders.text=mode+"   •   Ziel mit Linksklick wählen"
+	elif mode=="Reparieren": orders.text="Beschädigten Panzer anklicken   •   Esc abbrechen"
 	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"

@@ -78,7 +78,7 @@ Ziele auf den Boden direkt hinter dem Heck eines eigenen besetzten Panzers. Die 
 
 ## Inventar
 
-Die Auswahlleiste zeigt die verbleibende Munition. Über **Inventar** siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
+Die Auswahlleiste zeigt die verbleibende Munition. Im Inventar links siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
 
 Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen können gelagert, weitergegeben und im Feld eingesetzt werden.
 
@@ -94,7 +94,7 @@ Ein neues Außenlager startet leer. Wähle einen Gegenstand im Inventar, entnimm
 
 ## Spezialisten
 
-Sanitäter und Aufklärer stehen von Anfang an bei den eigenen Truppen. Unter **Fähigkeiten** kannst du einen Verband anlegen oder mit einem Sanitäter einen nahen Kameraden versorgen. Der Sanitäter heilt schneller und stärker. Bewegung und Beschuss unterbrechen die Behandlung.
+Sanitäter und Aufklärer stehen von Anfang an bei den eigenen Truppen. Die Befehlsleiste unten bietet **Verbinden** und bei ausgewählten Sanitätern **Kamerad heilen**. Der Sanitäter heilt schneller und stärker. Bewegung und Beschuss unterbrechen die Behandlung.
 
 Ein ausgewählter MG-Schütze verbraucht für ein MG-Nest einen Satz Sandsäcke. Klicke vor dem MG auf den Boden, um die Schussrichtung festzulegen, und besetze das Nest per Rechtsklick. Das Nest schützt stärker von vorne und verlängert die MG-Reichweite in Schussrichtung.
 
@@ -130,10 +130,18 @@ Mit **Absitzen** oder einem Bewegungsbefehl steigen die ausgewählten Mitfahrer 
 
 ## Panzerduelle und Feldgeschütze
 
-Über **Karte → Gegner spawnen** kommen ein feindlicher Panzer und eine Feldgeschützmannschaft zum Gefecht dazu. Der Knopf **Gegner: Dominat** wechselt zwischen Dominat-Rot und Vael-Türkis für das nächste Gefecht. Beide nutzen dasselbe Modell wie die Union, mit eigener Besatzung und eigenen Beständen pro Fahrzeug.
+Über **Testmenü → Gegner spawnen** kommen ein feindlicher Panzer und eine Feldgeschützmannschaft zum Gefecht dazu. Der Knopf **Gegner: Dominat** wechselt zwischen Dominat-Rot und Vael-Türkis für das nächste Gefecht. Beide nutzen dasselbe Modell wie die Union, mit eigener Besatzung und eigenen Beständen pro Fahrzeug.
 
 Panzer bekämpfen sichtbare gegnerische Fahrzeuge automatisch mit ihrer Kanone. Treffer können Kette, Motor oder Kanone beschädigen. Bei schwerem Schaden steigt die Besatzung aus. Ein Rechtsklick mit Infanterie auf einen verlassenen Panzer übernimmt ihn. Pioniere können ihn reparieren. Ein eroberter Panzer erscheint in der Übersicht und lässt sich separat steuern.
 
 Ein Rechtsklick mit Infanterie auf ein freies Feldgeschütz schickt bis zu zwei ausgewählte Soldaten als Mannschaft dorthin. Ein bemanntes Geschütz schießt automatisch auf sichtbare Ziele. Vor dem Einschlag erscheint ein Warnkreis. Feuer einstellen und das Abziehen der Mannschaft unterbrechen weitere Schüsse. Externe Artillerie bleibt über **T** verfügbar.
 
     godot --path tools/boden -s gefechtsschwere_test.gd
+
+## Befehlsleiste
+
+Unten stehen die Befehle der ausgewählten Einheit. Bei gemischter Auswahl sind die Aktionen aller gewählten Rollen verfügbar und werden bei Bedarf auf zwei Zeilen verteilt. Die Karten mit Gesundheit und das Inventar der Auswahl stehen links. Die Kopfzeile zeigt den Nachschub der Fregatte, den Ertrag und die gehaltenen Sektoren.
+
+Bei ausgewähltem Panzer schaltet **V** das Bord-MG um. Bei Infanterie wechselt **V** ihren Feuerbefehl. Kanone, Besatzung und Mitfahrer haben eigene Knöpfe. Unter **Testmenü** stehen Gegner, Testtreffer, Kartennummer und Würfeln. **Fregatte** springt zur Zentrale und öffnet dort die Verstärkungsauswahl.
+
+    godot --path tools/boden -s bedienung_test.gd

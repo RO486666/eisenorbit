@@ -12,6 +12,7 @@ var entrants=[]
 var boarding=false
 var mechanic={}
 var hatch:Button
+var mg_hold_fire=false
 var inventory={"cannon":20,"mg":600,"kits":2,"artillery":6}
 var repair_source={}
 var repair_person=-1
@@ -72,9 +73,12 @@ func setup(scene):
 	bar.offset_bottom=148
 	bar.grow_horizontal=Control.GROW_DIRECTION_BEGIN
 	hatch=field.action(bar,"Aussteigen",func(): field.armor.hatch_click())
-	field.action(bar,"T  Artillerie",field.command.bind("Artillerie"))
-	field.action(bar,"B  Reparatur",func(): field.armor.repair())
-	field.action(bar,"H  Testtreffer",field.command.bind("Testtreffer"))
+
+func toggle_mg():
+	if field.paused or owner!=1 or hp<=0: return
+	mg_hold_fire=not mg_hold_fire
+	if not mg_hold_fire: reload_time=0
+	field.tell("Panzer-MG hält Feuer" if mg_hold_fire else "Panzer-MG feuerbereit")
 
 func can_drive():
 	return hp>0 and owner!=0 and not track and not engine and not repairing
@@ -377,7 +381,7 @@ func tick(dt):
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
 			if owner==1 and s.enemy:
-				if inventory.mg>=6 and owner==1:
+				if inventory.mg>=6 and owner==1 and not mg_hold_fire:
 					inventory.mg-=6
 					streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.CYAN)
 					field.groups.hurt(s,contacts[0],18)

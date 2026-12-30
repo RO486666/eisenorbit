@@ -12,8 +12,8 @@ func run():
 		s.set_process(false)
 		await process_frame
 		assert(s.sectors.size()==5 and s.enemies.is_empty())
-		print(s.map_controls.get_rect(),s.hud.get_node("Befehle").get_rect())
-		assert(s.map_controls.get_rect().position.x>s.objective.get_rect().end.x)
+		assert(not s.cockpit.test_panel.visible)
+		assert(s.enemy_button.get_parent()==s.map_controls.get_parent())
 		assert(s.hud.get_node("Befehle").get_rect().position.y>600)
 		s._process(.01)
 		await RenderingServer.frame_post_draw
