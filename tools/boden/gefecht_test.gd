@@ -31,7 +31,11 @@ func run():
 	var a=s.squads[0]
 	s.send(a,s.zone)
 	for i in 1800: s.fight(.02)
-	assert(s.gauge==0 and a.hp==800 and a.pos==s.zone)
+	assert(s.gauge==10 and a.hp==800 and a.pos==s.zone)
+	s.supplies=120
+	s.income=0
+	s.sectors[0].owner=0
+	s.sectors[0].progress=0
 	a.pos=Vector3(-6,0,9)
 	s.enemy_button.pressed.emit()
 	assert(s.enemies.size()==3 and s.elapsed_battle==0)

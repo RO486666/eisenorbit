@@ -1,5 +1,6 @@
 extends Node3D
 const Kit = preload("res://modelle.gd")
+var terrain_plan
 var kit = Kit.new()
 var rng := RandomNumberGenerator.new()
 var cam := Camera3D.new()
@@ -60,7 +61,7 @@ func _ready():
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_scale = .8
 	Engine.max_fps = 144
-	rng.seed = 803
+	rng.seed = terrain_plan.number if terrain_plan else 803
 	DisplayServer.window_set_title("Eisenorbit   /   Bodenprobe   •   Korrun")
 	landscape()
 	add_child(player)
@@ -121,7 +122,7 @@ func batch(mesh: Mesh, n: int) -> MultiMesh:
 
 func height(x: float,z: float) -> float:
 	var outside = smoothstep(56,99,Vector2(x,z).length())
-	return outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
+	return (terrain_plan.height_at(x,z) if terrain_plan else 0.0)+outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
 
 func landscape():
 	var world = WorldEnvironment.new()
@@ -173,6 +174,19 @@ func landscape():
 	var img = noise.get_seamless_image(768,768)
 	img.generate_mipmaps()
 	mat.set_shader_parameter("flecken",ImageTexture.create_from_image(img))
+	if terrain_plan:
+		env.fog_density=.0015
+		mat.set_shader_parameter("biome",terrain_plan.climate)
+		mat.set_shader_parameter("bend",terrain_plan.bend)
+		mat.set_shader_parameter("offset",terrain_plan.phase)
+		if terrain_plan.climate==1:
+			env.fog_light_color=Color("dfac82")
+			env.fog_density=.002
+			sun.light_color=Color("ffd3a0")
+		if terrain_plan.climate==2:
+			env.fog_light_color=Color("e1ecfa")
+			env.fog_density=.003
+			sun.light_color=Color("e0edff")
 	terrain.material_override = mat
 	add_child(terrain)
 	add_child(barriers)
@@ -194,6 +208,7 @@ func landscape():
 			2:
 				for j in 3:
 					kit.box(Vector3(j*.08,.1,0),Vector3(.04,.24,.033),Color("536035"),Vector3(.3*j,0,j*.48-.5))
+		if terrain_plan and ((k==2 and terrain_plan.climate!=0) or (k==1 and terrain_plan.climate==1)): continue
 		var group = MultiMeshInstance3D.new()
 		group.multimesh = batch(kit.finish(),[680,510,12000][k])
 		if k==2: group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

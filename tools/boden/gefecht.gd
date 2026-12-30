@@ -18,7 +18,12 @@ var fuse = -1.0
 var bomb
 var landing
 var launch
-var flag
+var sectors=[]
+var map_controls=HBoxContainer.new()
+var number_field=LineEdit.new()
+var climate_button:Button
+var income=0.0
+var held=0
 var supplies = 120
 var lines = []
 var plans = []
@@ -115,6 +120,8 @@ func spawn(title,p,n,enemy,mg):
 	squads.append(team)
 
 func _ready():
+	var id=get_tree().get_meta("map_number",0)
+	if id!=0: terrain_plan=preload("res://karte.gd").new(id,get_tree().get_meta("climate",0))
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -124,13 +131,22 @@ func _ready():
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
 	troop_mesh = kit.soldier()
-	wall(Vector3(-7,0,2),true)
-	wall(Vector3(7,0,-1))
-	wall(Vector3(-3,0,-12))
-	wall(Vector3(11,0,-19))
-	spawn("Schützen",Vector3(-6,0,9),8,false,false)
-	spawn("MG",Vector3(3,0,6),4,false,true)
-	spawn("Pioniere",Vector3(-13,0,13),4,false,false)
+	if terrain_plan:
+		terrain_plan.decorate(self)
+		zone=Vector3.ZERO
+		tank.position=Vector3(10,0,26)
+		tank_goal=tank.position
+		spawn("Schützen",Vector3(-6,0,26),8,false,false)
+		spawn("MG",Vector3(4,0,26),4,false,true)
+		spawn("Pioniere",Vector3(0,0,29),4,false,false)
+	else:
+		wall(Vector3(-7,0,2),true)
+		wall(Vector3(7,0,-1))
+		wall(Vector3(-3,0,-12))
+		wall(Vector3(11,0,-19))
+		spawn("Schützen",Vector3(-6,0,9),8,false,false)
+		spawn("MG",Vector3(3,0,6),4,false,true)
+		spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
 	ghost=body(kit.barricade())
 	ghost.material_override=color_mat(CYAN)
@@ -139,8 +155,9 @@ func _ready():
 	badge(work,Vector2.ZERO,0)
 	work.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	work.hide()
-	flag = ring(5,GOLD)
-	flag.position = zone+Vector3.UP*.1
+	if terrain_plan:
+		for i in 5: add_sector("ABCDE"[i],terrain_plan.sites[i],4.3)
+	else: add_sector("C",zone,5.0)
 	bomb = body(SphereMesh.new())
 	bomb.scale = Vector3.ONE*.45
 	bomb.material_override = color_mat(GOLD)
@@ -160,6 +177,11 @@ func reset_camera():
 	yaw = -.18
 	elevation = .81
 	distance = 48
+	if terrain_plan:
+		distance=94
+		focus=Vector3(0,1,3)
+		elevation=1.04
+		yaw=0
 
 func clear_enemies():
 	for team in enemies:
@@ -183,9 +205,14 @@ func toggle_enemies():
 	elapsed_battle=0
 	clock_ai=0
 	gauge=0
-	spawn("Dominat",Vector3(-3,0,-18),8,true,false)
-	spawn("Sturm",Vector3(12,0,-24),8,true,false)
-	spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
+	if terrain_plan:
+		spawn("Dominat",Vector3(6,0,-26),8,true,false)
+		spawn("Sturm",Vector3(-4,0,-26),8,true,false)
+		spawn("Feind-MG",Vector3(0,0,-29),4,true,true)
+	else:
+		spawn("Dominat",Vector3(-3,0,-18),8,true,false)
+		spawn("Sturm",Vector3(12,0,-24),8,true,false)
+		spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
 	enemies=squads.filter(func(team): return team.enemy)
 	for team in enemies: formation(team,0)
 	enemy_button.text="Gegner entfernen"
@@ -200,6 +227,23 @@ func setup_hud():
 	enemy_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	enemy_button.set_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,20)
 	enemy_button.add_theme_color_override("font_color",GOLD)
+	hud.add_child(map_controls)
+	map_controls.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	map_controls.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	map_controls.offset_left=0
+	map_controls.offset_right=0
+	map_controls.offset_top=18
+	map_controls.offset_bottom=76
+	climate_button=action(map_controls,terrain_plan.NAMES[terrain_plan.climate] if terrain_plan else "Korrun",change_climate)
+	number_field.text=str(terrain_plan.number if terrain_plan else 0)
+	number_field.custom_minimum_size.x=96
+	number_field.max_length=6
+	number_field.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	number_field.select_all_on_focus=true
+	number_field.text_submitted.connect(load_number)
+	map_controls.add_child(number_field)
+	action(map_controls,"Laden",load_number)
+	action(map_controls,"Würfeln",roll_map)
 	badge(objective,Vector2(20,18),420)
 	badge(orders,Vector2(20,77),400)
 	orders.modulate = CYAN
@@ -208,7 +252,11 @@ func setup_hud():
 	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.position.y -= 24
+	row.offset_left=0
+	row.offset_right=0
+	row.offset_top=-82
+	row.offset_bottom=-24
+	row.name="Befehle"
 	row.add_theme_constant_override("separation",7)
 	for i in 4: action(row,["1  Schützen","2  MG","3  Panzer","4  Pioniere"][i],select.bind(i))
 	action(row,"G  Granate",command.bind("Granate"))
@@ -219,7 +267,7 @@ func setup_hud():
 	action(row,"Ende",get_tree().quit)
 
 func restart():
-	get_tree().reload_current_scene()
+	get_tree().reload_current_scene.call_deferred()
 
 func select(i):
 	clear_draft()
@@ -246,6 +294,8 @@ func snap(p):
 
 func send(s,p):
 	var dest=snap(p)
+	for site in sectors:
+		if site.pos.distance_to(p)<1.0: dest=-1
 	if dest>=0 and not s.enemy:
 		for other in squads:
 			if other==s or other.enemy or other.hp<=0 or other.line!=dest: continue
@@ -368,6 +418,10 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
+	if e is InputEventMouseButton and e.pressed: number_field.release_focus()
+	if number_field.has_focus() and e is InputEventKey:
+		if e.keycode==KEY_ESCAPE: number_field.release_focus()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_1: select(0)
@@ -521,6 +575,11 @@ func think():
 	for i in enemies.size():
 		var s=enemies[i]
 		if s.hp<=0: continue
+		if terrain_plan:
+			var goal=sectors[[2,3,4][i]]
+			if goal.owner==-1: goal=sectors[[0,1,2][i]]
+			if s.goal.distance_to(goal.pos)>1: send(s,goal.pos)
+			continue
 		var p = [walls[2],Vector3(10,0,-6),Vector3(-11,0,-13)][i]
 		if elapsed_battle>12 and i==1: p=zone+Vector3.RIGHT*2
 		if elapsed_battle>24 and i==0: p=zone-Vector3.RIGHT*2
@@ -551,8 +610,6 @@ func fight(dt):
 	notice_time-=dt
 	excavate(dt)
 
-	var friendly=false
-	var hostile=false
 	for s in squads:
 		if s.hp<=0: continue
 		s.cool=maxf(0,s.cool-dt)
@@ -575,15 +632,11 @@ func fight(dt):
 			heading=victim.pos-s.pos
 			if s.delay<=0: volley(s,victim)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
-		if s!=engineer and s.pos.distance_to(zone)<5:
-			if s.enemy: hostile=true
-			else: friendly=true
-	if not enemies.is_empty():
-		gauge=clampf(gauge+dt*(int(friendly)-int(hostile)),-10,10)
-		if enemies.all(func(team): return team.hp<=0): clear_enemies()
+	capture(dt)
+	if not enemies.is_empty() and enemies.all(func(team): return team.hp<=0): clear_enemies()
 
 func refresh():
-	var occupied = [objective.get_rect(),orders.get_rect(),enemy_button.get_rect()]
+	var occupied = [objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
@@ -592,9 +645,8 @@ func refresh():
 			rect.position.y-=rect.size.y+4
 		s.label.position=rect.position
 		occupied.append(rect)
-	var side="Union" if gauge>=0 else "Dominat"
-	var status="Keine Gegner" if enemies.is_empty() else "C   %s %d%%" % [side,abs(gauge)*10]
-	objective.text="FREIES TESTEN    •    %s    •    %d FPS" % [status,Engine.get_frames_per_second()]
+	show_sectors(occupied)
+	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
 	orders.text=["Schützen","MG","Panzer","Pioniere"][selected]+"   •   Rechtsklick bewegt   /   G %ds   F %ds   Vorrat %d" % [ceili(squads[0].cool),ceili(cooldown),supplies]
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
@@ -617,6 +669,7 @@ func refresh():
 
 func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if number_field.has_focus(): move=Vector3.ZERO
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(42)
 	update_camera()
 	if not paused:
@@ -629,3 +682,73 @@ func _process(dt):
 		fight(dt)
 	for s in squads: formation(s,0 if paused else dt)
 	refresh()
+
+func open_map(id,climate):
+	get_tree().set_meta("map_number",id)
+	get_tree().set_meta("climate",climate)
+	restart()
+
+func load_number(input=number_field.text):
+	number_field.release_focus()
+	if not input.is_valid_int() or int(input)<0:
+		tell("Kartennummer 0 bis 999999")
+		return
+	open_map(int(input),terrain_plan.climate if terrain_plan else 0)
+
+func roll_map():
+	open_map(randi_range(1,999999),terrain_plan.climate if terrain_plan else 0)
+
+func change_climate():
+	if terrain_plan:
+		open_map(terrain_plan.number,(terrain_plan.climate+1)%3)
+	else: roll_map()
+
+func add_sector(title,pos,radius):
+	var marker=ring(radius,GOLD)
+	marker.position=pos+Vector3.UP*.1
+	var tag=Label.new()
+	badge(tag,Vector2.ZERO,0)
+	tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	sectors.append({"title":title,"pos":pos,"radius":radius,"marker":marker,"tag":tag,"owner":0,"progress":0.0,"battle":false})
+
+func capture(dt):
+	held=0
+	for point in sectors:
+		var blue=false
+		var red=false
+		for team in squads:
+			if team.hp<=0 or team==engineer or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.enemy: red=true
+			else: blue=true
+		point.battle=blue and red
+		var dir=int(blue)-int(red)
+		point.progress=clampf(point.progress+dt*dir,-10,10)
+		if point.progress*point.owner<=0: point.owner=0
+		if absf(point.progress)>=10: point.owner=signi(int(point.progress))
+		if point.owner==1: held+=1
+		if point.title=="C": gauge=point.progress
+	income+=held*dt
+	supplies+=floori(income)
+	income-=floori(income)
+
+func show_sectors(occupied):
+	for point in sectors:
+		var col=CYAN if point.owner==1 else (RED if point.owner==-1 else GOLD)
+		point.marker.material_override.albedo_color=col
+		var label=point.tag
+		label.visible=not cam.is_position_behind(point.pos)
+		if not label.visible: continue
+		var suffix=""
+		if point.battle: suffix=" • Kampf"
+		elif absf(point.progress)>0 and absf(point.progress)<10:
+			suffix=" %s %d%%" % ["+" if point.progress>0 else "−",absf(point.progress)*10]
+		label.text=point.title+suffix
+		label.modulate=col
+		label.reset_size()
+		var rect=label.get_rect()
+		rect.position=cam.unproject_position(point.pos+Vector3.FORWARD*point.radius)-rect.size*.5
+		for j in 5:
+			if not occupied.any(func(other): return other.intersects(rect.grow(2))): break
+			rect.position.y-=rect.size.y+3
+		label.position=rect.position
+		occupied.append(rect)

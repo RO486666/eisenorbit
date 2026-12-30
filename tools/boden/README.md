@@ -31,3 +31,11 @@ Freies Testen startet ohne Gegner. Oben rechts lassen sich drei Gegnertrupps spa
 Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen unverwundbaren Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Infanterie umgeht Mauern und Gräben. Ein Kanonentreffer oder zwei Granaten zerstören eine normale Mauer und öffnen den Weg. Gräben bleiben bestehen. Fahrzeugschäden sind noch offen.
 
     godot --path tools/boden -s gefecht_test.gd
+
+## Karten
+
+Oben Würfeln für eine neue Karte wählen. Die Landschaftstaste wechselt zwischen Grasland, Wüste und Eis. Nummer eingeben und Laden drücken, um dieselbe Karte im aktuellen Klima aufzurufen. 0 steht für Korrun. Neu setzt die laufende Karte zurück. Jeder Wechsel verwirft den bisherigen Gefechtsstand.
+
+Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einnahme eines neutralen Sektors liefert er einen Nachschubpunkt pro Sekunde. Beide Seiten im Kreis stoppen den Fortschritt. Der Test läuft auch bei fünf eigenen Sektoren weiter. Hügel und Baumgruppen am Rand sind Kulisse. Die Ruinen im Spielfeld bieten zerstörbare Deckung.
+
+    godot --path tools/boden -s karten_test.gd
