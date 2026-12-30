@@ -48,7 +48,8 @@ func update_person(id,position):
 	var person=field.groups.people[id]
 	var side=not person.enemy
 	var disclosed=person.get("revealed_until",0.0)>time
-	if detected(position,side,person.crouched,in_bush(position),disclosed):
+	var mounted=field.deck.riders.has(id)
+	if detected(position,side,person.crouched and not mounted,not mounted and in_bush(position),disclosed):
 		contacts[int(side)][id]=true
 
 func reveal(id,position):

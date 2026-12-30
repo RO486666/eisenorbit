@@ -88,6 +88,8 @@ func exit_tank(single=false):
 		var initial={"n":3,"title":"Besatzung","members":[field.tank.position,field.tank.position,field.tank.position],"enemy":false}
 		field.groups.register(initial)
 		aboard=initial.ids
+	field.deck.waiting.clear()
+	field.deck.dismount(field.deck.riders.keys())
 	one_out=single
 	owner=0
 	field.tank_goal=field.tank.position
@@ -133,8 +135,9 @@ func context_order():
 	var g=field.groups
 	for id in g.chosen:
 		var team=g.find_unit(id)
-		if team.is_empty() or field.busy(team): return field.tell("Einheit beschäftigt")
+		if team.is_empty() or (field.busy(team) and not field.deck.rides(team) and not field.deck.is_boarding(team)): return field.tell("Einheit beschäftigt")
 	if pioneers_repair_on_click():
+		field.deck.dismount(g.chosen)
 		for id in g.chosen:
 			if g.people[id].role!=field.engineer.title: continue
 			var team=g.find_unit(id)
@@ -143,7 +146,8 @@ func context_order():
 				team=field.solo
 			field.choose_team(team)
 			return repair()
-	if owner==1: return field.follow_tank()
+	if owner==1: return field.deck.order()
+	field.deck.dismount(g.chosen)
 	entrants=g.chosen.slice(0,3-aboard.size())
 	if entrants.is_empty(): return
 	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
@@ -212,7 +216,7 @@ func repair():
 	if owner<0: return field.tell("Feindlicher Panzer")
 	if hp==100: return field.tell("Panzer intakt")
 	mechanic=field.active() if field.selected!=2 else field.engineer
-	if mechanic.hp<=0: return field.tell("Keine Einheit verfügbar")
+	if mechanic.hp<=0 or field.deck.rides(mechanic) or field.deck.is_boarding(mechanic): return field.tell("Zum Reparieren zuerst absitzen")
 	repair_source=inventory
 	repair_person=-1
 	var candidates=mechanic.ids if field.selected==2 else field.groups.chosen
@@ -258,6 +262,9 @@ func hit(source,power):
 		return
 	var damage=42 if armor==35 else 27
 	hp=maxi(0,hp-damage)
+	var evacuated=not field.deck.riders.is_empty()
+	field.deck.dismount(field.deck.riders.keys())
+	field.deck.waiting.clear()
 	var part=""
 	if hp==0:
 		owner=0
@@ -283,7 +290,7 @@ func hit(source,power):
 		else: owner=0
 		part+="   /   Besatzung ausgestiegen"
 	if not can_drive(): field.tank_goal=tank.position
-	field.tell("Treffer   •   "+part)
+	field.tell("Treffer   •   "+part+("   /   Mitfahrer abgesprungen" if evacuated else ""))
 
 func crater(p):
 	var rim=field.ring(1.65,Color("58402c"))
@@ -375,6 +382,8 @@ func display():
 	if gun: details+=" Kanone"
 	if boarding: details+="  Einsteigen"
 	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
+	if not field.deck.waiting.is_empty(): details+="  Aufsitzen"
+	if not field.deck.riders.is_empty(): details+="  Außen %d/4" % field.deck.riders.size()
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
 	status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,inventory.artillery,details]

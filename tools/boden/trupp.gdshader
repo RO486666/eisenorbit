@@ -3,6 +3,7 @@ uniform bool enemy = false;
 uniform float phase;
 uniform float run;
 uniform int moving_mask=-1;
+uniform bool seated=false;
 void vertex(){
 	float stride=moving_mask<0 ? run : float((moving_mask >> (INSTANCE_ID % 16)) & 1);
 	float side=sign(VERTEX.x);
@@ -11,6 +12,11 @@ void vertex(){
 	float leg=1.-smoothstep(.2,.88,VERTEX.y);
 	VERTEX.z+=leg*stride*swing*.38;
 	VERTEX.y+=stride*(max(0.,cos(step)*side)*leg*.19+abs(swing)*.056);
+	if (seated) {
+		float knee = clamp((1.04-VERTEX.y)/.65,0.,1.);
+		VERTEX.z -= knee*.54;
+		VERTEX.y = VERTEX.y*.72 - .05;
+	}
 }
 void fragment(){
 	ALBEDO=enemy ? (COLOR.b>COLOR.r*2.6 ? vec3(.96,.075,.022) : COLOR.rgb*.29) : COLOR.rgb;

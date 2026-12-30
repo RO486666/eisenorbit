@@ -85,7 +85,9 @@ func hurt(s,index,amount):
 	person.hp-=loss
 	s.hp=maxf(0,s.hp-loss)
 	if person.hp>0: return
-	f.stockroom.drop(person,s.members[index])
+	var seat=f.deck.riders.get(person.id,-1)
+	f.stockroom.drop(person,f.deck.ground_position(seat) if seat>=0 else s.members[index])
+	f.deck.forget(person.id)
 	chosen.erase(person.id)
 	s.follow.erase(person.id)
 	s.ids.remove_at(index)

@@ -9,6 +9,8 @@ var skill_actions={}
 var inventory_text=Label.new()
 var inventory_picker=OptionButton.new()
 var infantry_commands=[]
+var ride_command: Button
+var tank_hint=Label.new()
 var scroll=ScrollContainer.new()
 var mini=Control.new()
 var blue=Color("69d8ff")
@@ -48,6 +50,12 @@ func setup(scene):
 	f=scene
 	mouse_filter=MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(tank_hint)
+	tank_hint.mouse_filter=MOUSE_FILTER_IGNORE
+	tank_hint.add_theme_stylebox_override("normal",f.panel(dark,blue))
+	tank_hint.add_theme_font_size_override("font_size",16)
+	tank_hint.z_index=5
+	tank_hint.hide()
 	icons=[portrait(false),portrait(true)]
 	for role in f.role_meshes:
 		role_icons[role]=portrait(false,role)
@@ -79,11 +87,14 @@ func setup(scene):
 	add_child(infantry_row)
 	for setting in ["crouched","hold_fire"]:
 		infantry_commands.append(f.action(infantry_row,"",f.infantry_order.bind(setting)))
+	ride_command=f.action(infantry_row,"Aufsitzen",f.deck.order)
+	ride_command.custom_minimum_size=Vector2(122,40)
+	ride_command.add_theme_font_size_override("font_size",14)
 	for button in infantry_commands:
 		button.custom_minimum_size=Vector2(122,40)
 		button.add_theme_font_size_override("font_size",14)
 	infantry_row.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	infantry_row.offset_left=-282
+	infantry_row.offset_left=-400
 	infantry_row.offset_right=-14
 	infantry_row.offset_top=-184
 	infantry_row.offset_bottom=-144
@@ -249,6 +260,12 @@ func choose(b):
 
 func update_cards():
 	refresh_inventory()
+	var cursor=get_viewport().get_mouse_position()
+	tank_hint.text=f.tank_hover_text(cursor) if get_viewport().gui_get_hovered_control()==null else ""
+	tank_hint.visible=not tank_hint.text.is_empty()
+	if tank_hint.visible:
+		tank_hint.reset_size()
+		tank_hint.position=(cursor+Vector2(17,19)).clamp(Vector2.ZERO,size-tank_hint.size)
 	if skills_panel.visible:
 		for order in skill_actions:
 			skill_actions[order].disabled=not f.abilities.has_role(f.abilities.ROLES[order])
@@ -257,6 +274,13 @@ func update_cards():
 	infantry_commands[0].text="C  Aufstehen" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].crouched) else "C  Ducken"
 	infantry_commands[1].text="V  Feuer frei" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].hold_fire) else "V  Feuer einstellen"
 	for button in infantry_commands: button.visible=has_infantry
+	var chosen_riders=ids_selected.any(func(id): return f.deck.riders.has(id))
+	var occupied=f.deck.riders.size()
+	ride_command.text="Absitzen (%d/4)" % occupied if chosen_riders or f.selected==2 and occupied>0 else "Aufsitzen (%d/4)" % occupied
+	if (f.selected==2 and occupied==0 and not f.deck.waiting.is_empty()) or (not chosen_riders and ids_selected.any(func(id): return f.deck.waiting.has(id))):
+		ride_command.text="Aufsitzen abbrechen"
+	ride_command.visible=has_infantry or (f.selected==2 and (occupied>0 or not f.deck.waiting.is_empty()))
+	ride_command.disabled=f.armor.owner!=1 or f.armor.hp<=0
 	var teams=f.groups.teams().values()
 	teams.insert(mini(2,teams.size()),[])
 	while cards.size()<teams.size(): add_card()

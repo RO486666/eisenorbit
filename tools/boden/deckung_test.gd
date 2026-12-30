@@ -26,7 +26,7 @@ func run():
 	var ids=team.ids.duplicate()
 	press(field,KEY_C)
 	press(field,KEY_V)
-	right_click(field,field.tank.position)
+	right_click(field,field.tank.to_global(Vector3(0,0,6.5)))
 	assert(team.follow.size()==ids.size())
 	assert(field.infantry_speed(0,true)==field.infantry_speed(0,false)*.5)
 	for id in ids:

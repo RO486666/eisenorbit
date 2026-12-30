@@ -2,6 +2,7 @@ extends "res://feld.gd"
 
 const RED = Color("ff6953")
 var armor=preload("res://panzer.gd").new()
+var deck=preload("res://aufsitzen.gd").new()
 var squads = []
 var walls = []
 var roads = preload("res://wege.gd").new()
@@ -148,6 +149,7 @@ func _ready():
 	stockroom.field=self
 	abilities.field=self
 	vision.field=self
+	deck.field=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -413,11 +415,12 @@ func member_plan(s,i):
 
 func move_selected(p):
 	if groups.chosen.is_empty(): return
+	deck.dismount(groups.chosen)
 	if groups.whole(active()): send(active(),p)
 	else: groups.move(p)
 
 func busy(s):
-	return (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
+	return deck.rides(s) or deck.is_boarding(s) or (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
 
 func unit_key(s):
 	if s.has("origin"): return 5
@@ -433,7 +436,7 @@ func detach(s,j):
 	choose_team(s)
 	var n=s.ids.size()
 	if n<=1: return
-	if (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding):
+	if busy(s):
 		return tell("Laufenden Auftrag zuerst beenden")
 	var saved=[]
 	for i in n: saved.append(member_plan(s,i))
@@ -471,7 +474,7 @@ func detach(s,j):
 
 func rejoin():
 	if selected!=5 or solo.hp<=0 or paused: return
-	if solo.ids.size()!=1 or armor.boarding: return tell("Mit U gruppieren")
+	if solo.ids.size()!=1 or armor.boarding or busy(solo): return tell("Mit U gruppieren")
 	var origin=solo.origin
 	var group=armor.personnel if origin==4 else (engineer if origin==3 else squads[origin])
 	if group.is_empty() or group.hp<=0: return tell("Kein aktiver Stammtrupp")
@@ -722,7 +725,7 @@ func _input(e):
 				var p=ground(e.position)
 				if p!=null and stockroom.store_at(p,e.position)==headquarters:
 					cockpit.inventory_panel.show()
-				elif p!=null and p.distance_to(tank.position)<3.5: select(2)
+				elif points_at_tank(e.position): select(2)
 				elif not e.shift_pressed: groups.choose([])
 			return
 	if drawing and e is InputEventMouseButton and e.button_index==1 and not e.pressed:
@@ -789,13 +792,18 @@ func _unhandled_input(e):
 				else: p=store.position+Vector3.BACK*3
 				tell("Zur Fregatte" if store==headquarters else "Zum Lager")
 			if selected==2:
+				if not deck.waiting.is_empty(): return tell("Infanterie sitzt gerade auf")
 				if armor.can_drive(): tank_goal=p
 				else: tell("Panzer nicht fahrbereit")
 			else:
 				clear_draft()
 				if armor.boarding and groups.chosen.any(func(id): return armor.entrants.has(id)): armor.boarding=false
-				if store==null and points_at_tank(e.position,p):
+				if store==null and points_at_tank(e.position):
 					armor.context_order()
+					return
+				if store==null and behind_tank(p):
+					deck.dismount(groups.chosen)
+					follow_tank()
 					return
 				if armor.repairing and active()==armor.mechanic: armor.repairing=false
 				if active()==builder and job.size():
@@ -823,6 +831,8 @@ func formation(s,dt):
 	s.node.multimesh.visible_instance_count=n
 	var bits=0
 	var first_visible=-1
+	var seated=deck.rides(s)
+	s.node.material_override.set_shader_parameter("seated",seated)
 	s.node.material_override.set_shader_parameter("phase",elapsed_battle*11)
 	s.kick = maxf(0,s.kick-dt)
 	for i in s.n:
@@ -832,7 +842,7 @@ func formation(s,dt):
 		var dest=member_plan(s,i).goal
 		var crouched=groups.people[s.ids[i]].crouched
 		var speed=infantry_speed(s.stress,crouched)
-		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i),s.follow.has(s.ids[i]))
+		var point=deck.passenger_position(s.ids[i]) if seated else roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i),s.follow.has(s.ids[i]))
 		var delta_pos=point-s.members[i]
 		s.members[i]=point
 		groups.people[s.ids[i]].pos=point
@@ -841,7 +851,7 @@ func formation(s,dt):
 		if walking: bits |= 1 << i
 		mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
-		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1 or crouched: basis=basis.scaled(Vector3(1,.79,1))
+		if not seated and ((member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1 or crouched): basis=basis.scaled(Vector3(1,.79,1))
 		var visible_to_player=not s.enemy or vision.sees(s.ids[i],false)
 		if visible_to_player and first_visible<0: first_visible=i
 		var draw_basis=basis if visible_to_player else Basis.from_scale(Vector3.ZERO)
@@ -886,18 +896,19 @@ func volley(s,v,targets=[]):
 	if protected_hit:
 		var cover=lines[spot.idx]
 		power*=.07 if cover.deep else (.12 if cover.get("nest",false) else .22)
-	elif armor.blocks_fire(s.pos,hit_point): power*=.12
-	elif armor.sheltered(hit_point): power*=.65
+	elif not deck.rides(v):
+		if armor.blocks_fire(s.pos,hit_point): power*=.12
+		elif armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
-	var missed=groups.people[v.ids[victim]].crouched and rng.randf()<.5
+	var missed=not deck.rides(v) and groups.people[v.ids[victim]].crouched and rng.randf()<.5
 	if not missed:
 		groups.hurt(v,victim,power)
 		v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
-	var a=s.members[s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)])]+Vector3.UP*1.22
-	var b=hit_point+Vector3.UP*1.1+Vector3.RIGHT*rng.randf_range(-1,1)
+	var a=s.members[s.ids.find(shooters[rng.randi_range(0,shooters.size()-1)])]+Vector3.UP*(.83 if deck.rides(s) else 1.22)
+	var b=hit_point+Vector3.UP*(.83 if deck.rides(v) else 1.1)+Vector3.RIGHT*rng.randf_range(-1,1)
 	if missed: b+=Vector3.UP*.8
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
@@ -969,6 +980,7 @@ func think():
 		if s.goal.distance_to(p)>1.2: send(s,p)
 
 func fight(dt):
+	deck.advance()
 	vision.update(dt)
 	armor.tick(dt)
 	tank.visible=armor.owner>=0 or vision.detected(tank.position,false,false,false,false)
@@ -1004,11 +1016,15 @@ func fight(dt):
 		s.cool=maxf(0,s.cool-dt)
 		s.stress=maxf(0,s.stress-dt*.42)
 		s.delay-=dt
+		var passenger=deck.rides(s)
+		if passenger and not s.mg:
+			s.yaw=tank.rotation.y
+			continue
 		update_tank_followers(s)
 		var heading=s.goal-s.pos
 		var old=s.pos
 		var crouched=s.ids.all(func(id): return groups.people[id].crouched)
-		s.pos=roads.advance(s.route,s.pos,s.goal,dt*infantry_speed(s.stress,crouched),not s.follow.is_empty())
+		if not passenger: s.pos=roads.advance(s.route,s.pos,s.goal,dt*infantry_speed(s.stress,crouched),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
@@ -1041,6 +1057,7 @@ func fight(dt):
 			heading=target_position-s.pos
 			if s.delay<=0: volley(s,victim,targets)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
+		elif passenger: s.yaw=tank.rotation.y
 	capture(dt)
 	if not enemies.is_empty() and enemies.all(func(team): return team.hp<=0): clear_enemies()
 
@@ -1090,7 +1107,7 @@ func _process(dt):
 	if not paused:
 		dt=minf(dt,.05)
 		var d=tank_goal-tank.position
-		if armor.can_drive() and d.length()>.1 and fire_time<0:
+		if armor.can_drive() and deck.waiting.is_empty() and d.length()>.1 and fire_time<0:
 			tank.rotation.y=rotate_toward(tank.rotation.y,atan2(-d.x,-d.z),dt*2)
 			if -tank.basis.z.dot(d.normalized())>.93: tank.position=tank.position.move_toward(tank_goal,dt*tank_travel_speed())
 		effects(dt)
@@ -1132,7 +1149,7 @@ func capture(dt):
 		var blue=false
 		var red=false
 		for team in squads:
-			if team.hp<=0 or team.title in ["Pioniere","Sanitäter","Aufklärer"] or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.hp<=0 or deck.rides(team) or team.title in ["Pioniere","Sanitäter","Aufklärer"] or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
 			if team.enemy: red=true
 			else: blue=true
 		point.battle=blue and red
@@ -1176,13 +1193,14 @@ func preview_at(p):
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return
-	if armor.hp>0 and armor.owner==1 and points_at_tank(get_viewport().get_mouse_position(),p):
-		if not armor.repairing and not armor.boarding and not armor.pioneers_repair_on_click():
-			var slots=follow_slots(groups.chosen)
-			for i in mini(slots.size(),preview.size()):
-				preview[i].position=follow_position(slots[groups.chosen[i]])+Vector3.UP*.1
-				preview[i].rotation.y=tank.rotation.y
-				preview[i].show()
+	var mouse=get_viewport().get_mouse_position()
+	if points_at_tank(mouse): return
+	if behind_tank(p):
+		var slots=follow_slots(groups.chosen)
+		for i in mini(slots.size(),preview.size()):
+			preview[i].position=follow_position(slots[groups.chosen[i]])+Vector3.UP*.1
+			preview[i].rotation.y=tank.rotation.y
+			preview[i].show()
 		return
 	if not groups.whole(s):
 		if snap(p)<0: return
@@ -1301,13 +1319,28 @@ func follow_position(index: int):
 	if roads.grid.is_point_solid(roads.cell(target)): target=roads.world(roads.free_cell(target))
 	return target
 
-func points_at_tank(screen, ground_point):
-	var aim=tank.to_local(ground_point)
-	if absf(aim.x)<=2.1 and absf(aim.z)<=3.4: return true
-	var ray=cam.project_ray_normal(screen)
-	if absf(ray.y)<=.001: return false
-	var top=tank.to_local(ground_point+ray*(1.4/ray.y))
-	return absf(top.x)<=1.9 and absf(top.z)<=3.1
+func points_at_tank(screen):
+	if not tank.visible: return false
+	var origin=cam.project_ray_origin(screen)
+	var direction=cam.project_ray_normal(screen)
+	var hull=AABB(Vector3(-2.16,.04,-3.15),Vector3(4.32,2.52,6.3))
+	return hull.intersects_segment(tank.to_local(origin),tank.to_local(origin+direction*200))!=null
+
+func behind_tank(point):
+	if armor.hp<=0 or armor.owner!=1: return false
+	var local=tank.to_local(point)
+	return absf(local.x)<=2.65 and local.z>3.15 and local.z<=8.3
+
+func tank_hover_text(screen):
+	if selected==2 or groups.chosen.is_empty() or paused or mode!="" or groups.drag: return ""
+	if not points_at_tank(screen) or armor.hp<=0 or armor.owner<0: return ""
+	if armor.repairing or armor.boarding: return ""
+	if armor.pioneers_repair_on_click(): return "⚒  Reparieren"
+	if armor.owner==0: return "↪  Einsteigen"
+	if groups.chosen.any(func(id): return deck.riders.has(id)): return "↓  Absitzen"
+	if groups.chosen.any(func(id): return deck.waiting.has(id)): return "×  Aufsitzen abbrechen"
+	if deck.riders.size()+deck.waiting.size()>=4: return "Außenplätze belegt"
+	return "↑  Aufsitzen"
 
 func update_tank_followers(team):
 	if team.follow.is_empty(): return

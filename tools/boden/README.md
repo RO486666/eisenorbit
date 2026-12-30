@@ -72,7 +72,7 @@ Rechtsklick auf ein fertiges Lager schickt die Auswahl in den Versorgungsbereich
 
 C oder Ducken wechselt die Haltung der ausgewählten Soldaten. Geduckt bewegen sie sich halb so schnell, werden erst aus kürzerer Entfernung beschossen und haben bei jedem Schuss eine zusätzliche Ausweichchance von 50 Prozent. V oder Feuer einstellen hält das automatische Feuer an. Die Auswahl kann sich weiterhin bewegen.
 
-Bewege die Maus über einen eigenen besetzten Panzer, um die freien Positionen dahinter zu sehen. Rechtsklick schickt die Auswahl auf diese Plätze. Der Panzer drosselt sein Tempo, solange ihm Infanterie folgt. Seine Wanne schützt die Soldaten, wenn sie in der Schusslinie liegt. Ein Rechtsklick auf ein anderes Ziel beendet das Folgen für die Auswahl. Bei einem beschädigten Panzer hat die Reparatur durch ausgewählte Pioniere Vorrang.
+Ziele auf den Boden direkt hinter dem Heck eines eigenen besetzten Panzers. Die Vorschau zeigt die Plätze für bewegliche Deckung. Ein Rechtsklick schickt die Auswahl dorthin. Der Panzer drosselt sein Tempo, solange ihm Infanterie folgt. Seine Wanne schützt die Soldaten, wenn sie in der Schusslinie liegt. Ein Rechtsklick auf ein anderes Ziel beendet das Folgen für die Auswahl. Bei einem beschädigten Panzer hat die Reparatur durch ausgewählte Pioniere Vorrang.
 
     godot --path tools/boden -s deckung_test.gd
 
@@ -119,3 +119,11 @@ Buschgruppen liegen auf allen Kartentypen entlang der Flanken. Mit **C** duckst 
 Ein Schuss verrät die Position für drei Sekunden. Beide Seiten nutzen dieselbe Erkennung. Die Weltansicht, Minikarte und automatischen Waffen zeigen beziehungsweise erfassen entdeckte Soldaten. Flächenschaden kann auch unentdeckte Einheiten im Einschlagbereich treffen.
 
     godot --path tools/boden -s sicht_test.gd
+
+## Außen auf dem Panzer mitfahren
+
+Wähle Infanterie und fahre mit der Maus über den Panzer. Das Pfeilsymbol zeigt die Aktion an. Ein Rechtsklick auf einen leeren Panzer lässt die Soldaten als Besatzung einsteigen. Auf einem besetzten eigenen Panzer können bis zu vier Soldaten außen aufsitzen. Der Panzer wartet, solange die Soldaten zu den Einstiegsplätzen laufen.
+
+Mit **Absitzen** oder einem Bewegungsbefehl steigen die ausgewählten Mitfahrer ab. Wenn der Panzer ausgewählt ist, lässt **Absitzen** alle Mitfahrer absteigen. Ein MG-Schütze kann während der Fahrt seine eigene Munition einsetzen und hält sich an **Feuer einstellen**. Außen sitzende Soldaten sind ungeschützt und springen bei einem schweren Treffer ab. Ausgewählte Pioniere reparieren einen beschädigten Panzer weiterhin per Rechtsklick.
+
+    godot --path tools/boden -s aufsitzen_test.gd
