@@ -4,6 +4,7 @@ var hull: Node3D
 var gun_node: Node3D
 var deck=preload("res://aufsitzen.gd").new()
 var drive_route={}
+var tracks=preload("res://laufwerk.gd").new()
 var goal=Vector3.ZERO
 var fire_order=null
 var duel_time=0.0
@@ -386,25 +387,26 @@ func tick(dt):
 				else: field.tell("Panzer repariert")
 	reload_time-=dt
 	if reload_time<=0 and hp>0:
-		reload_time=7
+		reload_time=2.2 if owner==1 else 7
 		for s in field.squads:
 			if s.hp<=0 or s.pos.distance_to(tank.position)>20: continue
 			var contacts=field.vision.visible_members(s,owner<0)
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
+			if field.fx.obscured(tank.position,target): continue
 			if field.wall_intercept(gun_node.to_global(Vector3(-.84,1.51,-.8)),target+Vector3.UP)!=null: continue
 			if owner==1 and s.enemy:
 				if inventory.mg>=6 and owner==1 and not mg_hold_fire:
 					inventory.mg-=6
 					if field.shot_vehicle!=self: point_turret(target,dt*8)
-					streak(gun_node.to_global(Vector3(-.84,1.61,-1.46)),target+Vector3.UP,field.CYAN)
-					streak(gun_node.to_global(Vector3(.50,.63,-2.68)),target+Vector3.UP*.8,field.CYAN)
+					for i in 6:
+						var muzzle=Vector3(-.84,1.61,-1.46) if i%2==0 else Vector3(.50,.63,-2.68)
+						field.fx.launch(field,gun_node.to_global(muzzle),target+Vector3.UP*(.8+.15*(i%3)),false,i*.075)
 					field.groups.hurt(s,contacts[0],18)
 				break
 			if owner==-1 and not gun and not s.enemy and inventory.cannon>0:
 				inventory.cannon-=1
-				streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.RED)
-				field.groups.hurt(s,contacts[0],120)
+				field.fx.launch(field,gun_node.to_global(Vector3(0,.62,-5.84)),target+Vector3.UP,true,0,resolve_ground.bind(target))
 				break
 	if shell_time>=0:
 		shell_time-=dt
@@ -489,7 +491,9 @@ func fire_at(point):
 	inventory.cannon-=1
 	duel_time=3.4
 	if field.sounds[0].stream and not field.sounds[0].playing: field.sounds[0].play()
-	streak(gun_node.to_global(Vector3(0,.62,-5.84)),point+Vector3.UP*.8,field.CYAN if owner==1 else field.RED)
+	field.fx.launch(field,gun_node.to_global(Vector3(0,.62,-5.84)),point+Vector3.UP*.8,true,0,resolve_ground.bind(point))
+
+func resolve_ground(point):
 	field.primary_armor.crater(point)
 	field.abilities.destroy_bushes(point,4)
 	field.damage_walls(point,110)
@@ -515,7 +519,7 @@ func duel(dt):
 	for other in field.vehicles:
 		if other.owner==0 or other.owner==owner or other.hp<=0: continue
 		var distance=hull.position.distance_to(other.hull.position)
-		if distance>=nearest or not field.vision.detected(other.hull.position,owner<0,false,false,false): continue
+		if field.fx.obscured(hull.position,other.hull.position) or distance>=nearest or not field.vision.detected(other.hull.position,owner<0,false,false,false): continue
 		nearest=distance
 		enemy=other
 	if owner<0:
@@ -527,13 +531,17 @@ func duel(dt):
 	if not point_turret(enemy.hull.position,dt*3.1) or duel_time>0: return
 	duel_time=3.4
 	inventory.cannon-=1
-	streak(gun_node.to_global(Vector3(0,.62,-5.84)),enemy.hull.position+Vector3.UP*1.6,field.CYAN if owner==1 else field.RED)
-	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),enemy.hull.position+Vector3.UP*1.6)
-	if obstruction!=null:
-		field.damage_walls(obstruction,110)
-		field.sandbox.damage(obstruction,105,3.6)
-		field.primary_armor.crater(obstruction)
+	var target=enemy.hull.position+Vector3.UP*1.6
+	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),target)
+	var end=target if obstruction==null else obstruction
+	field.fx.launch(field,gun_node.to_global(Vector3(0,.62,-5.84)),end,true,0,resolve_duel.bind(hull.position,end,enemy,obstruction!=null))
+
+func resolve_duel(source,end,enemy,blocked):
+	if blocked or not field.vehicles.has(enemy) or enemy.hull.position.distance_to(end)>3.6:
+		field.damage_walls(end,110)
+		field.sandbox.damage(end,105,3.6)
+		field.primary_armor.crater(end)
 		return
-	enemy.hit(hull.position,114)
+	enemy.hit(source,114)
 	field.sandbox.damage(enemy.hull.position,105,3.6)
 	field.abilities.destroy_bushes(enemy.hull.position,3.6)

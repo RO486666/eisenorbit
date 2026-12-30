@@ -50,6 +50,10 @@ var supplies: int:
 	set(value): battle.supplies=value
 var depots=[]
 const Ruin=preload("res://ruine.gd")
+const THROWS={"Granate":"grenades","Rauch":"smoke","Brand":"incendiary"}
+var rescue=preload("res://bergung.gd").new()
+var payload="grenades"
+var fx=preload("res://feldwirkung.gd").new()
 var buildings=[]
 var headquarters: MeshInstance3D
 var headquarters_tag=Label.new()
@@ -393,7 +397,7 @@ func command(kind):
 	if paused: return
 	clear_draft()
 	mode = "" if mode==kind else kind
-	if mode=="Granate" and (selected==2 or groups.chosen.is_empty()):
+	if mode in THROWS and (selected==2 or groups.chosen.is_empty()):
 		select(0)
 		mode=kind
 	if mode=="Kanone": selected=2
@@ -697,7 +701,7 @@ func extend_line(p):
 		var joint=trench_joint(b)
 		var joining=joint!=null and absf(origin.distance_to(joint)-STEP)<.28
 		if joining: b=joint
-		if b.length()>36 or (not joining and snap(b)>=0): break
+		if b.length()>68 or (not joining and snap(b)>=0): break
 		var midpoint=(b+origin)*.5
 		if lines.any(func(line): return not line.broken and midpoint.distance_to(line.curve.get_closest_point(midpoint))<.64): break
 		var near=false
@@ -785,18 +789,20 @@ func target_order(p):
 		mode=""
 		return
 	if primary_armor.shell_time>=0: return tell("Artillerie im Anflug")
-	if mode=="Granate":
+	if mode in THROWS:
 		if fuse>=0 or fire_time>=0: return tell("Feuerauftrag läuft")
-		if stockroom.total("grenades")==0: return tell("Keine Handgranaten   /   Zum Lager")
+		var item=THROWS[mode]
+		if stockroom.total(item)==0: return tell("Leer · Am Lager nachfüllen")
 		var nearest={}
 		var distance_to_target=16.01
 		for carrier in stockroom.selected():
 			var distance=carrier.pos.distance_to(p)
-			if carrier.inventory.get("grenades",0)>0 and distance<distance_to_target:
+			if carrier.inventory.get(item,0)>0 and distance<distance_to_target:
 				nearest=carrier
 				distance_to_target=distance
 		if nearest.is_empty(): return tell("Ziel zu weit entfernt")
-		nearest.inventory.grenades-=1
+		payload=item
+		nearest.inventory[item]-=1
 		vision.reveal(nearest.id,nearest.pos)
 		launch=nearest.pos+Vector3.UP
 		landing=p
@@ -904,7 +910,7 @@ func _unhandled_input(e):
 				clear_draft()
 				var start=ground(e.position)
 				var joint=trench_joint(start) if start!=null else null
-				if start!=null and start.length()<36 and (joint!=null or snap(start)<0):
+				if start!=null and start.length()<68 and (joint!=null or snap(start)<0):
 					draft.append(joint if joint!=null else start)
 					drawing=true
 				else: tell("Freien Boden oder Grabenende wählen")
@@ -914,7 +920,7 @@ func _unhandled_input(e):
 		if paused: return
 		var p = ground(e.position)
 		if p==null: return
-		p=p.limit_length(36)
+		p=p.limit_length(68)
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
@@ -971,9 +977,11 @@ func _unhandled_input(e):
 				armor=repair_target
 				mode=""
 				armor.repair()
+		elif mode=="Bergen": rescue.choose(self,e.position)
+		elif mode=="Bergungsziel": rescue.rescue(self,p)
 		elif mode=="Test platzieren": sandbox.place(p)
 		elif mode=="Lager": start_depot(p)
-		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]:
+		elif mode in ["Granate","Rauch","Brand","Kanone","Artillerie","Testtreffer"]:
 			var under_aim=vehicle_at(e.position) if mode=="Kanone" else null
 			target_order(under_aim.hull.position if under_aim!=null else p)
 		elif e.double_click: pick_soldier(e.position,false,true)
@@ -1009,28 +1017,30 @@ func advance_members(s,dt):
 		if carrier!=null: moved=carrier.deck.passenger_position(person.id)
 		else:
 			var speed=infantry_speed(s.stress,person.crouched,person.prone)
+			if rescue.jobs.has(person.id) and rescue.jobs[person.id].phase==1: speed*=.48
 			if person.has("level") or post_plan.has("upper"):
 				moved=Ruin.step(self,person,s.routes[i],point,post_plan,dt*speed)
 			else: moved=roads.advance(s.routes[i],point,dest,dt*speed*(1+.012*i),s.follow.has(person.id))
-			if sandbox.enabled and moved!=point: moved=skirt_hulls(point,moved)
+			if sandbox.enabled and point.y==0 and moved.y==0 and not post_plan.has("upper"):
+				var route=s.routes[i]
+				if vehicles.any(func(v): return hull_blocks(v.hull,point,moved)):
+					moved=roads.detour(route,point,dest,dt*speed,vehicles)
+				if point.distance_to(dest)>.3 and moved.distance_to(point)<.001:
+					route.stuck=route.get("stuck",0.0)+dt
+					if route.stuck>.55:
+						route.clear()
+						moved=roads.detour(route,point,dest,dt*speed,vehicles)
+				else: route.stuck=0.0
 		s.motion.append(moved-point)
 		s.members[i]=moved
 		person.pos=moved
 		person.goal=dest
 
-func skirt_hulls(from,to):
-	var step=from.distance_to(to)
-	for vehicle in vehicles:
-		var hull=vehicle.hull
-		var candidate=hull.to_local(to)
-		if absf(candidate.x)>=2.08 or absf(candidate.z)>=3.1: continue
-		var current=hull.to_local(from)
-		var clearance=Vector3(2.55 if current.x>=0 else -2.55,0,3.54 if current.z>=0 else -3.54)
-		var side=current
-		if absf(current.z)/3.1>=absf(current.x)/2.08: side.x=clearance.x
-		else: side.z=clearance.z
-		return from.move_toward(hull.to_global(side),step)
-	return to
+func hull_blocks(hull,point,moved):
+	var q=hull.to_local(moved).abs()
+	if q.x>=2.26 or q.z>=3.29: return false
+	var old=hull.to_local(point).abs()
+	return maxf(q.x-2.26,q.z-3.29)<=maxf(old.x-2.26,old.z-3.29)
 
 func formation(s):
 	var n=s.ids.size()
@@ -1086,6 +1096,7 @@ func protected_by_wall(s,attacker):
 
 func firing_origin(s,i,aim):
 	var mounted=member_plan(s,i)
+	if fx.obscured(s.members[i],aim): return null
 	if mounted.get("gunner",false) and mounted.idx>=0 and s.members[i].distance_to(mounted.goal)<.3:
 		var nest=lines[mounted.idx]
 		var muzzle=nest.seat+nest.front*2.56+Vector3.UP*1.19
@@ -1093,6 +1104,7 @@ func firing_origin(s,i,aim):
 		if wall_intercept(nest.seat+Vector3.UP*1.19,muzzle)!=null or wall_intercept(muzzle,aim)!=null: return null
 		return muzzle
 	var start=rifle_point(s,i)
+	if fx.obscured(start,aim): return null
 	if wall_intercept(start,aim)==null: return start
 	var spot=member_plan(s,i)
 	var person=groups.people[s.ids[i]]
@@ -1314,7 +1326,10 @@ func think():
 func fight(dt):
 	if paused or dt<=0: return
 	battle.advance(dt)
-	for vehicle in vehicles: vehicle.drive(dt)
+	fx.advance(self,dt)
+	for vehicle in vehicles:
+		vehicle.drive(dt)
+		vehicle.tracks.update(vehicle)
 	step_effects(dt)
 	for vehicle in vehicles: vehicle.deck.advance()
 	vision.update()
@@ -1341,13 +1356,17 @@ func fight(dt):
 		bomb.position=launch.lerp(landing,f)+Vector3.UP*sin(f*PI)*4
 		if fuse<=0:
 			fuse=-1
-			shot_end=landing+Vector3.UP*.15
-			impact()
+			if payload=="grenades":
+				shot_end=landing+Vector3.UP*.15
+				impact()
+			else: fx.deploy(self,payload,landing)
+			payload="grenades"
 			bomb.hide()
 	notice_time-=dt
 	excavate(dt)
 	supply(dt)
 	abilities.tick(dt)
+	rescue.tick(self,dt)
 
 	for s in squads:
 		if s.hp<=0: continue
@@ -1407,7 +1426,7 @@ func fight(dt):
 
 func refresh():
 	armor.display()
-	var occupied=[]
+	var occupied=[Rect2(cockpit.size.x*.5-254,17,508,45)]
 	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.command_row,cockpit.mini]:
 		if panel.is_visible_in_tree(): occupied.append(panel.get_global_rect())
 	for s in squads:
@@ -1435,9 +1454,11 @@ func refresh():
 		orders.text="Linksklick setzt den Standort" if sandbox.pinned==null else "Maus oder Rad dreht · Linksklick platziert · Rechtsklick bricht ab"
 	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
+	elif mode=="Bergen": orders.text="Rotes Kreuz wählen"
+	elif mode=="Bergungsziel": orders.text="Verwundeten hierhin ziehen · Linksklick"
 	elif mode=="MG-Nest": orders.text="Standort wählen" if abilities.pinned==null else "Maus dreht · Linksklick baut · Rechtsklick bricht ab"
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
-	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
+	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode in THROWS else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
 	if paused: orders.text="Pause   •   P zum Fortsetzen"
 	var p=ground(get_viewport().get_mouse_position())
@@ -1448,13 +1469,13 @@ func refresh():
 	highlights[0].visible=selected==2
 	highlights[0].position=armor.hull.position+Vector3.UP*.07
 	highlights[0].scale=Vector3.ONE*1.55
-	highlights[1].visible=mode in ["Granate","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
+	highlights[1].visible=mode in ["Granate","Rauch","Brand","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
 
 func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if number_field.has_focus(): move=Vector3.ZERO
-	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(42)
+	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(70)
 	update_camera()
 	fight(battle.frame_delta(dt))
 	for s in squads: formation(s)
@@ -1551,7 +1572,7 @@ func preview_at(p):
 	for mark in preview:
 		mark.hide()
 		mark.get_child(0).transform=Transform3D.IDENTITY
-	if p==null or p.length()>36 or selected==2 or mode!="" or paused or active().hp<=0: return
+	if p==null or p.length()>68 or selected==2 or mode!="" or paused or active().hp<=0: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
 	if groups.chosen.is_empty() or groups.drag: return

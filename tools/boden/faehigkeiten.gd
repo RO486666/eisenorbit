@@ -93,7 +93,7 @@ func arc(center,yaw):
 func valid(center,yaw):
 	if not field.sandbox.valid_site(center): return false
 	for point in arc(center,yaw):
-		if field.snap(point)>=0 or point.length()>36: return false
+		if field.snap(point)>=0 or point.length()>68: return false
 	for obj in field.sandbox.props:
 		if obj.solid and obj.position.distance_to(center)<obj.radius+2.25: return false
 	for vehicle in field.vehicles:

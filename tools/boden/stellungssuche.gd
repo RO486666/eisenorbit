@@ -24,7 +24,7 @@ static func nearby(f,p):
 	return found
 
 static func available(f,q,reserved):
-	if q.length()>39 or f.roads.grid.is_point_solid(f.roads.cell(q)): return false
+	if q.length()>71 or f.roads.grid.is_point_solid(f.roads.cell(q)): return false
 	for other in reserved:
 		if q.distance_squared_to(other)<.81: return false
 	for vehicle in f.vehicles:

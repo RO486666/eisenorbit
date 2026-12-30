@@ -1,6 +1,6 @@
 extends RefCounted
 
-const LABELS={"ammo":"Gewehrmunition","grenades":"Handgranaten","bandages":"Verbände","kits":"Reparatursets","sandbags":"Sandsäcke","mines":"Minen","cannon":"Panzermunition","mg":"Panzer-MG","artillery":"Artillerie"}
+const LABELS={"ammo":"Gewehrmunition","grenades":"Handgranaten","smoke":"Rauchgranaten","incendiary":"Brandgranaten","bandages":"Verbände","kits":"Reparatursets","sandbags":"Sandsäcke","mines":"Minen","cannon":"Panzermunition","mg":"Panzer-MG","artillery":"Artillerie"}
 var field
 var drops={}
 var item="grenades"
@@ -9,7 +9,8 @@ func loadout(team):
 	var role=team.title
 	return {
 		"ammo":400 if team.get("mg",false) else (120 if role=="Schützen" else 60),
-		"grenades":2 if role=="Schützen" else (1 if role=="Aufklärer" else 0),
+		"grenades":2 if role=="Schützen" else (1 if field.sandbox.enabled or role=="Aufklärer" else 0),
+		"smoke":1,"incendiary":1,
 		"bandages":6 if role=="Sanitäter" else 1,
 		"kits":1 if role=="Pioniere" else 0,
 		"sandbags":1 if team.get("mg",false) else 0,
@@ -32,8 +33,8 @@ func total(key):
 	for carrier in selected(): count+=carrier.inventory.get(key,0)
 	return count
 
-const DEPOT_CAPACITY={"ammo":360,"grenades":8,"bandages":12,"kits":4,"sandbags":4,"mines":12,"cannon":12,"mg":360,"artillery":3}
-const FRIGATE_STOCK={"ammo":2400,"grenades":32,"bandages":36,"kits":12,"sandbags":10,"mines":24,"cannon":40,"mg":1800,"artillery":12}
+const DEPOT_CAPACITY={"ammo":360,"grenades":8,"smoke":8,"incendiary":8,"bandages":12,"kits":4,"sandbags":4,"mines":12,"cannon":12,"mg":360,"artillery":3}
+const FRIGATE_STOCK={"ammo":2400,"grenades":32,"smoke":32,"incendiary":32,"bandages":36,"kits":12,"sandbags":10,"mines":24,"cannon":40,"mg":1800,"artillery":12}
 
 func stores():
 	var result=field.depots.duplicate()

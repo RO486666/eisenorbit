@@ -27,7 +27,7 @@ func detection_range(crouched,concealed,scout,disclosed,prone=false):
 func detected(position,side,crouched,concealed,disclosed,prone=false):
 	for observer in observers[int(side)]:
 		var reach=detection_range(crouched,concealed,observer.scout,disclosed,prone)
-		if observer.pos.distance_squared_to(position)<=reach*reach: return true
+		if observer.pos.distance_squared_to(position)<=reach*reach and not field.fx.obscured(observer.pos,position): return true
 	return false
 
 func update():

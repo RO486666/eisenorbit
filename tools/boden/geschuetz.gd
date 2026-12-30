@@ -112,6 +112,7 @@ func target(gun):
 		if team.hp<=0 or team.enemy==(gun.side<0): continue
 		for i in field.vision.visible_members(team,gun.side<0):
 			var position=team.members[i]
+			if field.fx.obscured(gun.position,position): continue
 			var distance=gun.position.distance_to(position)
 			if distance>=10 and distance<nearest:
 				nearest=distance
@@ -119,6 +120,7 @@ func target(gun):
 	for vehicle in field.vehicles:
 		if vehicle.owner==0 or vehicle.owner==gun.side or vehicle.hp<=0: continue
 		var position=vehicle.hull.position
+		if field.fx.obscured(gun.position,position): continue
 		var distance=gun.position.distance_to(position)
 		if distance>=10 and distance<nearest and field.vision.detected(position,gun.side<0,false,false,false):
 			nearest=distance

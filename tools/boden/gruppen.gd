@@ -90,7 +90,8 @@ func hurt(s,index,amount):
 	var carrier=f.riding_vehicle(s)
 	var drop_position=s.members[index]
 	if carrier!=null: drop_position=carrier.deck.ground_position(carrier.deck.riders[person.id])
-	f.stockroom.drop(person,drop_position)
+	if f.sandbox.enabled: f.rescue.casualty(f,person,drop_position,amount)
+	else: f.stockroom.drop(person,drop_position)
 	for vehicle in f.vehicles: vehicle.deck.forget(person.id)
 	remove_member(s,index,false)
 

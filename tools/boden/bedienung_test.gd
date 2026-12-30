@@ -26,7 +26,7 @@ func run():
 	for id in ["nest","trench","mine","depot","medic","cannon","tank_mg"]: assert(not rifles.has(id))
 	ui.command_buttons.crouch.pressed.emit()
 	ui.update_cards()
-	assert(ui.command_buttons.crouch.text=="Aufstehen")
+	assert(ui.command_buttons.crouch.tooltip_text=="Aufstehen")
 	assert(not ui.inventory_panel.visible)
 	ui.inventory_panel.show()
 	ui.update_cards()

@@ -32,6 +32,18 @@ var wheel_offset=0.0
 
 func arrange():
 	field.deposit_supply(800)
+	for side in [-1,1]:
+		field.wall(Vector3(-11+side*9,0,37),false,PI/2)
+		field.wall(Vector3(-11+side*5,0,45))
+		field.place_house(Vector3(side*39,0,-23),side*.37)
+		field.place_house(Vector3(side*38,0,22),-side*.25)
+		field.wall(Vector3(side*17,0,-45),true,side*.4)
+		for j in 5: make_prop("rock",Vector3(side*(34+j*3),0,3*sin(j)))
+	for x in [-17,-5]:
+		make_prop("floodlight",Vector3(x,0,31))
+		make_prop("container",Vector3(x,0,41))
+		make_prop("crate",Vector3(x,0,38))
+	field.wall(Vector3(0,0,-54),false)
 	for position in [Vector3(-19,0,14),Vector3(-22,0,-12),Vector3(20,0,-8)]:
 		make_prop("crate",position)
 	for position in [Vector3(15,0,9),Vector3(19,0,10),Vector3(11,0,-9)]:
@@ -94,7 +106,7 @@ func preview(point):
 		for model in ghost_slots[i].get_children(): model.material_override=material
 
 func valid_site(point):
-	return point.length()<=36 and point.distance_to(field.headquarters.position)>=7
+	return point.length()<=68 and point.distance_to(field.headquarters.position)>=7
 
 func place(point):
 	if pinned==null:

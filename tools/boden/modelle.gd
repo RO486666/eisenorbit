@@ -98,9 +98,6 @@ func tank():
 		for j in 9:
 			tube(Vector3(x+s*.3,.59,j*.65-2.6),.42,.27,EDGE,Vector3(0,0,PI/2))
 			tube(Vector3(x+s*.45,.59,j*.65-2.6),.21,.06,DARK,Vector3(0,0,PI/2))
-		for j in 23:
-			for y in [.11,1.12]:
-				box(Vector3(x,y,j*.26-2.86),Vector3(.95,.12,.19),DARK)
 		for j in 4:
 			box(Vector3(x,1.4,j*1.47-2.21),Vector3(1,.7,1.42),BLUE if j in [1,2] else WHITE)
 		box(Vector3(x,1.41,-2.945),Vector3(.42,.13,.06),LIGHT)

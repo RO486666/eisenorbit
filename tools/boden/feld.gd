@@ -121,6 +121,7 @@ func batch(mesh: Mesh, n: int) -> MultiMesh:
 	return m
 
 func height(x: float,z: float) -> float:
+	if terrain_plan and terrain_plan.number==486: return 12*smoothstep(74,108,Vector2(x,z).length())
 	var outside = smoothstep(56,99,Vector2(x,z).length())
 	return (terrain_plan.height_at(x,z) if terrain_plan else 0.0)+outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
 
@@ -265,7 +266,7 @@ func color_mat(c: Color):
 
 func setup_fx():
 	var shot = BoxMesh.new()
-	shot.size = Vector3(.085,.085,2.1)
+	shot.size = Vector3(.20,.20,1.35)
 	tracer = body(shot)
 	tracer.material_override = color_mat(Color("ceffff"))
 	add_child(tracer)
@@ -346,7 +347,7 @@ func effects(dt):
 				tracer.show()
 				if sounds[0].stream: sounds[0].play()
 			fire_time += dt
-			var frac = fire_time*65/shot_start.distance_to(shot_end)
+			var frac = fire_time*39/shot_start.distance_to(shot_end)
 			tracer.position = shot_start.lerp(shot_end,clampf(frac,0,1))
 			if frac>=1:
 				tracer.hide()

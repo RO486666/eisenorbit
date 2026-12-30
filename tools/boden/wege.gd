@@ -4,7 +4,7 @@ var grid = AStarGrid2D.new()
 var revision = 0
 
 func _init():
-	grid.region = Rect2i(-90,-90,181,181)
+	grid.region = Rect2i(-156,-156,313,313)
 	grid.cell_size = Vector2(.5,.5)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -36,11 +36,11 @@ func free_cell(p):
 	if not grid.is_point_solid(origin): return origin
 	var best=INF
 	var found=origin
-	for x in range(-4,5):
-		for z in range(-4,5):
+	for x in range(-9,10):
+		for z in range(-9,10):
 			var id=origin+Vector2i(x,z)
 			var d=world(id).distance_squared_to(p)
-			if d<best and not grid.is_point_solid(id):
+			if d<best and grid.is_in_boundsv(id) and not grid.is_point_solid(id):
 				best=d
 				found=id
 	return found
@@ -67,3 +67,21 @@ func advance(state,p,goal,step,moving_goal=false):
 		step-=length
 		state.index+=1
 	return p.move_toward(state.end,step)
+
+func detour(state,p,goal,step,vehicles):
+	var blocked=[]
+	for vehicle in vehicles:
+		var hull=vehicle.hull
+		var center=cell(hull.position)
+		for x in range(-9,10):
+			for z in range(-9,10):
+				var index=center+Vector2i(x,z)
+				if not grid.is_in_boundsv(index) or grid.is_point_solid(index): continue
+				var local=hull.to_local(world(index)).abs()
+				if local.x<2.48 and local.z<3.53:
+					grid.set_point_solid(index,true)
+					blocked.append(index)
+	state.clear()
+	var moved=advance(state,p,goal,step)
+	for index in blocked: grid.set_point_solid(index,false)
+	return moved

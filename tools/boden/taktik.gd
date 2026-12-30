@@ -154,7 +154,7 @@ func build_menu():
 			focus_ship()
 			if test_panel.visible: toggle()),
 		f.action(top_menu,"Pause",f.pause_game),
-		f.action(top_menu,"Testmenü",toggle)]
+		f.action(top_menu,"Cheats" if f.sandbox.enabled else "Testmenü",toggle)]
 	for button in buttons:
 		button.custom_minimum_size=Vector2(92,45)
 		button.add_theme_font_size_override("font_size",12)
@@ -169,7 +169,7 @@ func build_menu():
 	var menu=VBoxContainer.new()
 	test_panel.add_child(menu)
 	var heading=Label.new()
-	heading.text="TESTMENÜ"
+	heading.text="CHEATS  /  TESTGELÄNDE" if f.sandbox.enabled else "TESTMENÜ"
 	heading.add_theme_color_override("font_color",blue)
 	menu.add_child(heading)
 	f.map_controls.reparent(menu,false)
@@ -179,6 +179,13 @@ func build_menu():
 	if f.sandbox.enabled:
 		f.map_controls.hide()
 		build_spawn_picker(menu)
+		var cheats=GridContainer.new()
+		cheats.columns=2
+		menu.add_child(cheats)
+		for entry in [["+ 1000 Nachschub","supply"],["Ausrüstung voll","stock"],["Kette sprengen","track"],["Verwundeter","hurt"]]:
+			var cheat=f.action(cheats,entry[0],run_cheat.bind(entry[1]))
+			cheat.custom_minimum_size=Vector2(144,32)
+			cheat.add_theme_font_size_override("font_size",12)
 	for button in [f.enemy_button,f.enemy_faction_button]:
 		button.reparent(menu,false)
 		button.custom_minimum_size=Vector2(0,36)
@@ -193,6 +200,32 @@ func build_menu():
 		button.custom_minimum_size=Vector2(0,36)
 		button.add_theme_font_size_override("font_size",12)
 	test_panel.hide()
+
+func run_cheat(kind):
+	match kind:
+		"supply": f.deposit_supply(1000)
+		"stock":
+			for s in f.squads:
+				if s.enemy: continue
+				for id in s.ids:
+					var item=f.groups.people[id]
+					var full=f.stockroom.loadout(s)
+					for key in full: item.inventory[key]=maxi(item.inventory.get(key,0),full[key])
+			for v in f.vehicles:
+				if v.owner==1: v.inventory.merge({"mg":600,"cannon":20,"artillery":6,"kits":2},true)
+		"track":
+			var v=f.armor
+			if v.hp<=0 or v.owner!=1: return f.tell("Eigenen Panzer wählen")
+			v.track=true
+			v.hp=mini(v.hp,73)
+			v.set_goal(v.hull.position)
+			f.select_vehicle(v)
+		"hurt":
+			var s=f.squads[0]
+			if s.ids.is_empty(): return f.tell("Keine Schützen verfügbar")
+			f.focus=s.members[0]+Vector3.UP
+			f.groups.hurt(s,0,100)
+	toggle()
 
 func build_spawn_picker(menu):
 	var picker=OptionButton.new()
@@ -227,8 +260,8 @@ func build_commands():
 	command_plate.set_anchors_preset(PRESET_BOTTOM_WIDE)
 	command_row.item_rect_changed.connect(queue_redraw)
 	command_row.z_index=1
-	command_row.offset_left=245
-	command_row.offset_right=-160
+	command_row.offset_left=390
+	command_row.offset_right=-10
 	command_row.offset_top=-68
 	add_command("auto","Dauerfeuer",f.rapid_fire)
 	add_command("service","Reparatur",func():
@@ -242,6 +275,9 @@ func build_commands():
 	add_command("split","Teilen",f.groups.group.bind(true),"I")
 	add_command("bandage","Verbinden",f.abilities.self_heal)
 	ride_command=add_command("ride","Aufsitzen",f.ride_selection)
+	add_command("smoke","Rauch",f.command.bind("Rauch"))
+	add_command("incendiary","Brand",f.command.bind("Brand"))
+	add_command("rescue","Bergen",f.command.bind("Bergen"))
 	add_command("grenade","Granate",f.command.bind("Granate"),"G")
 	add_command("nest","MG-Nest",f.abilities.begin.bind("MG-Nest"))
 	add_command("trench","Graben",f.dig,"E")
@@ -260,12 +296,12 @@ func build_commands():
 	for id in command_buttons: command_buttons[id].icon=command_icon(id)
 	add_child(utility)
 	utility.columns=3
-	utility.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	utility.offset_left=-144
+	utility.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	utility.offset_left=243
 	utility.offset_top=-124
-	utility.offset_right=-12
+	utility.offset_right=381
 	utility.offset_bottom=-12
-	for id in ["group","split","ride","mine","tank_mine","depot","artillery","service","repair"]:
+	for id in ["auto","crouch","prone","fire","group","split","ride","artillery","service"]:
 		var button=command_buttons[id]
 		button.reparent(utility,false)
 		button.custom_minimum_size=Vector2(40,36)
@@ -331,6 +367,9 @@ func update_commands():
 		if selection_roles.has("Schützen") or selection_roles.has("Aufklärer") or stock.get("grenades",0)>0:
 			visible_commands.append("grenade")
 			command_buttons.grenade.disabled=stock.get("grenades",0)==0
+		visible_commands.append_array(["smoke","incendiary"])
+		for kind in ["smoke","incendiary"]:
+			command_buttons[kind].disabled=stock.get(kind,0)<=0
 		if selection_roles.has("MG"):
 			visible_commands.append("nest")
 			command_buttons.nest.disabled=stock.get("sandbags",0)==0
@@ -342,6 +381,7 @@ func update_commands():
 			visible_commands.append("repair")
 		if selection_roles.has("Sanitäter"):
 			visible_commands.append("medic")
+			if f.sandbox.enabled: visible_commands.append("rescue")
 			command_buttons.medic.disabled=ids.all(func(id):
 				var person=f.groups.people[id]
 				return person.role!="Sanitäter" or person.inventory.get("bandages",0)==0
@@ -479,7 +519,7 @@ func update_cards():
 	queue_redraw()
 
 func uv(p):
-	return Vector2(92,92)+Vector2(p.x,p.z)*2.22
+	return Vector2(92,92)+Vector2(p.x,p.z)*1.25
 
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
@@ -513,7 +553,7 @@ func draw_map():
 
 func map_input(e):
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		var p=(e.position-Vector2(92,92))/2.22
+		var p=(e.position-Vector2(92,92))/1.25
 		f.focus=Vector3(p.x,1,p.y)
 
 func _draw():
@@ -534,7 +574,7 @@ func _draw():
 		draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
 		draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
 		draw_unit_panel(y)
-		x=(245+size.x-160)*.5
+		x=(390+size.x-10)*.5
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
@@ -561,6 +601,10 @@ func _draw():
 		draw_string(font,Vector2(x-256,status_y-9),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)
 
 const GLYPHS={
+	"smoke":"M5 22V12H15V22Z M7 9Q1 3 10 5Q15 -1 18 5Q24 6 19 10H15",
+	"incendiary":"M12 2Q14 8 18 10L19 7Q25 20 12 22Q1 21 5 10L8 13Z M11 20L13 14L15 20",
+	"rescue":"M3 16H21M5 16V21M19 16V21M9 5H15M12 2V8M7 12H19M3 11H4",
+
 	"grenade":"M9 8V5H16L21 10 M12 5V2H17 M8 8H15L19 13V18L15 22H8L4 18V13Z M5 15H18 M11 9V21",
 	"bandage":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
 	"medic":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z M1 2V22 M23 2V22",
