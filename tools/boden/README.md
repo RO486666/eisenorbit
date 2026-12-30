@@ -42,7 +42,7 @@ Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einna
 
 ## Panzer und Artillerie
 
-H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Der erste Trupp in 3,6 m Entfernung übernimmt es. B schickt die ausgewählte Infanterie zur Reparatur. Pioniere benötigen kein Set. Andere nutzen eines der drei Sets im Panzer. X lässt bei Schäden einen Mechaniker aussteigen, reparieren und zurückkehren. Bei intaktem Panzer steigt die Besatzung aus. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
+H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Feinde können das leere Fahrzeug aus der Nähe übernehmen. B schickt die ausgewählte Infanterie zur Reparatur. Pioniere benötigen kein Set. Andere nutzen eines der drei Sets im Panzer. X lässt bei Schäden einen Mechaniker aussteigen, reparieren und zurückkehren. Bei intaktem Panzer steigt die Besatzung aus. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
 
 T und Linksklick rufen externe Artillerie. Sechs Schüsse pro Runde, 2,8 Sekunden Warnzeit, auch eigene Truppen nehmen Schaden. Sicht wird als Entfernung zu eigenen Trupps (26 m) oder dem eigenen Panzer (24 m) geprüft. Krater schützen gegen 35 Prozent des Gewehrschadens. N setzt die Testkarte zurück.
 
@@ -57,3 +57,13 @@ U bildet eine gemeinsame Gruppe, I teilt die Auswahl in einzelne Einheiten. Rech
 Gruppentest mit drei Schützen und einem Pionier aus dem Projektordner
 
     godot --path tools/boden -s gruppen_test.gd
+
+## Befehle mit der Maus
+
+Panzer wählen und unten auf Aussteigen klicken. Die Besatzung ist danach eine eigene Gruppe. Bei einem leeren Panzer schickt ein Rechtsklick die ersten maximal drei ausgewählten Soldaten zum Einsteigen. Andere bleiben zurück. Die bisherige Besatzung kann weiter zu Fuß kämpfen. Pioniere reparieren bei Schäden per Rechtsklick zuerst. Nach der Reparatur erneut klicken, um einzusteigen.
+
+X schickt bei Schäden und verfügbarem Set einen Mechaniker hinaus, sonst schaltet es zwischen Aussteigen und Wiedereinsteigen um. B bleibt für die Reparatur durch Infanterie verfügbar.
+
+Rechtsklick auf ein fertiges Lager schickt die Auswahl in den Versorgungsbereich. Im Radius von neun Metern heilt Infanterie und füllt den gemeinsamen Granatenvorrat auf. Der Panzer erhält dort Reparatursets. Beide können Artilleriemunition auffüllen. Nachschub erfolgt im Fünfsekundentakt.
+
+    godot --path tools/boden -s kontext_test.gd

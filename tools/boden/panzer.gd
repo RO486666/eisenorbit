@@ -1,7 +1,8 @@
 extends RefCounted
 
 var personnel={}
-var crew_hp=300.0
+var aboard=[]
+var entrants=[]
 var boarding=false
 var mechanic={}
 var hatch:Button
@@ -48,7 +49,7 @@ func setup(scene):
 	bar.offset_top=90
 	bar.offset_bottom=148
 	bar.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	hatch=field.action(bar,"X  Aussteigen",toggle_crew)
+	hatch=field.action(bar,"Aussteigen",hatch_click)
 	field.action(bar,"T  Artillerie",field.command.bind("Artillerie"))
 	field.action(bar,"B  Reparatur",repair)
 	field.action(bar,"H  Testtreffer",field.command.bind("Testtreffer"))
@@ -82,13 +83,27 @@ func order(p):
 
 func exit_tank(single=false):
 	if owner!=1 or hp<=0 or not personnel.is_empty(): return
+	if aboard.is_empty():
+		var initial={"n":3,"title":"Besatzung","members":[field.tank.position,field.tank.position,field.tank.position],"enemy":false}
+		field.groups.register(initial)
+		aboard=initial.ids
 	one_out=single
 	owner=0
 	field.tank_goal=field.tank.position
 	var spot=field.tank.position+field.tank.basis.x*3.4
-	field.spawn("Mechaniker" if single else "Besatzung",spot,1 if single else 3,false,false)
+	var count=1 if single else (3 if aboard.is_empty() else aboard.size())
+	field.spawn("Mechaniker" if single else "Besatzung",spot,count,false,false)
 	personnel=field.squads.back()
-	personnel.hp=minf(100,crew_hp) if single else crew_hp
+	if not aboard.is_empty():
+		personnel.hp=0.0
+		field.groups.next_group+=1
+		for i in count:
+			field.groups.people.erase(personnel.ids[i])
+			var id=aboard.pop_front()
+			personnel.ids[i]=id
+			var person=field.groups.people[id]
+			person.group=field.groups.next_group
+			personnel.hp+=person.hp
 	for i in personnel.n:
 		personnel.members[i]=spot if single else spot+field.slot(i,3,false)
 	field.formation(personnel,0)
@@ -101,11 +116,51 @@ func approach(team):
 	var side=1 if (team.pos-field.tank.position).dot(field.tank.basis.x)>=0 else -1
 	team.goal=field.tank.position+field.tank.basis.x*3.4*side
 
+func hatch_click():
+	if field.paused or repairing or boarding or field.fire_time>=0: return
+	if owner==1: exit_tank()
+	elif owner==0 and field.selected!=2 and not field.groups.chosen.is_empty(): context_order()
+	else: toggle_crew()
+
+func context_order():
+	if hp<=0 or owner<0 or repairing or boarding or field.fire_time>=0:
+		return field.tell("Panzer nicht verfügbar")
+	var g=field.groups
+	for id in g.chosen:
+		var team=g.find_unit(id)
+		if team.is_empty() or field.busy(team): return field.tell("Einheit beschäftigt")
+	if hp<100:
+		for id in g.chosen:
+			if g.people[id].role!=field.engineer.title: continue
+			var team=g.find_unit(id)
+			if not g.whole(team) and team.ids.size()>1:
+				field.detach(team,team.ids.find(id))
+				team=field.solo
+			field.choose_team(team)
+			return repair()
+	if owner==1: return field.tell("Panzer besetzt")
+	entrants=g.chosen.slice(0,3-aboard.size())
+	if entrants.is_empty(): return
+	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
+		approach(personnel)
+	else:
+		g.choose(entrants)
+		for id in entrants:
+			var team=g.find_unit(id)
+			if team.ids.size()>1:
+				field.detach(team,team.ids.find(id))
+				team=field.solo
+			approach(team)
+			team.goal+=field.tank.basis.z*(entrants.find(id)-1)
+		g.choose(entrants)
+	boarding=true
+	field.tell("%d steigen ein" % entrants.size())
+
 func toggle_crew():
 	if field.paused: return
 	if hp<=0: return field.tell("Wrack")
 	if owner<0: return field.tell("Feindlicher Panzer")
-	if repairing or field.fire_time>=0: return field.tell("Auftrag läuft")
+	if boarding or repairing or field.fire_time>=0: return field.tell("Auftrag läuft")
 	if owner==1:
 		if hp<100 and kits>0:
 			exit_tank(true)
@@ -115,23 +170,35 @@ func toggle_crew():
 	if personnel.is_empty() or personnel.hp<=0: return field.tell("Keine Besatzung verfügbar")
 	field.select(4)
 	approach(personnel)
+	entrants=personnel.ids.duplicate()
 	boarding=true
 
 func enter_tank():
-	if not one_out: crew_hp=personnel.hp
-	one_out=false
-	field.squads.erase(personnel)
-	personnel.node.queue_free()
-	personnel.label.queue_free()
-	for mark in personnel.marks: mark.queue_free()
+	for id in entrants:
+		var team=field.groups.find_unit(id)
+		aboard.append(id)
+		team.ids.erase(id)
+		team.hp-=field.groups.people[id].hp
+		if not team.ids.is_empty(): continue
+		team.hp=0
+		field.formation(team,0)
+		if team==personnel or team.has("origin"):
+			field.squads.erase(team)
+			team.node.queue_free()
+			team.label.queue_free()
+			for mark in team.marks: mark.queue_free()
+	if not personnel.is_empty() and not personnel.ids.is_empty():
+		personnel.origin=4
 	personnel={}
+	entrants=[]
+	one_out=false
 	owner=1
 	boarding=false
 	field.select(2)
 	field.tell("Besatzung an Bord")
 
 func repair():
-	if field.paused: return
+	if field.paused or boarding: return
 	if repairing:
 		repairing=false
 		return
@@ -140,7 +207,7 @@ func repair():
 	if hp==100: return field.tell("Panzer intakt")
 	mechanic=field.active() if field.selected!=2 else field.engineer
 	if mechanic.hp<=0: return field.tell("Keine Einheit verfügbar")
-	needs_kit=mechanic!=field.engineer and mechanic.get("origin",-1)!=3
+	needs_kit=field.groups.people[mechanic.ids[0]].role!=field.engineer.title
 	if needs_kit and kits<=0: return field.tell("Keine Sets   /   Pioniere wählen")
 	if mechanic==field.engineer and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
 	field.choose_team(mechanic)
@@ -217,18 +284,20 @@ func tick(dt):
 	var tank=field.tank
 	if hp>0 and owner==0:
 		for s in field.squads:
-			if s.hp>0 and (s.enemy or personnel.is_empty()) and s.pos.distance_to(tank.position)<3.6:
+			if s.hp>0 and s.enemy and s.pos.distance_to(tank.position)<3.6:
 				owner=-1 if s.enemy else 1
 				field.tell("Panzer übernommen" if owner==1 else "Panzer an Gegner verloren")
 				break
 	if owner<0 and field.enemies.is_empty(): owner=0
 	if boarding:
-		if owner!=0 or hp<=0 or personnel.hp<=0: boarding=false
-		elif personnel.pos.distance_to(tank.position)<3.7:
-			var ready=true
-			for i in personnel.ids.size():
-				if personnel.members[i].distance_to(tank.position)>5.5: ready=false
-			if ready: enter_tank()
+		var ready=true
+		for id in entrants:
+			var team=field.groups.find_unit(id)
+			if team.is_empty() or owner!=0 or hp<=0:
+				boarding=false
+				break
+			if team.members[team.ids.find(id)].distance_to(tank.position)>4.4: ready=false
+		if boarding and ready and not entrants.is_empty(): enter_tank()
 	if repairing:
 		var team=mechanic
 		if team.hp<=0 or owner<0 or not field.squads.has(team): repairing=false
@@ -242,6 +311,7 @@ func tick(dt):
 				engine=false
 				repairing=false
 				if one_out and team==personnel:
+					entrants=team.ids.duplicate()
 					boarding=true
 					field.tell("Reparatur fertig   /   Steigt ein")
 				else: field.tell("Panzer repariert")
@@ -272,7 +342,7 @@ func tick(dt):
 			if aim.distance_to(tank.position)<5: hit(aim,130)
 
 func display():
-	hatch.text=("X  Reparieren" if hp<100 and kits>0 else "X  Aussteigen") if owner==1 else "X  Einsteigen"
+	hatch.text="Aussteigen" if owner==1 else "Einsteigen"
 	hatch.disabled=hp<=0 or owner<0 or boarding or repairing
 	var details=""
 	if track: details+=" Kette"

@@ -412,7 +412,7 @@ func detach(s,j):
 	serial+=1
 	spawn("Soldat "+str(serial),pos,1,false,false)
 	solo=squads.back()
-	solo.origin=unit_key(s)
+	solo.origin=s.get("origin",unit_key(s))
 	groups.people.erase(solo.ids[0])
 	solo.ids[0]=s.ids[j]
 	s.ids.remove_at(j)
@@ -440,6 +440,7 @@ func detach(s,j):
 
 func rejoin():
 	if selected!=5 or solo.hp<=0 or paused: return
+	if solo.ids.size()!=1 or armor.boarding: return tell("Mit U gruppieren")
 	var origin=solo.origin
 	var group=armor.personnel if origin==4 else (engineer if origin==3 else squads[origin])
 	if group.is_empty() or group.hp<=0: return tell("Kein aktiver Stammtrupp")
@@ -655,6 +656,7 @@ func _unhandled_input(e):
 			KEY_3: select(2)
 			KEY_4: select(3)
 			KEY_T: command("Artillerie")
+			KEY_X: armor.toggle_crew()
 			KEY_B: armor.repair()
 			KEY_H: command("Testtreffer")
 			KEY_G: command("Granate")
@@ -690,12 +692,24 @@ func _unhandled_input(e):
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
+			for depot in depots:
+				if depot.position.distance_to(p)<2.5:
+					p=depot.position+(tank.position-depot.position).normalized()*4 if selected==2 else depot.position+Vector3.BACK*3
+					tell("Zum Lager")
+					break
 			if selected==2:
 				if armor.can_drive(): tank_goal=p
 				else: tell("Panzer nicht fahrbereit")
 			else:
 				clear_draft()
-				if selected==4: armor.boarding=false
+				if armor.boarding and groups.chosen.any(func(id): return armor.entrants.has(id)): armor.boarding=false
+				var aim=tank.to_local(p)
+				var top=ground(e.position)
+				var ray=cam.project_ray_normal(e.position)
+				if absf(ray.y)>.001: top=tank.to_local(top+ray*(1.4/ray.y))
+				if (absf(aim.x)<=2.1 and absf(aim.z)<=3.4) or (absf(top.x)<=1.9 and absf(top.z)<=3.1):
+					armor.context_order()
+					return
 				if armor.repairing and active()==armor.mechanic: armor.repairing=false
 				if selected==3 and job.size():
 					supplies+=floori(job.cost*(1-job.progress))
@@ -1073,6 +1087,8 @@ func supply(dt):
 	refill+=dt
 	var pulse=refill>=5
 	if pulse: refill-=5
+	var tank_near=armor.owner==1 and depots.any(func(d): return tank.position.distance_to(d.position)<=9)
+	var infantry=false
 	for team in squads:
 		if team.enemy or team.hp<=0: continue
 		if not depots.any(func(d): return team.pos.distance_to(d.position)<=9): continue
@@ -1081,6 +1097,8 @@ func supply(dt):
 			var person=groups.people[id]
 			person.hp=minf(100,person.hp+dt*12)
 			team.hp+=person.hp
-		if team==squads[0] and pulse:
-			grenades=mini(3,grenades+1)
-			armor.shells=mini(6,armor.shells+1)
+		infantry=true
+	if pulse:
+		if infantry: grenades=mini(3,grenades+1)
+		if tank_near: armor.kits=mini(3,armor.kits+1)
+		if infantry or tank_near: armor.shells=mini(6,armor.shells+1)
