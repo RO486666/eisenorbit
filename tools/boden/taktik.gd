@@ -1,0 +1,186 @@
+extends Control
+
+var f
+var list=GridContainer.new()
+var cards=[]
+var scroll=ScrollContainer.new()
+var mini=Control.new()
+var blue=Color("69d8ff")
+var green=Color("62e3a7")
+var dark=Color("09151fed")
+var icons=[]
+var names=["Schützen","MG","Panzer","Pioniere","Besatzung"]
+
+
+func portrait(tank):
+	var viewport=SubViewport.new()
+	viewport.size=Vector2i(154,110)
+	viewport.transparent_bg=true
+	viewport.own_world_3d=true
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	add_child(viewport)
+	var model=f.body(f.kit.tank() if tank else f.troop_mesh)
+	viewport.add_child(model)
+	if tank:
+		var head=f.body(f.kit.turret())
+		head.position.y=1.8
+		viewport.add_child(head)
+	var camera=Camera3D.new()
+	viewport.add_child(camera)
+	var center=Vector3.UP*(1.3 if tank else 1.24)
+	camera.position=center+Vector3(1,.51,-1)*(8.3 if tank else 1.43)
+	camera.fov=49
+	camera.look_at(center)
+	var light=DirectionalLight3D.new()
+	viewport.add_child(light)
+	light.rotation_degrees=Vector3(-39,145,0)
+	light.light_energy=1.8
+	return viewport.get_texture()
+
+func setup(scene):
+	f=scene
+	mouse_filter=MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	icons=[portrait(false),portrait(true)]
+	add_child(scroll)
+	scroll.position=Vector2(14,18)
+	scroll.size=Vector2(284,426)
+	scroll.mouse_filter=Control.MOUSE_FILTER_PASS
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(list)
+	list.columns=2
+	add_child(mini)
+	mini.size=Vector2(185,185)
+	mini.set_anchors_preset(PRESET_BOTTOM_LEFT)
+	mini.set_offsets_preset(PRESET_BOTTOM_LEFT,PRESET_MODE_KEEP_SIZE,14)
+	mini.draw.connect(draw_map)
+	mini.gui_input.connect(map_input)
+	var options=f.action(self,"Karte",toggle)
+	options.set_anchors_preset(PRESET_TOP_RIGHT)
+	options.set_offsets_preset(PRESET_TOP_RIGHT,PRESET_MODE_MINSIZE,14)
+	f.map_controls.hide()
+	f.enemy_button.hide()
+	f.armor.bar.hide()
+	f.armor.status.hide()
+	f.objective.hide()
+	f.orders.hide()
+	var row=f.hud.get_node("Befehle")
+	for i in 4: row.get_child(i).hide()
+	for child in f.armor.bar.get_children():
+		child.reparent(row)
+	f.action(row,"J  Zurück",f.rejoin)
+	for b in row.get_children():
+		b.custom_minimum_size=Vector2(77,47)
+		b.add_theme_font_size_override("font_size",14)
+		b.text=b.text.replace("Testtreffer","Test")
+		var style=f.panel(dark,Color("405261"))
+		style.set_content_margin_all(7)
+		b.add_theme_stylebox_override("normal",style)
+	row.offset_left=60
+	row.offset_right=60
+	row.offset_top=-63
+	row.offset_bottom=-14
+	row.add_theme_constant_override("separation",3)
+	f.enemy_button.offset_top=85
+	f.enemy_button.offset_bottom=136
+
+func toggle():
+	f.map_controls.visible=not f.map_controls.visible
+	f.enemy_button.visible=f.map_controls.visible
+	if not f.map_controls.visible: f.number_field.release_focus()
+
+func add_card():
+	var b=Button.new()
+	b.focus_mode=FOCUS_NONE
+	b.custom_minimum_size=Vector2(128,64)
+	list.add_child(b)
+	var picture=TextureRect.new()
+	b.add_child(picture)
+	picture.position=Vector2(1,2)
+	picture.size=Vector2(61,56)
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter=MOUSE_FILTER_IGNORE
+	var label=Label.new()
+	b.add_child(label)
+	label.position=Vector2(55,9)
+	label.add_theme_font_size_override("font_size",13)
+	label.mouse_filter=MOUSE_FILTER_IGNORE
+	var health=ColorRect.new()
+	b.add_child(health)
+	health.position=Vector2(4,58)
+	health.mouse_filter=MOUSE_FILTER_IGNORE
+	b.pressed.connect(choose.bind(b))
+	for style in ["normal","hover","pressed"]:
+		var panel=f.panel(dark,blue if style!="normal" else Color("415561"))
+		panel.set_content_margin_all(0)
+		b.add_theme_stylebox_override(style,panel)
+	cards.append(b)
+
+func choose(b):
+	var team=b.get_meta("team")
+	if team.is_empty(): f.select(2)
+	else: f.choose_team(team)
+
+func update_cards():
+	var teams=[f.squads[0],f.squads[1],{},f.engineer]
+	if not f.armor.personnel.is_empty(): teams.append(f.armor.personnel)
+	for s in f.squads:
+		if s.has("origin"): teams.append(s)
+	while cards.size()<teams.size(): add_card()
+	for i in cards.size():
+		var b=cards[i]
+		b.visible=i<teams.size()
+		if not b.visible: continue
+		var team=teams[i]
+		var tank=team.is_empty()
+		var hp=f.armor.hp/100.0 if tank else team.hp/(100*team.n)
+		var picked=f.selected==2 if tank else f.selected!=2 and f.active()==team
+		b.set_meta("team",team)
+		b.disabled=hp<=0
+		b.get_child(0).texture=icons[int(tank)]
+		var title="Panzer" if tank else team.title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
+		var detail="%d%%" % f.armor.hp if tank else "%d / %d" % [ceili(team.hp/100),team.n]
+		b.get_child(1).text=title+"\n"+detail
+		b.get_child(1).modulate=blue if picked else Color.WHITE
+		b.get_child(2).size=Vector2(120*hp,3)
+		b.get_child(2).color=green if hp>.4 else f.RED
+		b.get_theme_stylebox("normal").border_color=blue if picked else Color("415561")
+		b.modulate=Color.WHITE if hp>0 else Color(.5,.5,.5)
+	mini.queue_redraw()
+	queue_redraw()
+
+func uv(p):
+	return Vector2(92,92)+Vector2(p.x,p.z)*2.22
+
+func draw_map():
+	mini.draw_rect(Rect2(0,0,185,185),dark)
+	mini.draw_rect(Rect2(0,0,185,185),Color("668094"),false,2)
+	for line in f.lines:
+		if not line.broken:
+			var pts=PackedVector2Array()
+			for p in line.curve.get_baked_points(): pts.append(uv(p))
+			mini.draw_polyline(pts,Color("957e60"),2)
+	for point in f.sectors:
+		mini.draw_circle(uv(point.pos),9,blue if point.owner==1 else (f.RED if point.owner==-1 else f.GOLD),false,1.7)
+	for s in f.squads:
+		if s.hp>0: mini.draw_circle(uv(s.pos),3,f.RED if s.enemy else green)
+	mini.draw_rect(Rect2(uv(f.tank.position)-Vector2.ONE*3,Vector2.ONE*6),blue)
+	mini.draw_circle(uv(f.focus),minf(37,f.distance*.48),Color("caffffff"),false,1)
+
+func map_input(e):
+	if e is InputEventMouseButton and e.pressed and e.button_index==1:
+		var p=(e.position-Vector2(92,92))/2.22
+		f.focus=Vector3(p.x,1,p.y)
+
+func _draw():
+	var font=ThemeDB.fallback_font
+	var x=size.x*.5
+	var y=size.y
+	var text="Vorrat %d   +%d/s     •     %d/%d Sektoren     •     %d Granaten     •     %d Artillerie     •     %d Sets" % [f.supplies,f.held,f.held,f.sectors.size(),f.grenades,f.armor.shells,f.armor.kits]
+	draw_rect(Rect2(x-285,y-100,570,30),dark)
+	draw_string(font,Vector2(x-285,y-79),text,HORIZONTAL_ALIGNMENT_CENTER,570,14,green)
+	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2:
+		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.armor.status.text
+		draw_rect(Rect2(x-256,y-135,512,31),dark)
+		draw_string(font,Vector2(x-256,y-113),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)

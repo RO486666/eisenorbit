@@ -6,6 +6,10 @@ var squads = []
 var walls = []
 var roads = preload("res://wege.gd").new()
 var selected = 0
+var individual=-1
+var solo={}
+var serial=0
+var cockpit
 var zone = Vector3(0,0,-5)
 var gauge = 0.0
 var enemies = []
@@ -26,6 +30,9 @@ var climate_button:Button
 var income=0.0
 var held=0
 var supplies = 120
+var depots=[]
+var grenades=3
+var refill=0.0
 var lines = []
 var plans = []
 var draft = PackedVector3Array()
@@ -90,11 +97,13 @@ func post(idx,t,enemy=false):
 	var tangent=(c.sample_baked(minf(length,x+.25))-c.sample_baked(maxf(0,x-.25))).normalized()
 	return c.sample_baked(x)+tangent.cross(Vector3.UP)*(-1 if enemy else 1)
 
-func place(idx,i,n,enemy=false):
+func place(idx,i,n,enemy=false,anchor=.5,gap=1.15):
 	var size=lines[idx].curve.get_baked_length()
-	return post(idx,.5+(i-(n-1)*.5)*minf(1.15,size/n)/size,enemy)
+	return post(idx,anchor+(i-(n-1)*.5)*minf(gap,size/n)/size,enemy)
 
 func active():
+	if selected==5: return solo
+	if selected==4: return armor.personnel
 	return engineer if selected==3 else squads[selected]
 
 
@@ -104,6 +113,7 @@ func spawn(title,p,n,enemy,mg):
 	var shader = ShaderMaterial.new()
 	shader.shader = preload("res://trupp.gdshader")
 	shader.set_shader_parameter("enemy",enemy)
+	shader.set_shader_parameter("moving_mask",0)
 	root.material_override = shader
 	add_child(root)
 	var label = Label.new()
@@ -113,9 +123,12 @@ func spawn(title,p,n,enemy,mg):
 	label.add_theme_stylebox_override("normal",panel(Color("101d2ad9"),RED if enemy else CYAN))
 	var team = { "title":title,"pos":p,"goal":p,"hp":n*100.0,"n":n,"enemy":enemy,"mg":mg,"node":root,"label":label,"delay":.4,"stress":0.0,"cool":0.0,"yaw":PI if enemy else 0.0,"cover":-1,"line":-1,"marks":[],"kick":0.0,"flank":false }
 	for i in n: team.marks.append(ring(.43,CYAN))
+	team.anchor=.5
+	team.gap=1.15
 	team.route={}
 	team.routes=[]
 	for i in n: team.routes.append({})
+	team.posts={}
 	team.members=[]
 	for i in n: team.members.append(p+slot(i,n,false))
 	squads.append(team)
@@ -150,6 +163,9 @@ func _ready():
 		spawn("MG",Vector3(3,0,6),4,false,true)
 		spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
+	cockpit=preload("res://taktik.gd").new()
+	hud.add_child(cockpit)
+	cockpit.setup(self)
 	ghost=body(kit.barricade())
 	ghost.material_override=color_mat(CYAN)
 	ghost.hide()
@@ -168,6 +184,13 @@ func _ready():
 	for i in 8:
 		var m = ring(.42,CYAN)
 		m.hide()
+		var silhouette=body(troop_mesh)
+		var tint=color_mat(Color(.04,.84,1,.62))
+		tint.no_depth_test=true
+		tint.render_priority=3
+		silhouette.material_override=tint
+		silhouette.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.add_child(silhouette)
 		preview.append(m)
 	reset_camera()
 	update_camera()
@@ -265,6 +288,7 @@ func setup_hud():
 	action(row,"E  Graben",dig)
 	action(row,"F  Kanone",command.bind("Kanone"))
 	action(row,"P  Pause",pause_game)
+	action(row,"L  Lager",depot_mode)
 	action(row,"Neu",restart)
 	action(row,"Ende",get_tree().quit)
 
@@ -272,11 +296,13 @@ func restart():
 	get_tree().reload_current_scene.call_deferred()
 
 func select(i):
+	individual=-1
 	clear_draft()
 	selected = i
 	mode = ""
 
 func command(kind):
+	individual=-1
 	if paused: return
 	clear_draft()
 	mode = "" if mode==kind else kind
@@ -284,7 +310,7 @@ func command(kind):
 	if mode=="Kanone": selected=2
 
 func snap(p):
-	var best = 2.6
+	var best = 1.95
 	var idx = -1
 	for i in walls.size():
 		if lines[i].broken: continue
@@ -294,22 +320,167 @@ func snap(p):
 			idx=i
 	return idx
 
-func send(s,p):
-	var dest=snap(p)
-	for site in sectors:
-		if site.pos.distance_to(p)<1.0: dest=-1
-	if dest>=0 and not s.enemy:
+func placement(s,p,one=-1):
+	var idx=snap(p)
+	var plan={"idx":idx,"anchor":.5,"gap":1.15,"blocked":false,"relief":false,"goal":p}
+	if idx<0 or s.hp<=0: return plan
+	var curve=lines[idx].curve
+	var length=curve.get_baked_length()
+	var wanted=curve.get_closest_offset(p)
+	var n=1 if one>=0 else ceili(s.hp/100)
+	for relief in [false,true]:
+		if relief and (one>=0 or s==engineer or engineer.line!=idx or s.enemy): break
+		var spans=[[0.0,length]]
 		for other in squads:
-			if other==s or other.enemy or other.hp<=0 or other.line!=dest: continue
-			if other!=engineer:
-				tell("Stellung besetzt   /   Trupp zuerst abziehen")
-				return
-			other.line=-1
-			other.cover=-1
-			other.goal=walls[dest]+(post(dest,.5)-walls[dest])*5
-	s.line = dest
-	s.goal = p if s.line<0 else post(s.line,.5,s.enemy)
-	s.cover = -1
+			if other.enemy!=s.enemy or other.hp<=0: continue
+			if other==s and one<0: continue
+			if relief and other==engineer: continue
+			for member in ceili(other.hp/100):
+				if other==s and one==member: continue
+				var reservation=member_plan(other,member)
+				if reservation.idx!=idx: continue
+				var center=reservation.anchor*length
+				var free=[]
+				for span in spans:
+					if center-.47>span[0]: free.append([span[0],minf(span[1],center-.47)])
+					if center+.47<span[1]: free.append([maxf(span[0],center+.47),span[1]])
+				spans=free
+		var best=INF
+		for span in spans:
+			var gap=minf(1.15,(span[1]-span[0])/n)
+			if gap<.91: continue
+			var half=gap*n*.5
+			var x=clampf(wanted,span[0]+half,span[1]-half)
+			if absf(x-wanted)>=best: continue
+			best=absf(x-wanted)
+			plan.anchor=x/length
+			plan.gap=gap
+			plan.goal=post(idx,plan.anchor,s.enemy)
+			plan.relief=relief
+		if best<INF: return plan
+	plan.blocked=true
+	return plan
+
+func destination(s,plan,i,n):
+	if plan.idx>=0: return place(plan.idx,i,n,s.enemy,plan.anchor,plan.gap)
+	var point=plan.goal if n==1 else plan.goal+slot(i,n,false)
+	if roads.grid.is_point_solid(roads.cell(point)): return roads.world(roads.free_cell(point))
+	return point
+
+func member_plan(s,i):
+	if s.posts.has(i): return s.posts[i]
+	var n=ceili(s.hp/100)
+	var plan={"idx":s.line,"anchor":s.anchor,"gap":s.gap,"goal":s.goal}
+	var point=destination(s,plan,i,n)
+	if s.line>=0:
+		plan.anchor+=(i-(n-1)*.5)*s.gap/lines[s.line].curve.get_baked_length()
+	plan.goal=point
+	return plan
+
+func move_selected(p):
+	send(active(),p)
+
+func unit_key(s):
+	if s.has("origin"): return 5
+	if s==engineer: return 3
+	if s==armor.personnel: return 4
+	return 0 if s==squads[0] else 1
+
+func choose_team(s):
+	if s.has("origin"): solo=s
+	select(unit_key(s))
+
+func detach(s,j):
+	choose_team(s)
+	var n=ceili(s.hp/100)
+	if n<=1: return
+	if (s==engineer and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding):
+		return tell("Laufenden Auftrag zuerst beenden")
+	var saved=[]
+	for i in n: saved.append(member_plan(s,i))
+	var pos=s.members[j]
+	serial+=1
+	spawn("Soldat "+str(serial),pos,1,false,false)
+	solo=squads.back()
+	solo.origin=unit_key(s)
+	solo.hp=s.hp-(n-1)*100 if j==n-1 else 100.0
+	solo.yaw=s.yaw
+	solo.stress=s.stress
+	solo.members[0]=pos
+	solo.line=saved[j].idx
+	solo.anchor=saved[j].anchor
+	solo.goal=saved[j].goal
+	solo.cover=s.cover
+	s.hp-=solo.hp
+	s.posts.clear()
+	var k=0
+	for i in n:
+		if i==j: continue
+		s.members[k]=s.members[i]
+		s.routes[k]=s.routes[i]
+		s.posts[k]=saved[i]
+		k+=1
+	s.routes[k]={}
+	select(5)
+
+func rejoin():
+	if selected!=5 or solo.hp<=0 or paused: return
+	var origin=solo.origin
+	var group=armor.personnel if origin==4 else (engineer if origin==3 else squads[origin])
+	if group.is_empty() or group.hp<=0: return tell("Kein aktiver Stammtrupp")
+	if solo.pos.distance_to(group.pos)>5:
+		send(solo,group.pos)
+		return tell("Zum Trupp unterwegs   •   In der Nähe J drücken")
+	var n=ceili(group.hp/100)
+	if n>=group.n: return tell("Trupp voll")
+	group.members[n]=solo.pos
+	group.routes[n]={}
+	group.hp+=solo.hp
+	group.posts.clear()
+	squads.erase(solo)
+	solo.node.queue_free()
+	solo.label.queue_free()
+	solo.marks[0].queue_free()
+	solo={}
+	select(origin)
+
+func pick_soldier(pixel):
+	var hit={}
+	var person=-1
+	var best=INF
+	for s in squads:
+		if s.enemy: continue
+		for i in ceili(s.hp/100):
+			var base=s.members[i]
+			if cam.is_position_behind(base): continue
+			var foot=cam.unproject_position(base)
+			var head=cam.unproject_position(base+Vector3.UP*1.85)
+			var radius=maxf(6,foot.distance_to(cam.unproject_position(base+cam.basis.x*.49)))
+			var d=pixel.distance_to(Geometry2D.get_closest_point_to_segment(pixel,foot,head))
+			var score=d+pixel.distance_to(foot.lerp(head,.48))*.16
+			if d<=radius and score<best:
+				best=score
+				hit=s
+				person=i
+	if hit.is_empty(): return false
+	detach(hit,person)
+	return true
+
+func send(s,p):
+	var plan=placement(s,p)
+	if plan.blocked:
+		if not s.enemy: tell("Zu wenig freie Plätze in dieser Stellung")
+		return
+	if plan.relief:
+		engineer.line=-1
+		engineer.cover=-1
+		engineer.goal=engineer.pos+Vector3.BACK*4
+	s.posts.clear()
+	s.line=plan.idx
+	s.anchor=plan.anchor
+	s.gap=plan.gap
+	s.goal=plan.goal
+	s.cover=-1
 
 func clear_draft():
 	drawing=false
@@ -364,6 +535,7 @@ func confirm_line():
 	var mid=plans.size()/2
 	engineer.line=-1
 	engineer.cover=-1
+	engineer.posts.clear()
 	engineer.goal=(draft[mid]+draft[mid+1])*.5+(draft[mid+1]-draft[mid]).normalized().cross(Vector3.UP)
 	for piece in plans: piece.position.y=-.79
 	job.pieces=plans.duplicate()
@@ -384,14 +556,25 @@ func excavate(dt):
 	var status="Anmarsch"
 	if engineer.stress>.05: status="Unter Beschuss"
 	elif engineer.pos.distance_to(engineer.goal)<.15:
-		job.progress+=dt*ceil(engineer.hp/100)/(job.pieces.size()*3.6)
-		status="Graben %d%%" % mini(100,int(job.progress*100))
+		job.progress+=dt*ceil(engineer.hp/100)/(20.0 if job.has("depot") else job.pieces.size()*3.6)
+		status=("Lager %d%%" if job.has("depot") else "Graben %d%%") % mini(100,int(job.progress*100))
 		for piece in job.pieces: piece.position.y=-.79*(1-job.progress)
 	work.text=status
 	work.visible=not cam.is_position_behind(engineer.goal)
 	work.position=cam.unproject_position(engineer.goal)+Vector2(-55,18)
 	if job.progress>=1:
+		if job.has("depot"):
+			var depot=job.pieces.pop_back()
+			depot.position.y=0
+			depot.material_override=null
+			depots.append(depot)
+			var radius=ring(9,CYAN)
+			radius.position=depot.position+Vector3.UP*.1
+			stop_work()
+			return
 		build(job.path,true)
+		engineer.anchor=.5
+		engineer.gap=1.15
 		engineer.goal=post(lines.size()-1,.5)
 		engineer.line=lines.size()-1
 		stop_work()
@@ -403,10 +586,12 @@ func target_order(p):
 		return
 	if armor.shell_time>=0: return tell("Artillerie im Anflug")
 	if mode=="Granate":
+		if grenades<=0: return tell("Granaten leer   /   Zum Lager")
 		var s=squads[0]
 		if s.hp>0 and s.cool<=0 and s.pos.distance_to(p)<=16 and fire_time<0:
 			launch=s.pos+Vector3.UP
 			landing=p
+			grenades-=1
 			fuse=1.6
 			s.cool=14
 			bomb.show()
@@ -474,24 +659,17 @@ func _unhandled_input(e):
 			if selected==2:
 				if armor.can_drive(): tank_goal=p
 				else: tell("Panzer nicht fahrbereit")
-			elif selected==3 and armor.repairing:
-				armor.repairing=false
-				send(engineer,p)
 			else:
 				clear_draft()
+				if selected==4: armor.boarding=false
+				if armor.repairing and active()==armor.mechanic: armor.repairing=false
 				if selected==3 and job.size():
 					supplies+=floori(job.cost*(1-job.progress))
 					stop_work()
-				send(active(),p)
+				move_selected(p)
+		elif mode=="Lager": start_depot(p)
 		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
-		elif p.distance_to(tank.position)<3.5: select(2)
-		else:
-			for i in [0,1,2]:
-				if squads[i].hp<=0: continue
-				for j in ceili(squads[i].hp/100):
-					if squads[i].members[j].distance_to(p)<2:
-						select(3 if i==2 else i)
-						return
+		elif not pick_soldier(e.position) and p.distance_to(tank.position)<3.5: select(2)
 	elif not e is InputEventScreenTouch:
 		super._unhandled_input(e)
 
@@ -502,47 +680,58 @@ func slot(i,n,line):
 func formation(s,dt):
 	var n = maxi(0,ceili(s.hp/100))
 	s.node.multimesh.visible_instance_count=n
-	var run = s.pos.distance_to(s.goal)>.1
+	var bits=0
 	s.node.material_override.set_shader_parameter("phase",elapsed_battle*11)
 	s.kick = maxf(0,s.kick-dt)
 	for i in s.n:
 		var mark=s.marks[i]
-		mark.visible = i<n and selected!=2 and active()==s
+		mark.visible = i<n and selected!=2 and active()==s and (individual<0 or individual==i)
 		if i>=n: continue
-		var dest=s.goal+slot(i,n,false) if s.line<0 else place(s.line,i,n,s.enemy)
+		var dest=member_plan(s,i).goal
 		var speed=1.15 if s.stress>=1 else 3.3
 		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i))
 		var delta_pos=point-s.members[i]
 		s.members[i]=point
-		if delta_pos.length()>.001: run=true
+		var walking=delta_pos.length()>.001
+		if walking: bits |= 1 << i
 		mark.position=point+Vector3.UP*.1
-		var basis=Basis(Vector3.UP,s.yaw)
-		if s.cover>=0 or s.stress>=1: basis=basis.scaled(Vector3(1,.79,1))
+		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
+		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1: basis=basis.scaled(Vector3(1,.79,1))
 		s.node.multimesh.set_instance_transform(i,Transform3D(basis,point+basis.z*s.kick))
-	s.node.material_override.set_shader_parameter("run",1 if run else 0)
-	s.label.visible=n>0 and not cam.is_position_behind(s.pos)
+	s.node.material_override.set_shader_parameter("moving_mask",bits)
+	s.label.visible=s.enemy and n>0 and not cam.is_position_behind(s.pos)
 	if s.label.visible:
 		s.label.text="%s  %d   %d%%" % [s.title,n,ceili(s.hp/s.n)]
 		if s.stress>=1: s.label.text+="  ↓ Feuer"
 		elif s.cover>=0: s.label.text+="  / Flanke offen" if s.flank else "  / Deckung"
 		elif armor.sheltered(s.pos): s.label.text+="  / Krater"
+		s.label.text="▼"
 		s.label.reset_size()
 		s.label.position=cam.unproject_position(s.pos+Vector3.UP*2.6)-Vector2(s.label.size.x*.5,s.label.size.y+9)
 
 func protected_by_wall(s,attacker):
 	if s.cover<0: return false
 	var d=attacker-s.pos
-	var normal=(walls[s.cover]-post(s.cover,.5,s.enemy)).normalized()
+	var c=lines[s.cover].curve
+	var normal=(c.sample_baked(c.get_baked_length()*s.anchor)-post(s.cover,s.anchor,s.enemy)).normalized()
 	return d.length()>2 and normal.dot(d.normalized())>.49
 
 func volley(s,v):
 	var mg=s.mg
 	s.delay=.16 if mg else .64
-	var protected_hit=protected_by_wall(v,s.pos)
+	var victim=rng.randi_range(0,ceili(v.hp/100)-1)
+	var hit_point=v.members[victim]
+	var spot=member_plan(v,victim)
+	var protected_hit=false
+	if spot.idx>=0 and hit_point.distance_to(spot.goal)<.3:
+		var curve=lines[spot.idx].curve
+		var normal=curve.sample_baked(curve.get_baked_length()*spot.anchor)-spot.goal
+		var direction=s.pos-hit_point
+		protected_hit=direction.length()>2 and normal.dot(direction.normalized())>.49
 	v.flank=not protected_hit
-	var power=(6 if mg else 27)*ceili(s.hp/100)/float(s.n)
-	if protected_hit: power*=.07 if lines[v.cover].deep else .22
-	elif armor.sheltered(v.pos): power*=.65
+	var power=(6 if mg else 27)*ceili(s.hp/100)/float(8 if s.has("origin") else s.n)
+	if protected_hit: power*=.07 if lines[spot.idx].deep else .22
+	elif armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
 	v.hp=maxf(0,v.hp-power)
@@ -550,7 +739,7 @@ func volley(s,v):
 	s.kick=.12
 	var mesh=BoxMesh.new()
 	var a=s.members[rng.randi_range(0,ceili(s.hp/100)-1)]+Vector3.UP*1.22
-	var b=v.pos+Vector3.UP*1.1+Vector3.RIGHT*rng.randf_range(-1,1)
+	var b=hit_point+Vector3.UP*1.1+Vector3.RIGHT*rng.randf_range(-1,1)
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
 	bolt.material_override=color_mat(RED if s.enemy else CYAN)
@@ -574,6 +763,8 @@ func damage_walls(hit,damage):
 			piece.scale.y=.12
 			piece.rotation.x=.09
 		for s in squads:
+			for key in s.posts:
+				if s.posts[key].idx==i: s.posts[key].idx=-1
 			if s.line==i or s.cover==i:
 				s.line=-1
 				s.cover=-1
@@ -629,6 +820,7 @@ func fight(dt):
 			bomb.hide()
 	notice_time-=dt
 	excavate(dt)
+	supply(dt)
 
 	for s in squads:
 		if s.hp<=0: continue
@@ -668,26 +860,23 @@ func refresh():
 		occupied.append(rect)
 	show_sectors(occupied)
 	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
-	orders.text=["Schützen","MG","Panzer","Pioniere"][selected]+"   •   Rechtsklick bewegt   /   G %ds   F %ds   Vorrat %d" % [ceili(squads[0].cool),ceili(cooldown),supplies]
+	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d (%ds)   F %ds   Vorrat %d" % [grenades,ceili(squads[0].cool),ceili(cooldown),supplies]
+	if individual>=0 and selected!=2:
+		orders.text=active().title+"   /   Soldat "+str(individual+1)+"   •   Rechtsklick bewegt nur ihn"
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
+	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
 	if paused: orders.text="Pause   •   P zum Fortsetzen"
 	var p=ground(get_viewport().get_mouse_position())
-	var idx=snap(p) if p!=null else -1
-	for i in preview.size():
-		var m=preview[i]
-		m.visible=false
-		if selected!=2 and idx>=0 and mode=="":
-			var n=ceili(active().hp/100)
-			m.visible=i<n
-			m.position=place(idx,i,maxi(1,n))+Vector3.UP*.12
+	cockpit.update_cards()
+	preview_at(p)
 	highlights[0].visible=selected==2
 	highlights[0].position=tank.position+Vector3.UP*.07
 	highlights[0].scale=Vector3.ONE*1.55
-	highlights[1].visible=mode in ["Granate","Kanone","Artillerie","Testtreffer"] and p!=null
+	highlights[1].visible=mode in ["Granate","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
 
 func _process(dt):
@@ -740,7 +929,7 @@ func capture(dt):
 		var blue=false
 		var red=false
 		for team in squads:
-			if team.hp<=0 or team==engineer or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.hp<=0 or team==engineer or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
 			if team.enemy: red=true
 			else: blue=true
 		point.battle=blue and red
@@ -775,3 +964,72 @@ func show_sectors(occupied):
 			rect.position.y-=rect.size.y+3
 		label.position=rect.position
 		occupied.append(rect)
+
+func preview_at(p):
+	for mark in preview: mark.hide()
+	if p==null or p.length()>36 or selected==2 or mode!="" or paused or active().hp<=0: return
+	if get_viewport().gui_get_hovered_control()!=null: return
+	var s=active()
+	if individual>=ceili(s.hp/100): return
+	var plan=placement(s,p,individual)
+	if plan.idx<0: return
+	if lines[plan.idx].curve.get_closest_point(p).distance_to(p)>1.95: return
+	if plan.blocked:
+		orders.text="Stellung voll   /   Kein Platz für diesen Trupp"
+		return
+	var n=1 if individual>=0 else ceili(s.hp/100)
+	for i in n:
+		var mark=preview[i]
+		var point=destination(s,plan,i,n)
+		mark.position=point+Vector3.UP*.1
+		var face=s.pos-point
+		if plan.idx>=0:
+			face=point-lines[plan.idx].curve.get_closest_point(point)
+		mark.rotation.y=atan2(face.x,face.z)
+		mark.show()
+
+func depot_mode():
+	if paused: return
+	if armor.repairing or job.size() or engineer.hp<=0: return tell("Pioniere nicht verfügbar")
+	if supplies<60: return tell("60 Nachschub benötigt")
+	select(3)
+	mode="Lager"
+
+func start_depot(p):
+	if mode!="Lager" or not job.is_empty() or supplies<60 or engineer.hp<=0: return
+	if not sectors.any(func(site): return site.owner==1 and site.pos.distance_to(p)<=site.radius):
+		return tell("Erst Sektor erobern, dann im Kreis bauen")
+	if snap(p)>=0 or depots.any(func(d): return d.position.distance_to(p)<4):
+		return tell("Bauplatz belegt")
+	kit.begin()
+	kit.box(Vector3(0,.15,0),Vector3(3.8,.3,2.8),Color("303948"))
+	for x in [-1,0,1]:
+		kit.box(Vector3(x*1.17,.92,0),Vector3(1.09,1.3,2.5),Color("98a5af") if x!=0 else Color("1853a0"))
+		for z in [-.82,.82]:
+			kit.box(Vector3(x*1.17,1.58,z),Vector3(1.1,.09,.16),Color("354259"))
+	kit.box(Vector3(0,1.63,0),Vector3(.32,.08,1.32),Color.WHITE)
+	kit.box(Vector3(0,1.63,0),Vector3(1.33,.08,.32),Color.WHITE)
+	var depot=body(kit.finish())
+	add_child(depot)
+	depot.position=p-Vector3.UP*.79
+	depot.material_override=color_mat(CYAN)
+	supplies-=60
+	job={"depot":true,"cost":60,"progress":0.0,"pieces":[depot]}
+	engineer.posts.clear()
+	engineer.line=-1
+	engineer.cover=-1
+	engineer.goal=p+Vector3.BACK*2
+	mode=""
+
+func supply(dt):
+	if depots.is_empty(): return
+	refill+=dt
+	var pulse=refill>=5
+	if pulse: refill-=5
+	for team in squads:
+		if team.enemy or team.hp<=0: continue
+		if not depots.any(func(d): return team.pos.distance_to(d.position)<=9): continue
+		team.hp=minf(ceil(team.hp/100.0)*100,team.hp+dt*12)
+		if team==squads[0] and pulse:
+			grenades=mini(3,grenades+1)
+			armor.shells=mini(6,armor.shells+1)

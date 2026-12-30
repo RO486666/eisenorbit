@@ -1,5 +1,13 @@
 extends RefCounted
 
+var personnel={}
+var crew_hp=300.0
+var boarding=false
+var mechanic={}
+var hatch:Button
+var kits=3
+var one_out=false
+var needs_kit=false
 var hp=100
 var track=false
 var engine=false
@@ -40,6 +48,7 @@ func setup(scene):
 	bar.offset_top=90
 	bar.offset_bottom=148
 	bar.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	hatch=field.action(bar,"X  Aussteigen",toggle_crew)
 	field.action(bar,"T  Artillerie",field.command.bind("Artillerie"))
 	field.action(bar,"B  Reparatur",repair)
 	field.action(bar,"H  Testtreffer",field.command.bind("Testtreffer"))
@@ -60,7 +69,7 @@ func order(p):
 		return
 	if shell_time>=0 or field.fire_time>=0 or field.fuse>=0:
 		return field.tell("Feuerauftrag läuft")
-	if shells<=0: return field.tell("Artillerie leer   /   Neu für Nachschub")
+	if shells<=0: return field.tell("Artillerie leer   /   Schützen zum Lager")
 	if not spotted(p): return field.tell("Kein Sichtkontakt   /   Trupp näher heranbringen")
 	shells-=1
 	aim=p
@@ -71,21 +80,73 @@ func order(p):
 	projectile.show()
 	field.mode=""
 
+func exit_tank(single=false):
+	if owner!=1 or hp<=0 or not personnel.is_empty(): return
+	one_out=single
+	owner=0
+	field.tank_goal=field.tank.position
+	var spot=field.tank.position+field.tank.basis.x*3.4
+	field.spawn("Mechaniker" if single else "Besatzung",spot,1 if single else 3,false,false)
+	personnel=field.squads.back()
+	personnel.hp=minf(100,crew_hp) if single else crew_hp
+	for i in personnel.n:
+		personnel.members[i]=spot if single else spot+field.slot(i,3,false)
+	field.formation(personnel,0)
+	field.select(4)
+
+func approach(team):
+	team.posts.clear()
+	team.line=-1
+	team.cover=-1
+	var side=1 if (team.pos-field.tank.position).dot(field.tank.basis.x)>=0 else -1
+	team.goal=field.tank.position+field.tank.basis.x*3.4*side
+
+func toggle_crew():
+	if field.paused: return
+	if hp<=0: return field.tell("Wrack")
+	if owner<0: return field.tell("Feindlicher Panzer")
+	if repairing or field.fire_time>=0: return field.tell("Auftrag läuft")
+	if owner==1:
+		if hp<100 and kits>0:
+			exit_tank(true)
+			repair()
+		else: exit_tank()
+		return
+	if personnel.is_empty() or personnel.hp<=0: return field.tell("Keine Besatzung verfügbar")
+	field.select(4)
+	approach(personnel)
+	boarding=true
+
+func enter_tank():
+	if not one_out: crew_hp=personnel.hp
+	one_out=false
+	field.squads.erase(personnel)
+	personnel.node.queue_free()
+	personnel.label.queue_free()
+	for mark in personnel.marks: mark.queue_free()
+	personnel={}
+	owner=1
+	boarding=false
+	field.select(2)
+	field.tell("Besatzung an Bord")
+
 func repair():
 	if field.paused: return
 	if repairing:
 		repairing=false
 		return
 	if hp<=0: return field.tell("Wrack   /   Neu für einen neuen Panzer")
-	if owner<0 or field.engineer.hp<=0 or not field.job.is_empty():
-		return field.tell("Eigene Pioniere müssen frei sein")
+	if owner<0: return field.tell("Feindlicher Panzer")
 	if hp==100: return field.tell("Panzer intakt")
-	field.select(3)
+	mechanic=field.active() if field.selected!=2 else field.engineer
+	if mechanic.hp<=0: return field.tell("Keine Einheit verfügbar")
+	needs_kit=mechanic!=field.engineer and mechanic.get("origin",-1)!=3
+	if needs_kit and kits<=0: return field.tell("Keine Sets   /   Pioniere wählen")
+	if mechanic==field.engineer and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
+	field.choose_team(mechanic)
 	field.tank_goal=field.tank.position
-	var crew=field.engineer
-	crew.line=-1
-	crew.cover=-1
-	crew.goal=field.tank.position+field.tank.basis.x*3
+	approach(mechanic)
+	boarding=false
 	repairing=true
 	repair_time=0
 
@@ -134,7 +195,8 @@ func hit(source,power):
 		track=true
 		part="Kette"
 	if hp>0 and hp<=50 and owner!=0:
-		owner=0
+		if owner==1: exit_tank()
+		else: owner=0
 		part+="   /   Besatzung ausgestiegen"
 	if not can_drive(): field.tank_goal=tank.position
 	field.tell("Treffer   •   "+part)
@@ -155,23 +217,34 @@ func tick(dt):
 	var tank=field.tank
 	if hp>0 and owner==0:
 		for s in field.squads:
-			if s.hp>0 and s.pos.distance_to(tank.position)<3.6:
+			if s.hp>0 and (s.enemy or personnel.is_empty()) and s.pos.distance_to(tank.position)<3.6:
 				owner=-1 if s.enemy else 1
 				field.tell("Panzer übernommen" if owner==1 else "Panzer an Gegner verloren")
 				break
 	if owner<0 and field.enemies.is_empty(): owner=0
+	if boarding:
+		if owner!=0 or hp<=0 or personnel.hp<=0: boarding=false
+		elif personnel.pos.distance_to(tank.position)<3.7:
+			var ready=true
+			for i in ceili(personnel.hp/100):
+				if personnel.members[i].distance_to(tank.position)>5.5: ready=false
+			if ready: enter_tank()
 	if repairing:
-		var team=field.engineer
-		if team.hp<=0 or owner<0: repairing=false
+		var team=mechanic
+		if team.hp<=0 or owner<0 or not field.squads.has(team): repairing=false
 		elif team.pos.distance_to(tank.position)<4 and team.stress<.1:
 			repair_time+=dt
 			if repair_time>=5:
+				if needs_kit: kits-=1
 				hp=100
 				track=false
 				gun=false
 				engine=false
 				repairing=false
-				field.tell("Panzer einsatzbereit")
+				if one_out and team==personnel:
+					boarding=true
+					field.tell("Reparatur fertig   /   Steigt ein")
+				else: field.tell("Panzer repariert")
 	reload_time-=dt
 	if reload_time<=0 and hp>0:
 		reload_time=7
@@ -199,10 +272,13 @@ func tick(dt):
 			if aim.distance_to(tank.position)<5: hit(aim,130)
 
 func display():
+	hatch.text=("X  Reparieren" if hp<100 and kits>0 else "X  Aussteigen") if owner==1 else "X  Einsteigen"
+	hatch.disabled=hp<=0 or owner<0 or boarding or repairing
 	var details=""
 	if track: details+=" Kette"
 	if engine: details+=" Motor"
 	if gun: details+=" Kanone"
+	if boarding: details+="  Einsteigen"
 	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
