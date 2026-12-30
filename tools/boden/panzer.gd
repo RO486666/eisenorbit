@@ -226,7 +226,7 @@ func tick(dt):
 		if owner!=0 or hp<=0 or personnel.hp<=0: boarding=false
 		elif personnel.pos.distance_to(tank.position)<3.7:
 			var ready=true
-			for i in ceili(personnel.hp/100):
+			for i in personnel.ids.size():
 				if personnel.members[i].distance_to(tank.position)>5.5: ready=false
 			if ready: enter_tank()
 	if repairing:
@@ -255,7 +255,7 @@ func tick(dt):
 				break
 			if owner==-1 and not gun and not s.enemy:
 				streak(tank.position+Vector3.UP*2,s.pos+Vector3.UP,field.RED)
-				s.hp=maxf(0,s.hp-120)
+				field.groups.blast(s,120)
 				break
 	if shell_time>=0:
 		shell_time-=dt

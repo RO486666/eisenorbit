@@ -9,6 +9,7 @@ var selected = 0
 var individual=-1
 var solo={}
 var serial=0
+var groups=preload("res://gruppen.gd").new()
 var cockpit
 var zone = Vector3(0,0,-5)
 var gauge = 0.0
@@ -132,10 +133,12 @@ func spawn(title,p,n,enemy,mg):
 	team.members=[]
 	for i in n: team.members.append(p+slot(i,n,false))
 	squads.append(team)
+	groups.register(team)
 
 func _ready():
 	var id=get_tree().get_meta("map_number",0)
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,get_tree().get_meta("climate",0))
+	groups.f=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -163,6 +166,7 @@ func _ready():
 		spawn("MG",Vector3(3,0,6),4,false,true)
 		spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
+	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
 	cockpit.setup(self)
@@ -181,7 +185,7 @@ func _ready():
 	bomb.material_override = color_mat(GOLD)
 	add_child(bomb)
 	bomb.hide()
-	for i in 8:
+	for i in 24:
 		var m = ring(.42,CYAN)
 		m.hide()
 		var silhouette=body(troop_mesh)
@@ -299,6 +303,7 @@ func select(i):
 	individual=-1
 	clear_draft()
 	selected = i
+	groups.chosen=[] if i==2 else active().ids.duplicate()
 	mode = ""
 
 func command(kind):
@@ -327,7 +332,7 @@ func placement(s,p,one=-1):
 	var curve=lines[idx].curve
 	var length=curve.get_baked_length()
 	var wanted=curve.get_closest_offset(p)
-	var n=1 if one>=0 else ceili(s.hp/100)
+	var n=1 if one>=0 else s.ids.size()
 	for relief in [false,true]:
 		if relief and (one>=0 or s==engineer or engineer.line!=idx or s.enemy): break
 		var spans=[[0.0,length]]
@@ -335,7 +340,7 @@ func placement(s,p,one=-1):
 			if other.enemy!=s.enemy or other.hp<=0: continue
 			if other==s and one<0: continue
 			if relief and other==engineer: continue
-			for member in ceili(other.hp/100):
+			for member in other.ids.size():
 				if other==s and one==member: continue
 				var reservation=member_plan(other,member)
 				if reservation.idx!=idx: continue
@@ -369,7 +374,7 @@ func destination(s,plan,i,n):
 
 func member_plan(s,i):
 	if s.posts.has(i): return s.posts[i]
-	var n=ceili(s.hp/100)
+	var n=s.ids.size()
 	var plan={"idx":s.line,"anchor":s.anchor,"gap":s.gap,"goal":s.goal}
 	var point=destination(s,plan,i,n)
 	if s.line>=0:
@@ -378,7 +383,12 @@ func member_plan(s,i):
 	return plan
 
 func move_selected(p):
-	send(active(),p)
+	if groups.chosen.is_empty(): return
+	if groups.whole(active()): send(active(),p)
+	else: groups.move(p)
+
+func busy(s):
+	return (s==engineer and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
 
 func unit_key(s):
 	if s.has("origin"): return 5
@@ -392,7 +402,7 @@ func choose_team(s):
 
 func detach(s,j):
 	choose_team(s)
-	var n=ceili(s.hp/100)
+	var n=s.ids.size()
 	if n<=1: return
 	if (s==engineer and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding):
 		return tell("Laufenden Auftrag zuerst beenden")
@@ -403,7 +413,12 @@ func detach(s,j):
 	spawn("Soldat "+str(serial),pos,1,false,false)
 	solo=squads.back()
 	solo.origin=unit_key(s)
-	solo.hp=s.hp-(n-1)*100 if j==n-1 else 100.0
+	groups.people.erase(solo.ids[0])
+	solo.ids[0]=s.ids[j]
+	s.ids.remove_at(j)
+	solo.hp=groups.people[solo.ids[0]].hp
+	solo.mg=s.mg
+	solo.title=groups.people[solo.ids[0]].role
 	solo.yaw=s.yaw
 	solo.stress=s.stress
 	solo.members[0]=pos
@@ -431,11 +446,13 @@ func rejoin():
 	if solo.pos.distance_to(group.pos)>5:
 		send(solo,group.pos)
 		return tell("Zum Trupp unterwegs   •   In der Nähe J drücken")
-	var n=ceili(group.hp/100)
+	var n=group.ids.size()
 	if n>=group.n: return tell("Trupp voll")
 	group.members[n]=solo.pos
 	group.routes[n]={}
 	group.hp+=solo.hp
+	group.ids.append(solo.ids[0])
+	groups.people[solo.ids[0]].group=groups.people[group.ids[0]].group
 	group.posts.clear()
 	squads.erase(solo)
 	solo.node.queue_free()
@@ -444,13 +461,13 @@ func rejoin():
 	solo={}
 	select(origin)
 
-func pick_soldier(pixel):
+func pick_soldier(pixel,shift=false,dbl=false):
 	var hit={}
 	var person=-1
 	var best=INF
 	for s in squads:
 		if s.enemy: continue
-		for i in ceili(s.hp/100):
+		for i in s.ids.size():
 			var base=s.members[i]
 			if cam.is_position_behind(base): continue
 			var foot=cam.unproject_position(base)
@@ -463,7 +480,7 @@ func pick_soldier(pixel):
 				hit=s
 				person=i
 	if hit.is_empty(): return false
-	detach(hit,person)
+	groups.click(hit,person,shift,dbl)
 	return true
 
 func send(s,p):
@@ -556,7 +573,7 @@ func excavate(dt):
 	var status="Anmarsch"
 	if engineer.stress>.05: status="Unter Beschuss"
 	elif engineer.pos.distance_to(engineer.goal)<.15:
-		job.progress+=dt*ceil(engineer.hp/100)/(20.0 if job.has("depot") else job.pieces.size()*3.6)
+		job.progress+=dt*engineer.ids.size()/(20.0 if job.has("depot") else job.pieces.size()*3.6)
 		status=("Lager %d%%" if job.has("depot") else "Graben %d%%") % mini(100,int(job.progress*100))
 		for piece in job.pieces: piece.position.y=-.79*(1-job.progress)
 	work.text=status
@@ -605,6 +622,20 @@ func target_order(p):
 			mode=""
 
 func _input(e):
+	if groups.drag:
+		if e is InputEventMouseMotion:
+			groups.finish=e.position
+		if e is InputEventMouseButton and e.button_index==1 and not e.pressed:
+			groups.drag=false
+			get_viewport().set_input_as_handled()
+			if mode!="" or paused: return
+			var rect=Rect2(groups.start,e.position-groups.start).abs()
+			if rect.size.length()>7: groups.rectangle(rect,e.shift_pressed)
+			elif not pick_soldier(e.position,e.shift_pressed,false):
+				var p=ground(e.position)
+				if p!=null and p.distance_to(tank.position)<3.5: select(2)
+				elif not e.shift_pressed: groups.choose([])
+			return
 	if drawing and e is InputEventMouseButton and e.button_index==1 and not e.pressed:
 		if paused: clear_draft()
 		else: confirm_line()
@@ -617,6 +648,8 @@ func _unhandled_input(e):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
+			KEY_U: groups.group()
+			KEY_I: groups.group(true)
 			KEY_1: select(0)
 			KEY_2: select(1)
 			KEY_3: select(2)
@@ -656,6 +689,7 @@ func _unhandled_input(e):
 		p=p.limit_length(36)
 		if e.button_index==2:
 			mode=""
+			if selected!=2 and groups.chosen.is_empty(): return
 			if selected==2:
 				if armor.can_drive(): tank_goal=p
 				else: tell("Panzer nicht fahrbereit")
@@ -669,7 +703,11 @@ func _unhandled_input(e):
 				move_selected(p)
 		elif mode=="Lager": start_depot(p)
 		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
-		elif not pick_soldier(e.position) and p.distance_to(tank.position)<3.5: select(2)
+		elif e.double_click: pick_soldier(e.position,false,true)
+		else:
+			groups.start=e.position
+			groups.finish=e.position
+			groups.drag=true
 	elif not e is InputEventScreenTouch:
 		super._unhandled_input(e)
 
@@ -678,20 +716,22 @@ func slot(i,n,line):
 	return Vector3((i%4-1.5)*1.2,0,floori(i/4.0)*1.25)
 
 func formation(s,dt):
-	var n = maxi(0,ceili(s.hp/100))
+	var n = maxi(0,s.ids.size())
 	s.node.multimesh.visible_instance_count=n
 	var bits=0
 	s.node.material_override.set_shader_parameter("phase",elapsed_battle*11)
 	s.kick = maxf(0,s.kick-dt)
 	for i in s.n:
 		var mark=s.marks[i]
-		mark.visible = i<n and selected!=2 and active()==s and (individual<0 or individual==i)
+		mark.visible = i<n and selected!=2 and groups.chosen.has(s.ids[i])
 		if i>=n: continue
 		var dest=member_plan(s,i).goal
 		var speed=1.15 if s.stress>=1 else 3.3
 		var point=roads.advance(s.routes[i],s.members[i],dest,dt*speed*(1+.012*i))
 		var delta_pos=point-s.members[i]
 		s.members[i]=point
+		groups.people[s.ids[i]].pos=point
+		groups.people[s.ids[i]].goal=dest
 		var walking=delta_pos.length()>.001
 		if walking: bits |= 1 << i
 		mark.position=point+Vector3.UP*.1
@@ -719,7 +759,7 @@ func protected_by_wall(s,attacker):
 func volley(s,v):
 	var mg=s.mg
 	s.delay=.16 if mg else .64
-	var victim=rng.randi_range(0,ceili(v.hp/100)-1)
+	var victim=rng.randi_range(0,v.ids.size()-1)
 	var hit_point=v.members[victim]
 	var spot=member_plan(v,victim)
 	var protected_hit=false
@@ -729,16 +769,16 @@ func volley(s,v):
 		var direction=s.pos-hit_point
 		protected_hit=direction.length()>2 and normal.dot(direction.normalized())>.49
 	v.flank=not protected_hit
-	var power=(6 if mg else 27)*ceili(s.hp/100)/float(8 if s.has("origin") else s.n)
+	var power=(6 if mg else 27)*s.ids.size()/float(8 if s.has("origin") and not s.mg else (4 if s.mg else s.n))
 	if protected_hit: power*=.07 if lines[spot.idx].deep else .22
 	elif armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
-	v.hp=maxf(0,v.hp-power)
+	groups.hurt(v,victim,power)
 	v.stress=minf(2,v.stress+(.33 if mg else .075))
 	s.kick=.12
 	var mesh=BoxMesh.new()
-	var a=s.members[rng.randi_range(0,ceili(s.hp/100)-1)]+Vector3.UP*1.22
+	var a=s.members[rng.randi_range(0,s.ids.size()-1)]+Vector3.UP*1.22
 	var b=hit_point+Vector3.UP*1.1+Vector3.RIGHT*rng.randf_range(-1,1)
 	mesh.size=Vector3(.048,.048,a.distance_to(b))
 	var bolt=body(mesh)
@@ -778,7 +818,7 @@ func impact():
 	for s in squads:
 		var d=s.pos.distance_to(shot_end)
 		if d<6:
-			s.hp=maxf(0,s.hp-420*(1-d/6))
+			groups.blast(s,420*(1-d/6))
 			s.stress=2
 
 func think():
@@ -970,14 +1010,21 @@ func preview_at(p):
 	if p==null or p.length()>36 or selected==2 or mode!="" or paused or active().hp<=0: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
-	if individual>=ceili(s.hp/100): return
+	if groups.chosen.is_empty() or groups.drag: return
+	if not groups.whole(s):
+		if snap(p)<0: return
+		var plans=groups.plan(p)
+		for j in mini(plans.size(),preview.size()):
+			preview[j].position=plans[j].goal+Vector3.UP*.1
+			preview[j].show()
+		return
 	var plan=placement(s,p,individual)
 	if plan.idx<0: return
 	if lines[plan.idx].curve.get_closest_point(p).distance_to(p)>1.95: return
 	if plan.blocked:
 		orders.text="Stellung voll   /   Kein Platz für diesen Trupp"
 		return
-	var n=1 if individual>=0 else ceili(s.hp/100)
+	var n=1 if individual>=0 else s.ids.size()
 	for i in n:
 		var mark=preview[i]
 		var point=destination(s,plan,i,n)
@@ -1029,7 +1076,11 @@ func supply(dt):
 	for team in squads:
 		if team.enemy or team.hp<=0: continue
 		if not depots.any(func(d): return team.pos.distance_to(d.position)<=9): continue
-		team.hp=minf(ceil(team.hp/100.0)*100,team.hp+dt*12)
+		team.hp=0.0
+		for id in team.ids:
+			var person=groups.people[id]
+			person.hp=minf(100,person.hp+dt*12)
+			team.hp+=person.hp
 		if team==squads[0] and pulse:
 			grenades=mini(3,grenades+1)
 			armor.shells=mini(6,armor.shells+1)

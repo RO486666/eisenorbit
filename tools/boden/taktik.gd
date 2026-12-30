@@ -68,9 +68,10 @@ func setup(scene):
 	for i in 4: row.get_child(i).hide()
 	for child in f.armor.bar.get_children():
 		child.reparent(row)
-	f.action(row,"J  Zurück",f.rejoin)
+	f.action(row,"U  Gruppe",f.groups.group)
+	f.action(row,"I  Teilen",f.groups.group.bind(true))
 	for b in row.get_children():
-		b.custom_minimum_size=Vector2(77,47)
+		b.custom_minimum_size=Vector2(66,47)
 		b.add_theme_font_size_override("font_size",14)
 		b.text=b.text.replace("Testtreffer","Test")
 		var style=f.panel(dark,Color("405261"))
@@ -103,7 +104,7 @@ func add_card():
 	picture.mouse_filter=MOUSE_FILTER_IGNORE
 	var label=Label.new()
 	b.add_child(label)
-	label.position=Vector2(55,9)
+	label.position=Vector2(53,5)
 	label.add_theme_font_size_override("font_size",13)
 	label.mouse_filter=MOUSE_FILTER_IGNORE
 	var health=ColorRect.new()
@@ -118,29 +119,40 @@ func add_card():
 	cards.append(b)
 
 func choose(b):
-	var team=b.get_meta("team")
-	if team.is_empty(): f.select(2)
-	else: f.choose_team(team)
+	var ids=b.get_meta("ids")
+	if ids.is_empty(): f.select(2)
+	elif Input.is_key_pressed(KEY_SHIFT):
+		var result=f.groups.chosen.duplicate()
+		for id in ids:
+			if result.has(id): result.erase(id)
+			else: result.append(id)
+		f.groups.choose(result)
+	else: f.groups.choose(ids)
 
 func update_cards():
-	var teams=[f.squads[0],f.squads[1],{},f.engineer]
-	if not f.armor.personnel.is_empty(): teams.append(f.armor.personnel)
-	for s in f.squads:
-		if s.has("origin"): teams.append(s)
+	var teams=f.groups.teams().values()
+	teams.insert(mini(2,teams.size()),[])
 	while cards.size()<teams.size(): add_card()
 	for i in cards.size():
 		var b=cards[i]
 		b.visible=i<teams.size()
 		if not b.visible: continue
-		var team=teams[i]
-		var tank=team.is_empty()
-		var hp=f.armor.hp/100.0 if tank else team.hp/(100*team.n)
-		var picked=f.selected==2 if tank else f.selected!=2 and f.active()==team
-		b.set_meta("team",team)
-		b.disabled=hp<=0
+		var ids=teams[i]
+		var tank=ids.is_empty()
+		var hp=f.armor.hp/100.0 if tank else 0.0
+		var picked=f.selected==2 if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
+		b.set_meta("ids",ids)
 		b.get_child(0).texture=icons[int(tank)]
-		var title="Panzer" if tank else team.title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
-		var detail="%d%%" % f.armor.hp if tank else "%d / %d" % [ceili(team.hp/100),team.n]
+		var title="Panzer"
+		if not tank:
+			title=f.groups.people[ids[0]].role
+			for id in ids:
+				var person=f.groups.people[id]
+				hp+=person.hp/(ids.size()*100.0)
+				if title!=person.role: title="Verband"
+			title=title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
+		var detail="%d%%" % f.armor.hp if tank else "%d · %d%%" % [ids.size(),roundi(hp*100)]
+		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail
 		b.get_child(1).modulate=blue if picked else Color.WHITE
 		b.get_child(2).size=Vector2(120*hp,3)
@@ -174,13 +186,22 @@ func map_input(e):
 		f.focus=Vector3(p.x,1,p.y)
 
 func _draw():
+	if f.groups.drag:
+		var frame=Rect2(f.groups.start,f.groups.finish-f.groups.start).abs()
+		draw_rect(frame,Color(.13,.75,.93,.14))
+		draw_rect(frame,blue,false,1.5)
 	var font=ThemeDB.fallback_font
 	var x=size.x*.5
 	var y=size.y
 	var text="Vorrat %d   +%d/s     •     %d/%d Sektoren     •     %d Granaten     •     %d Artillerie     •     %d Sets" % [f.supplies,f.held,f.held,f.sectors.size(),f.grenades,f.armor.shells,f.armor.kits]
 	draw_rect(Rect2(x-285,y-100,570,30),dark)
 	draw_string(font,Vector2(x-285,y-79),text,HORIZONTAL_ALIGNMENT_CENTER,570,14,green)
-	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2:
+	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.armor.status.text
+		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
+			msg="%d ausgewählt" % f.groups.chosen.size()
+			if f.groups.chosen.size()==1:
+				var unit=f.groups.people[f.groups.chosen[0]]
+				msg="%s   •   %d LP" % [unit.role,ceili(unit.hp)]
 		draw_rect(Rect2(x-256,y-135,512,31),dark)
 		draw_string(font,Vector2(x-256,y-113),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)

@@ -12,7 +12,7 @@ func run():
 	for i in 12: path.append(Vector3(-14+i*2.4,0,16))
 	s.build(path,true)
 	s.preview_at(path[0])
-	assert(s.preview.all(func(m): return m.visible))
+	assert(s.preview.filter(func(m): return m.visible).size()==8)
 	var left=s.preview[0].position
 	s.preview_at(path[-1])
 	assert(s.preview[0].position.x>left.x+12)
@@ -20,15 +20,16 @@ func run():
 	assert(s.preview.all(func(m): return not m.visible))
 	var before=a.members.duplicate()
 	assert(s.pick_soldier(s.cam.unproject_position(a.members[7]+Vector3.UP*.9)))
-	assert(s.selected==5 and s.solo.hp==100 and a.hp==700)
-	var single=s.solo
+	assert(s.groups.chosen==[a.ids[7]])
 	s.preview_at(path[2])
 	assert(s.preview[0].visible and not s.preview[1].visible)
 	var target=s.preview[0].position-Vector3.UP*.1
 	s.move_selected(path[2])
+	var single=s.solo
+	assert(single.hp==100 and a.hp==700)
 	for i in 400: s._process(.02)
 	assert(single.members[0].distance_to(target)<.1)
-	assert(s.cockpit.cards[4].visible)
+	assert(s.cockpit.cards[0].visible and s.cockpit.cards[0].get_meta("ids").has(single.ids[0]))
 	assert(a.node.material_override.get_shader_parameter("moving_mask")==0)
 	s.move_selected(before[7])
 	for i in 400: s._process(.02)
@@ -51,7 +52,7 @@ func run():
 	for i in 1000: s._process(.02)
 	assert(s.depots.size()==1)
 	a.pos=s.zone
-	a.hp=750
+	s.groups.hurt(a,0,50)
 	s.grenades=0
 	s.armor.shells=0
 	s.supply(5)

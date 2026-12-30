@@ -26,7 +26,7 @@ Bodengefecht.bat startet die eigene Szene gefecht.tscn. Der bisherige Grafiktest
 
 Freies Testen startet ohne Gegner. Oben rechts lassen sich drei Gegnertrupps spawnen und wieder entfernen. Sektor C und Verluste beenden die Simulation nicht. N setzt die Karte zurück.
 
-1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
+1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf eine freie Stelle einer Mauer oder eines Grabens, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
 
 Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Infanterie umgeht Mauern und Gräben. Ein Kanonentreffer oder zwei Granaten zerstören eine normale Mauer und öffnen den Weg. Gräben bleiben bestehen.
 
@@ -42,8 +42,18 @@ Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einna
 
 ## Panzer und Artillerie
 
-H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Der erste Trupp in 3,6 m Entfernung übernimmt es. B schickt freie Pioniere zur Reparatur. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
+H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Der erste Trupp in 3,6 m Entfernung übernimmt es. B schickt die ausgewählte Infanterie zur Reparatur. Pioniere benötigen kein Set. Andere nutzen eines der drei Sets im Panzer. X lässt bei Schäden einen Mechaniker aussteigen, reparieren und zurückkehren. Bei intaktem Panzer steigt die Besatzung aus. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
 
 T und Linksklick rufen externe Artillerie. Sechs Schüsse pro Runde, 2,8 Sekunden Warnzeit, auch eigene Truppen nehmen Schaden. Sicht wird als Entfernung zu eigenen Trupps (26 m) oder dem eigenen Panzer (24 m) geprüft. Krater schützen gegen 35 Prozent des Gewehrschadens. N setzt die Testkarte zurück.
 
     godot --path tools/boden -s panzer_test.gd
+
+## Freie Gruppen im Bodengefecht
+
+Links zeigen die Karten die eigenen Gruppen mit Stärke und Gesundheit. Ein Klick auf eine Karte oder ein Doppelklick auf einen Soldaten wählt seine Gruppe. Ein einfacher Linksklick auf einen Soldaten wählt ihn einzeln. Ziehe mit der linken Maustaste einen Rahmen auf oder ergänze die Auswahl mit Umschalt. Umschalt und Klick entfernt auch einzelne Soldaten aus der Auswahl.
+
+U bildet eine gemeinsame Gruppe, I teilt die Auswahl in einzelne Einheiten. Rechtsklick bewegt die Auswahl auch ohne feste Gruppe. Lebenspunkte bleiben beim Wechsel erhalten. Spezialaktionen wie Grabenbau und Granaten sind noch an die ursprünglichen Trupps gebunden. Im Zielmodus und beim Grabenbau ist die Rahmenauswahl ausgesetzt.
+
+Gruppentest mit drei Schützen und einem Pionier aus dem Projektordner
+
+    godot --path tools/boden -s gruppen_test.gd
