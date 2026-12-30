@@ -28,7 +28,7 @@ Freies Testen startet ohne Gegner. Oben rechts lassen sich drei Gegnertrupps spa
 
 1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf die Mitte einer Mauer, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
 
-Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen unverwundbaren Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Infanterie umgeht Mauern und Gräben. Ein Kanonentreffer oder zwei Granaten zerstören eine normale Mauer und öffnen den Weg. Gräben bleiben bestehen. Fahrzeugschäden sind noch offen.
+Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Infanterie umgeht Mauern und Gräben. Ein Kanonentreffer oder zwei Granaten zerstören eine normale Mauer und öffnen den Weg. Gräben bleiben bestehen.
 
     godot --path tools/boden -s gefecht_test.gd
 
@@ -39,3 +39,11 @@ Oben Würfeln für eine neue Karte wählen. Die Landschaftstaste wechselt zwisch
 Schützen oder MG in einen Kreis schicken. Nach zehn Sekunden ungestörter Einnahme eines neutralen Sektors liefert er einen Nachschubpunkt pro Sekunde. Beide Seiten im Kreis stoppen den Fortschritt. Der Test läuft auch bei fünf eigenen Sektoren weiter. Hügel und Baumgruppen am Rand sind Kulisse. Die Ruinen im Spielfeld bieten zerstörbare Deckung.
 
     godot --path tools/boden -s karten_test.gd
+
+## Panzer und Artillerie
+
+H und Linksklick simulieren einen Schuss von der angeklickten Stelle. Die Front hält den Testschuss ab. Von links fällt die Kette aus, von rechts die Kanone und hinten der Motor. Die Richtungen gelten relativ zum Fahrzeug. Die Besatzung verlässt das Fahrzeug bei höchstens 50 Prozent Restzustand. Der erste Trupp in 3,6 m Entfernung übernimmt es. B schickt freie Pioniere zur Reparatur. Nach deren Ankunft dauert sie fünf Sekunden ohne Beschuss. Wracks bleiben bis zum Neustart.
+
+T und Linksklick rufen externe Artillerie. Sechs Schüsse pro Runde, 2,8 Sekunden Warnzeit, auch eigene Truppen nehmen Schaden. Sicht wird als Entfernung zu eigenen Trupps (26 m) oder dem eigenen Panzer (24 m) geprüft. Krater schützen gegen 35 Prozent des Gewehrschadens. N setzt die Testkarte zurück.
+
+    godot --path tools/boden -s panzer_test.gd

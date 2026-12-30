@@ -1,6 +1,7 @@
 extends "res://feld.gd"
 
 const RED = Color("ff6953")
+var armor=preload("res://panzer.gd").new()
 var squads = []
 var walls = []
 var roads = preload("res://wege.gd").new()
@@ -130,6 +131,7 @@ func _ready():
 	DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
+	armor.setup(self)
 	troop_mesh = kit.soldier()
 	if terrain_plan:
 		terrain_plan.decorate(self)
@@ -321,6 +323,7 @@ func tell(msg):
 	notice_time=2.2
 
 func dig():
+	if armor.repairing: return tell("B beendet die Reparatur")
 	if paused: return
 	if job.size(): return tell("Pioniere arbeiten   /   Rechtsklick mit 4 bricht ab")
 	if engineer.hp<=0: return tell("Keine Pioniere mehr")
@@ -395,6 +398,10 @@ func excavate(dt):
 
 
 func target_order(p):
+	if mode in ["Artillerie","Testtreffer"]:
+		armor.order(p)
+		return
+	if armor.shell_time>=0: return tell("Artillerie im Anflug")
 	if mode=="Granate":
 		var s=squads[0]
 		if s.hp>0 and s.cool<=0 and s.pos.distance_to(p)<=16 and fire_time<0:
@@ -405,6 +412,7 @@ func target_order(p):
 			bomb.show()
 			mode=""
 	elif mode=="Kanone":
+		if armor.gun or armor.owner!=1 or armor.repairing: return tell("Kanone nicht verfügbar")
 		if cooldown<=0 and fuse<0 and tank.position.distance_to(p)>=7:
 			target=p
 			shoot()
@@ -428,6 +436,9 @@ func _unhandled_input(e):
 			KEY_2: select(1)
 			KEY_3: select(2)
 			KEY_4: select(3)
+			KEY_T: command("Artillerie")
+			KEY_B: armor.repair()
+			KEY_H: command("Testtreffer")
 			KEY_G: command("Granate")
 			KEY_F,KEY_SPACE: command("Kanone")
 			KEY_E: dig()
@@ -460,14 +471,19 @@ func _unhandled_input(e):
 		p=p.limit_length(36)
 		if e.button_index==2:
 			mode=""
-			if selected==2: tank_goal=p
+			if selected==2:
+				if armor.can_drive(): tank_goal=p
+				else: tell("Panzer nicht fahrbereit")
+			elif selected==3 and armor.repairing:
+				armor.repairing=false
+				send(engineer,p)
 			else:
 				clear_draft()
 				if selected==3 and job.size():
 					supplies+=floori(job.cost*(1-job.progress))
 					stop_work()
 				send(active(),p)
-		elif mode in ["Granate","Kanone"]: target_order(p)
+		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
 		elif p.distance_to(tank.position)<3.5: select(2)
 		else:
 			for i in [0,1,2]:
@@ -509,6 +525,7 @@ func formation(s,dt):
 		s.label.text="%s  %d   %d%%" % [s.title,n,ceili(s.hp/s.n)]
 		if s.stress>=1: s.label.text+="  ↓ Feuer"
 		elif s.cover>=0: s.label.text+="  / Flanke offen" if s.flank else "  / Deckung"
+		elif armor.sheltered(s.pos): s.label.text+="  / Krater"
 		s.label.reset_size()
 		s.label.position=cam.unproject_position(s.pos+Vector3.UP*2.6)-Vector2(s.label.size.x*.5,s.label.size.y+9)
 
@@ -525,6 +542,7 @@ func volley(s,v):
 	v.flank=not protected_hit
 	var power=(6 if mg else 27)*ceili(s.hp/100)/float(s.n)
 	if protected_hit: power*=.07 if lines[v.cover].deep else .22
+	elif armor.sheltered(v.pos): power*=.65
 	if s.stress>=1: power*=.22
 	if s.pos.distance_to(s.goal)>.15: power*=.45
 	v.hp=maxf(0,v.hp-power)
@@ -564,6 +582,7 @@ func damage_walls(hit,damage):
 
 func impact():
 	super.impact()
+	armor.crater(shot_end-Vector3.UP*.15)
 	damage_walls(shot_end,50 if bomb.visible else 100)
 	for s in squads:
 		var d=s.pos.distance_to(shot_end)
@@ -587,6 +606,7 @@ func think():
 		if s.goal.distance_to(p)>1.2: send(s,p)
 
 func fight(dt):
+	armor.tick(dt)
 	elapsed_battle+=dt
 	clock_ai-=dt
 	if clock_ai<=0:
@@ -636,7 +656,8 @@ func fight(dt):
 	if not enemies.is_empty() and enemies.all(func(team): return team.hp<=0): clear_enemies()
 
 func refresh():
-	var occupied = [objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
+	armor.display()
+	var occupied = [hud.get_node("Befehle").get_rect(),armor.status.get_rect(),armor.bar.get_rect(),objective.get_rect(),orders.get_rect(),enemy_button.get_rect(),map_controls.get_rect()]
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
@@ -649,6 +670,8 @@ func refresh():
 	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
 	orders.text=["Schützen","MG","Panzer","Pioniere"][selected]+"   •   Rechtsklick bewegt   /   G %ds   F %ds   Vorrat %d" % [ceili(squads[0].cool),ceili(cooldown),supplies]
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
+	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
+	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode=="Granate" else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
 	if paused: orders.text="Pause   •   P zum Fortsetzen"
@@ -664,7 +687,7 @@ func refresh():
 	highlights[0].visible=selected==2
 	highlights[0].position=tank.position+Vector3.UP*.07
 	highlights[0].scale=Vector3.ONE*1.55
-	highlights[1].visible=mode in ["Granate","Kanone"] and p!=null
+	highlights[1].visible=mode in ["Granate","Kanone","Artillerie","Testtreffer"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
 
 func _process(dt):
@@ -675,7 +698,7 @@ func _process(dt):
 	if not paused:
 		dt=minf(dt,.05)
 		var d=tank_goal-tank.position
-		if d.length()>.1 and fire_time<0:
+		if armor.can_drive() and d.length()>.1 and fire_time<0:
 			tank.rotation.y=rotate_toward(tank.rotation.y,atan2(-d.x,-d.z),dt*2)
 			if -tank.basis.z.dot(d.normalized())>.93: tank.position=tank.position.move_toward(tank_goal,dt*6)
 		effects(dt)
