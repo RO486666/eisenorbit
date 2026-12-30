@@ -58,6 +58,7 @@ func can_drive():
 	return hp>0 and owner==1 and not track and not engine and not repairing
 
 func spotted(p):
+	if field.abilities.scout_near(p,false,38): return true
 	if owner==1 and field.tank.position.distance_to(p)<24: return true
 	for s in field.squads:
 		if not s.enemy and s.hp>0 and s.pos.distance_to(p)<26: return true
@@ -225,7 +226,7 @@ func repair():
 		mechanic=team
 		break
 	if repair_source.kits<=0: return field.tell("Keine Reparatursets   /   Zum Lager")
-	if mechanic==field.engineer and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
+	if mechanic==field.builder and not field.job.is_empty(): return field.tell("Pioniere beschäftigt")
 	field.choose_team(mechanic)
 	field.tank_goal=field.tank.position
 	approach(mechanic)
@@ -336,7 +337,7 @@ func tick(dt):
 		reload_time=7
 		for s in field.squads:
 			if s.hp<=0 or s.pos.distance_to(tank.position)>20: continue
-			if owner==1 and s.enemy:
+			if owner==1 and s.enemy and field.squad_visible(s):
 				if not s.mg: hit(s.pos,85)
 				if inventory.mg>=6 and owner==1:
 					inventory.mg-=6

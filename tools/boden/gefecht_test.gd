@@ -7,7 +7,7 @@ func run():
 	current_scene=s
 	s.set_process(false)
 	await process_frame
-	assert(s.enemies.is_empty() and s.squads.size()==3)
+	assert(s.enemies.is_empty() and s.squads.size()==5)
 	var start=Vector3(7,0,4)
 	var finish=Vector3(7,0,-6)
 	var pos=start
@@ -86,7 +86,7 @@ func run():
 	for i in 80: s._process(.02)
 	assert(s.tank.position.distance_to(s.tank_goal)<.11)
 	s.enemy_button.pressed.emit()
-	assert(s.enemies.is_empty() and s.squads.size()==3 and s.lines.size()==5)
+	assert(s.enemies.is_empty() and s.squads.size()==5 and s.lines.size()==5)
 	s.enemy_button.pressed.emit()
 	for team in s.enemies: team.hp=0
 	s.fight(.02)

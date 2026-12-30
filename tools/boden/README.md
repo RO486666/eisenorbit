@@ -26,7 +26,7 @@ Bodengefecht.bat startet die eigene Szene gefecht.tscn. Der bisherige Grafiktest
 
 Freies Testen startet ohne Gegner. Oben rechts lassen sich drei Gegnertrupps spawnen und wieder entfernen. Sektor C und Verluste beenden die Simulation nicht. N setzt die Karte zurück.
 
-1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf eine freie Stelle einer Mauer oder eines Grabens, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste im eigenen Hinterland eine Linie ziehen (9,6 bis 28,8 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
+1 Schützen, 2 MG, 3 Panzer. Rechtsklick bewegt. Ziele auf eine freie Stelle einer Mauer oder eines Grabens, um die Platzvorschau zu sehen. MG-Feuer verlangsamt und schwächt Trupps. 4 wählt die Pioniere. E aktiviert den Grabenbau. Mit gedrückter linker Maustaste auf freiem Boden oder an einem Grabenende eine Linie ziehen (etwa 9,6 bis 57,6 m). Je 2,4 m kosten 8 Nachschub. Loslassen erteilt den Auftrag. Unter Beschuss pausiert der Bau. Du kannst währenddessen andere Trupps führen. Rechtsklick mit ausgewählten Pionieren bricht den Bau ab und erstattet unverbrauchten Nachschub. Bei Ablösung durch einen Kampftrupp räumen die Pioniere die Stellung. G und Linksklick werfen eine Granate bis 16 m weit. F und Linksklick feuern die Kanone ab 7 m. Explosionen treffen auch Verbündete. P pausiert, R setzt die Kamera zurück, N startet neu.
 
 Die erste Testkarte verwendet Truppbewegung ohne individuelle Wegfindung, feste KI-Vorstöße und einen Unterstützungspanzer. Die Soldaten laufen ihre einzelnen Plätze an. Infanterie umgeht Mauern und Gräben. Ein Kanonentreffer oder zwei Granaten zerstören eine normale Mauer und öffnen den Weg. Gräben bleiben bestehen.
 
@@ -52,7 +52,7 @@ T und Linksklick rufen externe Artillerie. Sechs Schüsse pro Runde, 2,8 Sekunde
 
 Links zeigen die Karten die eigenen Gruppen mit Stärke und Gesundheit. Ein Klick auf eine Karte oder ein Doppelklick auf einen Soldaten wählt seine Gruppe. Ein einfacher Linksklick auf einen Soldaten wählt ihn einzeln. Ziehe mit der linken Maustaste einen Rahmen auf oder ergänze die Auswahl mit Umschalt. Umschalt und Klick entfernt auch einzelne Soldaten aus der Auswahl.
 
-U bildet eine gemeinsame Gruppe, I teilt die Auswahl in einzelne Einheiten. Rechtsklick bewegt die Auswahl auch ohne feste Gruppe. Lebenspunkte bleiben beim Wechsel erhalten. Spezialaktionen wie Grabenbau und Granaten sind noch an die ursprünglichen Trupps gebunden. Im Zielmodus und beim Grabenbau ist die Rahmenauswahl ausgesetzt.
+U bildet eine gemeinsame Gruppe, I teilt die Auswahl in einzelne Einheiten. Rechtsklick bewegt die Auswahl auch ohne feste Gruppe. Lebenspunkte bleiben beim Wechsel erhalten. Fähigkeiten und Inventar folgen den einzelnen Soldaten in ihre neuen Gruppen. Im Zielmodus und beim Grabenbau ist die Rahmenauswahl ausgesetzt.
 
 Gruppentest mit drei Schützen und einem Pionier aus dem Projektordner
 
@@ -80,7 +80,7 @@ Bewege die Maus über einen eigenen besetzten Panzer, um die freien Positionen d
 
 Die Auswahlleiste zeigt die verbleibende Munition. Über **Inventar** siehst du die Bestände eines Soldaten, der gesamten Auswahl oder des Panzers. Wähle einen Gegenstand und danach **Geben**, **Einlagern** oder **Entnehmen**. Klicke anschließend mit links auf einen nahen Kameraden, ein Lager oder einen gelben Fundring. Munition wird in Paketen bis zu 30 Schuss bewegt. Andere Gegenstände werden einzeln übertragen.
 
-Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen sind bereits lager- und handelbar. Ihre Anwendung im Feld folgt mit den zugehörigen Spielfunktionen.
+Jeder Schütze beginnt mit zwei Handgranaten und 120 Schuss. Der Panzer startet mit 20 Schuss für die Kanone, 600 fürs MG und zwei Reparatursets. Pioniere tragen ein eigenes Set. Verbände, Sandsäcke und Minen können gelagert, weitergegeben und im Feld eingesetzt werden.
 
     godot --path tools/boden -s inventar_test.gd
 
@@ -91,3 +91,15 @@ Hinter der eigenen Startlinie steht die Union-Fregatte des Hauptspiels. Ihr 3D-R
 Ein neues Außenlager startet leer. Wähle einen Gegenstand im Inventar, entnimm ihn an der Fregatte, schicke die Einheit zum Außenlager und lagere ihn dort ein. Außenlager fassen beispielsweise acht Handgranaten oder 360 Schuss Gewehrmunition. Der Sektorertrag wird über `deposit_supply()` dem Nachschubkonto der Zentrale gutgeschrieben.
 
     godot --path tools/boden -s zentrale_test.gd
+
+## Spezialisten
+
+Sanitäter und Aufklärer stehen von Anfang an bei den eigenen Truppen. Unter **Fähigkeiten** kannst du einen Verband anlegen oder mit einem Sanitäter einen nahen Kameraden versorgen. Der Sanitäter heilt schneller und stärker. Bewegung und Beschuss unterbrechen die Behandlung.
+
+Ein ausgewählter MG-Schütze verbraucht für ein MG-Nest einen Satz Sandsäcke. Klicke vor dem MG auf den Boden, um die Schussrichtung festzulegen, und besetze das Nest per Rechtsklick. Das Nest schützt stärker von vorne und verlängert die MG-Reichweite in Schussrichtung.
+
+Pioniere verlegen Schützenminen oder Panzerminen aus ihrem Inventar auf nahem, freiem Boden. Schützenminen treffen gegnerische Infanterie. Panzerminen beschädigen die Kette gegnerischer Fahrzeuge. Aufklärer erkennen nahe gegnerische Minen und entdecken gegnerische Trupps in Büschen. Sie erweitern außerdem die Sicht für Artillerie.
+
+Mit **E** können Pioniere auch vor der Startlinie graben. Ein neuer Abschnitt kann an einem vorhandenen Grabenende beginnen und die Stellung verlängern.
+
+    godot --path tools/boden -s faehigkeiten_test.gd

@@ -39,6 +39,7 @@ var lines = []
 var plans = []
 var draft = PackedVector3Array()
 var engineer
+var builder
 var work = Label.new()
 var ghost
 var drawing = false
@@ -49,6 +50,8 @@ const STEP = 2.4
 var preview = []
 var tracers = []
 var troop_mesh
+var role_meshes={}
+var abilities=preload("res://faehigkeiten.gd").new()
 var clock_ai = 0.0
 
 func ring(radius,color):
@@ -79,6 +82,7 @@ func segment(a,b,trench):
 			kit.box(Vector3(i*.59-.89,.04,1),Vector3(.53,.04,1.4),Color("574736"))
 		kit.box(Vector3(0,.17,1.87),Vector3(2.44,.34,.15),Color("534638"))
 		part.add_child(body(kit.finish()))
+	part.scale.x=a.distance_to(b)/STEP
 
 	return part
 
@@ -111,7 +115,7 @@ func active():
 
 func spawn(title,p,n,enemy,mg):
 	var root = MultiMeshInstance3D.new()
-	root.multimesh = batch(troop_mesh,n)
+	root.multimesh = batch(role_meshes.get(title,troop_mesh),n)
 	var shader = ShaderMaterial.new()
 	shader.shader = preload("res://trupp.gdshader")
 	shader.set_shader_parameter("enemy",enemy)
@@ -141,6 +145,7 @@ func _ready():
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,get_tree().get_meta("climate",0))
 	groups.f=self
 	stockroom.field=self
+	abilities.field=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -151,6 +156,8 @@ func _ready():
 	tank_goal = tank.position
 	armor.setup(self)
 	troop_mesh = kit.soldier()
+	for role in ["MG","Pioniere","Sanitäter","Aufklärer"]:
+		role_meshes[role]=kit.soldier(role)
 	if terrain_plan:
 		terrain_plan.decorate(self)
 		zone=Vector3.ZERO
@@ -168,7 +175,16 @@ func _ready():
 		spawn("MG",Vector3(3,0,6),4,false,true)
 		spawn("Pioniere",Vector3(-13,0,13),4,false,false)
 	engineer=squads.back()
+	builder=engineer
 	setup_headquarters()
+	var specialists_z=25.0 if terrain_plan else 14.0
+	for role in ["Sanitäter","Aufklärer"]:
+		var x=-4.5 if role=="Sanitäter" else 4.5
+		spawn(role,Vector3(x,0,specialists_z),1,false,false)
+		squads.back().origin=0
+	if not terrain_plan or terrain_plan.climate==0:
+		for point in [Vector3(-19,0,-6),Vector3(-13,0,-9),Vector3(19,0,2)]:
+			abilities.plant_bush(point)
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
@@ -222,6 +238,10 @@ func clear_enemies():
 		team.label.queue_free()
 		for mark in team.marks: mark.queue_free()
 	enemies.clear()
+	for mine in abilities.mines.duplicate():
+		if not mine.enemy: continue
+		mine.marker.queue_free()
+		abilities.mines.erase(mine)
 	for team in squads:
 		team.stress=0
 		team.flank=false
@@ -247,6 +267,8 @@ func toggle_enemies():
 		spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
 	enemies=squads.filter(func(team): return team.enemy)
 	for team in enemies: formation(team,0)
+	abilities.add_mine(Vector3(25,0,-13),true,false)
+	abilities.add_mine(Vector3(-25,0,-14),true,true)
 	enemy_button.text="Gegner entfernen"
 
 func setup_hud():
@@ -393,7 +415,7 @@ func move_selected(p):
 	else: groups.move(p)
 
 func busy(s):
-	return (s==engineer and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
+	return (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding)
 
 func unit_key(s):
 	if s.has("origin"): return 5
@@ -409,7 +431,7 @@ func detach(s,j):
 	choose_team(s)
 	var n=s.ids.size()
 	if n<=1: return
-	if (s==engineer and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding):
+	if (s==builder and job.size()) or (armor.repairing and armor.mechanic==s) or (s==armor.personnel and armor.boarding):
 		return tell("Laufenden Auftrag zuerst beenden")
 	var saved=[]
 	for i in n: saved.append(member_plan(s,i))
@@ -425,6 +447,7 @@ func detach(s,j):
 	solo.hp=groups.people[solo.ids[0]].hp
 	solo.mg=s.mg
 	solo.title=groups.people[solo.ids[0]].role
+	solo.node.multimesh.mesh=role_meshes.get(solo.title,troop_mesh)
 	solo.yaw=s.yaw
 	solo.stress=s.stress
 	solo.members[0]=pos
@@ -526,47 +549,87 @@ func dig():
 	if armor.repairing: return tell("B beendet die Reparatur")
 	if paused: return
 	if job.size(): return tell("Pioniere arbeiten   /   Rechtsklick mit 4 bricht ab")
-	if engineer.hp<=0: return tell("Keine Pioniere mehr")
 	if supplies<32: return tell("Zu wenig Nachschub")
-	select(3)
+	if not select_builder(): return tell("Keine Pioniere verfügbar")
 	mode="Graben"
+
+func select_builder():
+	var pioneers=groups.chosen.filter(func(id): return groups.people[id].role=="Pioniere") if selected!=2 else []
+	if pioneers.is_empty():
+		if engineer.hp<=0 or busy(engineer): return false
+		builder=engineer
+	else:
+		var id=pioneers[0]
+		builder=groups.find_unit(id)
+		if busy(builder): return false
+		if builder.ids.size()>1 and not builder.ids.all(func(member): return pioneers.has(member)):
+			detach(builder,builder.ids.find(id))
+			builder=solo
+	choose_team(builder)
+	return true
+
+func trench_joint(point):
+	var nearest=null
+	var best=1.5
+	for line in lines:
+		if line.broken or not line.deep: continue
+		var curve=line.curve
+		var length=curve.get_baked_length()
+		for offset in [0.0,length]:
+			var end=curve.sample_baked(offset)
+			var distance=point.distance_to(end)
+			if distance<best:
+				best=distance
+				nearest=end
+	return nearest
 
 func extend_line(p):
 	if draft.is_empty(): return
-	while draft[-1].distance_to(p)>=STEP and draft.size()<=mini(12,supplies/8):
-		var dir=(p-draft[-1]).normalized()
-		if draft.size()>1 and dir.dot((draft[-1]-draft[-2]).normalized())<.78: break
-		var b=draft[-1]+dir*STEP
-		if b.length()>36 or b.z<.5 or snap(b)>=0 or snap((b+draft[-1])*.5)>=0: break
+	while draft[-1].distance_to(p)>=STEP-.25 and plans.size()<mini(24,supplies/8):
+		var origin=draft[-1]
+		var direction=(p-origin).normalized()
+		if draft.size()>1 and direction.dot((origin-draft[-2]).normalized())<.78: break
+		var b=origin+direction*STEP
+		var joint=trench_joint(b)
+		var joining=joint!=null and absf(origin.distance_to(joint)-STEP)<.28
+		if joining: b=joint
+		if b.length()>36 or (not joining and snap(b)>=0): break
+		var midpoint=(b+origin)*.5
+		if lines.any(func(line): return not line.broken and midpoint.distance_to(line.curve.get_closest_point(midpoint))<.64): break
 		var near=false
 		for i in maxi(0,draft.size()-2):
 			if draft[i].distance_to(b)<3: near=true
 		if near: break
 		var piece=ghost.duplicate()
 		add_child(piece)
-		piece.position=(b+draft[-1])*.5
-		piece.rotation.y=atan2(draft[-1].z-b.z,b.x-draft[-1].x)
+		piece.position=midpoint
+		piece.rotation.y=atan2(origin.z-b.z,b.x-origin.x)
+		piece.scale.x=origin.distance_to(b)/STEP
 		piece.show()
 		plans.append(piece)
 		draft.append(b)
+		if joining: break
 
 var job = {}
 func confirm_line():
 	drawing=false
 	if draft.size()<5:
 		clear_draft()
-		tell("Mindestens 9,6 m auf eigener Seite mit Abstand zu Mauern")
+		tell("Graben braucht mindestens vier Abschnitte")
 		return
 	if draft[-1].x<draft[0].x: draft.reverse()
 	var cost=plans.size()*8
+	if cost>supplies or not job.is_empty():
+		clear_draft()
+		return
 	supplies-=cost
 	job={"path":draft.duplicate(),"cost":cost,"progress":0.0}
-	var mid=plans.size()/2
-	engineer.line=-1
-	engineer.cover=-1
-	engineer.posts.clear()
-	engineer.follow.clear()
-	engineer.goal=(draft[mid]+draft[mid+1])*.5+(draft[mid+1]-draft[mid]).normalized().cross(Vector3.UP)
+	var mid=int(plans.size()/2)
+	builder.line=-1
+	builder.cover=-1
+	builder.posts.clear()
+	builder.follow.clear()
+	builder.goal=(draft[mid]+draft[mid+1])*.5+(draft[mid+1]-draft[mid]).normalized().cross(Vector3.UP)
 	for piece in plans: piece.position.y=-.79
 	job.pieces=plans.duplicate()
 	plans.clear()
@@ -580,18 +643,18 @@ func stop_work():
 
 func excavate(dt):
 	if job.is_empty(): return
-	if engineer.hp<=0:
+	if builder.hp<=0:
 		stop_work()
 		return
 	var status="Anmarsch"
-	if engineer.stress>.05: status="Unter Beschuss"
-	elif engineer.pos.distance_to(engineer.goal)<.15:
-		job.progress+=dt*engineer.ids.size()/(20.0 if job.has("depot") else job.pieces.size()*3.6)
+	if builder.stress>.05: status="Unter Beschuss"
+	elif builder.pos.distance_to(builder.goal)<.15:
+		job.progress+=dt*builder.ids.size()/(20.0 if job.has("depot") else job.pieces.size()*3.6)
 		status=("Lager %d%%" if job.has("depot") else "Graben %d%%") % mini(100,int(job.progress*100))
 		for piece in job.pieces: piece.position.y=-.79*(1-job.progress)
 	work.text=status
-	work.visible=not cam.is_position_behind(engineer.goal)
-	work.position=cam.unproject_position(engineer.goal)+Vector2(-55,18)
+	work.visible=not cam.is_position_behind(builder.goal)
+	work.position=cam.unproject_position(builder.goal)+Vector2(-55,18)
 	if job.progress>=1:
 		if job.has("depot"):
 			var depot=job.pieces.pop_back()
@@ -603,10 +666,10 @@ func excavate(dt):
 			stop_work()
 			return
 		build(job.path,true)
-		engineer.anchor=.5
-		engineer.gap=1.15
-		engineer.goal=post(lines.size()-1,.5)
-		engineer.line=lines.size()-1
+		builder.anchor=.5
+		builder.gap=1.15
+		builder.goal=post(lines.size()-1,.5)
+		builder.line=lines.size()-1
 		stop_work()
 
 
@@ -702,10 +765,11 @@ func _unhandled_input(e):
 			if e.pressed:
 				clear_draft()
 				var start=ground(e.position)
-				if start!=null and start.length()<36 and start.z>=.5 and snap(start)<0:
-					draft.append(start)
+				var joint=trench_joint(start) if start!=null else null
+				if start!=null and start.length()<36 and (joint!=null or snap(start)<0):
+					draft.append(joint if joint!=null else start)
 					drawing=true
-				else: tell("Start im eigenen Hinterland mit Abstand zur Deckung")
+				else: tell("Freien Boden oder Grabenende wählen")
 			elif drawing: confirm_line()
 			return
 	if e is InputEventMouseButton and e.pressed and e.button_index in [1,2]:
@@ -731,10 +795,11 @@ func _unhandled_input(e):
 					armor.context_order()
 					return
 				if armor.repairing and active()==armor.mechanic: armor.repairing=false
-				if selected==3 and job.size():
+				if active()==builder and job.size():
 					deposit_supply(floori(job.cost*(1-job.progress)))
 					stop_work()
 				move_selected(p)
+		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
 		elif mode=="Lager": start_depot(p)
 		elif mode in ["Granate","Kanone","Artillerie","Testtreffer"]: target_order(p)
@@ -775,7 +840,8 @@ func formation(s,dt):
 		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1 or crouched: basis=basis.scaled(Vector3(1,.79,1))
 		s.node.multimesh.set_instance_transform(i,Transform3D(basis,point+basis.z*(0.0 if groups.people[s.ids[i]].hold_fire else s.kick)))
 	s.node.material_override.set_shader_parameter("moving_mask",bits)
-	s.label.visible=s.enemy and n>0 and not cam.is_position_behind(s.pos)
+	s.label.visible=s.enemy and n>0 and squad_visible(s) and not cam.is_position_behind(s.pos)
+	s.node.visible=not s.enemy or squad_visible(s)
 	if s.label.visible:
 		s.label.text="%s  %d   %d%%" % [s.title,n,ceili(s.hp/s.n)]
 		if s.stress>=1: s.label.text+="  ↓ Feuer"
@@ -809,7 +875,9 @@ func volley(s,v):
 		protected_hit=direction.length()>2 and normal.dot(direction.normalized())>.49
 	v.flank=not protected_hit
 	var power=(6 if mg else 27)*shooters.size()/float(8 if s.has("origin") and not s.mg else (4 if s.mg else s.n))
-	if protected_hit: power*=.07 if lines[spot.idx].deep else .22
+	if protected_hit:
+		var cover=lines[spot.idx]
+		power*=.07 if cover.deep else (.12 if cover.get("nest",false) else .22)
 	elif armor.blocks_fire(s.pos,hit_point): power*=.12
 	elif armor.sheltered(hit_point): power*=.65
 	if s.stress>=1: power*=.22
@@ -904,6 +972,7 @@ func fight(dt):
 	notice_time-=dt
 	excavate(dt)
 	supply(dt)
+	abilities.tick(dt)
 
 	for s in squads:
 		if s.hp<=0: continue
@@ -917,17 +986,19 @@ func fight(dt):
 		s.pos=roads.advance(s.route,s.pos,s.goal,dt*infantry_speed(s.stress,crouched),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
-		var best=29 if s.mg else 22
+		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
+		var best=(34 if nest else 29) if s.mg else 22
 		var victim=null
 		for v in squads:
 			if v.enemy==s.enemy or v.hp<=0: continue
 			var d=s.pos.distance_to(v.pos)
 			var reduced=v.ids.all(func(id): return groups.people[id].crouched)
 			var range_limit=(23 if s.mg else 17) if reduced else INF
-			if d<best and d<range_limit:
+			if nest and not protected_by_wall(s,v.pos): continue
+			if d<best and d<range_limit and abilities.visible_to(v.pos,s.enemy,d):
 				best=d
 				victim=v
-		if victim!=null and (s!=engineer or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
+		if victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
 			heading=victim.pos-s.pos
 			if s.delay<=0: volley(s,victim)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
@@ -1022,7 +1093,7 @@ func capture(dt):
 		var blue=false
 		var red=false
 		for team in squads:
-			if team.hp<=0 or team==engineer or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.hp<=0 or team.title in ["Pioniere","Sanitäter","Aufklärer"] or team==armor.personnel or team.pos.distance_to(point.pos)>point.radius: continue
 			if team.enemy: red=true
 			else: blue=true
 		point.battle=blue and red
@@ -1100,13 +1171,13 @@ func preview_at(p):
 
 func depot_mode():
 	if paused: return
-	if armor.repairing or job.size() or engineer.hp<=0: return tell("Pioniere nicht verfügbar")
+	if armor.repairing or job.size(): return tell("Pioniere nicht verfügbar")
 	if supplies<60: return tell("60 Nachschub benötigt")
-	select(3)
+	if not select_builder(): return tell("Keine Pioniere verfügbar")
 	mode="Lager"
 
 func start_depot(p):
-	if mode!="Lager" or not job.is_empty() or supplies<60 or engineer.hp<=0: return
+	if mode!="Lager" or not job.is_empty() or supplies<60 or builder.hp<=0: return
 	if not sectors.any(func(site): return site.owner==1 and site.pos.distance_to(p)<=site.radius):
 		return tell("Erst Sektor erobern, dann im Kreis bauen")
 	if snap(p)>=0 or depots.any(func(d): return d.position.distance_to(p)<4):
@@ -1125,11 +1196,11 @@ func start_depot(p):
 	depot.material_override=color_mat(CYAN)
 	supplies-=60
 	job={"depot":true,"cost":60,"progress":0.0,"pieces":[depot]}
-	engineer.posts.clear()
-	engineer.line=-1
-	engineer.cover=-1
-	engineer.follow.clear()
-	engineer.goal=p+Vector3.BACK*2
+	builder.posts.clear()
+	builder.line=-1
+	builder.cover=-1
+	builder.follow.clear()
+	builder.goal=p+Vector3.BACK*2
 	mode=""
 
 func supply(dt):
@@ -1267,3 +1338,8 @@ func call_reinforcements():
 	reinforcements.origin=0
 	groups.choose(reinforcements.ids)
 	tell("Drei Schützen an der Fregatte")
+
+func squad_visible(team):
+	if not abilities.bushes.any(func(bush): return bush.distance_to(team.pos)<2.6): return true
+	if abilities.scout_near(team.pos,false,24): return true
+	return squads.any(func(observer): return not observer.enemy and observer.hp>0 and observer.pos.distance_to(team.pos)<=4.2)

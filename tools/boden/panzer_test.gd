@@ -24,7 +24,7 @@ func run():
 	assert(a.hp==100 and not a.track and a.owner==0)
 	a.hatch.pressed.emit()
 	for i in 100: s._process(.02)
-	assert(a.owner==1 and a.can_drive() and a.personnel.is_empty() and s.squads.size()==3)
+	assert(a.owner==1 and a.can_drive() and a.personnel.is_empty() and s.squads.size()==5)
 	a.hit(p+Vector3.LEFT*10,85)
 	a.toggle_crew()
 	assert(a.personnel.n==1 and a.repairing)

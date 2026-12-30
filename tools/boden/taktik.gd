@@ -4,6 +4,8 @@ var f
 var list=GridContainer.new()
 var cards=[]
 var inventory_panel=PanelContainer.new()
+var skills_panel=PanelContainer.new()
+var skill_actions={}
 var inventory_text=Label.new()
 var inventory_picker=OptionButton.new()
 var infantry_commands=[]
@@ -13,17 +15,18 @@ var blue=Color("69d8ff")
 var green=Color("62e3a7")
 var dark=Color("09151fed")
 var icons=[]
+var role_icons={}
 var names=["Schützen","MG","Panzer","Pioniere","Besatzung"]
 
 
-func portrait(tank):
+func portrait(tank,role=""):
 	var viewport=SubViewport.new()
 	viewport.size=Vector2i(154,110)
 	viewport.transparent_bg=true
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	add_child(viewport)
-	var model=f.body(f.kit.tank() if tank else f.troop_mesh)
+	var model=f.body(f.kit.tank() if tank else f.role_meshes.get(role,f.troop_mesh))
 	viewport.add_child(model)
 	if tank:
 		var head=f.body(f.kit.turret())
@@ -46,6 +49,8 @@ func setup(scene):
 	mouse_filter=MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	icons=[portrait(false),portrait(true)]
+	for role in f.role_meshes:
+		role_icons[role]=portrait(false,role)
 	add_child(scroll)
 	scroll.position=Vector2(14,18)
 	scroll.size=Vector2(284,426)
@@ -63,6 +68,7 @@ func setup(scene):
 	options.set_anchors_preset(PRESET_TOP_RIGHT)
 	options.set_offsets_preset(PRESET_TOP_RIGHT,PRESET_MODE_MINSIZE,14)
 	build_inventory()
+	build_skills()
 	f.map_controls.hide()
 	f.enemy_button.hide()
 	f.armor.bar.hide()
@@ -103,7 +109,9 @@ func setup(scene):
 	f.enemy_button.offset_bottom=136
 
 func build_inventory():
-	var button=f.action(self,"Inventar",func(): inventory_panel.visible=not inventory_panel.visible)
+	var button=f.action(self,"Inventar",func():
+		skills_panel.hide()
+		inventory_panel.visible=not inventory_panel.visible)
 	button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
 	button.offset_left=-130
 	button.offset_right=-14
@@ -112,6 +120,7 @@ func build_inventory():
 	button.custom_minimum_size=Vector2(116,44)
 	var ship_button=f.action(self,"Fregatte",func():
 		f.focus=f.headquarters.position+Vector3.UP
+		skills_panel.hide()
 		inventory_panel.show()
 	)
 	ship_button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
@@ -142,6 +151,35 @@ func build_inventory():
 		f.action(content,order,f.command.bind(order)).custom_minimum_size=Vector2(0,32)
 	f.action(content,"3 Schützen  ·  45 Nachschub",f.call_reinforcements).custom_minimum_size=Vector2(0,32)
 	inventory_panel.hide()
+
+func build_skills():
+	var button=f.action(self,"Fähigkeiten",func():
+		inventory_panel.hide()
+		skills_panel.visible=not skills_panel.visible
+	)
+	button.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	button.offset_left=-397
+	button.offset_right=-258
+	button.offset_top=-239
+	button.offset_bottom=-193
+	button.custom_minimum_size=Vector2(120,44)
+	add_child(skills_panel)
+	skills_panel.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	skills_panel.offset_left=-281
+	skills_panel.offset_right=-14
+	skills_panel.offset_top=-245
+	skills_panel.offset_bottom=-245
+	skills_panel.grow_horizontal=GROW_DIRECTION_BEGIN
+	skills_panel.grow_vertical=GROW_DIRECTION_BEGIN
+	skills_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
+	var content=VBoxContainer.new()
+	skills_panel.add_child(content)
+	f.action(content,"Selbst verbinden",f.abilities.self_heal).custom_minimum_size=Vector2(0,32)
+	for order in f.abilities.ORDERS:
+		var action=f.action(content,order,f.abilities.begin.bind(order))
+		action.custom_minimum_size=Vector2(0,32)
+		skill_actions[order]=action
+	skills_panel.hide()
 
 func refresh_inventory():
 	if not inventory_panel.visible: return
@@ -211,6 +249,9 @@ func choose(b):
 
 func update_cards():
 	refresh_inventory()
+	if skills_panel.visible:
+		for order in skill_actions:
+			skill_actions[order].disabled=not f.abilities.has_role(f.abilities.ROLES[order])
 	var ids_selected=f.groups.chosen
 	var has_infantry=f.selected!=2 and not ids_selected.is_empty()
 	infantry_commands[0].text="C  Aufstehen" if has_infantry and ids_selected.all(func(id): return f.groups.people[id].crouched) else "C  Ducken"
@@ -228,7 +269,6 @@ func update_cards():
 		var hp=f.armor.hp/100.0 if tank else 0.0
 		var picked=f.selected==2 if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
 		b.set_meta("ids",ids)
-		b.get_child(0).texture=icons[int(tank)]
 		var title="Panzer"
 		if not tank:
 			title=f.groups.people[ids[0]].role
@@ -237,6 +277,7 @@ func update_cards():
 				hp+=person.hp/(ids.size()*100.0)
 				if title!=person.role: title="Verband"
 			title=title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
+		b.get_child(0).texture=role_icons.get(title,icons[int(tank)])
 		var detail="%d%%" % f.armor.hp if tank else "%d · %d%%" % [ids.size(),roundi(hp*100)]
 		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail

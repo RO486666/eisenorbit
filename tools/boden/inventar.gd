@@ -9,8 +9,8 @@ func loadout(team):
 	var role=team.title
 	return {
 		"ammo":400 if team.get("mg",false) else (120 if role=="Schützen" else 60),
-		"grenades":2 if role=="Schützen" else 0,
-		"bandages":1,
+		"grenades":2 if role=="Schützen" else (1 if role=="Aufklärer" else 0),
+		"bandages":6 if role=="Sanitäter" else 1,
 		"kits":1 if role=="Pioniere" else 0,
 		"sandbags":1 if team.get("mg",false) else 0,
 		"mines":3 if role=="Pioniere" else 0,

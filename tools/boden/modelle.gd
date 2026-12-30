@@ -44,7 +44,7 @@ func finish():
 	mesh.surface_set_material(0,mat)
 	return mesh
 
-func soldier():
+func soldier(role=""):
 	begin()
 	for s in [-1,1]:
 		var x = s*0.135
@@ -70,6 +70,21 @@ func soldier():
 	box(Vector3(.11,1.33,-.45),Vector3(.13,.14,.68),BLACK)
 	box(Vector3(.11,1.43,-.42),Vector3(.085,.061,.16),EDGE)
 	box(Vector3(.11,1.33,-.94),Vector3(.061,.067,.35),EDGE)
+	match role:
+		"MG":
+			box(Vector3(.11,1.30,-.76),Vector3(.32,.23,.55),DARK)
+			box(Vector3(.19,1.29,-1.02),Vector3(.17,.18,.39),EDGE)
+		"Pioniere":
+			box(Vector3(0,1.15,.42),Vector3(.44,.55,.31),Color("e19248"))
+			box(Vector3(-.25,1.48,.47),Vector3(.10,.59,.09),EDGE,Vector3(0,0,.24))
+		"Sanitäter":
+			box(Vector3(0,1.20,.47),Vector3(.47,.47,.23),Color("e7e7dc"))
+			box(Vector3(0,1.20,.594),Vector3(.28,.071,.02),Color("c14b45"))
+			box(Vector3(0,1.20,.597),Vector3(.071,.29,.02),Color("c14b45"))
+		"Aufklärer":
+			box(Vector3(0,1.72,-.26),Vector3(.42,.14,.12),Color("55755b"))
+			box(Vector3(-.23,1.79,.42),Vector3(.034,.65,.034),DARK)
+			box(Vector3(-.23,2.095,.42),Vector3(.051,.052,.051),LIGHT)
 	return finish()
 
 func tank():

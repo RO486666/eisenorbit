@@ -34,7 +34,7 @@ func run():
 	s.move_selected(before[7])
 	for i in 400: s._process(.02)
 	s.rejoin()
-	assert(a.hp==800 and s.squads.size()==3)
+	assert(a.hp==800 and s.squads.size()==5)
 	for j in 7: assert(a.members[j].distance_to(before[j])<.01)
 	s.select(0)
 	s.move_selected(path[0])
