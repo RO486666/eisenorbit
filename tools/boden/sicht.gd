@@ -1,0 +1,68 @@
+extends RefCounted
+
+const REVEAL_SECONDS=3.0
+const BUSH_RADIUS=2.6
+var field
+var time=0.0
+var contacts=[{},{}]
+var observers=[[],[]]
+
+func in_bush(point):
+	for center in field.abilities.bushes:
+		if point.distance_squared_to(center)<BUSH_RADIUS*BUSH_RADIUS: return true
+	return false
+
+func detection_range(crouched, concealed, scout, disclosed):
+	if disclosed: return 45.0 if scout else 30.0
+	if concealed:
+		if crouched: return 12.0 if scout else 4.0
+		return 18.0 if scout else 8.0
+	if crouched: return 35.0 if scout else 20.0
+	return 45.0 if scout else 30.0
+
+func detected(position, side, crouched, concealed, disclosed):
+	for observer in observers[int(side)]:
+		var reach=detection_range(crouched,concealed,observer.scout,disclosed)
+		if observer.pos.distance_squared_to(position)<=reach*reach: return true
+	return false
+
+func update(dt):
+	time+=dt
+	for side in 2:
+		contacts[side].clear()
+		observers[side].clear()
+	for squad in field.squads:
+		if squad.hp<=0: continue
+		var side=int(squad.enemy)
+		for i in squad.ids.size():
+			var person=field.groups.people[squad.ids[i]]
+			observers[side].append({"pos":squad.members[i],"scout":person.role=="Aufklärer"})
+	var owner=field.armor.owner
+	if owner!=0 and field.armor.hp>0:
+		observers[int(owner<0)].append({"pos":field.tank.position,"scout":false})
+	for squad in field.squads:
+		if squad.hp<=0: continue
+		for i in squad.ids.size(): update_person(squad.ids[i],squad.members[i])
+
+func update_person(id,position):
+	var person=field.groups.people[id]
+	var side=not person.enemy
+	var disclosed=person.get("revealed_until",0.0)>time
+	if detected(position,side,person.crouched,in_bush(position),disclosed):
+		contacts[int(side)][id]=true
+
+func reveal(id,position):
+	field.groups.people[id].revealed_until=time+REVEAL_SECONDS
+	update_person(id,position)
+
+func sees(id,enemy):
+	return contacts[int(enemy)].has(id)
+
+func visible_members(squad,enemy):
+	var result=[]
+	for i in squad.ids.size():
+		if sees(squad.ids[i],enemy): result.append(i)
+	return result
+
+func sees_ground(position,enemy):
+	return detected(position,enemy,false,in_bush(position),false)

@@ -304,9 +304,17 @@ func draw_map():
 			mini.draw_polyline(pts,Color("957e60"),2)
 	for point in f.sectors:
 		mini.draw_circle(uv(point.pos),9,blue if point.owner==1 else (f.RED if point.owner==-1 else f.GOLD),false,1.7)
+	for bush in f.abilities.bushes:
+		mini.draw_circle(uv(bush),4.5,Color("3a5947"))
 	for s in f.squads:
-		if s.hp>0: mini.draw_circle(uv(s.pos),3,f.RED if s.enemy else green)
-	mini.draw_rect(Rect2(uv(f.tank.position)-Vector2.ONE*3,Vector2.ONE*6),blue)
+		if s.hp<=0: continue
+		if not s.enemy:
+			mini.draw_circle(uv(s.pos),3,green)
+			continue
+		var contacts=f.vision.visible_members(s,false)
+		if not contacts.is_empty(): mini.draw_circle(uv(s.members[contacts[0]]),3,f.RED)
+	if f.tank.visible:
+		mini.draw_rect(Rect2(uv(f.tank.position)-Vector2.ONE*3,Vector2.ONE*6),f.RED if f.armor.owner<0 else blue)
 	mini.draw_circle(uv(f.focus),minf(37,f.distance*.48),Color("caffffff"),false,1)
 
 func map_input(e):
@@ -337,5 +345,10 @@ func _draw():
 			if f.groups.chosen.size()==1:
 				var unit=f.groups.people[f.groups.chosen[0]]
 				msg="%s   •   %d LP" % [unit.role,ceili(unit.hp)]
+			var concealed=f.groups.chosen.all(func(id):
+				var soldier=f.groups.people[id]
+				return f.vision.in_bush(soldier.pos) and soldier.get("revealed_until",0.0)<=f.vision.time
+			)
+			if concealed: msg+="   •   Im Busch"
 		draw_rect(Rect2(x-256,y-135,512,31),dark)
 		draw_string(font,Vector2(x-256,y-113),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)

@@ -58,10 +58,10 @@ func can_drive():
 	return hp>0 and owner==1 and not track and not engine and not repairing
 
 func spotted(p):
-	if field.abilities.scout_near(p,false,38): return true
-	if owner==1 and field.tank.position.distance_to(p)<24: return true
-	for s in field.squads:
-		if not s.enemy and s.hp>0 and s.pos.distance_to(p)<26: return true
+	if field.vision.sees_ground(p,false): return true
+	for team in field.enemies:
+		for i in field.vision.visible_members(team,false):
+			if team.members[i].distance_to(p)<2.0: return true
 	return false
 
 func order(p):
@@ -337,17 +337,20 @@ func tick(dt):
 		reload_time=7
 		for s in field.squads:
 			if s.hp<=0 or s.pos.distance_to(tank.position)>20: continue
-			if owner==1 and s.enemy and field.squad_visible(s):
-				if not s.mg: hit(s.pos,85)
+			var contacts=field.vision.visible_members(s,owner<0)
+			if contacts.is_empty(): continue
+			var target=s.members[contacts[0]]
+			if owner==1 and s.enemy:
+				if not s.mg: hit(target,85)
 				if inventory.mg>=6 and owner==1:
 					inventory.mg-=6
-					streak(tank.position+Vector3.UP*2,s.pos+Vector3.UP,field.CYAN)
-					field.groups.blast(s,18)
+					streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.CYAN)
+					field.groups.hurt(s,contacts[0],18)
 				break
 			if owner==-1 and not gun and not s.enemy and inventory.cannon>0:
 				inventory.cannon-=1
-				streak(tank.position+Vector3.UP*2,s.pos+Vector3.UP,field.RED)
-				field.groups.blast(s,120)
+				streak(tank.position+Vector3.UP*2,target+Vector3.UP,field.RED)
+				field.groups.hurt(s,contacts[0],120)
 				break
 	if shell_time>=0:
 		shell_time-=dt

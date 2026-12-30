@@ -52,6 +52,7 @@ var tracers = []
 var troop_mesh
 var role_meshes={}
 var abilities=preload("res://faehigkeiten.gd").new()
+var vision=preload("res://sicht.gd").new()
 var clock_ai = 0.0
 
 func ring(radius,color):
@@ -146,6 +147,7 @@ func _ready():
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
+	vision.field=self
 	super._ready()
 	auto_shot = 0
 	player.hide()
@@ -182,9 +184,7 @@ func _ready():
 		var x=-4.5 if role=="Sanitäter" else 4.5
 		spawn(role,Vector3(x,0,specialists_z),1,false,false)
 		squads.back().origin=0
-	if not terrain_plan or terrain_plan.climate==0:
-		for point in [Vector3(-19,0,-6),Vector3(-13,0,-9),Vector3(19,0,2)]:
-			abilities.plant_bush(point)
+	plant_concealment()
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
 	hud.add_child(cockpit)
@@ -217,6 +217,7 @@ func _ready():
 		preview.append(m)
 	reset_camera()
 	update_camera()
+	vision.update(0)
 	for s in squads: formation(s,0)
 	refresh()
 
@@ -266,6 +267,7 @@ func toggle_enemies():
 		spawn("Sturm",Vector3(12,0,-24),8,true,false)
 		spawn("Feind-MG",Vector3(-14,0,-23),4,true,true)
 	enemies=squads.filter(func(team): return team.enemy)
+	vision.update(0)
 	for team in enemies: formation(team,0)
 	abilities.add_mine(Vector3(25,0,-13),true,false)
 	abilities.add_mine(Vector3(-25,0,-14),true,true)
@@ -690,6 +692,7 @@ func target_order(p):
 				distance_to_target=distance
 		if nearest.is_empty(): return tell("Ziel zu weit entfernt")
 		nearest.inventory.grenades-=1
+		vision.reveal(nearest.id,nearest.pos)
 		launch=nearest.pos+Vector3.UP
 		landing=p
 		fuse=1.6
@@ -819,6 +822,7 @@ func formation(s,dt):
 	var n = maxi(0,s.ids.size())
 	s.node.multimesh.visible_instance_count=n
 	var bits=0
+	var first_visible=-1
 	s.node.material_override.set_shader_parameter("phase",elapsed_battle*11)
 	s.kick = maxf(0,s.kick-dt)
 	for i in s.n:
@@ -838,18 +842,18 @@ func formation(s,dt):
 		mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
 		if (member_plan(s,i).idx>=0 and point.distance_to(dest)<.2) or s.stress>=1 or crouched: basis=basis.scaled(Vector3(1,.79,1))
-		s.node.multimesh.set_instance_transform(i,Transform3D(basis,point+basis.z*(0.0 if groups.people[s.ids[i]].hold_fire else s.kick)))
+		var visible_to_player=not s.enemy or vision.sees(s.ids[i],false)
+		if visible_to_player and first_visible<0: first_visible=i
+		var draw_basis=basis if visible_to_player else Basis.from_scale(Vector3.ZERO)
+		s.node.multimesh.set_instance_transform(i,Transform3D(draw_basis,point+basis.z*(0.0 if groups.people[s.ids[i]].hold_fire else s.kick)))
 	s.node.material_override.set_shader_parameter("moving_mask",bits)
-	s.label.visible=s.enemy and n>0 and squad_visible(s) and not cam.is_position_behind(s.pos)
-	s.node.visible=not s.enemy or squad_visible(s)
+	s.node.visible=first_visible>=0
+	s.label.visible=s.enemy and first_visible>=0 and not cam.is_position_behind(s.members[first_visible])
 	if s.label.visible:
-		s.label.text="%s  %d   %d%%" % [s.title,n,ceili(s.hp/s.n)]
-		if s.stress>=1: s.label.text+="  ↓ Feuer"
-		elif s.cover>=0: s.label.text+="  / Flanke offen" if s.flank else "  / Deckung"
-		elif armor.sheltered(s.pos): s.label.text+="  / Krater"
 		s.label.text="▼"
 		s.label.reset_size()
-		s.label.position=cam.unproject_position(s.pos+Vector3.UP*2.6)-Vector2(s.label.size.x*.5,s.label.size.y+9)
+		var marker=s.members[first_visible]+Vector3.UP*2.35
+		s.label.position=cam.unproject_position(marker)-Vector2(s.label.size.x*.5,s.label.size.y+9)
 
 func protected_by_wall(s,attacker):
 	if s.cover<0: return false
@@ -858,13 +862,17 @@ func protected_by_wall(s,attacker):
 	var normal=(c.sample_baked(c.get_baked_length()*s.anchor)-post(s.cover,s.anchor,s.enemy)).normalized()
 	return d.length()>2 and normal.dot(d.normalized())>.49
 
-func volley(s,v):
+func volley(s,v,targets=[]):
 	var mg=s.mg
 	var shooters=s.ids.filter(func(id): return not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0)
 	if shooters.is_empty() or v.ids.is_empty(): return
-	for id in shooters: groups.people[id].inventory.ammo-=1
+	if targets.is_empty(): targets=vision.visible_members(v,s.enemy)
+	if targets.is_empty(): return
+	for id in shooters:
+		groups.people[id].inventory.ammo-=1
+		vision.reveal(id,s.members[s.ids.find(id)])
 	s.delay=.16 if mg else .64
-	var victim=rng.randi_range(0,v.ids.size()-1)
+	var victim=targets[rng.randi_range(0,targets.size()-1)]
 	var hit_point=v.members[victim]
 	var spot=member_plan(v,victim)
 	var protected_hit=false
@@ -936,6 +944,19 @@ func think():
 	for i in enemies.size():
 		var s=enemies[i]
 		if s.hp<=0: continue
+		if i==1:
+			var ambush=Vector3(17,0,-8)
+			var shrub=null
+			var distance=6.0
+			for bush in abilities.bushes:
+				if bush.distance_to(ambush)>=distance: continue
+				distance=bush.distance_to(ambush)
+				shrub=bush
+			var hiding=shrub!=null and elapsed_battle<15 and not sectors.any(func(point): return point.battle)
+			for id in s.ids: groups.people[id].crouched=hiding
+			if hiding:
+				if s.goal.distance_to(shrub)>.7: send(s,shrub)
+				continue
 		if terrain_plan:
 			var goal=sectors[[2,3,4][i]]
 			if goal.owner==-1: goal=sectors[[0,1,2][i]]
@@ -948,7 +969,11 @@ func think():
 		if s.goal.distance_to(p)>1.2: send(s,p)
 
 func fight(dt):
+	vision.update(dt)
 	armor.tick(dt)
+	tank.visible=armor.owner>=0 or vision.detected(tank.position,false,false,false,false)
+	for marker in stockroom.drops:
+		marker.visible=not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
 	elapsed_battle+=dt
 	clock_ai-=dt
 	if clock_ai<=0:
@@ -987,20 +1012,34 @@ func fight(dt):
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
-		var best=(34 if nest else 29) if s.mg else 22
+		var reach=(34 if nest else 29) if s.mg else 22
+		var nearest=reach
 		var victim=null
-		for v in squads:
-			if v.enemy==s.enemy or v.hp<=0: continue
-			var d=s.pos.distance_to(v.pos)
-			var reduced=v.ids.all(func(id): return groups.people[id].crouched)
-			var range_limit=(23 if s.mg else 17) if reduced else INF
-			if nest and not protected_by_wall(s,v.pos): continue
-			if d<best and d<range_limit and abilities.visible_to(v.pos,s.enemy,d):
-				best=d
-				victim=v
+		var target_position=Vector3.ZERO
+		var targets=[]
+		for other in squads:
+			if other.enemy==s.enemy or other.hp<=0: continue
+			if s.pos.distance_to(other.pos)>reach+8: continue
+			var reachable=[]
+			var closest=nearest
+			var aim=Vector3.ZERO
+			for i in other.ids.size():
+				if not vision.sees(other.ids[i],s.enemy): continue
+				var position=other.members[i]
+				var distance=s.pos.distance_to(position)
+				if distance>reach or (nest and not protected_by_wall(s,position)): continue
+				reachable.append(i)
+				if distance<closest:
+					closest=distance
+					aim=position
+			if closest<nearest:
+				nearest=closest
+				victim=other
+				target_position=aim
+				targets=reachable
 		if victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
-			heading=victim.pos-s.pos
-			if s.delay<=0: volley(s,victim)
+			heading=target_position-s.pos
+			if s.delay<=0: volley(s,victim,targets)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
 	capture(dt)
 	if not enemies.is_empty() and enemies.all(func(team): return team.hp<=0): clear_enemies()
@@ -1339,7 +1378,15 @@ func call_reinforcements():
 	groups.choose(reinforcements.ids)
 	tell("Drei Schützen an der Fregatte")
 
-func squad_visible(team):
-	if not abilities.bushes.any(func(bush): return bush.distance_to(team.pos)<2.6): return true
-	if abilities.scout_near(team.pos,false,24): return true
-	return squads.any(func(observer): return not observer.enemy and observer.hp>0 and observer.pos.distance_to(team.pos)<=4.2)
+func plant_concealment():
+	var layout=[Vector3(-19,0,-6),Vector3(-13,0,-9),Vector3(-16,0,1),Vector3(-14,0,7),
+		Vector3(13,0,17),Vector3(16,0,13),Vector3(17,0,9),Vector3(18,0,5),
+		Vector3(17,0,1),Vector3(16,0,-3),Vector3(18,0,-7),Vector3(20,0,-11)]
+	if terrain_plan:
+		var twist=(terrain_plan.number%9-4)*.031
+		for i in layout.size(): layout[i]=layout[i].rotated(Vector3.UP,twist)
+	for point in layout:
+		for candidate in [point,-point]:
+			if snap(candidate)>=0 or candidate.distance_to(headquarters.position)<9: continue
+			if abilities.bushes.any(func(bush): return bush.distance_to(candidate)<3.7): continue
+			abilities.plant_bush(candidate)

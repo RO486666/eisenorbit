@@ -98,11 +98,6 @@ func scout_near(position, enemy, reach):
 			if field.groups.people[squad.ids[i]].role=="Aufklärer" and squad.members[i].distance_to(position)<=reach: return true
 	return false
 
-func visible_to(position, enemy, observer_distance):
-	if observer_distance<=4.2: return true
-	if not bushes.any(func(bush): return bush.distance_to(position)<2.6): return true
-	return scout_near(position,enemy,24)
-
 func tick(dt):
 	for id in treatments.keys():
 		var job=treatments[id]
@@ -155,9 +150,14 @@ func explode(mine):
 func plant_bush(position):
 	var kit=field.kit
 	kit.begin()
-	for i in 5:
-		var angle=i*TAU/5.0
-		kit.tube(Vector3(cos(angle)*.93,.36,sin(angle)*.93),.86,.74,Color("415638").lightened(i*.025),Vector3.ZERO,.45,7)
+	var color=Color("415638")
+	if field.terrain_plan and field.terrain_plan.climate==1: color=Color("6d6440")
+	if field.terrain_plan and field.terrain_plan.climate==2: color=Color("566761")
+	for i in 7:
+		var angle=i*TAU/7.0
+		var radius=1.03 if i%2 else 1.31
+		kit.tube(Vector3(cos(angle)*radius,.54,sin(angle)*radius),.95,1.08,color.lightened(i*.023),Vector3.ZERO,.43,7)
+	kit.tube(Vector3.UP*.56,1.12,1.12,color.lightened(.11),Vector3.ZERO,.56,7)
 	var node=field.body(kit.finish())
 	field.add_child(node)
 	node.position=position

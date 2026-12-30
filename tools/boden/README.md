@@ -103,3 +103,19 @@ Pioniere verlegen Schützenminen oder Panzerminen aus ihrem Inventar auf nahem, 
 Mit **E** können Pioniere auch vor der Startlinie graben. Ein neuer Abschnitt kann an einem vorhandenen Grabenende beginnen und die Stellung verlängern.
 
     godot --path tools/boden -s faehigkeiten_test.gd
+
+## Büsche und Sicht
+
+Buschgruppen liegen auf allen Kartentypen entlang der Flanken. Mit **C** duckst du deine Auswahl. Mit **V** stellst du das Feuer ein, damit der Trupp beim Anschleichen seine Position nicht verrät. Die Auswahlleiste meldet **Im Busch**, wenn die gesamte Auswahl in Deckung ist und sich gerade durch keinen Schuss verraten hat.
+
+| Ziel | Normale Beobachter | Aufklärer |
+| --- | ---: | ---: |
+| Stehend im Freien | 30 m | 45 m |
+| Geduckt im Freien | 20 m | 35 m |
+| Stehend im Busch | 8 m | 18 m |
+| Geduckt im Busch | 4 m | 12 m |
+| Hat gerade geschossen | 30 m | 45 m |
+
+Ein Schuss verrät die Position für drei Sekunden. Beide Seiten nutzen dieselbe Erkennung. Die Weltansicht, Minikarte und automatischen Waffen zeigen beziehungsweise erfassen entdeckte Soldaten. Flächenschaden kann auch unentdeckte Einheiten im Einschlagbereich treffen.
+
+    godot --path tools/boden -s sicht_test.gd

@@ -62,6 +62,8 @@ func drop(person, position):
 	if not person.inventory.values().any(func(count): return count>0): return
 	var marker=field.ring(.55,field.GOLD)
 	marker.position=position+Vector3.UP*.13
+	marker.set_meta("enemy",person.enemy)
+	marker.visible=not person.enemy or field.vision.sees_ground(position,false)
 	drops[marker]=person.inventory
 	person.inventory={}
 

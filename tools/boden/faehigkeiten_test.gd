@@ -72,9 +72,9 @@ func run():
 	var enemy=field.enemies[0]
 	var enemy_pos=field.abilities.bushes[0]
 	scout.members[0]=Vector3(22,0,21)
-	assert(not skills.visible_to(enemy_pos,false,16))
+	assert(field.vision.detection_range(false,true,false,false)==8.0)
 	scout.members[0]=enemy_pos+Vector3.RIGHT*12
-	assert(skills.visible_to(enemy_pos,false,16))
+	assert(field.vision.detection_range(false,true,true,false)==18.0)
 	var mine_pos=enemy.members[0]
 	skills.add_mine(mine_pos,false,false)
 	var health=enemy.hp
