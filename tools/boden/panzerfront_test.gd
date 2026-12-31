@@ -27,7 +27,12 @@ func run():
 	v.reload_time=0
 	v.drive(.1)
 	v.duel(.1)
-	assert(v.hull.position.x<p.x and v.inventory.cannon==19 and v.inventory.mg==591)
+	assert(v.hull.position.x<p.x and v.inventory.cannon==20 and v.inventory.mg==591)
+	assert(v.chamber=="HE" and v.duel_time>3)
+	v.duel(3)
+	assert(v.inventory.cannon==20)
+	v.duel(.5)
+	assert(v.inventory.cannon==19 and v.duel_time>3)
 	f.cockpit.update_commands()
 	f.cockpit.select_weapon("HE")
 	f.cockpit.select_weapon("ATX")
@@ -36,6 +41,8 @@ func run():
 	enemy.hull.rotation.y=PI/2
 	v.attack_order(enemy.hull.position,"ATX")
 	v.duel(4)
+	assert(v.atx==2 and enemy.hp==100)
+	v.duel(.6)
 	assert(v.atx==1 and enemy.hp==10)
 	v.attack_order(enemy.hull.position,"ATX")
 	v.duel(4)
@@ -44,6 +51,8 @@ func run():
 	fresh.hull.rotation.y=PI/2
 	v.attack_order(fresh.hull.position,"AT")
 	v.duel(4)
+	assert(v.inventory.cannon==19)
+	v.duel(.6)
 	assert(v.inventory.cannon==18)
 	f.fx.advance(f,.2)
 	assert(fresh.hp==68)

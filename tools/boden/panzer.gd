@@ -16,6 +16,23 @@ var charge=0.0
 var reverse=false
 var weapon="HE"
 var pending="HE"
+const LOAD_SECONDS=3.4
+const SWITCH_SECONDS=4.5
+var chamber=""
+var coax_time=0.0
+
+func load_round(kind):
+	if kind=="Koax" or chamber==kind or not ready_weapon(kind): return
+	duel_time=LOAD_SECONDS if chamber.is_empty() else SWITCH_SECONDS
+	chamber=kind
+
+func load_status():
+	if gun or not staffed(2): return "Kanone ausgefallen"
+	if chamber.is_empty(): return "Kammer leer"
+	if not ready_weapon(chamber): return chamber+" leer"
+	if duel_time>0: return "%s laden · %.1f s"%[chamber,duel_time]
+	return chamber+" bereit"
+
 var smoke_delay=0.0
 var critical=-1.0
 var damage_fx=[]
@@ -562,7 +579,7 @@ func display():
 	if hp==0: name="Wrack"
 	field.primary_armor.status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,field.primary_armor.inventory.artillery,details]
 	if field.front.enabled and owner==1 and details=="":
-		field.primary_armor.status.text=("RÜCKWÄRTS   ·   " if reverse else "")+("TURM DREHT AUTONOM" if fire_order==null else "ZIEL   ·   "+pending)+"   ·   "+("Bereit" if duel_time<=0 else "%.1f s" % duel_time)
+		field.primary_armor.status.text=("RÜCKWÄRTS   ·   " if reverse else "")+("TURM DREHT AUTONOM" if fire_order==null else "ZIEL   ·   "+pending)+"   ·   "+load_status()
 	if field.primary_armor.shell_time>=0:
 		field.primary_armor.timer_label.visible=not field.cam.is_position_behind(field.primary_armor.aim)
 		var label=field.primary_armor.timer_label
@@ -615,6 +632,7 @@ func attack_order(point,kind="HE"):
 		var reach=field.TANK_MG_RANGE if kind=="Koax" else field.CANNON_RANGE
 		if point.distance_to(hull.position)>reach: return field.tell("Außer Reichweite")
 		if point.distance_to(hull.position)<4: return field.tell("Ziel zu nah")
+		load_round(kind)
 		pending=kind
 		fire_order=point
 		return
@@ -657,9 +675,13 @@ func resolve_ground(point):
 			if distance<3.6: field.groups.hurt(squad,i,160 if distance<=1.2 else 115*(1-distance/3.6))
 
 func duel(dt):
-	duel_time=maxf(0,duel_time-dt)
 	if owner==0 or hp<=0: return
-	if field.front.enabled: return engage(dt)
+	if field.front.enabled:
+		coax_time=maxf(0,coax_time-dt)
+		if not chamber.is_empty() and ready_weapon(chamber) and not boarding:
+			duel_time=maxf(0,duel_time-dt)
+		return engage(dt)
+	duel_time=maxf(0,duel_time-dt)
 	if fire_order!=null and owner==1:
 		if gun or inventory.cannon<=0 or repairing: fire_order=null
 		elif field.shot_vehicle!=self and point_turret(fire_order,dt*3.1) and duel_time<=0:
@@ -781,13 +803,13 @@ func discharge(kind,p):
 	var target=Vector3(end.x,p.y,end.z)
 	var muzzle=gun_node.to_global(Vector3(0,.62,-5.84))
 	if muzzle.distance_to(start)>start.distance_to(end): muzzle=start
-	duel_time=3.4
+	if kind!="Koax": duel_time=LOAD_SECONDS
 	if kind=="ATX":
 		atx-=1
 		streak(muzzle,end,Color("65efff"))
 		impact_round(kind,hull.position,target)
 	elif kind=="Koax":
-		duel_time=.6
+		coax_time=.6
 		burst(gun_node.to_global(Vector3(.5,.63,-2.68)),end,target)
 	else:
 		inventory.cannon-=1
@@ -807,7 +829,7 @@ func engage(dt):
 	if fire_order!=null:
 		if not ready_weapon(pending) or hull.position.distance_to(fire_order)>(field.TANK_MG_RANGE if pending=="Koax" else field.CANNON_RANGE):
 			fire_order=null
-		elif point_turret(fire_order,dt*2.4) and duel_time<=0:
+		elif point_turret(fire_order,dt*2.4) and (coax_time<=0 if pending=="Koax" else chamber==pending and duel_time<=0):
 			discharge(pending,fire_order)
 			fire_order=null
 		return
@@ -836,7 +858,9 @@ func engage(dt):
 	if target==null: return
 	var aligned=point_turret(target,dt*2.4)
 	var kind="HE" if armor_target==null else "AT"
-	if aligned and duel_time<=0 and ready_weapon(kind) and hull.position.distance_to(target)>=4:
+	var choosing=owner==1 and field.armor==self and field.mode=="Kanone" and weapon!="Koax"
+	if not choosing: load_round(kind)
+	if not choosing and aligned and chamber==kind and duel_time<=0 and ready_weapon(kind) and hull.position.distance_to(target)>=4:
 		discharge(kind,target)
 	if infantry==null or nearest>field.TANK_MG_RANGE or mg_hold_fire or reload_time>0: return
 	var end=infantry+Vector3.UP*.85

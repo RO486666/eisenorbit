@@ -178,6 +178,7 @@ func tick(f,dt):
 		group.raid=attack
 		group.goal=f.roads.world(f.roads.free_cell(dest+Vector3(0,0,(i-1)*5)))
 		group.mission=group.goal
+		f.spread_team(group)
 		if not attack: group.station=dest
 
 func recruit(f,kind,count):

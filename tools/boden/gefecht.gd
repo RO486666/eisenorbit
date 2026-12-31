@@ -696,6 +696,36 @@ func pick_soldier(pixel,shift=false,dbl=false):
 	groups.click(hit[0],hit[1],shift,dbl)
 	return true
 
+# Reserve destinations once per order. Explicit cover and facing orders keep their slots.
+func spread_points(center,ids,enemy):
+	var reserved=[]
+	for team in squads:
+		if team.hp<=0 or team.enemy!=enemy or team.goal.distance_squared_to(center)>900: continue
+		for i in team.ids.size():
+			if not ids.has(team.ids[i]): reserved.append(member_plan(team,i).goal)
+	var points=[]
+	var cols=ceili(sqrt(ids.size()*1.5))
+	var rows=ceili(float(ids.size())/cols)
+	for i in ids.size():
+		var width=mini(cols,ids.size()-i/cols*cols)
+		var base=center+Vector3((i%cols-(width-1)*.5)*2.1,0,(i/cols-(rows-1)*.5)*2.2)
+		var pick=null
+		for j in 49:
+			var q=base+Vector3.RIGHT.rotated(Vector3.UP,j*2.39996)*sqrt(float(j))*1.25
+			if not Search.available(self,q,[]): continue
+			if reserved.any(func(other): return other.distance_squared_to(q)<2.89): continue
+			pick=q
+			break
+		if pick==null: pick=roads.world(roads.free_cell(base))
+		reserved.append(pick)
+		points.append({"goal":pick,"idx":-1,"anchor":.5,"gap":1.7})
+	return points
+
+func spread_team(s):
+	if not front.enabled or s.line>=0 or s.ids.is_empty(): return
+	var points=spread_points(s.goal,s.ids,s.enemy)
+	for i in points.size(): s.posts[i]=points[i]
+
 func send(s,p):
 	var plan=placement(s,p)
 	if plan.blocked:
@@ -712,6 +742,7 @@ func send(s,p):
 	s.gap=plan.gap
 	s.goal=plan.goal
 	s.cover=-1
+	spread_team(s)
 
 func clear_draft():
 	drawing=false
@@ -968,7 +999,7 @@ func facing_plan(p):
 				if not groups.chosen.has(team.ids[i]): occupied.append(team.members[i])
 		for i in n:
 			var width=mini(8,n-8*(i/8))
-			var q=center+Vector3((i-(i/8)*8-(width-1)*.5)*1.3,0,(i/8-floori((n-1)/8)*.5)*1.5).rotated(Vector3.UP,angle)
+			var q=center+Vector3((i-(i/8)*8-(width-1)*.5)*1.9,0,(i/8-floori((n-1)/8)*.5)*2.0).rotated(Vector3.UP,angle)
 			if not Search.available(self,q,occupied): return []
 			occupied.append(q)
 			spots.append({"goal":q,"idx":-1,"anchor":.5,"auto_pose":false})
@@ -1197,9 +1228,9 @@ func advance_members(s,dt):
 			else: moved=roads.advance(s.routes[i],point,dest,dt*speed*(1+.012*i),s.follow.has(person.id))
 			if sandbox.enabled and point.y==0 and moved.y==0 and not post_plan.has("upper"):
 				var route=s.routes[i]
-				if vehicles.any(func(v): return hull_blocks(v.hull,point,moved)):
+				if moved!=point and vehicles.any(func(v): return v.hull.position.distance_squared_to(moved)<25 and hull_blocks(v.hull,point,moved)):
 					moved=roads.detour(route,point,dest,dt*speed,vehicles)
-				if point.distance_to(dest)>.3 and moved.distance_to(point)<.001:
+				if point.distance_to(dest)>.3 and moved.distance_to(point)<.001 and point.distance_to(route.get("end",dest))>.1:
 					route.stuck=route.get("stuck",0.0)+dt
 					if route.stuck>.55:
 						route.clear()
@@ -1389,12 +1420,41 @@ func rifle_point(team,index):
 	elif person.crouched: height=.81
 	return team.members[index]+Vector3.UP*height
 
+# Broad phase only. Keep the exact slab and window tests for each candidate.
+const WALL_CELL=12.0
+var wall_cells={}
+var indexed_lines=-1
+var indexed_revision=-1
+
+func nearby_lines(a: Vector3,b: Vector3):
+	if not front.enabled: return lines
+	if indexed_lines!=lines.size() or indexed_revision!=roads.revision:
+		indexed_lines=lines.size()
+		indexed_revision=roads.revision
+		wall_cells.clear()
+		for i in lines.size():
+			var line=lines[i]
+			for piece in line.pieces:
+				var p=piece.position
+				var r=1.215*piece.scale.x+.25
+				for x in range(floori((p.x-r)/WALL_CELL),floori((p.x+r)/WALL_CELL)+1):
+					for z in range(floori((p.z-r)/WALL_CELL),floori((p.z+r)/WALL_CELL)+1):
+						var key=Vector2i(x,z)
+						if not wall_cells.has(key): wall_cells[key]={}
+						wall_cells[key][i]=line
+	var candidates={}
+	for x in range(floori(minf(a.x,b.x)/WALL_CELL),floori(maxf(a.x,b.x)/WALL_CELL)+1):
+		for z in range(floori(minf(a.z,b.z)/WALL_CELL),floori(maxf(a.z,b.z)/WALL_CELL)+1):
+			var key=Vector2i(x,z)
+			if wall_cells.has(key): candidates.merge(wall_cells[key])
+	return candidates.values()
+
 func wall_intercept(start,finish):
 	var best=start.distance_squared_to(finish)
 	var nearest=null
 	var midpoint=(start+finish)*.5
 	var length=midpoint.distance_to(start)
-	for line in lines:
+	for line in nearby_lines(start,finish):
 		if line.broken: continue
 		var curve=line.curve
 		if curve.get_closest_point(midpoint).distance_to(midpoint)>length+2.6: continue
@@ -1560,6 +1620,12 @@ func fight(dt):
 	rescue.tick(self,dt)
 	if front.enabled: logistics.tick(self,dt)
 
+	var contacts=[[],[]]
+	for other in squads:
+		if other.hp<=0: continue
+		var side=not other.enemy
+		if other.ids.any(func(id): return vision.sees(id,side)):
+			contacts[int(side)].append(other)
 	for s in squads:
 		if s.hp<=0: continue
 		s.cool=maxf(0,s.cool-dt)
@@ -1584,8 +1650,8 @@ func fight(dt):
 		var victim=null
 		var target_position=Vector3.ZERO
 		var targets=[]
-		for other in squads:
-			if other.enemy==s.enemy or other.hp<=0: continue
+		for other in contacts[int(s.enemy)]:
+			if other.hp<=0: continue
 			if not front.enabled and s.pos.distance_to(other.pos)>reach+8: continue
 			var reachable=[]
 			var closest=nearest

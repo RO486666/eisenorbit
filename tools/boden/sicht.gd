@@ -9,6 +9,7 @@ var contacts=[{},{}]
 var observers=[[],[]]
 var next_scan=0.0
 var rays={}
+var vehicle_sight={}
 var revision=-1
 
 func unobstructed(a,b):
@@ -81,8 +82,17 @@ func detected(position,side,crouched,concealed,disclosed,prone=false):
 
 func sees_vehicle(vehicle,side):
 	var p=vehicle.hull.position
+	if not field.front.enabled: return detected(p,side,false,false,vehicle.disclosed_until>time)
+	var key=vehicle.hull.get_instance_id()*2+int(side)
+	var record=vehicle_sight.get(key)
+	if record!=null and record.pos==p and record.until==vehicle.disclosed_until and record.rev==field.roads.revision and record.time==time and record.clouds==field.fx.clouds.size():
+		return record.result
+	var result=vehicle_visible(vehicle,side,p)
+	vehicle_sight[key]={"time":time,"until":vehicle.disclosed_until,"rev":field.roads.revision,"pos":p,"result":result,"clouds":field.fx.clouds.size()}
+	return result
+
+func vehicle_visible(vehicle,side,p):
 	var exposed=vehicle.disclosed_until>time
-	if not field.front.enabled: return detected(p,side,false,false,exposed)
 	return detected(p+Vector3.UP*1.35,side,false,false,exposed) or detected(p,side,false,false,exposed)
 
 func scan():
@@ -91,6 +101,7 @@ func scan():
 	update()
 
 func update():
+	vehicle_sight.clear()
 	for side in 2:
 		contacts[side].clear()
 		observers[side].clear()

@@ -389,6 +389,9 @@ func arrange_front():
 func select_weapon(kind):
 	if f.mode=="Kanone" and f.armor.weapon!=kind: f.mode=""
 	f.armor.weapon=kind
+	if f.front.enabled:
+		f.armor.fire_order=null
+		f.armor.load_round(kind)
 	f.command("Kanone")
 
 func add_command(id,title,callback,key=""):

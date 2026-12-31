@@ -49,6 +49,7 @@ func move(f,s,p):
 	s.line=-1
 	s.cover=-1
 	s.goal=f.roads.world(f.roads.free_cell(p))
+	if s.ids.size()>1: f.spread_team(s)
 
 func shelter(f,s,threat,retreat):
 	var best=INF
@@ -84,7 +85,7 @@ func shelter(f,s,threat,retreat):
 	move(f,s,dest)
 	if wall_axis!=Vector3.ZERO:
 		for i in s.ids.size():
-			var post=dest+wall_axis*(i-(s.ids.size()-1)*.5)*1.25
+			var post=dest+wall_axis*(i-(s.ids.size()-1)*.5)*1.9
 			if f.Search.available(f,post,[]):
 				s.posts[i]={"goal":post,"idx":-1,"anchor":.5,"gap":1.25}
 	s.shelter=true

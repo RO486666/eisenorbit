@@ -133,6 +133,7 @@ func plan(p):
 	var n=chosen.size()
 	if n==0: return goals
 	if idx<0:
+		if f.front.enabled: return f.spread_points(p,chosen,false)
 		var cols=ceili(sqrt(n*1.6))
 		for i in n:
 			var width=mini(cols,n-(i/cols)*cols)

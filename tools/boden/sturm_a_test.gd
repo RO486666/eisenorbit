@@ -87,14 +87,20 @@ func run():
 				var blue=0
 				var red=0
 				var local=0
+				var crowded=0
+				var local_points=[]
 				for s in f.squads:
 					if s.hp<=0: continue
 					if s.enemy: red+=s.ids.size()
 					else:
 						blue+=s.ids.size()
 						for i in s.ids.size():
-							if s.members[i].distance_to(a.pos)<a.radius: local+=1
-				print("t=",frame*.05," B/R ",blue,"/",red," B@A ",local," tank ",tank.hp," dist ",int(tank.hull.position.distance_to(a.pos))," A ",a.owner," ",a.progress," homes ",inside," walls ",near," patrol ",int(path)," teams ",positions," fps ",Engine.get_frames_per_second())
+							if s.members[i].distance_to(a.pos)<a.radius:
+								local+=1
+								var at=s.members[i]
+								if local_points.any(func(q): return q.distance_squared_to(at)<1.0): crowded+=1
+								local_points.append(at)
+				print("t=",frame*.05," B/R ",blue,"/",red," B@A ",local," under1m ",crowded," tank ",tank.hp," dist ",int(tank.hull.position.distance_to(a.pos))," A ",a.owner," ",a.progress," homes ",inside," walls ",near," patrol ",int(path)," teams ",positions," fps ",Engine.get_frames_per_second())
 			if frame in [700,1200,1500,2000]:
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png("user://sturm%d.png"%frame)
