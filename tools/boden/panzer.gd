@@ -721,7 +721,7 @@ func clear_damage():
 func systems(dt):
 	if hp<=0: return
 	smoke_delay=maxf(0,smoke_delay-dt)
-	if atx<2 and owner==1 and hull.position.distance_to(field.headquarters.position)<=14:
+	if field.docked() and atx<2 and owner==1 and hull.position.distance_to(field.headquarters.position)<=14:
 		charge+=dt
 		if charge>=5:
 			atx=2

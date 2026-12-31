@@ -132,5 +132,5 @@ static func collapse(f):
 					if s.posts.has(i) and s.posts[i].get("upper",-1)==house.id:
 						s.posts.erase(i)
 						s.goal=house.ladder
-			f.tell("Obergeschoss eingestürzt")
+			if not f.front.building: f.tell("Obergeschoss eingestürzt")
 		if intact.is_empty(): house.floor.hide()

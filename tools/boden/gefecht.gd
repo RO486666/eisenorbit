@@ -74,6 +74,33 @@ var fx=preload("res://feldwirkung.gd").new()
 var buildings=[]
 var headquarters: MeshInstance3D
 var headquarters_tag=Label.new()
+var flight=0.0
+var shuttle: MeshInstance3D
+const FLIGHT_TIME=36.0
+
+func docked():
+	return flight<=0
+
+func orbit(dt):
+	if docked():
+		if supplies>0: return
+		flight=FLIGHT_TIME
+		shuttle=body(headquarters.mesh)
+		add_child(shuttle)
+		shuttle.transform=headquarters.transform
+		headquarters.hide()
+		tell("Fregatte startet · Nachschub wird aufgefüllt")
+	flight=maxf(0,flight-dt)
+	var progress=clampf(minf(FLIGHT_TIME-flight,flight)/4.0,0,1)
+	shuttle.position.y=progress*progress*65
+	shuttle.visible=progress<1
+	if docked():
+		shuttle.queue_free()
+		headquarters.show()
+		headquarters.set_meta("inventory",stockroom.FRIGATE_STOCK.duplicate())
+		deposit_supply(920)
+		tell("Fregatte gelandet · 920 Nachschub eingetroffen")
+
 var stockroom=preload("res://inventar.gd").new()
 var lines = []
 var plans = []
@@ -1426,7 +1453,7 @@ func damage_walls(hit,damage,only_line=null):
 			if s.line==i or s.cover==i:
 				s.line=-1
 				s.cover=-1
-		tell("Deckung zerstört   /   Durchgang offen")
+		if not front.building: tell("Deckung zerstört   /   Durchgang offen")
 	if changed:
 		Ruin.collapse(self)
 		rebuild_routes()
@@ -1480,7 +1507,9 @@ func think():
 func fight(dt):
 	if paused or dt<=0: return
 	battle.advance(dt)
-	if front.enabled: front.tick(self,dt)
+	if front.enabled:
+		orbit(dt)
+		front.tick(self,dt)
 	fx.advance(self,dt)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
@@ -1596,7 +1625,7 @@ func refresh():
 			rect.position.y-=rect.size.y+4
 		s.label.position=rect.position
 		occupied.append(rect)
-	headquarters_tag.visible=not cam.is_position_behind(headquarters.position)
+	headquarters_tag.visible=docked() and not cam.is_position_behind(headquarters.position)
 	if headquarters_tag.visible:
 		headquarters_tag.position=cam.unproject_position(headquarters.position+Vector3.UP*3.4)-headquarters_tag.size*.5
 		occupied.append(headquarters_tag.get_rect())
@@ -2139,6 +2168,7 @@ func deposit_supply(amount: int):
 
 func call_reinforcements():
 	if paused: return
+	if not docked(): return tell("Fregatte im Orbit")
 	if supplies<45: return tell("Verstärkung braucht 45 Nachschub")
 	var ramp=headquarters_ramp()
 	if squads.any(func(team): return team.hp>0 and team.pos.distance_to(ramp)<2.8):

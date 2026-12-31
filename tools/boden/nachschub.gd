@@ -236,6 +236,7 @@ func courier(f,enemy):
 	if source==null: return
 	if helpers.has(enemy) and not f.squads.has(helpers[enemy]): helpers.erase(enemy)
 	if not helpers.has(enemy):
+		if not enemy and not f.docked(): return
 		f.spawn("Nachschub",home,2,enemy,false)
 		helpers[enemy]=f.squads.back()
 		helpers[enemy].origin=0

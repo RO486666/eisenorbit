@@ -38,7 +38,7 @@ const FRIGATE_STOCK={"ammo":2400,"grenades":32,"smoke":32,"incendiary":32,"banda
 
 func stores():
 	var result=field.depots.duplicate()
-	if is_instance_valid(field.headquarters): result.append(field.headquarters)
+	if field.docked() and is_instance_valid(field.headquarters): result.append(field.headquarters)
 	return result
 
 func stock(store):
@@ -50,7 +50,7 @@ func store_at(position, pixel):
 	for depot in field.depots:
 		if position.distance_to(depot.position)<=2.7: return depot
 	var ship=field.headquarters
-	if not is_instance_valid(ship): return null
+	if not field.docked() or not is_instance_valid(ship): return null
 	var local=ship.to_local(position)
 	if absf(local.x)<=2.65 and local.z>=-5.6 and local.z<=7.4: return ship
 	var ray=field.cam.project_ray_normal(pixel)

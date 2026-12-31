@@ -19,6 +19,10 @@ var inspect_ship=false
 var ride_command: Button
 var tank_hint=Label.new()
 var reveal_button: Button
+var ranges_button: Button
+var fog_button: Button
+var pause_button: Button
+var show_ranges=true
 var scroll=ScrollContainer.new()
 var mini=Control.new()
 var blue=Color("69d8ff")
@@ -143,6 +147,11 @@ func build_inventory():
 	reinforcement.hide()
 	inventory_panel.hide()
 
+func toggle_fog():
+	f.toggle_reveal()
+	reveal_button.text="Alles sehen · AN" if f.reveal_map else "Alles sehen · AUS"
+	if fog_button!=null: fog_button.text="Nebel · AUS" if f.reveal_map else "Nebel · AN"
+
 func build_menu():
 	add_child(top_menu)
 	top_menu.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -151,14 +160,20 @@ func build_menu():
 	top_menu.offset_left=-314
 	top_menu.offset_top=17
 	top_menu.offset_bottom=64
+	if f.front.enabled:
+		top_menu.offset_left=-362
+		fog_button=f.action(top_menu,"Nebel · AN",toggle_fog)
+		fog_button.custom_minimum_size=Vector2(88,45)
+		fog_button.add_theme_font_size_override("font_size",12)
 	var buttons=[
 		f.action(top_menu,"Fregatte",func():
 			focus_ship()
 			if test_panel.visible: toggle()),
 		f.action(top_menu,"Pause",f.pause_game),
 		f.action(top_menu,"Cheats" if f.sandbox.enabled else "Testmenü",toggle)]
+	pause_button=buttons[1]
 	for button in buttons:
-		button.custom_minimum_size=Vector2(92,45)
+		button.custom_minimum_size=Vector2(80 if f.front.enabled else 92,45)
 		button.add_theme_font_size_override("font_size",12)
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -184,9 +199,10 @@ func build_menu():
 		var cheats=GridContainer.new()
 		cheats.columns=2
 		menu.add_child(cheats)
-		for entry in [["+ 1000 Nachschub","supply"],["Ausrüstung voll","stock"],["Kette sprengen","track"],["Verwundeter","hurt"],["Alles sehen · AUS","reveal"]]:
+		for entry in [["+ 1000 Nachschub","supply"],["Ausrüstung voll","stock"],["Kette sprengen","track"],["Verwundeter","hurt"],["Alles sehen · AUS","reveal"],["Reichweiten · AN","ranges"]]:
 			var cheat=f.action(cheats,entry[0],run_cheat.bind(entry[1]))
 			if entry[1]=="reveal": reveal_button=cheat
+			if entry[1]=="ranges": ranges_button=cheat
 			cheat.custom_minimum_size=Vector2(144,32)
 			cheat.add_theme_font_size_override("font_size",12)
 	for button in [f.enemy_button,f.enemy_faction_button]:
@@ -206,9 +222,12 @@ func build_menu():
 
 func run_cheat(kind):
 	match kind:
-		"reveal":
-			f.toggle_reveal()
-			reveal_button.text="Alles sehen · AN" if f.reveal_map else "Alles sehen · AUS"
+		"ranges":
+			show_ranges=not show_ranges
+			ranges_button.text="Reichweiten · AN" if show_ranges else "Reichweiten · AUS"
+			mini.queue_redraw()
+			queue_redraw()
+		"reveal": toggle_fog()
 		"supply": f.deposit_supply(1000)
 		"stock":
 			for s in f.squads:
@@ -262,7 +281,7 @@ func build_spawn_picker(menu):
 
 func focus_ship():
 	f.focus=f.headquarters.position+Vector3.UP
-	inspect_ship=true
+	inspect_ship=f.docked()
 
 func build_commands():
 	command_row=f.hud.get_node("Befehle")
@@ -440,9 +459,9 @@ func update_commands():
 	command_plate.offset_top=minf(-137,command_row.position.y-size.y-43) if command_row.visible else -137
 
 func refresh_inventory():
-	if inspect_ship and f.focus.distance_to(f.headquarters.position)>17: inspect_ship=false
+	if inspect_ship and (not f.docked() or f.focus.distance_to(f.headquarters.position)>17): inspect_ship=false
 	reinforcement.visible=inspect_ship
-	reinforcement.disabled=f.supplies<45
+	reinforcement.disabled=not f.docked() or f.supplies<45
 	if not inventory_panel.visible: return
 	var carriers=f.stockroom.selected()
 	var has_selection=not carriers.is_empty()
@@ -511,7 +530,7 @@ func choose(b):
 	else: f.groups.choose(ids)
 
 func update_cards():
-	top_menu.get_child(1).text="Fortsetzen" if f.paused else "Pause"
+	pause_button.text="Fortsetzen" if f.paused else "Pause"
 	refresh_inventory()
 	var cursor=get_viewport().get_mouse_position()
 	tank_hint.text=f.tank_hover_text(cursor) if get_viewport().gui_get_hovered_control()==null else ""
@@ -620,6 +639,7 @@ func range_arc(on_map,origin,axis,radius,half,color,dashed=false):
 		previous=pixel
 
 func draw_ranges(on_map):
+	if on_map and not show_ranges: return
 	var profiles=range_profiles()
 	if profiles.is_empty(): return
 	var labels=[]
@@ -628,17 +648,18 @@ func draw_ranges(on_map):
 		var far=f.vision.horizon(eye)
 		var near=f.vision.peripheral(eye)
 		var half=f.vision.HALF_VIEW
-		range_arc(on_map,eye.pos,eye.forward,far,half,blue)
-		range_arc(on_map,eye.pos,-eye.forward,near,PI-half,blue,true)
-		for side in [-1,1]:
-			var axis=eye.forward.rotated(Vector3.UP,half*side)
-			var a=eye.pos+axis*near
-			var b=eye.pos+axis*far
-			if on_map: mini.draw_line(uv(a),uv(b),blue,1.2,true)
-			elif not f.cam.is_position_behind(a) and not f.cam.is_position_behind(b):
-				draw_dashed_line(f.cam.unproject_position(a),f.cam.unproject_position(b),blue,1.5,8)
-		range_arc(on_map,r.origin,r.axis,r.reach,r.arc,FIRE_COLOR)
-		range_arc(on_map,r.origin,r.axis,r.mg,PI,MG_COLOR,true)
+		if show_ranges:
+			range_arc(on_map,eye.pos,eye.forward,far,half,blue)
+			range_arc(on_map,eye.pos,-eye.forward,near,PI-half,blue,true)
+			for side in [-1,1]:
+				var axis=eye.forward.rotated(Vector3.UP,half*side)
+				var a=eye.pos+axis*near
+				var b=eye.pos+axis*far
+				if on_map: mini.draw_line(uv(a),uv(b),blue,1.2,true)
+				elif not f.cam.is_position_behind(a) and not f.cam.is_position_behind(b):
+					draw_dashed_line(f.cam.unproject_position(a),f.cam.unproject_position(b),blue,1.5,8)
+			range_arc(on_map,r.origin,r.axis,r.reach,r.arc,FIRE_COLOR)
+			range_arc(on_map,r.origin,r.axis,r.mg,PI,MG_COLOR,true)
 		for item in [["Sicht vorn",far,blue],["Rundsicht",near,blue],[r.name,r.reach,FIRE_COLOR],["Bord-MG",r.mg,MG_COLOR]]:
 			if item[1]>0 and not labels.has(item): labels.append(item)
 	if on_map: return
@@ -659,6 +680,7 @@ func draw_ranges(on_map):
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
 	if f.front.enabled:
+		for lane in f.front.lanes: mini.draw_line(uv(lane[0]),uv(lane[1]),Color('597781'),1)
 		for edge in f.front.links: mini.draw_line(uv(edge[0]),uv(edge[1]),Color("84919e"),2)
 		mini.draw_rect(Rect2(uv(f.front.factory)-Vector2.ONE*4,Vector2.ONE*8),f.RED)
 		mini.draw_circle(uv(f.headquarters.position),10,green,false,1.8)
@@ -805,6 +827,8 @@ func _draw():
 	var x=size.x*.5
 	var y=size.y
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
+	if not f.docked():
+		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)

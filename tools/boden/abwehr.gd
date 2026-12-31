@@ -138,7 +138,7 @@ func infantry(f,s):
 	var now=f.battle.time
 	if s.ids.any(func(id): return f.rescue.jobs.has(id)): return
 	if s.get("withdraw",0)>now: return
-	if s.get("raid",false) and s.pos.distance_to(f.headquarters_ramp())<6 and s.stress<.1 and s.get("sabotage",0)<=now:
+	if f.docked() and s.get("raid",false) and s.pos.distance_to(f.headquarters_ramp())<6 and s.stress<.1 and s.get("sabotage",0)<=now:
 		s.sabotage=now+8
 		f.battle.spend(mini(15,f.supplies))
 		f.tell("Fregatte unter Angriff · Nachschub gefährdet")
@@ -207,6 +207,7 @@ func reposition(f,v):
 				var q=house.floor.to_global(Vector3(x,0,z))
 				var d=q.distance_to(p)
 				if d<5 or d>=best or q.length()>f.PLAY_RADIUS or f.front.on_road(q,5): continue
+				if f.front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(q,e[0],e[1]).distance_to(q)<3): continue
 				if f.drive_grid.grid.is_point_solid(f.drive_grid.cell(q)): continue
 				if f.vehicles.any(func(other): return other!=v and other.hull.position.distance_to(q)<7): continue
 				dest=q

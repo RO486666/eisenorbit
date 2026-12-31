@@ -6,6 +6,7 @@ var building=false
 var factory=Vector3(115,0,0)
 var towns=[Vector3(-48,0,-66),Vector3(5,0,0),Vector3(66,0,-40),Vector3(68,0,48)]
 var links=[]
+var lanes=[]
 var timer=45.0
 var rng=RandomNumberGenerator.new()
 var plant
@@ -15,6 +16,41 @@ func shift():
 
 func on_road(p,r):
 	return links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r)
+
+func district(f,center,plots):
+	var count=0
+	for i in 16:
+		var axis=Vector3.RIGHT.rotated(Vector3.UP,i*PI/8)
+		var side=axis.cross(Vector3.UP)
+		var end=center+axis*30
+		if end.length()>128 or on_road(end,8): continue
+		if plots.any(func(q): return Geometry3D.get_closest_point_to_segment(q,center,end).distance_to(q)<8): continue
+		var added=false
+		for signum in [-1,1]:
+			var p=center+axis*26+side*signum*9
+			if p.length()>129 or on_road(p,9) or plots.any(func(q): return q.distance_to(p)<13): continue
+			if f.buildings.any(func(h): return h.center.distance_to(p)<13): continue
+			if lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<8): continue
+			plots.append(p)
+			var facing=-signum*side
+			f.place_house(p,atan2(facing.x,facing.z))
+			if count%2==0:
+				var line=f.lines[f.buildings.back().edges[0]]
+				f.damage_walls(line.curve.get_point_position(0),150,line)
+			added=true
+			count+=1
+		if not added: continue
+		lanes.append([center,end])
+		var kit=f.kit
+		kit.begin()
+		var rot=Vector3(0,atan2(axis.x,axis.z),0)
+		kit.box(center+axis*16,Vector3(4,.022,28),Color("454d52"),rot)
+		for edge in [-1,1]:
+			kit.box(center+axis*16+side*edge*1.93+Vector3.UP*.016,Vector3(.1,.015,28),Color("79b1ba"),rot)
+			for j in 5:
+				kit.box(center+axis*(8+j*4)+side*edge*1.72+Vector3.UP*.018,Vector3(.24,.02,.72),Color("b8e3eb"),rot)
+		f.add_child(f.body(kit.finish()))
+		if count>=3: break
 
 func build(f):
 	building=true
@@ -48,6 +84,7 @@ func build(f):
 			plots.append(spot)
 			f.place_house(spot,.08*(j%4))
 			if plots.size()==4: break
+		if center!=factory: district(f,center,plots)
 		for side in [-1,1]:
 			var store=center+Vector3(-side*9,0,side*8)
 			if not on_road(store,5.5) and not plots.any(func(q): return q.distance_to(store)<8):
@@ -57,6 +94,7 @@ func build(f):
 			if not on_road(post,6): f.wall(post,false,PI/2)
 			for j in 18:
 				var pos=center+Vector3.RIGHT.rotated(Vector3.UP,j*.35)*side*26
+				if lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(pos,e[0],e[1]).distance_to(pos)<4): continue
 				if pos.length()>133 or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
 				if j%3==0: f.abilities.plant_bush(pos)
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
@@ -83,7 +121,7 @@ func build(f):
 	for i in 430:
 		var p=Vector3(rng.randf_range(-129,129),0,rng.randf_range(-100,100))
 		if p.length()>131 or p.distance_to(base)<36 or (p.x<-66 and p.z>=-58 and p.z<=0) or p.distance_to(factory)<24: continue
-		if towns.any(func(t): return t.distance_to(p)<30): continue
+		if towns.any(func(t): return t.distance_to(p)<35): continue
 		if links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<6): continue
 		if used.any(func(q): return q.distance_to(p)<5): continue
 		used.append(p)
