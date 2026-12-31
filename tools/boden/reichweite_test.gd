@@ -18,7 +18,7 @@ func run():
 		team.origin=0
 		team.members[0]=p
 		f.groups.choose(team.ids)
-		var reach=60 if mg else 45
+		var reach=35 if mg else 25
 		f.spawn("Wache",p+Vector3.RIGHT*(reach+1),1,true,false)
 		var foe=f.squads.back()
 		foe.origin=0
@@ -35,11 +35,11 @@ func run():
 	f.select(2)
 	var tank=f.primary_armor
 	var start=tank.hull.position
-	tank.attack_order(start+Vector3.RIGHT*81)
+	tank.attack_order(start+Vector3.RIGHT*46)
 	assert(tank.fire_order==null)
-	tank.attack_order(start+Vector3.RIGHT*79)
+	tank.attack_order(start+Vector3.RIGHT*44)
 	assert(tank.fire_order!=null)
 	var info=f.cockpit.range_profiles()[0]
-	assert(info.reach==80 and info.mg==55 and f.vision.horizon(info.eye)==180)
+	assert(info.reach==45 and info.mg==30 and f.vision.horizon(info.eye)==65)
 	print("REICHWEITEN OK")
 	quit()

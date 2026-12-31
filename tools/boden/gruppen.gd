@@ -91,6 +91,7 @@ func hurt(s,index,amount):
 	if s.ids.is_empty(): return
 	var person=people[s.ids[index]]
 	if f.vehicles.any(func(v): return v.deck.inside(person.id)): return
+	if s.enemy: f.front.defense.alarm(f,s.members[index])
 	s.last_fire=f.battle.time
 	var loss=minf(person.hp,amount)
 	person.hp-=loss

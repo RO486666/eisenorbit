@@ -372,6 +372,7 @@ func stop_reason():
 
 func hit(source,power,weapon="Panzerkanone"):
 	if hp<=0: return
+	if owner<0: field.front.defense.alarm(field,hull.position)
 	var friendly=owner==1
 	var tank=hull
 	var dir=(source-tank.position).normalized()

@@ -4,25 +4,37 @@ const RADIUS=5.0
 const CAPACITY=600
 var boxes=[]
 var pulse=0.0
+var deliveries={}
+var helpers={}
+var runner_ids={}
+var enemy_stock=3
+var check_at=2.0
 
 func setup(f):
 	for offset in [Vector3(17,0,-14),Vector3(17,0,-8),Vector3(17,0,-2)]:
 		var p=f.roads.world(f.roads.free_cell(f.headquarters.position+offset))
-		var node=f.body(f.sandbox.prop_shape("crate").mesh)
-		f.add_child(node)
-		node.scale=Vector3.ONE*.85
-		var circle=f.ring(RADIUS,f.CYAN)
-		var label=Label3D.new()
-		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		label.font_size=42
-		label.outline_size=10
-		label.position.y=1.55
-		label.pixel_size=.012
-		label.modulate=f.CYAN
-		node.add_child(label)
-		var box={"node":node,"label":label,"circle":circle,"stock":CAPACITY,"hp":70,"ids":[],"tank":null,"moving":false}
-		boxes.append(box)
-		drop(box,p)
+		create(f,p,false)
+
+func create(f,p,enemy):
+	var node=f.body(f.sandbox.prop_shape("crate").mesh)
+	f.add_child(node)
+	node.scale=Vector3.ONE*.85
+	var circle=f.ring(RADIUS,f.CYAN)
+	var label=Label3D.new()
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size=42
+	label.outline_size=10
+	label.position.y=1.55
+	label.pixel_size=.012
+	label.modulate=f.CYAN
+	node.add_child(label)
+	var box={"node":node,"label":label,"circle":circle,"stock":CAPACITY,"hp":70,"ids":[],"tank":null,"moving":false}
+	boxes.append(box)
+	drop(box,p)
+	box.enemy=enemy
+	box.node.visible=not enemy
+	box.circle.visible=not enemy
+	return box
 
 func drop(box,p):
 	box.ids=[]
@@ -69,7 +81,7 @@ func command(f):
 		origin=f.groups.people[ids[0]].pos
 	var nearest=null
 	for box in boxes:
-		if box.tank!=null or not box.ids.is_empty(): continue
+		if box.enemy or box.tank!=null or not box.ids.is_empty(): continue
 		if nearest==null or origin.distance_to(box.node.position)<origin.distance_to(nearest.node.position): nearest=box
 	if nearest==null: return f.tell("Keine freie Munitionskiste")
 	nearest.tank=v
@@ -136,15 +148,18 @@ func fill(b,inventory,key,maximum,cost):
 func serve(f,b):
 	var p=b.node.position
 	for team in f.squads:
-		if team.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
+		if team.enemy!=b.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
 		for i in team.ids.size():
 			if team.members[i].distance_to(p)>RADIUS: continue
 			var man=f.groups.people[team.ids[i]]
-			fill(b,man.inventory,"ammo",400 if man.role=="MG" else 120 if man.role=="Schützen" else 60,1)
+			fill(b,man.inventory,"ammo",400 if team.mg else 120 if man.role=="Schützen" else 60,1)
 	for v in f.vehicles:
-		if v.owner==1 and v.hp>0 and v.hull.position.distance_to(p)<=RADIUS:
+		if v.owner==(-1 if b.enemy else 1) and v.hp>0 and v.hull.position.distance_to(p)<=RADIUS:
 			fill(b,v.inventory,"cannon",20,20)
 			fill(b,v.inventory,"mg",600,1)
+	for gun in f.guns.emplacements:
+		if gun.side==(-1 if b.enemy else 1) and gun.hp>0 and gun.position.distance_to(p)<=RADIUS:
+			fill(b,gun,"ammo",10,20)
 	b.label.text="MUN · %d" % b.stock
 
 func damage(p,amount,radius):
@@ -155,9 +170,94 @@ func tick(f,dt):
 	pulse-=dt
 	for b in boxes.duplicate():
 		transport(f,b)
+		if b.enemy:
+			b.node.visible=f.enemy_deployed and (f.reveal_map or f.vision.sees_ground(b.node.position,false))
+			b.circle.visible=b.node.visible and not b.moving
 		if b.hp>0 and not b.moving and pulse<=0: serve(f,b)
 		if b.stock<=0 or b.hp<=0:
 			boxes.erase(b)
 			b.node.queue_free()
 			b.circle.queue_free()
 	if pulse<=0: pulse=.5
+	if f.battle.time>=check_at:
+		check_at=f.battle.time+1
+		for enemy in [false,true]: courier(f,enemy)
+
+func demand(f,enemy):
+	var side=-1 if enemy else 1
+	for gun in f.guns.emplacements:
+		if gun.hp>0 and gun.side==side and gun.ammo==0: return gun.position
+	for v in f.vehicles:
+		if v.owner==side and v.hp>0 and (v.inventory.cannon==0 or v.inventory.mg<3):
+			return v.hull.to_global(Vector3(0,0,4))
+	for s in f.squads:
+		if s.enemy!=enemy or s.hp<=0 or f.is_vehicle_rider(s) or s.get("runner",false): continue
+		if s.ids.all(func(id): return f.groups.people[id].inventory.ammo==0): return s.pos
+	return null
+
+func courier(f,enemy):
+	if enemy and not f.enemy_deployed:
+		deliveries.erase(enemy)
+		helpers.erase(enemy)
+		return
+	if deliveries.has(enemy):
+		var job=deliveries[enemy]
+		var b=job.box
+		var teams=job.teams
+		if not boxes.has(b) or b.ids.size()!=2 or teams.any(func(s): return s.goal!=job.goals[teams.find(s)]) or f.battle.time>job.timeout:
+			if boxes.has(b) and b.ids.size()==2: drop(b,b.node.position)
+			deliveries.erase(enemy)
+			return
+		if not b.moving: return
+		if b.node.position.distance_to(job.dest)<2.5:
+			drop(b,job.dest)
+			deliveries.erase(enemy)
+			for team in teams: team.goal=job.home
+			if not enemy: f.tell("Munition abgesetzt")
+		elif not job.loaded:
+			job.loaded=true
+			for i in teams.size():
+				var offset=Vector3.RIGHT*(1.2 if teams.size()==1 else i*1.6-.8)
+				teams[i].goal=job.dest+offset
+				job.goals[i]=teams[i].goal
+		return
+	var dest=demand(f,enemy)
+	if dest==null: return
+	var home=f.front.factory+Vector3.LEFT*8 if enemy else f.headquarters_ramp()
+	var source=null
+	for b in boxes:
+		if b.enemy!=enemy or not b.ids.is_empty() or b.tank!=null or b.stock<20: continue
+		if b.node.position.distance_to(home)<18:
+			source=b
+			break
+	if source==null and enemy and enemy_stock>0 and f.front.plant.solid:
+		source=create(f,home,true)
+		enemy_stock-=1
+	if source==null: return
+	if helpers.has(enemy) and not f.squads.has(helpers[enemy]): helpers.erase(enemy)
+	if not helpers.has(enemy):
+		f.spawn("Nachschub",home,2,enemy,false)
+		helpers[enemy]=f.squads.back()
+		helpers[enemy].origin=0
+		helpers[enemy].runner=true
+		runner_ids[enemy]=helpers[enemy].ids.duplicate()
+	var ids=runner_ids[enemy]
+	var teams=[]
+	for id in ids:
+		var team=f.groups.find_unit(id)
+		if team.is_empty() or team.stress>.1 or carrying(id) or f.rescue.jobs.has(id): return
+		if not enemy and f.groups.chosen.has(id): return
+		if f.busy(team) and not f.is_vehicle_rider(team): return
+		if not teams.has(team): teams.append(team)
+	var goals=[]
+	for i in teams.size():
+		var team=teams[i]
+		if f.is_vehicle_rider(team): f.riding_vehicle(team).deck.dismount(team.ids)
+		team.posts.clear()
+		team.line=-1
+		team.follow.clear()
+		team.goal=source.node.position+Vector3.RIGHT*(1.2 if teams.size()==1 else i*1.6-.8)
+		goals.append(team.goal)
+	source.ids=ids.duplicate()
+	deliveries[enemy]={"teams":teams,"box":source,"home":home,"dest":f.roads.world(f.roads.free_cell(dest)),"goals":goals,"loaded":false,"timeout":f.battle.time+150}
+	if not enemy: f.tell("Munitionsboten unterwegs")

@@ -1,5 +1,6 @@
 extends RefCounted
 
+var defense=preload('res://abwehr.gd').new()
 var enabled=false
 var building=false
 var factory=Vector3(115,0,0)
@@ -101,6 +102,8 @@ func deploy(f):
 
 func guards(f):
 	timer=45
+	for shot in defense.throws: shot.node.queue_free()
+	defense=preload('res://abwehr.gd').new()
 	for p in towns+[factory]:
 		f.sandbox.place_one("enemy_rifle",p+Vector3(-3,0,-3),PI/2)
 		f.sandbox.place_one("enemy_mg",p+Vector3(-3,0,4),PI/2)
@@ -108,6 +111,7 @@ func guards(f):
 		f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
 
 func tick(f,dt):
+	defense.tick(f,dt)
 	if not f.enemy_deployed or not plant.solid: return
 	timer-=dt
 	if timer>0: return
@@ -123,7 +127,9 @@ func tick(f,dt):
 	f.sandbox.place_one("enemy_mg" if rng.randf()<.3 else "enemy_rifle",origin,PI/2)
 	var group=f.squads.back()
 	group.wave=true
+	group.raid=attack
 	group.goal=f.roads.world(f.roads.free_cell(dest+Vector3(0,0,rng.randf_range(-4,4))))
+	group.mission=group.goal
 
 func recruit(f,kind,count):
 	if kind not in ["Schützen","MG","Pioniere","Sanitäter","Aufklärer","union_tank","gun"]:

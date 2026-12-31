@@ -63,10 +63,13 @@ func active_crew(gun):
 
 	return active
 
+func show_contact(gun):
+	gun.node.visible=field.reveal_map or not gun.enemy_start or gun.side==1 or field.vision.detected(gun.position,false,false,false,gun.get("disclosed",0.0)>field.battle.time)
+	gun.marker.visible=gun.node.visible and gun.hp>0
+
 func tick(dt):
 	for gun in emplacements:
-		gun.node.visible=not gun.enemy_start or gun.side==1 or field.vision.detected(gun.position,false,false,false,gun.get("disclosed",0.0)>field.battle.time)
-		gun.marker.visible=gun.node.visible and gun.hp>0
+		show_contact(gun)
 		if gun.impact!=null:
 			gun.time-=dt
 			if gun.time<=0: explode(gun)
@@ -157,6 +160,7 @@ func clear_enemy(preserve_loot=false):
 func damage_at(position,amount):
 	for emplacement in emplacements:
 		if emplacement.hp<=0 or emplacement.position.distance_to(position)>3.4: continue
+		if emplacement.side<0: field.front.defense.alarm(field,position)
 		emplacement.hp=maxi(0,emplacement.hp-amount)
 		if emplacement.hp==0:
 			emplacement.side=0

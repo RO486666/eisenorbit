@@ -18,6 +18,7 @@ var reinforcement: Button
 var inspect_ship=false
 var ride_command: Button
 var tank_hint=Label.new()
+var reveal_button: Button
 var scroll=ScrollContainer.new()
 var mini=Control.new()
 var blue=Color("69d8ff")
@@ -183,8 +184,9 @@ func build_menu():
 		var cheats=GridContainer.new()
 		cheats.columns=2
 		menu.add_child(cheats)
-		for entry in [["+ 1000 Nachschub","supply"],["Ausrüstung voll","stock"],["Kette sprengen","track"],["Verwundeter","hurt"]]:
+		for entry in [["+ 1000 Nachschub","supply"],["Ausrüstung voll","stock"],["Kette sprengen","track"],["Verwundeter","hurt"],["Alles sehen · AUS","reveal"]]:
 			var cheat=f.action(cheats,entry[0],run_cheat.bind(entry[1]))
+			if entry[1]=="reveal": reveal_button=cheat
 			cheat.custom_minimum_size=Vector2(144,32)
 			cheat.add_theme_font_size_override("font_size",12)
 	for button in [f.enemy_button,f.enemy_faction_button]:
@@ -204,6 +206,9 @@ func build_menu():
 
 func run_cheat(kind):
 	match kind:
+		"reveal":
+			f.toggle_reveal()
+			reveal_button.text="Alles sehen · AN" if f.reveal_map else "Alles sehen · AUS"
 		"supply": f.deposit_supply(1000)
 		"stock":
 			for s in f.squads:
@@ -675,8 +680,11 @@ func draw_map():
 		if not s.enemy:
 			mini.draw_circle(uv(s.pos),3,green)
 			continue
-		var contacts=f.vision.visible_members(s,false)
+		var contacts=[0] if f.reveal_map and not s.ids.is_empty() else f.vision.visible_members(s,false)
 		if not contacts.is_empty(): mini.draw_circle(uv(s.members[contacts[0]]),3,f.RED)
+	if f.reveal_map:
+		for b in f.logistics.boxes: mini.draw_rect(Rect2(uv(b.node.position)-Vector2.ONE*2,Vector2.ONE*4),f.GOLD)
+		for mine in f.abilities.mines: mini.draw_circle(uv(mine.position),1.6,f.RED if mine.enemy else green)
 	for vehicle in f.vehicles:
 		if vehicle.hull.visible:
 			var color=f.RED if vehicle.owner<0 else (blue if vehicle.owner==1 else f.GOLD)
@@ -782,6 +790,7 @@ func _draw():
 	if f.front.enabled: draw_logistics()
 	if f.selected==2 and f.front.enabled: draw_drive()
 	draw_hits()
+	if f.reveal_map: draw_string(ThemeDB.fallback_font,Vector2(12,302),"ALLES SEHEN · AN",HORIZONTAL_ALIGNMENT_LEFT,190,13,f.GOLD)
 	if f.facing_drag!=null:
 		var center=f.cam.unproject_position(f.facing_drag.point)
 		var d=center.direction_to(get_viewport().get_mouse_position())

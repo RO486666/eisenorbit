@@ -161,7 +161,7 @@ func add_mine(position, enemy, tank_mine):
 	var marker=field.ring(.32,field.RED if enemy else field.GOLD)
 	marker.position=position+Vector3.UP*.07
 	mines.append({"position":position,"enemy":enemy,"tank_mine":tank_mine,"marker":marker,"arming":.65})
-	marker.visible=not enemy
+	marker.visible=field.reveal_map or not enemy
 
 func scout_near(position, enemy, reach):
 	for squad in field.squads:
@@ -202,7 +202,7 @@ func tick(dt):
 			field.tell("Soldat versorgt")
 		treatments.erase(id)
 	for mine in mines.duplicate():
-		mine.marker.visible=not mine.enemy or scout_near(mine.position,false,12)
+		mine.marker.visible=field.reveal_map or not mine.enemy or scout_near(mine.position,false,12)
 		mine.arming-=dt
 		if mine.arming>0: continue
 		if mine.tank_mine:

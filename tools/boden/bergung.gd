@@ -6,7 +6,7 @@ var patient=null
 var next_search=0.0
 
 func casualty(f,person,p,amount):
-	var wounded=not person.enemy and amount<115 and not person.body.fatal
+	var wounded=(not person.enemy or f.front.enabled) and amount<115 and not person.body.fatal
 	var node=f.body(f.role_meshes.get(person.role,f.troop_mesh))
 	f.add_child(node)
 	node.rotation=Vector3(-PI*.5,person.id*1.72,0)
@@ -22,6 +22,9 @@ func casualty(f,person,p,amount):
 	mark.position=p+Vector3.UP*.10
 	mark.material_override.no_depth_test=true
 	record.mark=mark
+	if person.enemy:
+		node.visible=f.reveal_map or f.vision.sees_ground(p,false)
+		mark.visible=node.visible
 	var label=Label3D.new()
 	label.text="+"
 	label.font_size=84
@@ -55,7 +58,7 @@ func choose(f,pixel):
 	var best=55.0
 	patient=null
 	for body in fallen:
-		if not body.wounded or body.medic>=0 or f.cam.is_position_behind(body.point): continue
+		if body.person.enemy or not body.wounded or body.medic>=0 or f.cam.is_position_behind(body.point): continue
 		var d=minf(pixel.distance_to(f.cam.unproject_position(body.point)),pixel.distance_to(f.cam.unproject_position(body.mark.get_child(0).global_position)))
 		if d<best:
 			patient=body
@@ -90,17 +93,17 @@ func rescue(f,p):
 		return f.tell("Sanitäter unterwegs")
 	f.tell("Freien Sanitäter mit Verband auswählen")
 
-func safe(f,p):
+func safe(f,p,enemy=false):
 	for team in f.squads:
-		if not team.enemy or team.hp<=0: continue
-		for i in f.vision.visible_members(team,false):
+		if team.enemy==enemy or team.hp<=0: continue
+		for i in f.vision.visible_members(team,enemy):
 			if i<team.ids.size() and team.members[i].distance_to(p)<18 and f.vision.clear(team.members[i]+Vector3.UP,p+Vector3.UP): return false
 	for v in f.vehicles:
-		if v.owner<0 and v.hp>0 and v.hull.visible and v.hull.position.distance_to(p)<26 and f.vision.clear(v.hull.position+Vector3.UP*2,p+Vector3.UP): return false
+		if v.owner!=0 and (v.owner<0)!=enemy and v.hp>0 and f.vision.sees_vehicle(v,enemy) and v.hull.position.distance_to(p)<26 and f.vision.clear(v.hull.position+Vector3.UP*2,p+Vector3.UP): return false
 	return true
 
-func retreat(f,p):
-	var back=p.direction_to(f.headquarters.position)
+func retreat(f,p,enemy=false):
+	var back=p.direction_to(f.front.factory if enemy else f.headquarters.position)
 	var best=INF
 	var dest=f.roads.world(f.roads.free_cell(p+back*6))
 	for line in f.lines:
@@ -109,7 +112,7 @@ func retreat(f,p):
 		var d=point.distance_to(p)
 		if d<2 or d>12 or d>=best: continue
 		var q=point+back*1.25
-		if not f.Search.available(f,q,[]) or not safe(f,q): continue
+		if not f.Search.available(f,q,[]) or not safe(f,q,enemy): continue
 		if f.wall_intercept(q+Vector3.UP*.65,q+Vector3.UP*.65-back*3)==null: continue
 		dest=q
 		best=d
@@ -121,7 +124,7 @@ func dispatch(f):
 		var best=16.0
 		var helper=-1
 		for s in f.squads:
-			if s.enemy or s.hp<=0 or s.stress>.1 or f.battle.time-s.get("last_fire",-10)<5 or f.busy(s): continue
+			if s.enemy!=body.person.enemy or s.hp<=0 or s.stress>.1 or f.battle.time-s.get("last_fire",-10)<5 or f.busy(s): continue
 			for id in s.ids:
 				var person=f.groups.people[id]
 				if jobs.has(id) or f.logistics.carrying(id) or person.inventory.bandages<1 or person.has("level") or person.get("sprint",false): continue
@@ -130,10 +133,10 @@ func dispatch(f):
 				if score<best:
 					best=score
 					helper=id
-		if helper<0 or not safe(f,body.point): continue
+		if helper<0 or not safe(f,body.point,body.person.enemy): continue
 		var team=f.groups.find_unit(helper)
 		body.medic=helper
-		jobs[helper]={"body":body,"dest":retreat(f,body.point),"phase":0,"time":2.5,"start_hp":f.groups.people[helper].hp,"auto":true,"order":team.goal,"until":f.battle.time+26}
+		jobs[helper]={"body":body,"dest":retreat(f,body.point,body.person.enemy),"phase":0,"time":2.5,"start_hp":f.groups.people[helper].hp,"auto":true,"order":team.goal,"until":f.battle.time+26}
 
 func tick(f,dt):
 	if f.front.enabled and f.battle.time>=next_search:
@@ -178,9 +181,10 @@ func tick(f,dt):
 		if job.time>0: continue
 		medic.inventory.bandages-=1
 		var unit=body.person
-		f.spawn(unit.role,body.point,1,false,unit.role=="MG")
+		f.spawn(unit.role,body.point,1,unit.enemy,unit.role in ["MG","Feind-MG"])
 		var revived=f.squads.back()
 		revived.origin=0
+		revived.sandbox_guard=unit.enemy
 		f.groups.people.erase(revived.ids[0])
 		revived.ids[0]=unit.id
 		unit.pos=body.point
@@ -197,10 +201,13 @@ func tick(f,dt):
 		body.node.queue_free()
 		fallen.erase(body)
 		jobs.erase(id)
-		f.tell("Verwundeter stabilisiert · 55 LP")
+		if not unit.enemy: f.tell("Verwundeter stabilisiert · 55 LP")
 	for body in fallen:
+		if body.wounded and body.person.enemy:
+			body.node.visible=f.reveal_map or f.vision.sees_ground(body.point,false)
+			body.mark.visible=body.node.visible
 		if not body.wounded:
-			body.node.visible=not body.person.enemy or f.vision.sees_ground(body.point,false)
+			body.node.visible=f.reveal_map or not body.person.enemy or f.vision.sees_ground(body.point,false)
 			continue
 		if body.medic>=0 and jobs.has(body.medic) and jobs[body.medic].phase>0: continue
 		body.remaining-=dt

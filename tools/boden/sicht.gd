@@ -27,11 +27,11 @@ func in_bush(point):
 
 func detection_range(crouched,concealed,scout,disclosed,prone=false):
 	if field.front.enabled:
-		if disclosed: return 85.0
+		if disclosed: return 40.0
 		if not concealed:
-			if prone: return 44.0 if scout else 28.0
-			if crouched: return 64.0 if scout else 46.0
-			return 80.0 if scout else 60.0
+			if prone: return 22.0 if scout else 14.0
+			if crouched: return 29.0 if scout else 20.0
+			return 36.0 if scout else 25.0
 	if disclosed: return 45.0 if scout or field.sandbox.enabled else 30.0
 	if prone:
 		if concealed: return 8.0 if scout else 2.8
@@ -55,19 +55,19 @@ func clear(a,b):
 const HALF_VIEW=PI/3
 
 func horizon(observer):
-	return 180.0 if observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent) else 140.0
+	return 65.0 if observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent) else 45.0
 
 func peripheral(observer):
-	return 70.0 if observer.get("optics",false) else detection_range(false,false,observer.scout,false)
+	return 30.0 if observer.get("optics",false) else detection_range(false,false,observer.scout,false)
 
 func detected(position,side,crouched,concealed,disclosed,prone=false):
 	for observer in observers[int(side)]:
 		var offset=position-observer.pos
-		if offset.length_squared()>180*180: continue
+		if offset.length_squared()>65*65: continue
 		var reach=detection_range(crouched,concealed,observer.scout,disclosed,prone)
-		if observer.get("optics",false) and not concealed and not prone and not crouched: reach=maxf(reach,70)
-		if observer.get("watch",false) and offset.length_squared()<(6400 if field.front.enabled else 2025) and observer.forward.dot(offset.normalized())>.55:
-			reach=maxf(reach,(80 if observer.silent else 60) if field.front.enabled else (45 if observer.silent else 32))
+		if observer.get("optics",false) and not concealed and not prone and not crouched: reach=maxf(reach,30)
+		if observer.get("watch",false) and offset.length_squared()<(1296 if field.front.enabled else 2025) and observer.forward.dot(offset.normalized())>.55:
+			reach=maxf(reach,(36 if observer.silent else 25) if field.front.enabled else (45 if observer.silent else 32))
 		if field.front.enabled and offset.length_squared()>reach*reach and (disclosed or not concealed):
 			var forward=observer.get("forward",Vector3.ZERO)
 			if forward.dot(offset.normalized())>=cos(HALF_VIEW):

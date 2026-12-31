@@ -4,17 +4,18 @@ const RED = Color("ff6953")
 var primary_armor=preload("res://panzer.gd").new()
 var armor=primary_armor
 var vehicles=[]
+var reveal_map=false
 var enemy_deployed=false
 var enemy_faction_button: Button
 var enemy_faction=0
 var shot_vehicle
 var guns=preload("res://geschuetz.gd").new()
-const RIFLE_RANGE=45.0
-const MG_RANGE=60.0
-const NEST_RANGE=75.0
-const TANK_MG_RANGE=55.0
-const CANNON_RANGE=80.0
-const FIELD_GUN_RANGE=90.0
+const RIFLE_RANGE=25.0
+const MG_RANGE=35.0
+const NEST_RANGE=40.0
+const TANK_MG_RANGE=30.0
+const CANNON_RANGE=45.0
+const FIELD_GUN_RANGE=50.0
 
 func weapon_reach(team):
 	var nest=team.mg and team.cover>=0 and lines[team.cover].get("nest",false)
@@ -294,6 +295,12 @@ func reset_camera():
 
 func clear_enemies(preserve_loot=false):
 	enemy_deployed=false
+	for casualty in rescue.fallen.duplicate():
+		if casualty.person.enemy and casualty.wounded:
+			rescue.jobs.erase(casualty.medic)
+			casualty.node.queue_free()
+			casualty.mark.queue_free()
+			rescue.fallen.erase(casualty)
 	for team in squads.duplicate():
 		if not team.enemy: continue
 		squads.erase(team)
@@ -1211,7 +1218,7 @@ func formation(s):
 			var lean=person.get("peek",Vector3.ZERO)*(s.kick/.12)
 			if lean.y>0: basis=basis.scaled(Vector3(1,1+lean.y,1))
 			else: point+=lean
-		var visible_to_player=not s.enemy or vision.sees(person.id,false)
+		var visible_to_player=reveal_map or not s.enemy or vision.sees(person.id,false)
 		if visible_to_player and first_visible<0: first_visible=i
 		var draw_basis=basis if visible_to_player else Basis.from_scale(Vector3.ZERO)
 		var recoil=0.0 if person.hold_fire else s.kick
@@ -1404,6 +1411,7 @@ func damage_walls(hit,damage,only_line=null):
 		var ground_hit=Vector3(hit.x,0,hit.z) if line.get("house",false) else hit
 		var d=line.curve.get_closest_point(ground_hit).distance_to(ground_hit)
 		if d>3.5: continue
+		if front.enabled and line.get("house",false): front.defense.alarm(self,hit)
 		line.hp-=damage
 		if line.hp>0: continue
 		line.broken=true
@@ -1483,10 +1491,10 @@ func fight(dt):
 	for vehicle in vehicles:
 		vehicle.tick(dt)
 		vehicle.duel(dt)
-		vehicle.hull.visible=vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
+		vehicle.hull.visible=reveal_map or vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
 	guns.tick(dt)
 	for marker in stockroom.drops:
-		marker.visible=not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
+		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
 	clock_ai-=dt
 	if clock_ai<=0:
 		think()
@@ -1622,6 +1630,27 @@ func refresh():
 	highlights[0].scale=Vector3.ONE*1.55
 	highlights[1].visible=mode in ["Granate","Rauch","Brand","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
+
+func toggle_reveal():
+	reveal_map=not reveal_map
+	for vehicle in vehicles:
+		vehicle.hull.visible=reveal_map or vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
+	for gun in guns.emplacements: guns.show_contact(gun)
+	for mine in abilities.mines:
+		mine.marker.visible=reveal_map or not mine.enemy or abilities.scout_near(mine.position,false,12)
+	for marker in stockroom.drops:
+		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
+	for body in rescue.fallen:
+		if body.person.enemy:
+			body.node.visible=reveal_map or vision.sees_ground(body.point,false)
+			if body.wounded: body.mark.visible=body.node.visible
+	for b in logistics.boxes:
+		if b.enemy:
+			b.node.visible=enemy_deployed and (reveal_map or vision.sees_ground(b.node.position,false))
+			b.circle.visible=b.node.visible and not b.moving
+	for s in squads: formation(s)
+	cockpit.mini.queue_redraw()
+	tell("Alles sehen · AN" if reveal_map else "Alles sehen · AUS")
 
 func _process(dt):
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))

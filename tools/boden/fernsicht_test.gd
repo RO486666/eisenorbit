@@ -12,6 +12,7 @@ func run():
 	var a=f.front.towns[0]
 	tank.hull.position=a+Vector3(-47,0,8)
 	tank.set_goal(tank.hull.position)
+	tank.hull.rotation.y=-PI/2
 	f.vision.update()
 	var count=0
 	for s in f.squads:
@@ -21,12 +22,15 @@ func run():
 	var b=f.vehicles[2]
 	var base=f.headquarters.position
 	print("B to base ",b.hull.position.distance_to(base)," ",f.vision.detected(base,true,false,false,false))
-	var from=Vector3(-65,0,85)
-	var to=Vector3(65,0,85)
+	var from=Vector3(-20,0,85)
+	var to=Vector3(20,0,85)
 	f.vision.observers=[[{"pos":from,"scout":false,"forward":Vector3.RIGHT}],[{"pos":to,"scout":false,"forward":Vector3.LEFT}]]
 	for obj in f.sandbox.props:
 		if absf(obj.position.z-85)<4: obj.solid=false
 	f.rebuild_routes()
+	assert(not f.vision.detected(from+Vector3.RIGHT*46,false,false,false,false))
+	assert(not f.vision.detected(from+Vector3.LEFT*26,false,false,false,false))
+	assert(f.vision.detected(from+Vector3.LEFT*24,false,false,false,false))
 	assert(f.vision.detected(to,false,false,false,false))
 	assert(f.vision.detected(from,true,false,false,false))
 	assert(not f.vision.detected(to,false,true,true,false))
