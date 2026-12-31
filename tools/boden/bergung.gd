@@ -191,7 +191,9 @@ func tick(f,dt):
 		unit.goal=body.point
 		unit.hp=55
 		unit.body.recover()
-		unit.prone=true
+		unit.prone=false
+		unit.hold_fire=false
+		unit.sprint=false
 		unit.crouched=false
 		unit.erase("auto_pose")
 		unit.erase("level")

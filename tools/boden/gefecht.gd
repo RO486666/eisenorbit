@@ -83,7 +83,8 @@ func docked():
 
 func orbit(dt):
 	if docked():
-		if supplies>0: return
+		if supplies>=30: return
+		supplies=0
 		flight=FLIGHT_TIME
 		shuttle=body(headquarters.mesh)
 		add_child(shuttle)
@@ -1132,6 +1133,12 @@ func _unhandled_input(e):
 				if e.double_click: tell("Sprint · Feuer erst im Stand")
 		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
+		elif mode=="Deckung":
+			var plans=Search.plan(self,cover_cursor(p,e.position))
+			if plans.is_empty(): tell("Keine freie Deckung · anderes Ziel wählen")
+			else:
+				mode=""
+				Search.assign(self,p,plans)
 		elif mode=="Reparieren":
 			var repair_target=vehicle_at(e.position)
 			if repair_target==null or repair_target.owner<0 or repair_target.hp<=0 or repair_target.hp>=100:
@@ -1615,7 +1622,7 @@ func fight(dt):
 func refresh():
 	armor.display()
 	var occupied=[Rect2(cockpit.size.x*.5-254,17,508,45)]
-	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.command_row,cockpit.mini]:
+	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.command_plate,cockpit.mini]:
 		if panel.is_visible_in_tree(): occupied.append(panel.get_global_rect())
 	for s in squads:
 		if not s.label.visible: continue
@@ -1637,6 +1644,7 @@ func refresh():
 	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
 	elif mode in ["Geben","Einlagern","Entnehmen"]:
 		orders.text=mode+"   •   Ziel mit Linksklick wählen"
+	elif mode=="Deckung": orders.text="Deckung anklicken · Esc zum Abbrechen"
 	elif mode=="Reparieren": orders.text="Beschädigten Panzer anklicken   •   Esc abbrechen"
 	elif mode=="Test platzieren":
 		orders.text="Linksklick setzt den Standort" if sandbox.pinned==null else "Maus oder Rad dreht · Linksklick platziert · Rechtsklick bricht ab"
@@ -2166,19 +2174,42 @@ func deposit_supply(amount: int):
 	# Sektoren und spätere Orbitlieferungen zahlen hier auf dasselbe Konto ein.
 	battle.deposit(amount)
 
+const PLATOON_COST=184
+func call_platoon():
+	if paused or not docked() or supplies<PLATOON_COST: return
+	var ramp=headquarters_ramp()
+	var side=(ramp-headquarters.position).normalized().cross(Vector3.UP)
+	var spots=[]
+	for offset in [0,-4,4,7,-7,10,-10]:
+		var p=ramp+side*offset
+		if not Search.available(self,p,[]): continue
+		if squads.any(func(t): return t.hp>0 and t.pos.distance_to(p)<3): continue
+		spots.append(p)
+		if spots.size()==4: break
+	if spots.size()<4: return tell("Laderampe freimachen")
+	if not battle.spend(PLATOON_COST): return
+	var ids=[]
+	for entry in [["Schützen",6],["MG",3],["Sanitäter",1],["Pioniere",2]]:
+		spawn(entry[0],spots.pop_front(),entry[1],false,entry[0]=="MG")
+		squads.back().origin=0
+		ids.append_array(squads.back().ids)
+	groups.choose(ids)
+	tell("12 Soldaten an der Fregatte")
+
 func call_reinforcements():
 	if paused: return
 	if not docked(): return tell("Fregatte im Orbit")
-	if supplies<45: return tell("Verstärkung braucht 45 Nachschub")
+	if supplies<30: return tell("Verstärkung braucht 30 Nachschub")
+	var count=mini(3,supplies/15)
 	var ramp=headquarters_ramp()
 	if squads.any(func(team): return team.hp>0 and team.pos.distance_to(ramp)<2.8):
 		return tell("Laderampe freimachen")
-	if not battle.spend(45): return
-	spawn("Schützen",ramp,3,false,false)
+	if not battle.spend(count*15): return
+	spawn("Schützen",ramp,count,false,false)
 	var reinforcements=squads.back()
 	reinforcements.origin=0
 	groups.choose(reinforcements.ids)
-	tell("Drei Schützen an der Fregatte")
+	tell("%d Schützen an der Fregatte"%count)
 
 func plant_concealment():
 	var layout=[Vector3(-19,0,-6),Vector3(-13,0,-9),Vector3(-16,0,1),Vector3(-14,0,7),

@@ -49,7 +49,7 @@ func run():
 	assert(f.mode=="Bergungsziel")
 	f.rescue.rescue(f,start+Vector3(11,0,1))
 	advance(190)
-	assert(f.rescue.fallen.is_empty() and soldier.hp==55 and soldier.pos.x>9)
+	assert(f.rescue.fallen.is_empty() and not soldier.prone and soldier.hp==55 and soldier.pos.x>9)
 	f.groups.hurt(medic,0,150)
 	assert(not f.rescue.fallen[0].wounded)
 	tank.set_goal(start+Vector3.FORWARD*4)

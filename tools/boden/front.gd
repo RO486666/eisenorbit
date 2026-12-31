@@ -138,13 +138,22 @@ func deploy(f):
 		f.sectors.back().owner=-1
 	guards(f)
 
+func fireteam(f,p,mg,index):
+	f.spawn("Feind-MG" if mg else "Feindschützen",p,2,true,mg)
+	var team=f.squads.back()
+	team.sandbox_guard=true
+	team.yaw=PI/2
+	team.duty=index
+	return team
+
 func guards(f):
 	timer=45
 	for shot in defense.throws: shot.node.queue_free()
 	defense=preload('res://abwehr.gd').new()
 	for p in towns+[factory]:
-		f.sandbox.place_one("enemy_rifle",p+Vector3(-3,0,-3),PI/2)
-		f.sandbox.place_one("enemy_mg",p+Vector3(-3,0,4),PI/2)
+		for i in 5:
+			var team=fireteam(f,p+Vector3(-4+i%2*2,0,-4+i*2),i>=3,i)
+			team.station=p
 		f.sandbox.place_one("dominat_tank",p+Vector3(4,0,1),PI/2)
 		f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
 
@@ -162,12 +171,14 @@ func tick(f,dt):
 	var dest=f.headquarters_ramp() if attack else sites[rng.randi_range(0,sites.size()-1)].pos
 	var origin=factory+Vector3(-11,0,0)
 	if teams.any(func(s): return s.pos.distance_to(origin)<5): return
-	f.sandbox.place_one("enemy_mg" if rng.randf()<.3 else "enemy_rifle",origin,PI/2)
-	var group=f.squads.back()
-	group.wave=true
-	group.raid=attack
-	group.goal=f.roads.world(f.roads.free_cell(dest+Vector3(0,0,rng.randf_range(-4,4))))
-	group.mission=group.goal
+	var mg=rng.randf()<.3
+	for i in mini(2 if mg else 3,10-teams.size()):
+		var group=fireteam(f,origin+Vector3(0,0,3*i),mg,i)
+		group.wave=true
+		group.raid=attack
+		group.goal=f.roads.world(f.roads.free_cell(dest+Vector3(0,0,(i-1)*5)))
+		group.mission=group.goal
+		if not attack: group.station=dest
 
 func recruit(f,kind,count):
 	if kind not in ["Schützen","MG","Pioniere","Sanitäter","Aufklärer","union_tank","gun"]:

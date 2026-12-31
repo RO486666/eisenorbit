@@ -14,6 +14,7 @@ var top_menu=HBoxContainer.new()
 var test_panel=PanelContainer.new()
 var left_rail=VBoxContainer.new()
 var inventory_actions=[]
+var platoon: Button
 var reinforcement: Button
 var inspect_ship=false
 var ride_command: Button
@@ -145,6 +146,11 @@ func build_inventory():
 	reinforcement.custom_minimum_size=Vector2(0,34)
 	reinforcement.add_theme_font_size_override("font_size",14)
 	reinforcement.hide()
+	platoon=f.action(left_rail,"12 Soldaten · %d Nachschub"%f.PLATOON_COST,f.call_platoon)
+	platoon.tooltip_text="6 Schützen, 3 MG, 1 Sanitäter, 2 Pioniere"
+	platoon.custom_minimum_size=Vector2(0,34)
+	platoon.add_theme_font_size_override("font_size",14)
+	platoon.hide()
 	inventory_panel.hide()
 
 func toggle_fog():
@@ -170,7 +176,7 @@ func build_menu():
 			focus_ship()
 			if test_panel.visible: toggle()),
 		f.action(top_menu,"Pause",f.pause_game),
-		f.action(top_menu,"Cheats" if f.sandbox.enabled else "Testmenü",toggle)]
+		f.action(top_menu,"Testmenü",toggle)]
 	pause_button=buttons[1]
 	for button in buttons:
 		button.custom_minimum_size=Vector2(80 if f.front.enabled else 92,45)
@@ -299,6 +305,7 @@ func build_commands():
 		else: f.armor.toggle_crew()
 	)
 	add_command("crouch","Ducken",f.infantry_order.bind("crouched"),"C")
+	add_command("cover","Deckung",f.command.bind("Deckung"))
 	add_command("prone","Hinlegen",f.infantry_order.bind("prone"),"Z")
 	add_command("fire","Feuer einstellen",f.infantry_order.bind("hold_fire"),"V")
 	add_command("group","Gruppe bilden",f.groups.group,"U")
@@ -336,6 +343,19 @@ func build_commands():
 	utility.offset_top=-124
 	utility.offset_right=381
 	utility.offset_bottom=-12
+	if f.front.enabled:
+		command_row.hide()
+		command_plate.z_index=1
+		command_plate.offset_top=-170
+		for id in command_buttons:
+			var btn=command_buttons[id]
+			btn.reparent(command_plate,false)
+			btn.custom_minimum_size=Vector2(40,38)
+			btn.clip_text=true
+			btn.add_theme_constant_override("icon_max_width",18)
+			btn.add_theme_constant_override("v_separation",1)
+			btn.add_theme_font_size_override("font_size",11)
+		return
 	for id in ["auto","crouch","prone","fire","group","split","ride","artillery","service"]:
 		var button=command_buttons[id]
 		button.reparent(utility,false)
@@ -343,6 +363,28 @@ func build_commands():
 		button.tooltip_text=button.text
 		button.text=""
 		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+
+func arrange_buttons(order,columns,x,width):
+	var shown=order.filter(func(key): return command_buttons[key].visible)
+	var two=shown.size()>columns
+	var cell=minf(width/columns,120)
+	var start=x+(width-cell*mini(columns,shown.size()))*.5
+	for i in shown.size():
+		var b=command_buttons[shown[i]]
+		b.position=Vector2(roundf(start+cell*(i%columns)),(42+61*floori(float(i)/columns)) if two else 64)
+		b.size=Vector2(floorf(cell)-5,56 if two else 78)
+		var key=shown[i]
+		var hints={"HE":"Plasma-Druckwelle gegen Infanterie und Deckung","AT":"Penetrator gegen Panzer","ATX":"Bunkerbrecher · an der Fregatte nachladen","Koax":"Koaxiales MG · Ziel anklicken","cover":"Deckung wählen · Wand, Haus oder Hindernis anklicken","cargo":"Kiste mit zwei Soldaten oder einem Panzer transportieren"}
+		b.tooltip_text=hints.get(key,b.text)
+
+func arrange_front():
+	var tank=f.selected==2
+	var middle=["HE","AT","ATX","Koax"] if tank else ["crouch","prone","fire","cover","trench","auto","group","split","ride","artillery","nest","depot"]
+	var right=["screen","hatch","reverse","service","tank_mg","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair"]
+	var start=421 if tank else 245
+	var divider=roundf(size.x*.685)
+	arrange_buttons(middle,4 if tank else 6,start,divider-start-10)
+	arrange_buttons(right,4 if tank else 5,divider+13,size.x-divider-21)
 
 func select_weapon(kind):
 	if f.mode=="Kanone" and f.armor.weapon!=kind: f.mode=""
@@ -373,7 +415,7 @@ func update_commands():
 	var ids=f.groups.chosen
 	var visible_commands=[]
 	var vehicle=f.armor
-	var bottom=-230 if f.selected==2 and f.front.enabled else -142
+	var bottom=-176 if f.front.enabled else -142
 	left_rail.offset_top=bottom-left_rail.size.y
 	left_rail.offset_bottom=bottom
 	if f.selected==2:
@@ -385,8 +427,8 @@ func update_commands():
 				for kind in ["HE","AT","ATX","Koax"]:
 					var btn=command_buttons[kind]
 					btn.disabled=not vehicle.ready_weapon(kind)
-					btn.icon=command_buttons.tank_mg.icon if kind=="Koax" else command_buttons.cannon.icon
-					btn.modulate=blue if f.mode=="Kanone" and vehicle.weapon==kind else Color.WHITE
+					if kind=="Koax": btn.icon=command_buttons.tank_mg.icon
+					btn.modulate=blue if (f.mode=="Kanone" and vehicle.weapon==kind) or (vehicle.fire_order!=null and vehicle.pending==kind) else Color.WHITE
 				command_buttons.ATX.text="ATX [%d/2]" % vehicle.atx
 				command_buttons.Koax.text="Koax-MG"
 				command_buttons.reverse.text="Vorwärts" if vehicle.reverse else "Rückwärts"
@@ -408,6 +450,7 @@ func update_commands():
 		for carrier in f.stockroom.selected():
 			for key in carrier.inventory: stock[key]=stock.get(key,0)+carrier.inventory[key]
 		visible_commands=["crouch","prone","fire","bandage","auto"]
+		if f.front.enabled: visible_commands.append("cover")
 		command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.people[id].get("rapid",false)) else "Dauerfeuer"
 		command_buttons.crouch.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].crouched) else "Ducken"
 		command_buttons.prone.text="Aufstehen vom Boden" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
@@ -450,6 +493,21 @@ func update_commands():
 			command_buttons.cargo.text=("Absetzen" if cargo.moving else "Abbrechen") if cargo!=null else ("Aufladen" if f.selected==2 else "Kiste tragen")
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
+	if f.front.enabled:
+		command_plate.visible=f.selected==2 or not ids.is_empty()
+		if command_plate.visible:
+			if f.selected!=2:
+				command_buttons.prone.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
+				command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer halt"
+				command_buttons.cover.modulate=blue if f.mode=="Deckung" else Color.WHITE
+				command_buttons.medic.text="Heilen"
+				command_buttons.mine.text="Mine"
+				command_buttons.tank_mine.text="AT-Mine"
+				command_buttons.group.text="Gruppieren"
+			if ride_command.visible:
+				ride_command.text="Absitzen" if ride_command.text.begins_with("Absitzen") else "Abbrechen" if "abbrechen" in ride_command.text else "Aufsitzen"
+			arrange_front()
+		return
 	for button in utility.get_children():
 		if button.text!="":
 			button.tooltip_text=button.text
@@ -460,8 +518,11 @@ func update_commands():
 
 func refresh_inventory():
 	if inspect_ship and (not f.docked() or f.focus.distance_to(f.headquarters.position)>17): inspect_ship=false
+	platoon.visible=inspect_ship
+	platoon.disabled=not f.docked() or f.supplies<f.PLATOON_COST
 	reinforcement.visible=inspect_ship
-	reinforcement.disabled=not f.docked() or f.supplies<45
+	reinforcement.text="2 Schützen · 30 Nachschub" if f.supplies<45 else "3 Schützen · 45 Nachschub"
+	reinforcement.disabled=not f.docked() or f.supplies<30
 	if not inventory_panel.visible: return
 	var carriers=f.stockroom.selected()
 	var has_selection=not carriers.is_empty()
@@ -504,13 +565,19 @@ func add_card():
 	picture.mouse_filter=MOUSE_FILTER_IGNORE
 	var label=Label.new()
 	b.add_child(label)
+	label.clip_text=true
+	label.size=Vector2(65,32)
 	label.position=Vector2(35,3)
 	label.add_theme_font_size_override("font_size",11)
 	label.mouse_filter=MOUSE_FILTER_IGNORE
 	var health=ColorRect.new()
 	b.add_child(health)
-	health.position=Vector2(4,39)
+	health.position=Vector2(4,36)
 	health.mouse_filter=MOUSE_FILTER_IGNORE
+	var rounds=ColorRect.new()
+	b.add_child(rounds)
+	rounds.mouse_filter=MOUSE_FILTER_IGNORE
+	rounds.position=Vector2(4,40)
 	b.pressed.connect(choose.bind(b))
 	for style in ["normal","hover","pressed"]:
 		var panel=f.panel(dark,blue if style!="normal" else Color("415561"))
@@ -572,6 +639,10 @@ func update_cards():
 		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail
 		b.get_child(1).modulate=blue if picked else Color.WHITE
+		var ratio=ammo_fraction(ids,vehicle)
+		b.get_child(3).size=Vector2(93*maxf(.04,ratio),2)
+		b.get_child(3).color=f.GOLD if ratio>.15 else f.RED
+		b.tooltip_text="%s · Munition %d%%" % [title,roundi(ratio*100)]
 		b.get_child(2).size=Vector2(93*hp,3)
 		b.get_child(2).color=green if hp>.4 else f.RED
 		b.get_theme_stylebox("normal").border_color=blue if picked else Color("415561")
@@ -768,16 +839,7 @@ func draw_drive():
 			var dest=f.cam.unproject_position(v.goal)
 			draw_line(a,dest,color,2,true)
 			draw_arc(dest,8,0,TAU,32,color,2,true)
-	var y=size.y-147
-	draw_rect(Rect2(12,y-56,465,60),dark)
-	for i in 5:
-		var x=18+92*i
-		draw_string(font,Vector2(x,y-38),v.SEATS[i],HORIZONTAL_ALIGNMENT_LEFT,91,11,green if v.staffed(i) else f.RED)
-		draw_string(font,Vector2(x,y-23),"#%d" % v.aboard[i] if v.staffed(i) else "frei",HORIZONTAL_ALIGNMENT_LEFT,70,11)
-	var x=18
-	for zone in v.plates:
-		draw_string(font,Vector2(x,y-5),"%s %d%%" % [zone,v.plates[zone]],HORIZONTAL_ALIGNMENT_LEFT,112,12,green if v.plates[zone]==100 else f.GOLD if v.plates[zone]>30 else f.RED)
-		x+=148
+	var y=size.y-120
 	if v.charge>0: draw_string(font,Vector2(16,y-64),"ATX lädt · %d%%" % int(v.charge*20),HORIZONTAL_ALIGNMENT_LEFT,330,16,blue)
 	if v.critical>=0:
 		draw_string(font,Vector2(16,y-64),"KRITISCH · Reparieren! %ds" % ceili(14-v.critical),HORIZONTAL_ALIGNMENT_LEFT,330,16,f.RED)
@@ -832,13 +894,22 @@ func _draw():
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)
-	var status_y=command_row.position.y-6 if command_row.visible else y-18
+	var status_y=y-130 if f.front.enabled else command_row.position.y-6 if command_row.visible else y-18
 	if f.selected==2 or not f.groups.chosen.is_empty():
 		var top=y+command_plate.offset_top
 		draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
 		draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
 		draw_unit_panel(y)
 		x=(390+size.x-10)*.5
+		if f.front.enabled:
+			var tank=f.selected==2
+			var start=421 if tank else 245
+			var divider=roundf(size.x*.685)
+			x=(start+divider)*.5
+			draw_line(Vector2(divider,top+12),Vector2(divider,y-12),Color("39586b"))
+			draw_string(font,Vector2(divider+17,top+28),"FAHRZEUGAKTIONEN" if tank else "FELDAKTIONEN",HORIZONTAL_ALIGNMENT_LEFT,230,13,blue)
+			if tank: draw_crew(font,top)
+			else: draw_string(font,Vector2(14,top+26),"TRUPPSTATUS",HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
@@ -861,10 +932,29 @@ func _draw():
 			): msg+="   •   Seitendeckung"
 			if f.groups.chosen.all(func(id): return f.groups.people[id].prone): msg+="   •   Liegend"
 			elif f.groups.chosen.all(func(id): return f.groups.people[id].crouched): msg+="   •   Geduckt"
-		draw_rect(Rect2(x-256,status_y-31,512,31),dark)
-		draw_string(font,Vector2(x-256,status_y-9),msg,HORIZONTAL_ALIGNMENT_CENTER,512,15,f.GOLD)
+		var width=minf(610,size.x*.685-(421 if f.selected==2 else 245)-12) if f.front.enabled and command_plate.visible else 512
+		draw_string(font,Vector2(x-width*.5,status_y-12),msg,HORIZONTAL_ALIGNMENT_CENTER,width,13 if f.front.enabled else 15,f.GOLD)
+
+func draw_crew(font,top):
+	var v=f.armor
+	var column=14
+	for zone in v.plates:
+		var tint=green if v.plates[zone]==100 else f.GOLD if v.plates[zone]>30 else f.RED
+		draw_string(font,Vector2(column,top+26),"%s %d%%" % [zone,v.plates[zone]],HORIZONTAL_ALIGNMENT_LEFT,77,11,tint)
+		column+=77
+	draw_string(font,Vector2(248,top+26),"BESATZUNG   %d/5" % v.aboard.size(),HORIZONTAL_ALIGNMENT_LEFT,165,13,blue)
+	for i in 5:
+		var tint=green if v.staffed(i) else f.RED
+		var at=Vector2(249,top+58+22*i)
+		draw_circle(at+Vector2(4,-4),3.5,tint)
+		draw_string(font,at+Vector2(15,0),v.SEATS[i],HORIZONTAL_ALIGNMENT_LEFT,104,12,Color.WHITE)
+		draw_string(font,at+Vector2(117,0),"#%d" % v.aboard[i] if v.staffed(i) else "frei",HORIZONTAL_ALIGNMENT_RIGHT,42,12,tint)
 
 const GLYPHS={
+	"cover":"M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z M8 12H16",
+	"HE":"M12 2L15 9L22 7L17 14L21 21L12 17L4 21L7 14L2 7L9 9Z",
+	"AT":"M2 9H15L22 12L15 15H2Z M6 9V15 M17 3V7 M17 17V21",
+	"ATX":"M3 19L16 6 M6 22L19 9 M17 2V6H22 M13 4L20 11 M2 13L11 22",
 	"smoke":"M5 22V12H15V22Z M7 9Q1 3 10 5Q15 -1 18 5Q24 6 19 10H15",
 	"incendiary":"M12 2Q14 8 18 10L19 7Q25 20 12 22Q1 21 5 10L8 13Z M11 20L13 14L15 20",
 	"rescue":"M3 16H21M5 16V21M19 16V21M9 5H15M12 2V8M7 12H19M3 11H4",
@@ -901,6 +991,16 @@ func command_icon(id):
 	image.load_svg_from_string('<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="%s" fill="none" stroke="#92dcff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>' % path)
 	return ImageTexture.create_from_image(image)
 
+func ammo_fraction(ids,v=null):
+	if v!=null: return clampf((v.inventory.cannon*20+v.inventory.mg)/1000.0,0,1)
+	var capacity=0
+	var count=0
+	for id in ids:
+		var person=f.groups.people[id]
+		capacity+=400 if person.role=="MG" else 120 if person.role=="Schützen" else 60
+		count+=person.inventory.get("ammo",0)
+	return clampf(float(count)/maxi(1,capacity),0,1)
+
 func draw_unit_panel(y):
 	var v=f.armor
 	var font=ThemeDB.fallback_font
@@ -925,6 +1025,12 @@ func draw_unit_panel(y):
 		draw_circle(Vector2(44,55),12,Color("263b4a"))
 		draw_rect(Rect2(40,5,8,47),dead if v.gun or v.hp<=0 else blue)
 		draw_string(font,Vector2(90,20),"PANZER   %d%%" % v.hp,HORIZONTAL_ALIGNMENT_LEFT,130,14,shell if v.hp<100 else green)
+		if f.front.enabled:
+			for zone in v.plates:
+				var tint=dead if v.hp<=0 or v.plates[zone]<=30 else warn if v.plates[zone]<100 else steel
+				if zone=="Seite":
+					for x in [23,62]: draw_rect(Rect2(x,26,4,73),tint)
+				else: draw_rect(Rect2(23,21 if zone=="Front" else 102,43,5),tint)
 		var entries=[["Wanne",v.hp<=0],["Kette",v.track],["Motor",v.engine],["Kanone",v.gun]]
 		for i in entries.size():
 			var off=entries[i][1] or v.hp<=0
@@ -944,14 +1050,29 @@ func draw_unit_panel(y):
 			hp+=person.hp
 			ammo+=person.inventory.get("ammo",0)
 			grenades+=person.inventory.get("grenades",0)
-		draw_texture_rect(role_icons.get(unit.role,icons[0]),Rect2(-21,9,130,96),false)
+		var roles=[]
+		for id in ids:
+			var role=f.groups.people[id].role
+			if not roles.has(role): roles.append(role)
+		if roles.size()==1:
+			draw_texture_rect(role_icons.get(unit.role,icons[0]),Rect2(-21,9,130,96),false)
+		else:
+			var rows=ceili(roles.size()/2.0)
+			var height=minf(51,106.0/rows)
+			for i in roles.size():
+				var at=Vector2(22+40*(i%2),58+(floori(i/2.0)-(rows-1)*.5)*height)
+				var extent=Vector2(height*1.35,height)
+				draw_texture_rect(role_icons.get(roles[i],icons[0]),Rect2(at-extent*.5,extent),false)
 		draw_string(font,Vector2(85,24),unit.role if ids.size()==1 else "%d SOLDATEN" % ids.size(),HORIZONTAL_ALIGNMENT_LEFT,136,14,blue)
 		draw_rect(Rect2(85,35,122,6),dark)
 		draw_rect(Rect2(85,35,122*hp/(100*ids.size()),6),green)
 		draw_string(font,Vector2(85,61),"Leben   %d%%" % roundi(hp/ids.size()),HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
-		ammo_symbol(Vector2(86,87),ammo,true)
-		draw_texture(command_buttons.grenade.icon,Vector2(151,75))
-		draw_string(font,Vector2(180,92),str(grenades),HORIZONTAL_ALIGNMENT_LEFT,43,13,blue)
+		if f.front.enabled:
+			var ratio=ammo_fraction(ids)
+			draw_string(font,Vector2(85,77),"Munition   %d%%" % roundi(ratio*100),HORIZONTAL_ALIGNMENT_LEFT,135,12,f.GOLD if ratio>.15 else f.RED)
+		ammo_symbol(Vector2(86,96),ammo,true)
+		draw_texture(command_buttons.grenade.icon,Vector2(151,84))
+		draw_string(font,Vector2(180,101),str(grenades),HORIZONTAL_ALIGNMENT_LEFT,43,13,blue)
 	draw_set_transform(Vector2.ZERO)
 
 func ammo_symbol(at,count,belt):

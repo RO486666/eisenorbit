@@ -5,6 +5,7 @@ var next_think=0.0
 var next_counter=0.0
 var tank_moves={}
 var throws=[]
+var smoke_sites={}
 
 func closest_site(f,p):
 	var site=null
@@ -34,7 +35,7 @@ func alarm(f,p):
 	if f.sectors[f.front.towns.find(source)].owner==1 or alarms.get(source,-1)>now: return
 	for team in f.squads:
 		if not team.enemy or not team.get("sandbox_guard",false) or team.mg or team.hp<=0 or team.get("raid",false): continue
-		if team.pos.distance_to(source)>26 or team.stress>.1: continue
+		if team.ids.size()<2 or team.get("withdraw",0)>now or team.pos.distance_to(source)>26 or team.stress>.1: continue
 		team.raid=true
 		team.mission=f.headquarters_ramp()
 		move(f,team,team.mission)
@@ -52,12 +53,13 @@ func move(f,s,p):
 func shelter(f,s,threat,retreat):
 	var best=INF
 	var dest=null
+	var wall_axis=Vector3.ZERO
 	for house in f.buildings:
 		if not house.floor.visible: continue
 		var d=house.center.distance_to(s.pos)
 		if d>31 or retreat and house.center.distance_to(threat)<s.pos.distance_to(threat)+2: continue
 		if f.squads.any(func(t): return t!=s and t.hp>0 and t.enemy and t.goal.distance_to(house.center)<5): continue
-		var score=d+(0 if s.mg else 5)
+		var score=d+(-30 if s.mg else 12)
 		if score<best:
 			best=score
 			dest=house.center
@@ -66,15 +68,25 @@ func shelter(f,s,threat,retreat):
 		var center=line.curve.sample_baked(line.curve.get_baked_length()*.5)
 		var d=center.distance_to(s.pos)
 		if d>24 or d>=best or retreat and center.distance_to(threat)<s.pos.distance_to(threat)+2: continue
-		var q=center+threat.direction_to(center)*1.25
+		var axis=(line.curve.sample_baked(line.curve.get_baked_length())-line.curve.sample_baked(0)).normalized()
+		var normal=axis.cross(Vector3.UP)
+		if normal.dot(center-threat)<0: normal=-normal
+		var q=center+normal*1.25
 		if not f.Search.available(f,q,[]): continue
+		if f.squads.any(func(t): return t!=s and t.enemy and t.hp>0 and t.goal.distance_to(q)<4): continue
 		best=d
+		wall_axis=axis
 		dest=q
 	if dest==null:
 		if not retreat: return false
 		dest=s.pos+threat.direction_to(s.pos)*9
 		if dest.length()>f.PLAY_RADIUS: return false
 	move(f,s,dest)
+	if wall_axis!=Vector3.ZERO:
+		for i in s.ids.size():
+			var post=dest+wall_axis*(i-(s.ids.size()-1)*.5)*1.25
+			if f.Search.available(f,post,[]):
+				s.posts[i]={"goal":post,"idx":-1,"anchor":.5,"gap":1.25}
 	s.shelter=true
 	return true
 
@@ -134,10 +146,67 @@ func grenades(f,dt):
 					s.stress=1.6
 					f.groups.hurt(s,i,125*(1-p.distance_to(q)/4))
 
+func patrol(f,s):
+	if s.pos.distance_to(s.goal)>2 and s.get("retry",0)>f.battle.time: return
+	if s.get("next_stop",0)>f.battle.time: return
+	var step=s.get("step",0)
+	var point=s.station+Vector3.LEFT.rotated(Vector3.UP,step*PI/3)*17
+	s.step=(step+1)%6
+	s.next_stop=f.battle.time+6
+	s.retry=f.battle.time+18
+	move(f,s,point)
+
+func disengage(f,s,danger):
+	s.raid=false
+	s.erase("mission")
+	s.erase("station")
+	s.search_until=0
+	s.withdraw=f.battle.time+30
+	s.hidden_guard=true
+	s.shelter=true
+	var best=38.0
+	var hideout=null
+	for bush in f.abilities.bushes:
+		var d=s.pos.distance_to(bush)
+		if d>=best or bush.distance_to(danger)<=s.pos.distance_to(danger): continue
+		if not f.Search.available(f,bush,[]): continue
+		hideout=bush
+		best=d
+	if hideout!=null: move(f,s,hideout)
+	else: shelter(f,s,danger,true)
+	for id in s.ids:
+		f.groups.people[id].hold_fire=true
+		f.groups.people[id].crouched=true
+
+func smoke(f,s,danger):
+	var now=f.battle.time
+	if s.get("smoke_after",0)>now: return
+	for p in smoke_sites.keys():
+		if smoke_sites[p]<=now: smoke_sites.erase(p)
+		elif p.distance_to(s.pos)<28: return
+	if f.fx.clouds.any(func(c): return c.kind=="smoke" and c.center.distance_to(s.pos)<20): return
+	for id in s.ids:
+		var man=f.groups.people[id]
+		if man.inventory.smoke<1: continue
+		man.inventory.smoke-=1
+		f.fx.deploy(f,"smoke",s.pos+s.pos.direction_to(danger)*3)
+		smoke_sites[s.pos]=now+38
+		s.smoke_after=now+70
+		break
+
 func infantry(f,s):
 	var now=f.battle.time
 	if s.ids.any(func(id): return f.rescue.jobs.has(id)): return
 	if s.get("withdraw",0)>now: return
+	if s.get("hidden_guard",false):
+		for id in s.ids: f.groups.people[id].hold_fire=false
+		s.withdraw=0
+		if s.ids.size()==1 and s.stress<1: return
+		s.hidden_guard=false
+		s.shelter=false
+	if s.ids.size()==1 and s.n>1:
+		disengage(f,s,s.get("last_contact",f.headquarters.position))
+		return
 	if f.docked() and s.get("raid",false) and s.pos.distance_to(f.headquarters_ramp())<6 and s.stress<.1 and s.get("sabotage",0)<=now:
 		s.sabotage=now+8
 		f.battle.spend(mini(15,f.supplies))
@@ -148,22 +217,29 @@ func infantry(f,s):
 	if enemy!=null:
 		s.last_contact=enemy
 		s.search_until=now+14
-	if s.stress>=1 or s.hp<s.n*42 and s.stress>.1:
+	var outmatched=false
+	if enemy!=null:
+		var allies=0
+		var foes=0
+		for other in f.squads:
+			if other.hp<=0 or other.pos.distance_to(s.pos)>30: continue
+			if other.enemy: allies+=other.ids.size()
+			else: foes+=f.vision.visible_members(other,true).size()
+		outmatched=foes>allies*2
+	if outmatched or s.stress>=1 or s.hp<s.ids.size()*42 and s.stress>.1:
 		var danger=s.get("last_contact",f.headquarters.position)
-		for id in s.ids:
-			var man=f.groups.people[id]
-			if man.inventory.smoke>0:
-				man.inventory.smoke-=1
-				f.fx.deploy(f,"smoke",s.pos+s.pos.direction_to(danger)*3)
-				break
+		if s.stress>=1: smoke(f,s,danger)
+		if outmatched:
+			disengage(f,s,danger)
+			return
 		shelter(f,s,danger,true)
-		s.withdraw=now+10
+		s.withdraw=now+12+s.get("duty",0)*2
 		return
 	if enemy!=null:
 		if f.buildings.any(func(h): return h.floor.visible and h.center.distance_to(enemy)<6.5): grenade(f,s,enemy)
-		if not s.mg and now>=s.get("flank_after",0) and s.pos.distance_to(enemy)<29:
+		if not s.mg and s.get("duty",1)!=0 and now>=s.get("flank_after",0) and s.pos.distance_to(enemy)<29:
 			var side=s.pos.direction_to(enemy).cross(Vector3.UP)
-			var q=enemy+side*11
+			var q=enemy+side*(11 if s.get("duty",1)==1 else -11)
 			if q.length()<f.PLAY_RADIUS:
 				move(f,s,q)
 				s.flank_after=now+17
@@ -178,6 +254,14 @@ func infantry(f,s):
 	if s.has("mission") and enemy==null and s.pos.distance_to(s.mission)>6:
 		if s.goal.distance_to(s.mission)>2: move(f,s,s.mission)
 		return
+	if enemy==null and s.has("station") and s.get("alert_until",0)<=now:
+		s.erase("mission")
+		if s.duty==2:
+			patrol(f,s)
+			return
+		if s.duty==0:
+			if s.goal.distance_to(s.station)>6: move(f,s,s.station+Vector3.LEFT*3)
+			return
 	if s.get("flank_after",0)>now+9: return
 	if s.get("alert_until",0)>now and enemy!=null and s.get("respond_after",0)<now:
 		s.respond_after=now+12
@@ -196,7 +280,8 @@ func reposition(f,v):
 	var id=v.hull.get_instance_id()
 	if tank_moves.get(id,4)>now: return
 	var alert=alarms.get(closest_site(f,p),-1)>now
-	tank_moves[id]=now+(8 if alert else 22)
+	if not alert and contact(f,p,55)==null: return
+	tank_moves[id]=now+8
 	var best=INF
 	var dest=null
 	f.drive_grid.sync()
@@ -225,6 +310,10 @@ func tick(f,dt):
 	for s in f.squads:
 		if not s.enemy or s.hp<=0 or not s.get("sandbox_guard",false): continue
 		if s.get("last_fire",-10)>f.battle.time-1: alarm(f,s.pos)
+		if not s.get("aiming",false) and s.pos.distance_to(s.goal)<.3:
+			var watch=s.get("last_contact",f.headquarters.position)-s.pos
+			s.yaw=atan2(-watch.x,-watch.z)
+			for id in s.ids: f.groups.people[id].crouched=true
 		infantry(f,s)
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)
