@@ -1790,10 +1790,10 @@ func preview_at(p):
 	for mark in preview:
 		mark.hide()
 		mark.get_child(0).transform=Transform3D.IDENTITY
-	if p==null or p.length()>PLAY_RADIUS or selected==2 or mode!="" or paused or active().hp<=0: return
+	if p==null or p.length()>PLAY_RADIUS or selected==2 or mode!="" or paused or groups.chosen.is_empty() or groups.drag: return
 	if get_viewport().gui_get_hovered_control()!=null: return
 	var s=active()
-	if groups.chosen.is_empty() or groups.drag: return
+	if s.is_empty() or s.hp<=0: return
 	var mouse=get_viewport().get_mouse_position()
 	if vehicle_at(mouse)!=null: return
 	if facing_drag!=null:

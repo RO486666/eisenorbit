@@ -1,0 +1,110 @@
+extends SceneTree
+
+func _initialize():
+	call_deferred("run")
+
+func run():
+	var f=load("res://gefecht.tscn").instantiate()
+	root.add_child(f)
+	f.set_process(false)
+	await process_frame
+	var a=f.sectors[0]
+	var tank=f.primary_armor
+	var guards=f.squads.filter(func(s): return s.get("station",null)==a.pos)
+	var patrol=guards[2]
+	var start=patrol.members[0]
+	var prev=start
+	var path=0.0
+	var waves=0
+	var launch=800
+	var next=launch
+	var combat=[]
+	var stops={}
+	var cargo=f.stockroom.stock(f.headquarters)
+	var durations=[]
+	var houses={}
+	var peak=0
+	var post=0
+	var capture=-1.0
+	f.focus=a.pos
+	f.distance=64
+	f.reveal_map=true
+	print("START ",root.size," ",a.pos," ",f.supplies," ",RenderingServer.get_video_adapter_name())
+	var tick=Time.get_ticks_usec()
+	for frame in 3000:
+		if waves<5 and frame>=next:
+			next=frame+20
+			var before=f.squads.size()
+			f.call_platoon()
+			if f.squads.size()>before:
+				waves+=1
+				print("WAVE ",waves," t=",frame*.05," stock=",f.supplies)
+				var carriers=f.groups.chosen.filter(func(id): return f.groups.people[id].pos.distance_to(f.headquarters.position)<=10)
+				for key in cargo:
+					f.stockroom.item=key
+					var packs=ceili(float(cargo[key])/(6-waves)/(30 if key in ["ammo","mg"] else 1))
+					for k in packs:
+						var man=f.groups.people[carriers[k%carriers.size()]]
+						f.stockroom.transfer(cargo,man.inventory)
+				print("cargo ",cargo)
+				for i in range(before,f.squads.size()):
+					f.send(f.squads[i],a.pos+Vector3((waves-3)*3,0,[-3,2,9,6][i-before]))
+		if frame==launch:
+			for s in f.squads.slice(0,5):
+				if s.enemy or s.hp<=0 or f.is_vehicle_rider(s) or s==tank.personnel: continue
+				f.send(s,a.pos+Vector3(-3,0,-3+f.squads.find(s)%6))
+			tank.set_goal(a.pos+Vector3(-15,0,12))
+		f._process(.05)
+		if a.owner==1 and capture<0: capture=f.battle.time
+		if frame%20==0:
+			var inside=0
+			var near=0
+			var positions=[]
+			for s in guards:
+				if s.hp<=0: continue
+				positions.append(s.members[0].snapped(Vector3.ONE))
+				for i in s.ids.size():
+					var p=s.members[i]
+					for h in f.buildings:
+						if not h.floor.visible: continue
+						var q=h.floor.to_local(p).abs()
+						if q.x<4 and q.z<2.8:
+							houses[h.center]=true
+							inside+=1
+							break
+					for line in f.lines:
+						if line.broken or line.get("house",false): continue
+						if line.curve.get_closest_point(p).distance_to(p)<1.6:
+							near+=1
+							break
+			peak=maxi(peak,inside)
+			post=maxi(post,near)
+			if patrol.hp>0:
+				if frame<launch and patrol.members[0].distance_to(patrol.goal)<3: stops[patrol.goal]=true
+				path+=prev.distance_to(patrol.members[0])
+				prev=patrol.members[0]
+			if frame%200==0:
+				var blue=0
+				var red=0
+				var local=0
+				for s in f.squads:
+					if s.hp<=0: continue
+					if s.enemy: red+=s.ids.size()
+					else:
+						blue+=s.ids.size()
+						for i in s.ids.size():
+							if s.members[i].distance_to(a.pos)<a.radius: local+=1
+				print("t=",frame*.05," B/R ",blue,"/",red," B@A ",local," tank ",tank.hp," dist ",int(tank.hull.position.distance_to(a.pos))," A ",a.owner," ",a.progress," homes ",inside," walls ",near," patrol ",int(path)," teams ",positions," fps ",Engine.get_frames_per_second())
+			if frame in [700,1200,1500,2000]:
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("user://sturm%d.png"%frame)
+		await process_frame
+		var now=Time.get_ticks_usec()
+		if frame>20 and frame not in [700,1200,1500,2000]: durations.append((now-tick)*.001)
+		if frame>launch and frame<launch+800 and frame not in [1200,1500]: combat.append((now-tick)*.001)
+		tick=now
+	combat.sort()
+	print("COMBAT avgFPS=",1000*combat.size()/combat.reduce(func(x,y): return x+y)," p95ms=",combat[int(combat.size()*.95)]," stops=",stops)
+	durations.sort()
+	print("END waves=",waves," homes=",houses.size()," peak=",peak," walls=",post," patrol=",path," capture=",capture," final=",a.owner," avgFPS=",1000*durations.size()/durations.reduce(func(x,y): return x+y)," p95ms=",durations[int(durations.size()*.95)])
+	quit()
