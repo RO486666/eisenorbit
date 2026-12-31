@@ -3,6 +3,7 @@ extends RefCounted
 var fallen=[]
 var jobs={}
 var patient=null
+var next_search=0.0
 
 func casualty(f,person,p,amount):
 	var wounded=not person.enemy and amount<115 and not person.body.fatal
@@ -89,14 +90,69 @@ func rescue(f,p):
 		return f.tell("Sanitäter unterwegs")
 	f.tell("Freien Sanitäter mit Verband auswählen")
 
+func safe(f,p):
+	for team in f.squads:
+		if not team.enemy or team.hp<=0: continue
+		for i in f.vision.visible_members(team,false):
+			if i<team.ids.size() and team.members[i].distance_to(p)<18 and f.vision.clear(team.members[i]+Vector3.UP,p+Vector3.UP): return false
+	for v in f.vehicles:
+		if v.owner<0 and v.hp>0 and v.hull.visible and v.hull.position.distance_to(p)<26 and f.vision.clear(v.hull.position+Vector3.UP*2,p+Vector3.UP): return false
+	return true
+
+func retreat(f,p):
+	var back=p.direction_to(f.headquarters.position)
+	var best=INF
+	var dest=f.roads.world(f.roads.free_cell(p+back*6))
+	for line in f.lines:
+		if line.broken: continue
+		var point=line.curve.get_closest_point(p)
+		var d=point.distance_to(p)
+		if d<2 or d>12 or d>=best: continue
+		var q=point+back*1.25
+		if not f.Search.available(f,q,[]) or not safe(f,q): continue
+		if f.wall_intercept(q+Vector3.UP*.65,q+Vector3.UP*.65-back*3)==null: continue
+		dest=q
+		best=d
+	return dest
+
+func dispatch(f):
+	for body in fallen:
+		if not body.wounded or body.medic>=0 or body==patient or body.remaining>96 or body.point.y>.5: continue
+		var best=16.0
+		var helper=-1
+		for s in f.squads:
+			if s.enemy or s.hp<=0 or s.stress>.1 or f.battle.time-s.get("last_fire",-10)<5 or f.busy(s): continue
+			for id in s.ids:
+				var person=f.groups.people[id]
+				if jobs.has(id) or f.logistics.carrying(id) or person.inventory.bandages<1 or person.has("level") or person.get("sprint",false): continue
+				if person.pos.distance_to(person.goal)>1 or person.pos.distance_to(body.point)>15: continue
+				var score=person.pos.distance_to(body.point)-(3 if person.role=="Sanitäter" else 0)
+				if score<best:
+					best=score
+					helper=id
+		if helper<0 or not safe(f,body.point): continue
+		var team=f.groups.find_unit(helper)
+		body.medic=helper
+		jobs[helper]={"body":body,"dest":retreat(f,body.point),"phase":0,"time":2.5,"start_hp":f.groups.people[helper].hp,"auto":true,"order":team.goal,"until":f.battle.time+26}
+
 func tick(f,dt):
+	if f.front.enabled and f.battle.time>=next_search:
+		next_search=f.battle.time+1
+		dispatch(f)
 	for id in jobs.keys():
 		var job=jobs[id]
 		var body=job.body
 		var s=f.groups.find_unit(id)
 		var medic=f.groups.people[id]
 		var goal=body.point if job.phase==0 else job.dest
-		if s.is_empty() or s.goal.distance_to(goal)>.1 or f.is_vehicle_rider(s) or medic.inventory.bandages<1 or not body.wounded:
+		var automatic=job.get("auto",false)
+		var cancel=s.is_empty() or not body.wounded or medic.inventory.get("bandages",0)<1
+		if not cancel:
+			if automatic:
+				cancel=s.goal!=job.order or f.busy(s) or s.stress>.1 or f.battle.time>job.until or s.get("last_fire",-10)>f.battle.time-1
+			else: cancel=s.goal.distance_to(goal)>.1 or f.is_vehicle_rider(s)
+		if cancel:
+			body.node.position=body.point+Vector3.UP*.29
 			body.medic=-1
 			jobs.erase(id)
 			continue
@@ -104,13 +160,15 @@ func tick(f,dt):
 		if job.phase==0:
 			if pos.distance_to(body.point)<1.55:
 				job.phase=1
-				s.goal=job.dest
+				if not automatic: s.goal=job.dest
 			continue
 		if job.phase==1:
 			body.point=body.point.move_toward(pos,maxf(0,body.point.distance_to(pos)-.69))
-			body.node.position=body.point+Vector3.UP*.29
+			body.node.position=pos+Vector3.UP*1.46 if automatic else body.point+Vector3.UP*.29
 			body.mark.position=body.point+Vector3.UP*.1
-			if pos.distance_to(job.dest)<.55: job.phase=2
+			if pos.distance_to(job.dest)<.55:
+				job.phase=2
+				body.node.position=body.point+Vector3.UP*.29
 			continue
 		if s.stress>.1 or medic.hp<job.start_hp:
 			job.start_hp=medic.hp
@@ -144,9 +202,10 @@ func tick(f,dt):
 		if not body.wounded:
 			body.node.visible=not body.person.enemy or f.vision.sees_ground(body.point,false)
 			continue
-		if body.medic>=0: continue
+		if body.medic>=0 and jobs.has(body.medic) and jobs[body.medic].phase>0: continue
 		body.remaining-=dt
 		if body.remaining<=0:
+			if body.medic>=0: jobs.erase(body.medic)
 			body.wounded=false
 			body.mark.queue_free()
 			f.stockroom.drop(body.person,body.point)

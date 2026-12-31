@@ -379,6 +379,7 @@ func make_prop(kind,point,heading=0.0):
 	return object
 
 func damage(point,amount,radius,only_object=null):
+	if only_object==null: field.logistics.damage(point,amount,radius)
 	var previous=obstacle_revision
 	var barrels=[]
 	for object in props:

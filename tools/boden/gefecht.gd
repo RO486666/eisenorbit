@@ -66,6 +66,7 @@ var supplies: int:
 var depots=[]
 const Ruin=preload("res://ruine.gd")
 const THROWS={"Granate":"grenades","Rauch":"smoke","Brand":"incendiary"}
+var logistics=preload("res://nachschub.gd").new()
 var rescue=preload("res://bergung.gd").new()
 var payload="grenades"
 var fx=preload("res://feldwirkung.gd").new()
@@ -248,7 +249,9 @@ func _ready():
 	badge(work,Vector2.ZERO,0)
 	work.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	work.hide()
-	if front.enabled: front.deploy(self)
+	if front.enabled:
+		front.deploy(self)
+		logistics.setup(self)
 	elif terrain_plan:
 		for i in 5: add_sector("ABCDE"[i],terrain_plan.sites[i],4.3)
 	else: add_sector("C",zone,5.0)
@@ -484,6 +487,14 @@ func destination(s,plan,i,n):
 	return point
 
 func member_plan(s,i):
+	if front.enabled and i<s.ids.size():
+		var id=s.ids[i]
+		if rescue.jobs.has(id) and rescue.jobs[id].get("auto",false):
+			var task=rescue.jobs[id]
+			return {"goal":task.body.point if task.phase==0 else task.dest,"idx":-1,"anchor":0.0,"gap":1.0}
+		for v in vehicles:
+			if v.repairing and v.repair_person==id:
+				return {"goal":v.repair_target,"idx":-1,"anchor":0.0,"gap":1.0}
 	if s.posts.has(i): return s.posts[i]
 	var n=s.ids.size()
 	var plan={"idx":s.line,"anchor":s.anchor,"gap":s.gap,"goal":s.goal}
@@ -1138,6 +1149,7 @@ func advance_members(s,dt):
 			if person.get("sprint",false):
 				if point.distance_to(dest)<.15: person.sprint=false
 				else: speed=infantry_speed(0,false,false)*1.85
+			if logistics.carrying(person.id): speed=minf(speed,2.2)
 			if rescue.jobs.has(person.id) and rescue.jobs[person.id].phase==1: speed*=.48
 			if person.has("level") or post_plan.has("upper"):
 				moved=Ruin.step(self,person,s.routes[i],point,post_plan,dt*speed)
@@ -1252,7 +1264,13 @@ func firing_origin(s,i,aim):
 
 func volley(s,v,targets=[]):
 	var mg=s.mg
-	var ready=s.ids.filter(func(id): return not groups.people[id].get("sprint",false) and not groups.people[id].hold_fire and groups.people[id].inventory.ammo>0 and groups.people[id].get("next_round",0.0)<=battle.time)
+	var ready=[]
+	for id in s.ids:
+		var shooter=groups.people[id]
+		if shooter.get("sprint",false) or shooter.hold_fire or shooter.inventory.ammo<=0: continue
+		if shooter.get("next_round",0.0)>battle.time or rescue.jobs.has(id): continue
+		if logistics.carrying(id) or vehicles.any(func(vehicle): return vehicle.repairing and vehicle.repair_person==id): continue
+		ready.append(id)
 	if ready.is_empty() or v.ids.is_empty(): return
 	if targets.is_empty(): targets=vision.visible_members(v,s.enemy)
 	var candidates=targets.duplicate()
@@ -1496,6 +1514,7 @@ func fight(dt):
 	supply(dt)
 	abilities.tick(dt)
 	rescue.tick(self,dt)
+	if front.enabled: logistics.tick(self,dt)
 
 	for s in squads:
 		if s.hp<=0: continue

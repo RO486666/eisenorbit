@@ -38,6 +38,11 @@ var gun=false
 var owner=1
 var repairing=false
 var repair_time=0.0
+var tools_ready=false
+var repair_target=Vector3.ZERO
+var repair_side=-1
+var repair_part=""
+var toolbox=null
 var reload_time=6.0
 var shell_time=-1.0
 var aim=Vector3.ZERO
@@ -293,6 +298,42 @@ func repair():
 	boarding=false
 	repairing=true
 	repair_time=0
+	if field.front.enabled:
+		if repair_person<0: repair_person=mechanic.ids[0]
+		tools_ready=false
+		repair_target=hull.to_global(Vector3(2.55,0,3.8))
+		mechanic.goal=repair_target
+		if toolbox==null:
+			toolbox=field.body(BoxMesh.new())
+			toolbox.scale=Vector3(.58,.34,.36)
+			toolbox.material_override=field.color_mat(field.GOLD)
+			field.add_child(toolbox)
+		toolbox.position=hull.to_global(Vector3(1.7,1.9,2.7))
+		toolbox.show()
+
+func repair_label():
+	if not tools_ready: return "Werkzeug holen"
+	if repair_time<=0: return "Unterwegs · "+repair_part
+	return "%s · %d%%" % [repair_part,int(repair_time*20)]
+
+func service_point():
+	if not field.front.enabled: return mechanic.pos.distance_to(hull.position)<4
+	var person=field.groups.people[repair_person]
+	if tools_ready: toolbox.position=person.pos+Vector3(.35,.8,0)
+	if person.pos.distance_to(repair_target)>.85: return false
+	if tools_ready: return true
+	tools_ready=true
+	var local=Vector3(0,0,-3.85)
+	repair_part="Front"
+	if track or gun or plates.Seite<100:
+		local=Vector3(2.9*repair_side,0,0)
+		repair_part="Kette" if track else "Kanone" if gun else "Seite"
+	elif engine or plates.Heck<100:
+		local=Vector3(0,0,3.85)
+		repair_part="Motor"
+	repair_target=hull.to_global(local)
+	mechanic.goal=repair_target
+	return false
 
 func streak(a,b,color):
 	var mesh=BoxMesh.new()
@@ -348,6 +389,7 @@ func hit(source,power,weapon="Panzerkanone"):
 		plates[zone]=maxi(0,plates[zone]-45)
 		if weapon=="ATX": damage=90 if zone=="Front" else 115
 		elif weapon=="AT": damage=32 if zone=="Front" else (48 if zone=="Seite" else 68)
+		if zone=="Seite": repair_side=1 if tank.basis.x.dot(dir)>0 else -1
 		if zone=="Heck" or power>=160 or hp-damage<=25:
 			if critical<0: critical=0
 	hp=maxi(0,hp-damage)
@@ -443,7 +485,7 @@ func tick(dt):
 	if repairing:
 		var team=mechanic
 		if team.hp<=0 or owner<0 or not field.squads.has(team) or repair_source.kits<=0 or (repair_person>=0 and not team.ids.has(repair_person)): repairing=false
-		elif team.pos.distance_to(tank.position)<4 and team.stress<.1:
+		elif service_point() and team.stress<.1:
 			repair_time+=dt
 			if repair_time>=5:
 				repair_source.kits-=1
@@ -459,6 +501,7 @@ func tick(dt):
 					boarding=true
 					field.tell("Reparatur fertig   /   Steigt ein")
 				else: field.tell("Panzer repariert")
+	if toolbox!=null and not repairing: toolbox.hide()
 	reload_time-=dt
 	if field.front.enabled: systems(dt)
 	elif reload_time<=0 and hp>0:
@@ -511,7 +554,7 @@ func display():
 	if engine: details+=" Motor"
 	if gun: details+=" Kanone"
 	if boarding: details+="  Einsteigen"
-	if repairing: details+="  Reparatur %d%%" % int(repair_time*20)
+	if repairing: details+="  "+(repair_label() if field.front.enabled else "Reparatur %d%%" % int(repair_time*20))
 	if not deck.waiting.is_empty(): details+="  Aufsitzen"
 	if not deck.riders.is_empty(): details+="  Innen %d/4 · Außen %d/4" % [deck.count_inside(),deck.riders.size()-deck.count_inside()]
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")

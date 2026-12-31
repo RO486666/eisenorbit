@@ -295,6 +295,7 @@ func build_commands():
 	add_command("artillery","Artillerie",f.command.bind("Artillerie"),"T")
 	for kind in ["HE","AT","ATX","Koax"]:
 		add_command(kind,kind,select_weapon.bind(kind))
+	add_command("cargo","Kiste tragen",func(): f.logistics.command(f))
 	add_command("screen","Nebel",func(): f.armor.screen_smoke())
 	add_command("reverse","Rückwärts",func(): f.armor.reverse=not f.armor.reverse)
 	add_command("cannon","Kanone",f.command.bind("Kanone"),"F")
@@ -418,6 +419,11 @@ func update_commands():
 				return person.role!="Sanitäter" or person.inventory.get("bandages",0)==0
 			)
 		if selection_roles.has("Aufklärer"): visible_commands.append("artillery")
+	if f.front.enabled and (not ids.is_empty() or f.selected==2 and vehicle.owner==1):
+		var cargo=f.logistics.selected_box(f)
+		if cargo!=null or f.selected==2 or ids.size()>=2:
+			visible_commands.append("cargo")
+			command_buttons.cargo.text=("Absetzen" if cargo.moving else "Abbrechen") if cargo!=null else ("Aufladen" if f.selected==2 else "Kiste tragen")
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
 	for button in utility.get_children():
@@ -746,8 +752,34 @@ func draw_drive():
 	if v.critical>=0:
 		draw_string(font,Vector2(16,y-64),"KRITISCH · Reparieren! %ds" % ceili(14-v.critical),HORIZONTAL_ALIGNMENT_LEFT,330,16,f.RED)
 
+func floating_status(point,title,color):
+	if f.cam.is_position_behind(point): return
+	var at=f.cam.unproject_position(point)
+	var font=ThemeDB.fallback_font
+	var w=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+14
+	draw_rect(Rect2(at.x-w*.5,at.y-16,w,21),dark)
+	draw_string(font,at-Vector2(w*.5,0),title,HORIZONTAL_ALIGNMENT_CENTER,w,13,color)
+
+func draw_logistics():
+	for team in f.squads:
+		if team.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
+		for i in team.ids.size():
+			if f.groups.people[team.ids[i]].inventory.ammo<=0:
+				floating_status(team.members[i]+Vector3.UP*2.35,"MUN LEER",f.RED)
+	for v in f.vehicles:
+		if v.hp<=0: continue
+		if v.repairing and v.owner>=0:
+			floating_status(v.hull.position+Vector3.UP*4.8,v.repair_label(),green)
+		if v.owner!=1: continue
+		var empty=[]
+		if v.inventory.cannon==0: empty.append("HE/AT")
+		if v.inventory.mg<3: empty.append("MG")
+		if v.atx==0: empty.append("ATX")
+		if not empty.is_empty(): floating_status(v.hull.position+Vector3.UP*4," · ".join(empty)+" LEER",f.RED)
+
 func _draw():
 	draw_ranges(false)
+	if f.front.enabled: draw_logistics()
 	if f.selected==2 and f.front.enabled: draw_drive()
 	draw_hits()
 	if f.facing_drag!=null:
@@ -807,6 +839,7 @@ const GLYPHS={
 	"grenade":"M9 8V5H16L21 10 M12 5V2H17 M8 8H15L19 13V18L15 22H8L4 18V13Z M5 15H18 M11 9V21",
 	"bandage":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
 	"medic":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z M1 2V22 M23 2V22",
+	"cargo":"M2 5H22V20H2Z M2 10H22 M10 10V14H14V10",
 	"reverse":"M12 5L4 12L12 19 M20 5L12 12L20 19",
 	"screen":"M5 17C0 16 1 9 6 9C7 3 16 3 17 9C24 9 24 17 18 17H5 M7 21H17",
 	"cannon":"M12 1V7 M12 17V23 M1 12H7 M17 12H23 M12 4A8 8 0 1 1 11.99 4 M11 12H13",
