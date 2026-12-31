@@ -835,6 +835,10 @@ func target_order(p):
 		bomb.show()
 		mode=""
 	elif mode=="Kanone":
+		if front.enabled:
+			armor.attack_order(p,armor.weapon)
+			mode=""
+			return
 		if front.enabled and armor.hull.position.distance_to(p)>CANNON_RANGE: return tell("Außer Reichweite · Kanone %d m" % CANNON_RANGE)
 		if armor.gun or armor.owner!=1 or armor.repairing: return tell("Kanone nicht verfügbar")
 		if armor.inventory.cannon<=0: return tell("Panzermunition leer")
@@ -933,7 +937,7 @@ func _unhandled_input(e):
 			facing_drag=null
 			if tank_ghost!=null: tank_ghost.hide()
 			if paused or selected!=2 or armor!=drag.vehicle or not armor.can_drive(): return
-			armor.fire_order=null
+			if not front.enabled: armor.fire_order=null
 			armor.set_goal(drag.point)
 			if end!=null and drag.point.distance_to(end)>=.55:
 				var dir=end-drag.point
@@ -1034,13 +1038,13 @@ func _unhandled_input(e):
 				if not deck.waiting.is_empty(): return tell("Infanterie sitzt gerade auf")
 				var foe=vehicle_at(e.position)
 				var enemy_target=enemy_at(e.position)
-				if foe!=null and foe.owner<0 and foe.hp>0: armor.attack_order(foe.hull.position)
+				if foe!=null and foe.owner<0 and foe.hp>0: armor.attack_order(foe.hull.position,"AT")
 				elif enemy_target!=null: armor.attack_order(enemy_target)
 				elif armor.can_drive():
 					if sandbox.enabled:
 						facing_drag={"point":p,"vehicle":armor}
 					else:
-						armor.fire_order=null
+						if not front.enabled: armor.fire_order=null
 						armor.set_goal(p)
 				else: tell(armor.stop_reason())
 			else:
@@ -1945,6 +1949,7 @@ func tank_hover_text(screen):
 		return ""
 	if vehicle.hp<=0 or vehicle.owner<0 or vehicle.repairing or vehicle.boarding: return ""
 	if vehicle.pioneers_repair_on_click(): return "⚒  Reparieren"
+	if front.enabled and vehicle.aboard.size()<5: return "Besatzung · %d Plätze frei" % (5-vehicle.aboard.size())
 	if vehicle.owner==0: return "↪  Einsteigen"
 	var seats=vehicle.deck
 	if groups.chosen.any(func(id): return seats.riders.has(id)): return "↓  Absitzen"

@@ -293,6 +293,10 @@ func build_commands():
 	add_command("repair","Reparieren",f.command.bind("Reparieren"))
 	add_command("medic","Kamerad heilen",f.abilities.begin.bind("Kamerad heilen"))
 	add_command("artillery","Artillerie",f.command.bind("Artillerie"),"T")
+	for kind in ["HE","AT","ATX","Koax"]:
+		add_command(kind,kind,select_weapon.bind(kind))
+	add_command("screen","Nebel",func(): f.armor.screen_smoke())
+	add_command("reverse","Rückwärts",func(): f.armor.reverse=not f.armor.reverse)
 	add_command("cannon","Kanone",f.command.bind("Kanone"),"F")
 	add_command("tank_mg","MG Feuer einstellen",func(): f.armor.toggle_mg(),"V")
 	var hatch=f.primary_armor.hatch
@@ -314,6 +318,11 @@ func build_commands():
 		button.tooltip_text=button.text
 		button.text=""
 		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+
+func select_weapon(kind):
+	if f.mode=="Kanone" and f.armor.weapon!=kind: f.mode=""
+	f.armor.weapon=kind
+	f.command("Kanone")
 
 func add_command(id,title,callback,key=""):
 	var button=f.action(command_row,title,callback)
@@ -339,9 +348,25 @@ func update_commands():
 	var ids=f.groups.chosen
 	var visible_commands=[]
 	var vehicle=f.armor
+	var bottom=-230 if f.selected==2 and f.front.enabled else -142
+	left_rail.offset_top=bottom-left_rail.size.y
+	left_rail.offset_bottom=bottom
 	if f.selected==2:
 		if vehicle.owner==1 and vehicle.hp>0:
 			visible_commands=["cannon","tank_mg","hatch","artillery","service"]
+			if f.front.enabled:
+				visible_commands.erase("cannon")
+				visible_commands.append_array(["HE","AT","ATX","Koax","screen","reverse"])
+				for kind in ["HE","AT","ATX","Koax"]:
+					var btn=command_buttons[kind]
+					btn.disabled=not vehicle.ready_weapon(kind)
+					btn.icon=command_buttons.tank_mg.icon if kind=="Koax" else command_buttons.cannon.icon
+					btn.modulate=blue if f.mode=="Kanone" and vehicle.weapon==kind else Color.WHITE
+				command_buttons.ATX.text="ATX [%d/2]" % vehicle.atx
+				command_buttons.Koax.text="Koax-MG"
+				command_buttons.reverse.text="Vorwärts" if vehicle.reverse else "Rückwärts"
+				command_buttons.screen.disabled=vehicle.smoke_delay>0
+				command_buttons.screen.text="Nebel %ds" % ceili(vehicle.smoke_delay) if vehicle.smoke_delay>0 else "Nebel"
 			command_buttons.service.disabled=vehicle.hp==100 or vehicle.boarding
 			command_buttons.service.text="Abbrechen" if vehicle.repairing else "Reparatur"
 			if not f.deck.riders.is_empty() or not f.deck.waiting.is_empty(): visible_commands.append("ride")
@@ -544,8 +569,8 @@ func range_profiles():
 		if f.selected==2:
 			if eye.get("tank_id",-1)!=f.armor.hull.get_instance_id(): continue
 			weapon="Kanone"
-			reach=f.CANNON_RANGE if not f.armor.gun and f.armor.inventory.cannon>0 else 0
-			secondary=f.TANK_MG_RANGE if f.armor.inventory.mg>=6 else 0
+			reach=f.CANNON_RANGE if f.armor.ready_weapon("AT") or f.armor.ready_weapon("ATX") else 0
+			secondary=f.TANK_MG_RANGE if f.armor.inventory.mg>=3 and f.armor.staffed(1) else 0
 		else:
 			if not eye.has("id") or not f.groups.chosen.has(eye.id): continue
 			var team=f.groups.find_unit(eye.id)
@@ -691,8 +716,39 @@ func draw_hits():
 			draw_rect(Rect2(size.x/2-215,row,430,30),dark)
 			draw_string(font,Vector2(size.x/2-215,row+21),reason,HORIZONTAL_ALIGNMENT_CENTER,430,16,f.GOLD)
 
+func draw_drive():
+	var v=f.armor
+	if v.owner!=1 or v.hp<=0: return
+	var font=ThemeDB.fallback_font
+	var color=f.GOLD if v.reverse else blue
+	var route=v.drive_route
+	if v.hull.position.distance_to(v.goal)>.1:
+		var a=f.cam.unproject_position(v.hull.position)
+		for i in range(route.get("index",0),route.get("path",[]).size()):
+			var b=f.cam.unproject_position(f.drive_grid.world(route.path[i]))
+			draw_line(a,b,color,2,true)
+			a=b
+		if route.get("exact",true):
+			var dest=f.cam.unproject_position(v.goal)
+			draw_line(a,dest,color,2,true)
+			draw_arc(dest,8,0,TAU,32,color,2,true)
+	var y=size.y-147
+	draw_rect(Rect2(12,y-56,465,60),dark)
+	for i in 5:
+		var x=18+92*i
+		draw_string(font,Vector2(x,y-38),v.SEATS[i],HORIZONTAL_ALIGNMENT_LEFT,91,11,green if v.staffed(i) else f.RED)
+		draw_string(font,Vector2(x,y-23),"#%d" % v.aboard[i] if v.staffed(i) else "frei",HORIZONTAL_ALIGNMENT_LEFT,70,11)
+	var x=18
+	for zone in v.plates:
+		draw_string(font,Vector2(x,y-5),"%s %d%%" % [zone,v.plates[zone]],HORIZONTAL_ALIGNMENT_LEFT,112,12,green if v.plates[zone]==100 else f.GOLD if v.plates[zone]>30 else f.RED)
+		x+=148
+	if v.charge>0: draw_string(font,Vector2(16,y-64),"ATX lädt · %d%%" % int(v.charge*20),HORIZONTAL_ALIGNMENT_LEFT,330,16,blue)
+	if v.critical>=0:
+		draw_string(font,Vector2(16,y-64),"KRITISCH · Reparieren! %ds" % ceili(14-v.critical),HORIZONTAL_ALIGNMENT_LEFT,330,16,f.RED)
+
 func _draw():
 	draw_ranges(false)
+	if f.selected==2 and f.front.enabled: draw_drive()
 	draw_hits()
 	if f.facing_drag!=null:
 		var center=f.cam.unproject_position(f.facing_drag.point)
@@ -751,6 +807,8 @@ const GLYPHS={
 	"grenade":"M9 8V5H16L21 10 M12 5V2H17 M8 8H15L19 13V18L15 22H8L4 18V13Z M5 15H18 M11 9V21",
 	"bandage":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
 	"medic":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z M1 2V22 M23 2V22",
+	"reverse":"M12 5L4 12L12 19 M20 5L12 12L20 19",
+	"screen":"M5 17C0 16 1 9 6 9C7 3 16 3 17 9C24 9 24 17 18 17H5 M7 21H17",
 	"cannon":"M12 1V7 M12 17V23 M1 12H7 M17 12H23 M12 4A8 8 0 1 1 11.99 4 M11 12H13",
 	"tank_mg":"M2 5H14L21 8H2Z M2 12H15L22 15H2Z M2 19H13L20 22H2Z",
 	"auto":"M2 4H14L21 7H2Z M2 11H15L22 14H2Z M2 18H13L20 21H2Z",

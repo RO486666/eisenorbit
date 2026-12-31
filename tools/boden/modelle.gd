@@ -89,6 +89,8 @@ func soldier(role=""):
 
 func tank():
 	begin()
+	box(Vector3(-.92,1.35,-2.86),Vector3(.44,.38,.54),DARK)
+	tube(Vector3(-.92,1.35,-3.38),.085,.89,EDGE,Vector3(PI/2,0,0))
 	box(Vector3(0,1.04,0),Vector3(3.42,1.1,5.7),EDGE)
 	box(Vector3(0,1.48,0),Vector3(3.7,.45,5.95),WHITE)
 	box(Vector3(0,1.21,-3.04),Vector3(3.28,.6,.79),WHITE,Vector3(-.44,0,0))

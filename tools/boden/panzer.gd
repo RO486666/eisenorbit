@@ -10,6 +10,16 @@ var fire_order=null
 var duel_time=0.0
 var deployed_enemy=false
 var personnel={}
+const SEATS=["Fahrer","Bordschütze","Gunner","Kommandant","Top-MG"]
+var atx=2
+var charge=0.0
+var reverse=false
+var weapon="HE"
+var pending="HE"
+var smoke_delay=0.0
+var critical=-1.0
+var damage_fx=[]
+var plates={"Front":100,"Seite":100,"Heck":100}
 var aboard=[]
 var entrants=[]
 var overflow=[]
@@ -47,6 +57,11 @@ func bind_vehicle(scene,body_node,turret_node,side):
 	goal=hull.position
 	deck.field=scene
 	deck.vehicle_ref=weakref(self)
+	if scene.front.enabled and side!=0:
+		var crew={"n":5,"title":"Besatzung","members":[],"enemy":side<0}
+		for i in 5: crew.members.append(hull.position)
+		scene.groups.register(crew)
+		aboard=crew.ids
 
 var final_yaw=null
 
@@ -89,7 +104,7 @@ func toggle_mg():
 	field.tell("Panzer-MG hält Feuer" if mg_hold_fire else "Panzer-MG feuerbereit")
 
 func can_drive():
-	return hp>0 and owner!=0 and not track and not engine and not repairing
+	return hp>0 and owner!=0 and staffed(0) and not track and not engine and not repairing
 
 func spotted(p):
 	if field.vision.sees_ground(p,false): return true
@@ -143,7 +158,7 @@ func exit_tank(single=false,forced=false):
 			person.group=field.groups.next_group
 			personnel.hp+=person.hp
 	for i in personnel.n:
-		personnel.members[i]=spot if single else spot+field.slot(i,3,false)
+		personnel.members[i]=spot if single else spot+field.slot(i,count,false)
 	field.advance_members(personnel,0)
 	field.formation(personnel)
 	if not hostile and field.armor==self: field.select(4)
@@ -182,11 +197,11 @@ func context_order():
 				team=field.solo
 			field.choose_team(team)
 			return repair()
-	if owner==1: return deck.order(field.sandbox.enabled)
+	if owner==1 and (not field.front.enabled or aboard.size()>=5): return deck.order(field.sandbox.enabled)
 	deck.dismount(g.chosen)
-	var capacity=4 if field.sandbox.enabled else 3
+	var capacity=5 if field.front.enabled else 4 if field.sandbox.enabled else 3
 	entrants=g.chosen.slice(0,capacity-aboard.size())
-	overflow=g.chosen.slice(entrants.size(),entrants.size()+4) if field.sandbox.enabled else []
+	overflow=g.chosen.slice(entrants.size(),entrants.size()+(8 if field.front.enabled else 4)) if field.sandbox.enabled else []
 	if entrants.is_empty(): return
 	if not personnel.is_empty() and g.whole(personnel) and entrants.size()==personnel.ids.size():
 		approach(personnel)
@@ -243,7 +258,7 @@ func enter_tank():
 	owner=1
 	boarding=false
 	if not overflow.is_empty():
-		deck.board(overflow)
+		deck.board(overflow,field.front.enabled)
 		overflow=[]
 	if field.armor==self: field.select(2)
 	field.tell("Besatzung an Bord")
@@ -306,6 +321,7 @@ func stop_reason():
 	var faults=PackedStringArray()
 	if track: faults.append("Kette gerissen")
 	if engine: faults.append("Motorschaden")
+	if boarding: faults.append("Einsteigen")
 	if owner==0: faults.append("Keine Besatzung")
 	if not faults.is_empty(): return "Halt  ·  "+" + ".join(faults)
 	if not deck.waiting.is_empty(): return "Wartet auf Mitfahrer"
@@ -322,17 +338,38 @@ func hit(source,power,weapon="Panzerkanone"):
 	var armor=105 if facing>.6 else (35 if facing<-.6 else 65)
 	var center=tank.position+Vector3.UP*1.6
 	streak(source+Vector3.UP,center,field.RED)
-	if power<armor:
+	var zone="Front" if armor==105 else ("Heck" if armor==35 else "Seite")
+	if power<armor*plates[zone]/100.0:
 		streak(center,center+dir*4+Vector3.UP*3+Vector3.RIGHT,field.GOLD)
 		if friendly: report_hit(source,weapon,"Abpraller")
 		return
 	var damage=42 if armor==35 else 27
+	if field.front.enabled:
+		plates[zone]=maxi(0,plates[zone]-45)
+		if weapon=="ATX": damage=90 if zone=="Front" else 115
+		elif weapon=="AT": damage=32 if zone=="Front" else (48 if zone=="Seite" else 68)
+		if zone=="Heck" or power>=160 or hp-damage<=25:
+			if critical<0: critical=0
 	hp=maxi(0,hp-damage)
 	var evacuated=not deck.riders.is_empty()
 	deck.dismount(deck.riders.keys())
 	deck.waiting.clear()
 	var part=""
 	if hp==0:
+		if field.front.enabled:
+			for id in aboard: field.groups.people[id].hp=0
+			aboard.clear()
+			field.fx.deploy(field,"fire",hull.position)
+			for i in 12:
+				var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)*3
+				streak(center,center+ray+Vector3.UP*(i%4),field.GOLD)
+			field.damage_walls(hull.position,100)
+			field.sandbox.damage(hull.position,100,3)
+			for team in field.squads.duplicate():
+				if field.is_vehicle_rider(team): continue
+				for i in range(team.ids.size()-1,-1,-1):
+					if team.members[i].distance_to(hull.position)<3.5: field.groups.hurt(team,i,110)
+			clear_damage()
 		owner=0
 		repairing=false
 		set_goal(hull.position)
@@ -347,7 +384,7 @@ func hit(source,power,weapon="Panzerkanone"):
 	elif armor==35:
 		engine=true
 		part="Motor"
-	elif tank.basis.x.dot(dir)>0:
+	elif tank.basis.x.dot(dir)>0 and (not field.front.enabled or power<105):
 		gun=true
 		part="Kanone"
 	else:
@@ -398,7 +435,7 @@ func tick(dt):
 		var ready=true
 		for id in entrants:
 			var team=field.groups.find_unit(id)
-			if team.is_empty() or owner!=0 or hp<=0:
+			if team.is_empty() or owner<0 or hp<=0:
 				boarding=false
 				break
 			if team.members[team.ids.find(id)].distance_to(tank.position)>4.4: ready=false
@@ -411,6 +448,8 @@ func tick(dt):
 			if repair_time>=5:
 				repair_source.kits-=1
 				hp=100
+				clear_damage()
+				for zone in plates: plates[zone]=100
 				track=false
 				gun=false
 				engine=false
@@ -421,7 +460,8 @@ func tick(dt):
 					field.tell("Reparatur fertig   /   Steigt ein")
 				else: field.tell("Panzer repariert")
 	reload_time-=dt
-	if reload_time<=0 and hp>0:
+	if field.front.enabled: systems(dt)
+	elif reload_time<=0 and hp>0:
 		reload_time=2.2 if owner==1 else 7
 		for s in field.squads:
 			var reach=(field.TANK_MG_RANGE if owner==1 else field.CANNON_RANGE) if field.front.enabled else 20.0
@@ -477,6 +517,8 @@ func display():
 	var name="Panzer" if owner==1 else ("Feind" if owner==-1 else "Verlassen")
 	if hp==0: name="Wrack"
 	field.primary_armor.status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,field.primary_armor.inventory.artillery,details]
+	if field.front.enabled and owner==1 and details=="":
+		field.primary_armor.status.text=("RÜCKWÄRTS   ·   " if reverse else "")+("TURM DREHT AUTONOM" if fire_order==null else "ZIEL   ·   "+pending)+"   ·   "+("Bereit" if duel_time<=0 else "%.1f s" % duel_time)
 	if field.primary_armor.shell_time>=0:
 		field.primary_armor.timer_label.visible=not field.cam.is_position_behind(field.primary_armor.aim)
 		var label=field.primary_armor.timer_label
@@ -495,7 +537,7 @@ func blocks_fire(attacker, target):
 func drive(dt):
 	hit_time=maxf(0,hit_time-dt)
 	if self==field.primary_armor: goal=field.tank_goal
-	if not can_drive() or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
+	if not can_drive() or boarding or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
 	if hull.position.distance_to(goal)<=.1:
 		align_front(dt)
 		return
@@ -505,9 +547,10 @@ func drive(dt):
 		if not drive_route.get("blocked",false) and final_yaw!=null: align_front(dt)
 		stalled+=dt
 		return
-	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x,-delta.z),dt*2.0)
-	if -hull.basis.z.dot(delta.normalized())>.99999:
-		var candidate=hull.position.move_toward(waypoint,dt*field.tank_travel_speed(self))
+	var sign_dir=-1 if reverse else 1
+	hull.rotation.y=rotate_toward(hull.rotation.y,atan2(-delta.x*sign_dir,-delta.z*sign_dir),dt*(1.12 if field.front.enabled else 2.0))
+	if -sign_dir*hull.basis.z.dot(delta.normalized())>.99999:
+		var candidate=hull.position.move_toward(waypoint,dt*field.tank_travel_speed(self)*(.45 if reverse else .72 if field.front.enabled else 1.0))
 		if field.sandbox.enabled and not field.drive_grid.can_move(self,candidate):
 			stalled+=dt
 			drive_route.blocked=true
@@ -519,10 +562,18 @@ func drive(dt):
 
 func align_front(dt):
 	if final_yaw==null: return
-	hull.rotation.y=rotate_toward(hull.rotation.y,final_yaw,dt*2)
+	hull.rotation.y=rotate_toward(hull.rotation.y,final_yaw,dt*(1.12 if field.front.enabled else 2))
 	if absf(angle_difference(hull.rotation.y,final_yaw))<.001: final_yaw=null
 
-func attack_order(point):
+func attack_order(point,kind="HE"):
+	if field.front.enabled:
+		if not ready_weapon(kind): return field.tell("Waffe nicht bereit")
+		var reach=field.TANK_MG_RANGE if kind=="Koax" else field.CANNON_RANGE
+		if point.distance_to(hull.position)>reach: return field.tell("Außer Reichweite")
+		if point.distance_to(hull.position)<4: return field.tell("Ziel zu nah")
+		pending=kind
+		fire_order=point
+		return
 	if owner!=1 or hp<=0 or gun or inventory.cannon<=0:
 		return field.tell("Kanone nicht verfügbar")
 	if field.front.enabled and point.distance_to(hull.position)>field.CANNON_RANGE: return field.tell("Außer Reichweite · Kanone %d m" % field.CANNON_RANGE)
@@ -564,6 +615,7 @@ func resolve_ground(point):
 func duel(dt):
 	duel_time=maxf(0,duel_time-dt)
 	if owner==0 or hp<=0: return
+	if field.front.enabled: return engage(dt)
 	if fire_order!=null and owner==1:
 		if gun or inventory.cannon<=0 or repairing: fire_order=null
 		elif field.shot_vehicle!=self and point_turret(fire_order,dt*3.1) and duel_time<=0:
@@ -603,3 +655,151 @@ func resolve_duel(source,end,enemy,blocked):
 	enemy.hit(source,114)
 	field.sandbox.damage(enemy.hull.position,105,3.6)
 	field.abilities.destroy_bushes(enemy.hull.position,3.6)
+
+func staffed(index):
+	return not field.front.enabled or (index<aboard.size() and field.groups.people[aboard[index]].hp>0)
+
+func ready_weapon(kind):
+	if owner==0 or hp<=0 or repairing or not staffed(2): return false
+	if kind=="Koax": return inventory.mg>=3
+	return not gun and (atx>0 if kind=="ATX" else inventory.cannon>0)
+
+func screen_smoke():
+	if field.paused or owner!=1 or hp<=0 or smoke_delay>0: return
+	for x in [-5,0,5]: field.fx.deploy(field,"smoke",hull.to_global(Vector3(x,0,-6)))
+	smoke_delay=35
+
+func clear_damage():
+	critical=-1
+	for puff in damage_fx: puff.queue_free()
+	damage_fx.clear()
+
+func systems(dt):
+	if hp<=0: return
+	smoke_delay=maxf(0,smoke_delay-dt)
+	if atx<2 and owner==1 and hull.position.distance_to(field.headquarters.position)<=14:
+		charge+=dt
+		if charge>=5:
+			atx=2
+			charge=0
+	else: charge=0
+	if critical<0: return
+	critical+=dt
+	if critical>=14:
+		hp=1
+		hit(hull.position+hull.basis.z*5,999,"Explosion")
+		return
+	if damage_fx.is_empty():
+		for i in 10:
+			var puff=field.body(SphereMesh.new())
+			puff.material_override=field.color_mat(Color("383b40"))
+			gun_node.add_child(puff)
+			damage_fx.append(puff)
+	for i in damage_fx.size():
+		var puff=damage_fx[i]
+		var phase=fmod(critical*.75+i*.1,1.0)
+		puff.position=Vector3(.62 if i%2 else -.62,1.3+phase*3,.26+phase)
+		puff.scale=Vector3.ONE*(.45+phase*.85)
+		puff.material_override.albedo_color=Color("ff7321") if critical>=6 and phase<.4 else Color("383b40")
+
+func impact_round(kind,source,p):
+	if kind=="HE":
+		field.fx.deploy(field,"fire",p)
+		resolve_ground(p)
+		return
+	if kind=="Koax":
+		field.damage_walls(p,12)
+		field.sandbox.damage(p,12,1)
+		for team in field.squads:
+			if team.hp<=0 or field.is_vehicle_rider(team): continue
+			for i in team.ids.size():
+				if team.members[i].distance_to(p)<1.1:
+					field.groups.hurt(team,i,15)
+					return
+		return
+	var laser=kind=="ATX"
+	field.damage_walls(p,450 if laser else 50)
+	field.sandbox.damage(p,650 if laser else 50,3 if laser else 1)
+	for other in field.vehicles:
+		if other!=self and other.hp>0 and other.hull.position.distance_to(p)<3.15:
+			other.hit(source,200 if laser else 130,kind)
+			break
+
+func discharge(kind,p):
+	var start=gun_node.global_position+Vector3.UP*.62
+	var end=p+Vector3.UP*(1.55 if kind=="AT" else .85)
+	var wall=field.wall_intercept(start,end)
+	if wall!=null: end=wall
+	if not field.vision.clear(start,start.lerp(end,.995)):
+		if owner==1: field.tell("Schussbahn blockiert")
+		return
+	disclosed_until=field.battle.time+3
+	var target=Vector3(end.x,p.y,end.z)
+	var muzzle=gun_node.to_global(Vector3(0,.62,-5.84))
+	if muzzle.distance_to(start)>start.distance_to(end): muzzle=start
+	duel_time=3.4
+	if kind=="ATX":
+		atx-=1
+		streak(muzzle,end,Color("65efff"))
+		impact_round(kind,hull.position,target)
+	elif kind=="Koax":
+		duel_time=.6
+		burst(gun_node.to_global(Vector3(.5,.63,-2.68)),end,target)
+	else:
+		inventory.cannon-=1
+		field.fx.launch(field,muzzle,end,true,0,impact_round.bind(kind,hull.position,target))
+		if kind=="AT": field.fx.rounds.back().duration*=.33
+		if field.sounds[0].stream and not field.sounds[0].playing: field.sounds[0].play()
+
+func burst(muzzle,end,p):
+	if inventory.mg<3 or not field.vision.clear(muzzle,muzzle.lerp(end,.995)): return
+	inventory.mg-=3
+	disclosed_until=field.battle.time+3
+	for i in 3:
+		field.fx.launch(field,muzzle,end,false,.06*i,impact_round.bind("Koax",hull.position,p) if i==0 else Callable())
+
+func engage(dt):
+	if repairing or boarding: return
+	if fire_order!=null:
+		if not ready_weapon(pending) or hull.position.distance_to(fire_order)>(field.TANK_MG_RANGE if pending=="Koax" else field.CANNON_RANGE):
+			fire_order=null
+		elif point_turret(fire_order,dt*2.4) and duel_time<=0:
+			discharge(pending,fire_order)
+			fire_order=null
+		return
+	var armor_target=null
+	var nearest=field.CANNON_RANGE+.001
+	var start=gun_node.global_position+Vector3.UP*.62
+	for other in field.vehicles:
+		if other.owner*owner>=0 or other.hp<=0: continue
+		var distance=hull.position.distance_to(other.hull.position)
+		if distance>=nearest or not field.vision.sees_vehicle(other,owner<0): continue
+		if not field.vision.clear(start,other.hull.position+Vector3.UP*1.55): continue
+		nearest=distance
+		armor_target=other.hull.position
+	var infantry=null
+	nearest=field.CANNON_RANGE+.001
+	for team in field.squads:
+		if team.hp<=0 or team.enemy==(owner<0) or field.is_vehicle_rider(team): continue
+		for i in field.vision.visible_members(team,owner<0):
+			if i>=team.ids.size(): continue
+			var p=team.members[i]
+			var distance=hull.position.distance_to(p)
+			if distance>=nearest or not field.vision.clear(start,p+Vector3.UP*.85): continue
+			nearest=distance
+			infantry=p
+	var target=armor_target if armor_target!=null else infantry
+	if target==null: return
+	var aligned=point_turret(target,dt*2.4)
+	var kind="HE" if armor_target==null else "AT"
+	if aligned and duel_time<=0 and ready_weapon(kind) and hull.position.distance_to(target)>=4:
+		discharge(kind,target)
+	if infantry==null or nearest>field.TANK_MG_RANGE or mg_hold_fire or reload_time>0: return
+	var end=infantry+Vector3.UP*.85
+	var direction=hull.position.direction_to(infantry)
+	if staffed(1) and -hull.basis.z.dot(direction)>.91:
+		burst(hull.to_global(Vector3(-.92,1.35,-3.82)),end,infantry)
+	if -gun_node.global_basis.z.dot(direction)>.99:
+		if staffed(2): burst(gun_node.to_global(Vector3(.5,.63,-2.68)),end,infantry)
+		if staffed(4): burst(gun_node.to_global(Vector3(-.84,1.61,-1.46)),end,infantry)
+	reload_time=1.5

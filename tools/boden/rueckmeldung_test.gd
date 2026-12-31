@@ -20,7 +20,16 @@ func run():
 	for i in 550:
 		f.fight(.05)
 		if v.hit_time>0 or v.stalled>.65: break
-	assert(v.hull.position.distance_to(f.sectors[1].pos)<10 and v.hit_time>0)
+	print("Kontakt ",v.hull.position.distance_to(f.sectors[1].pos)," ",v.hit_text," ",v.stalled)
+	assert(v.hit_time>0 and v.hull.position.distance_to(f.sectors[1].pos)<=f.CANNON_RANGE)
+	assert(v.hit_text.contains("Front") and v.can_drive())
+	var contact=v.hull.position
+	v.drive(.1)
+	assert(v.hull.position.distance_to(contact)>.1)
+	f.focus=v.hull.position+Vector3.UP
+	f._process(.01)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("user://panzerhud.png")
 	print("B ",v.hull.position," ",v.hit_text," ",v.stop_reason())
 	v.hit(v.hull.position-v.hull.basis.x*12,119,"Feldgeschütz")
 	assert(v.track and v.hit_text.contains("Feldgeschütz") and v.stop_reason().contains("Kette"))
