@@ -80,6 +80,7 @@ func setup(scene):
 	scroll.add_child(list)
 	list.columns=2
 	add_child(mini)
+	mini.clip_contents=true
 	mini.size=Vector2(185,185)
 	mini.set_anchors_preset(PRESET_TOP_LEFT)
 	mini.set_offsets_preset(PRESET_TOP_LEFT,PRESET_MODE_KEEP_SIZE,12)
@@ -526,12 +527,106 @@ func update_cards():
 func uv(p):
 	return Vector2(92,92)+Vector2(p.x,p.z)*(.64 if f.front.enabled else 1.25)
 
+const FIRE_COLOR=Color("ffad54")
+const MG_COLOR=Color("ffe590")
+
+func range_profiles():
+	var result=[]
+	if not f.front.enabled: return result
+	var seen={}
+	for eye in f.vision.observers[0]:
+		var origin=eye.pos
+		var secondary=0.0
+		var arc=PI
+		var axis=eye.forward
+		var weapon=""
+		var reach=0.0
+		if f.selected==2:
+			if eye.get("tank_id",-1)!=f.armor.hull.get_instance_id(): continue
+			weapon="Kanone"
+			reach=f.CANNON_RANGE if not f.armor.gun and f.armor.inventory.cannon>0 else 0
+			secondary=f.TANK_MG_RANGE if f.armor.inventory.mg>=6 else 0
+		else:
+			if not eye.has("id") or not f.groups.chosen.has(eye.id): continue
+			var team=f.groups.find_unit(eye.id)
+			if team.is_empty() or f.is_vehicle_rider(team) and not team.mg: continue
+			weapon="MG" if team.mg else "Gewehr"
+			reach=f.weapon_reach(team)
+			if reach==f.NEST_RANGE:
+				weapon="MG-Nest"
+				axis=f.lines[team.cover].front
+				arc=acos(.49)
+			for gun in f.guns.emplacements:
+				if gun.hp>0 and gun.crew.has(eye.id) and f.guns.active_crew(gun).has(eye.id):
+					weapon="Geschütz"
+					origin=gun.position
+					reach=f.FIELD_GUN_RANGE
+					break
+			var key=[team.node.get_instance_id(),weapon,f.vision.horizon(eye)]
+			if seen.has(key): continue
+			seen[key]=true
+		result.append({"origin":origin,"eye":eye,"axis":axis,"arc":arc,"name":weapon,"reach":reach,"mg":secondary})
+	return result
+
+func range_arc(on_map,origin,axis,radius,half,color,dashed=false):
+	if radius<=0: return
+	var previous=null
+	var steps=96 if half==PI else 42
+	for i in steps+1:
+		var point=origin+axis.rotated(Vector3.UP,lerpf(-half,half,float(i)/steps))*radius
+		if not on_map and (f.cam.is_position_behind(point) or point.length()>f.PLAY_RADIUS):
+			previous=null
+			continue
+		var pixel=uv(point) if on_map else f.cam.unproject_position(point)
+		if previous!=null and (not dashed or i%2==0):
+			var canvas=mini if on_map else self
+			canvas.draw_line(previous,pixel,color,1.35 if on_map else 2.0,true)
+		previous=pixel
+
+func draw_ranges(on_map):
+	var profiles=range_profiles()
+	if profiles.is_empty(): return
+	var labels=[]
+	for r in profiles:
+		var eye=r.eye
+		var far=f.vision.horizon(eye)
+		var near=f.vision.peripheral(eye)
+		var half=f.vision.HALF_VIEW
+		range_arc(on_map,eye.pos,eye.forward,far,half,blue)
+		range_arc(on_map,eye.pos,-eye.forward,near,PI-half,blue,true)
+		for side in [-1,1]:
+			var axis=eye.forward.rotated(Vector3.UP,half*side)
+			var a=eye.pos+axis*near
+			var b=eye.pos+axis*far
+			if on_map: mini.draw_line(uv(a),uv(b),blue,1.2,true)
+			elif not f.cam.is_position_behind(a) and not f.cam.is_position_behind(b):
+				draw_dashed_line(f.cam.unproject_position(a),f.cam.unproject_position(b),blue,1.5,8)
+		range_arc(on_map,r.origin,r.axis,r.reach,r.arc,FIRE_COLOR)
+		range_arc(on_map,r.origin,r.axis,r.mg,PI,MG_COLOR,true)
+		for item in [["Sicht vorn",far,blue],["Rundsicht",near,blue],[r.name,r.reach,FIRE_COLOR],["Bord-MG",r.mg,MG_COLOR]]:
+			if item[1]>0 and not labels.has(item): labels.append(item)
+	if on_map: return
+	var cursor=f.ground(get_viewport().get_mouse_position())
+	if cursor!=null and cursor.length()<=f.PLAY_RADIUS and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position()) and get_viewport().gui_get_hovered_control()==null:
+		var distance=cursor.distance_to(profiles[0].origin)
+		var within=distance<=maxf(profiles[0].reach,profiles[0].mg)
+		labels.append(["Distanz",roundi(distance),green if within else Color.WHITE])
+	var at=mini.position+Vector2(0,mini.size.y*mini.scale.y+4)
+	var width=mini.size.x*mini.scale.x
+	draw_rect(Rect2(at,Vector2(width,labels.size()*20+10)),dark)
+	for item in labels:
+		var p=at+Vector2(9,19)
+		draw_string(ThemeDB.fallback_font,p,item[0],HORIZONTAL_ALIGNMENT_LEFT,width-18,14,item[2])
+		draw_string(ThemeDB.fallback_font,p,"%d m" % item[1],HORIZONTAL_ALIGNMENT_RIGHT,width-18,14,item[2])
+		at.y+=20
+
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
 	if f.front.enabled:
 		for edge in f.front.links: mini.draw_line(uv(edge[0]),uv(edge[1]),Color("84919e"),2)
 		mini.draw_rect(Rect2(uv(f.front.factory)-Vector2.ONE*4,Vector2.ONE*8),f.RED)
 		mini.draw_circle(uv(f.headquarters.position),10,green,false,1.8)
+	draw_ranges(true)
 	mini.draw_circle(uv(f.headquarters.position),4.6,green)
 	mini.draw_circle(uv(f.headquarters.position),2.0,dark)
 	mini.draw_rect(Rect2(0,0,185,185),Color("668094"),false,2)
@@ -597,6 +692,7 @@ func draw_hits():
 			draw_string(font,Vector2(size.x/2-215,row+21),reason,HORIZONTAL_ALIGNMENT_CENTER,430,16,f.GOLD)
 
 func _draw():
+	draw_ranges(false)
 	draw_hits()
 	if f.facing_drag!=null:
 		var center=f.cam.unproject_position(f.facing_drag.point)

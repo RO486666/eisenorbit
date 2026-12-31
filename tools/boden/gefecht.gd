@@ -9,6 +9,19 @@ var enemy_faction_button: Button
 var enemy_faction=0
 var shot_vehicle
 var guns=preload("res://geschuetz.gd").new()
+const RIFLE_RANGE=45.0
+const MG_RANGE=60.0
+const NEST_RANGE=75.0
+const TANK_MG_RANGE=55.0
+const CANNON_RANGE=80.0
+const FIELD_GUN_RANGE=90.0
+
+func weapon_reach(team):
+	var nest=team.mg and team.cover>=0 and lines[team.cover].get("nest",false)
+	if not front.enabled: return (34 if nest else 29) if team.mg else 22
+	if nest: return NEST_RANGE
+	return MG_RANGE if team.mg else RIFLE_RANGE
+
 const PLAY_RADIUS=136.0
 var front=preload("res://front.gd").new()
 var sandbox=preload("res://testgelaende.gd").new()
@@ -822,6 +835,7 @@ func target_order(p):
 		bomb.show()
 		mode=""
 	elif mode=="Kanone":
+		if front.enabled and armor.hull.position.distance_to(p)>CANNON_RANGE: return tell("Außer Reichweite · Kanone %d m" % CANNON_RANGE)
 		if armor.gun or armor.owner!=1 or armor.repairing: return tell("Kanone nicht verfügbar")
 		if armor.inventory.cannon<=0: return tell("Panzermunition leer")
 		if cooldown<=0 and fire_time<0 and fuse<0 and armor.hull.position.distance_to(p)>=7:
@@ -1248,6 +1262,7 @@ func volley(s,v,targets=[]):
 		var index=candidates.pop_at(roll)
 		var aim=rifle_point(v,index)
 		for id in ready:
+			if front.enabled and s.members[s.ids.find(id)].distance_to(v.members[index])>weapon_reach(s): continue
 			var origin=firing_origin(s,s.ids.find(id),aim)
 			if origin!=null and vision.clear(origin,aim):
 				origins[id]=origin
@@ -1497,14 +1512,14 @@ func fight(dt):
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
-		var reach=(34 if nest else 29) if s.mg else 22
-		var nearest=reach
+		var reach=weapon_reach(s)
+		var nearest=reach+.001
 		var victim=null
 		var target_position=Vector3.ZERO
 		var targets=[]
 		for other in squads:
 			if other.enemy==s.enemy or other.hp<=0: continue
-			if s.pos.distance_to(other.pos)>reach+8: continue
+			if not front.enabled and s.pos.distance_to(other.pos)>reach+8: continue
 			var reachable=[]
 			var closest=nearest
 			var aim=Vector3.ZERO
@@ -1512,6 +1527,9 @@ func fight(dt):
 				if not vision.sees(other.ids[i],s.enemy): continue
 				var position=other.members[i]
 				var distance=s.pos.distance_to(position)
+				if front.enabled:
+					distance=INF
+					for j in s.ids.size(): distance=minf(distance,s.members[j].distance_to(position))
 				if distance>reach or (nest and not protected_by_wall(s,position)): continue
 				reachable.append(i)
 				if distance<closest:

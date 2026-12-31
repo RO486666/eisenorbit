@@ -52,6 +52,14 @@ func clear(a,b):
 		if box.intersects_segment(start,end)!=null: return false
 	return unobstructed(a,b)
 
+const HALF_VIEW=PI/3
+
+func horizon(observer):
+	return 180.0 if observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent) else 140.0
+
+func peripheral(observer):
+	return 70.0 if observer.get("optics",false) else detection_range(false,false,observer.scout,false)
+
 func detected(position,side,crouched,concealed,disclosed,prone=false):
 	for observer in observers[int(side)]:
 		var offset=position-observer.pos
@@ -62,11 +70,10 @@ func detected(position,side,crouched,concealed,disclosed,prone=false):
 			reach=maxf(reach,(80 if observer.silent else 60) if field.front.enabled else (45 if observer.silent else 32))
 		if field.front.enabled and offset.length_squared()>reach*reach and (disclosed or not concealed):
 			var forward=observer.get("forward",Vector3.ZERO)
-			if forward.dot(offset.normalized())>.5:
-				var long_view=observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent)
-				var horizon=180.0 if long_view else 140.0
-				if not disclosed: horizon*=.52 if prone else (.78 if crouched else 1.0)
-				reach=maxf(reach,horizon)
+			if forward.dot(offset.normalized())>=cos(HALF_VIEW):
+				var limit=horizon(observer)
+				if not disclosed: limit*=.52 if prone else (.78 if crouched else 1.0)
+				reach=maxf(reach,limit)
 		if offset.length_squared()>reach*reach: continue
 		var height=.43 if prone else (.88 if crouched else 1.18)
 		if clear(observer.pos+Vector3.UP*observer.get("height",1.35),position+Vector3.UP*height): return true
@@ -95,10 +102,10 @@ func update():
 			if field.vehicles.any(func(v): return v.deck.inside(person.id)): continue
 			var spot=field.member_plan(squad,i)
 			var yaw=spot.get("face",squad.yaw) if squad.members[i].distance_to(spot.goal)<.3 else squad.yaw
-			observers[side].append({"pos":squad.members[i],"scout":person.role=="Aufklärer","watch":in_bush(squad.members[i]),"silent":person.hold_fire,"forward":Vector3.FORWARD.rotated(Vector3.UP,yaw),"height":.5 if person.prone else (1.0 if person.crouched else 1.45)})
+			observers[side].append({"id":person.id,"pos":squad.members[i],"scout":person.role=="Aufklärer","watch":in_bush(squad.members[i]),"silent":person.hold_fire,"forward":Vector3.FORWARD.rotated(Vector3.UP,yaw),"height":.5 if person.prone else (1.0 if person.crouched else 1.45)})
 	for vehicle in field.vehicles:
 		if vehicle.owner!=0 and vehicle.hp>0:
-			observers[int(vehicle.owner<0)].append({"pos":vehicle.hull.position,"scout":false,"forward":-vehicle.hull.basis.z,"optics":field.front.enabled,"height":2.65 if field.front.enabled else 1.35})
+			observers[int(vehicle.owner<0)].append({"tank_id":vehicle.hull.get_instance_id(),"pos":vehicle.hull.position,"scout":false,"forward":-vehicle.hull.basis.z,"optics":field.front.enabled,"height":2.65 if field.front.enabled else 1.35})
 
 	for squad in field.squads:
 		if squad.hp<=0: continue

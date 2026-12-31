@@ -424,8 +424,9 @@ func tick(dt):
 	if reload_time<=0 and hp>0:
 		reload_time=2.2 if owner==1 else 7
 		for s in field.squads:
-			if s.hp<=0 or s.pos.distance_to(tank.position)>20: continue
-			var contacts=field.vision.visible_members(s,owner<0)
+			var reach=(field.TANK_MG_RANGE if owner==1 else field.CANNON_RANGE) if field.front.enabled else 20.0
+			if s.hp<=0 or s.enemy==(owner<0): continue
+			var contacts=field.vision.visible_members(s,owner<0).filter(func(i): return s.members[i].distance_to(tank.position)<=reach)
 			if contacts.is_empty(): continue
 			var target=s.members[contacts[0]]
 			if field.fx.obscured(tank.position,target): continue
@@ -524,6 +525,7 @@ func align_front(dt):
 func attack_order(point):
 	if owner!=1 or hp<=0 or gun or inventory.cannon<=0:
 		return field.tell("Kanone nicht verfügbar")
+	if field.front.enabled and point.distance_to(hull.position)>field.CANNON_RANGE: return field.tell("Außer Reichweite · Kanone %d m" % field.CANNON_RANGE)
 	if point.distance_to(hull.position)<4.0: return field.tell("Ziel zu nah")
 	fire_order=point
 	set_goal(hull.position)
@@ -536,6 +538,7 @@ func point_turret(point,step):
 	return absf(angle_difference(gun_node.rotation.y,desired))<.1
 
 func fire_at(point):
+	if field.front.enabled and point.distance_to(hull.position)>field.CANNON_RANGE: return
 	var obstruction=field.wall_intercept(gun_node.to_global(Vector3(0,.62,-2)),point+Vector3.UP*.8)
 	if obstruction!=null: point=obstruction
 	disclosed_until=field.battle.time+3
@@ -568,7 +571,7 @@ func duel(dt):
 			fire_order=null
 		return
 	var enemy=null
-	var nearest=43.0
+	var nearest=field.CANNON_RANGE+.001 if field.front.enabled else 43.0
 	for other in field.vehicles:
 		if other.owner==0 or other.owner==owner or other.hp<=0: continue
 		var distance=hull.position.distance_to(other.hull.position)
@@ -581,7 +584,7 @@ func duel(dt):
 		elif hull.position.z<-8: set_goal(Vector3(11,0,-8))
 	if enemy!=null and not field.vision.clear(gun_node.global_position+Vector3.UP*.62,enemy.hull.position+Vector3.UP*1.6): return
 	if enemy==null or gun or inventory.cannon<=0 or repairing or field.shot_vehicle==self and field.fire_time>=0: return
-	if nearest>32.0: return
+	if nearest>(field.CANNON_RANGE if field.front.enabled else 32.0): return
 	if not point_turret(enemy.hull.position,dt*3.1) or duel_time>0: return
 	duel_time=3.4
 	disclosed_until=field.battle.time+3

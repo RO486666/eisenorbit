@@ -107,7 +107,7 @@ func tick(dt):
 		field.tell("Feldgeschütz feuert")
 
 func target(gun):
-	var nearest=50.0
+	var nearest=field.FIELD_GUN_RANGE+.001 if field.front.enabled else 50.0
 	var point=null
 	for team in field.squads:
 		if team.hp<=0 or team.enemy==(gun.side<0): continue
