@@ -279,6 +279,7 @@ func _ready():
 	debris.f=self
 	if front.enabled:
 		wucht.setup(self)
+		roads.pockets=true
 		if DisplayServer.get_name()!="headless":
 			klang=preload("res://klang.gd").new()
 			klang.setup.call_deferred(self)

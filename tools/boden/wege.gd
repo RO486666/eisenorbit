@@ -5,6 +5,10 @@ var grid = AStarGrid2D.new()
 var revision = 0
 var path_revision=0
 var occupancy={}
+## Nur in der echten Schlacht: zugebaute Ziele erkennen, statt die ganze Karte abzusuchen.
+var pockets=false
+var known={}
+var known_at=-1
 
 func block(obstacle,id):
 	if obstacle!=null:
@@ -79,6 +83,52 @@ func free_cell(p):
 				found=id
 	return found
 
+const POCKET=260
+const NEAR=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
+
+func pocket(start):
+	# Rundum eingeschlossene Zellen um einen Punkt, oder null, wenn es nach draußen geht.
+	if known_at!=revision or known.size()>3000:
+		known.clear()
+		known_at=revision
+	if known.has(start): return known[start]
+	var seen={start:true}
+	var open=[start]
+	var at=0
+	while at<open.size() and open.size()<POCKET:
+		var id=open[at]
+		at+=1
+		for step in NEAR:
+			var next=id+step
+			if seen.has(next) or not grid.is_in_boundsv(next) or grid.is_point_solid(next): continue
+			seen[next]=true
+			open.append(next)
+	var closed=seen if open.size()<POCKET else null
+	# Alle Zellen derselben Tasche haben dieselbe Antwort, im Freien gilt sie für die nahe Umgebung.
+	for id in (open if closed!=null else open.slice(0,90)): known[id]=closed
+	return closed
+
+func way_end(p,goal):
+	# Das nächste Ziel, das von hier aus auch zu erreichen ist.
+	var end=free_cell(goal)
+	if not pockets: return end
+	var closed=pocket(end)
+	var start=free_cell(p)
+	if closed==null or closed.has(start): return end
+	var best=INF
+	var found=end
+	for x in range(-9,10):
+		for z in range(-9,10):
+			var id=cell(goal)+Vector2i(x,z)
+			var d=world(id).distance_squared_to(goal)
+			if d>=best or not grid.is_in_boundsv(id) or grid.is_point_solid(id) or closed.has(id): continue
+			var other=pocket(id)
+			if other!=null and not other.has(start): continue
+			best=d
+			found=id
+	# Gar kein Platz daneben: stehen bleiben, statt alles abzusuchen.
+	return found if best<INF else start
+
 func advance(state,p,goal,step,moving_goal=false):
 	if step<=0 or p.is_equal_approx(goal): return p
 	if moving_goal and state.get("rev",-1)==path_revision and cell(state.goal)==cell(goal):
@@ -89,7 +139,7 @@ func advance(state,p,goal,step,moving_goal=false):
 		state.rev=path_revision
 		state.opened=revision
 		state.goal=goal
-		var end=free_cell(goal)
+		var end=way_end(p,goal)
 		state.path=grid.get_id_path(free_cell(p),end)
 		state.index=0
 		state.end=goal if end==cell(goal) else world(end)
