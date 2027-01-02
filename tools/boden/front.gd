@@ -6,6 +6,8 @@ var building=false
 var factory=Vector3(115,0,0)
 var towns=[Vector3(-48,0,-66),Vector3(5,0,0),Vector3(66,0,-40),Vector3(68,0,48)]
 var links=[]
+## Ortsplan dieser Runde, siehe ortsplan.gd
+var plan={}
 var lanes=[]
 var timer=45.0
 var volk=preload('res://volk.gd').new()
@@ -80,8 +82,8 @@ func build(f):
 	f.deposit_supply(800)
 	if f.company.supplies()!=null: f.supplies=int(f.company.supplies())
 	var base=f.headquarters.position
-	var junction=Vector3(66,0,0)
-	links=[[f.headquarters.to_global(Vector3(0,0,20)),towns[1]],[towns[0],towns[1]],[towns[1],towns[2]],[towns[1],towns[3]],[towns[2],junction],[junction,towns[3]],[towns[1],junction],[junction,factory]]
+	plan=preload("res://ortsplan.gd").pick(f)
+	preload("res://ortsplan.gd").apply(f,plan)
 	var kit=f.kit
 	kit.begin()
 	for edge in links:

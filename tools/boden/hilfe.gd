@@ -4,7 +4,7 @@ extends RefCounted
 
 const STORE="user://hilfe.cfg"
 const TEXT={
-	"move":"Rechtsklick auf den Boden schickt die Auswahl los. Flagge B liegt an der Straße im Osten.",
+	"move":"Rechtsklick auf den Boden schickt die Auswahl los. Flagge %s liegt an der Straße im Osten.",
 	"foe":"Gegner in Sicht! Rechtsklick auf ihn greift an. Hinter Mauern und Sandsäcken leben eure Leute länger.",
 	"pinned":"Der Trupp liegt unter Feuer fest. Rauch (Leiste unten rechts) oder ein Panzer holt ihn da raus.",
 	"wounded":"Ein Mann ist verwundet. Sanitäter auswählen, dann Rechtsklick auf den Verwundeten.",
@@ -67,7 +67,7 @@ func tick(dt):
 		if seen.has(k) or not wanted(k): continue
 		seen[k]=true
 		key=k
-		text=TEXT[k]
+		text=TEXT[k]%f.front.plan.first if k=="move" else TEXT[k]
 		until=14.0
 		store()
 		return

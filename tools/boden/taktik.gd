@@ -420,6 +420,7 @@ func build_menu():
 		versus.add_theme_font_size_override("font_size",12)
 		menu.add_child(versus)
 		order_button(menu,Vector2(0,34),12)
+		map_button(menu,Vector2(0,34),12)
 		land_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
 		f.enemy_faction_button.hide()
@@ -916,6 +917,18 @@ func order_button(parent,space,letters):
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
+func map_button(parent,space,letters):
+	var plans=preload("res://ortsplan.gd").PLANS
+	var b=f.action(parent,"Karte: "+plans[int(f.get_tree().get_meta("karte",0))].name,func(): pass)
+	b.tooltip_text=plans[int(f.get_tree().get_meta("karte",0))].hint
+	b.pressed.connect(func():
+		var next=(int(f.get_tree().get_meta("karte",0))+1)%plans.size()
+		f.get_tree().set_meta("karte",next)
+		b.text="Karte: "+plans[next].name
+		b.tooltip_text=plans[next].hint)
+	b.custom_minimum_size=space
+	b.add_theme_font_size_override("font_size",letters)
+
 func land_button(parent,space,letters):
 	# Auch die Landschaft gilt ab der nächsten Runde.
 	var names=["Grasland","Wüste","Eis"]
@@ -988,9 +1001,10 @@ func show_victory(title,won=true):
 		choice.alignment=BoxContainer.ALIGNMENT_CENTER
 		content.add_child(choice)
 		content.move_child(choice,row.get_index())
-		order_button(choice,Vector2(240,40),15)
-		land_button(choice,Vector2(200,40),15)
-		level_button(choice,Vector2(210,40),15)
+		order_button(choice,Vector2(230,40),14)
+		map_button(choice,Vector2(170,40),14)
+		land_button(choice,Vector2(180,40),14)
+		level_button(choice,Vector2(190,40),14)
 		folk_buttons(row,Vector2(140,48),15)
 		f.action(row,"Weiter umsehen",func(): victory.queue_free()).custom_minimum_size=Vector2(150,48)
 	else:

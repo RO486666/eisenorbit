@@ -18,6 +18,8 @@
 | Vael | heilen sich im Kampf, springen nah heran, schweben |
 | Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
 
+**Karte:** Drei Schlachtfelder, im Menü oder nach der Runde wählbar: Kreuzung, Zwei Wege und Serpentine. Sie stehen in `ortsplan.gd`, ein neues braucht nur vier Orte und die Straßen dazwischen. Das Hauptspiel wählt mit `karte` im Einsatz (0, 1, 2).
+
 **Landschaft:** Grasland, Wüste oder Eis, im Menü oder nach der Runde wählbar, gilt ab der nächsten Runde. Karte und Deckung bleiben gleich, aber Pflanzen, Licht und Wetter ändern sich: In der Wüste kommen vor allem Staubstürme, im Eis Nebel und Schneestürme, die Fahrzeuge bremsen. Das Hauptspiel setzt sie mit `welt` im Einsatz (0, 1, 2). Alle Oberflächen lesen sie aus dem globalen Shaderwert `welt` in `project.godot`.
 
 **Deine Kompanie:** Wer eine Schlacht überlebt, ist in der nächsten wieder dabei, mit Namen, Rang und Abschüssen. Nach einem Rückzug kommen nur die heim, die am Schiff standen. Nach einer Niederlage kommt niemand heim, nur wer gar nicht gelandet ist, bleibt der Kompanie.
@@ -60,6 +62,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
 | `halten.gd` | Auftrag Verteidigen |
+| `ortsplan.gd` | die drei Schlachtfelder |
 | `kompanie.gd` | Überlebende und Gefallene über mehrere Schlachten, Anschluss ans Hauptspiel |
 | `hilfe.gd` | kurze Hilfe für die ersten Runden, im Menü abschaltbar |
 | `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |

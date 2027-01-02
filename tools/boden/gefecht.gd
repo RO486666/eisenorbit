@@ -270,6 +270,8 @@ func _ready():
 	super._ready()
 	if front.enabled and get_viewport().msaa_3d==Viewport.MSAA_4X:
 		get_viewport().msaa_3d=Viewport.MSAA_2X
+	# Mehr Tiefengenauigkeit, sonst flimmern die Straßen von weit oben.
+	if front.enabled: cam.near=.3
 	auto_shot = 0
 	player.hide()
 	barriers.hide()
