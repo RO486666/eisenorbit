@@ -31,6 +31,7 @@ static func grow(f,noise,offset):
 		var c=Color(colors[i]).srgb_to_linear()
 		mat.set_shader_parameter(["unten","oben1","oben2"][i],Vector3(c.r,c.g,c.b))
 	var thick=float(f.planet.now.get("gras",1.0))
+	if f.finger!=null: thick*=.4
 	if thick<=0: return
 	var shapes=[blades(rng,20,.32),blades(rng,16,.52)]
 	var w=noise.get_width()

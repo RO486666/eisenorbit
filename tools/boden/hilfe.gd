@@ -70,10 +70,11 @@ func tick(dt):
 	if calm>0: return
 	calm=.5
 	for k in TEXT:
-		if seen.has(k) or not wanted(k): continue
+		if seen.has(k) or k=="drive" and f.finger!=null or not wanted(k): continue
 		seen[k]=true
 		key=k
 		text=TEXT[k]%f.front.plan.first if k=="move" else TEXT[k]
+		if f.finger!=null: text=f.finger.words(text)
 		until=14.0
 		store()
 		return

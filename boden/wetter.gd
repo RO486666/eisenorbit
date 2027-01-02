@@ -58,7 +58,7 @@ func setup(field):
 	var multi=MultiMesh.new()
 	multi.transform_format=MultiMesh.TRANSFORM_3D
 	multi.mesh=mesh
-	multi.instance_count=1400
+	multi.instance_count=1400 if f.finger==null else 500
 	multi.custom_aabb=AABB(Vector3(-200,-10,-200),Vector3(400,120,400))
 	for i in multi.instance_count: multi.set_instance_transform(i,Transform3D(Basis(),Vector3(rng.randf()*90,rng.randf()*34,rng.randf()*90)))
 	rain=MultiMeshInstance3D.new()
@@ -69,7 +69,7 @@ func setup(field):
 	var env=f.scene_env
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white=1.6
-	env.glow_enabled=true
+	env.glow_enabled=f.finger==null
 	env.adjustment_enabled=true
 	env.adjustment_saturation=1.16
 	env.adjustment_contrast=1.07
@@ -115,7 +115,7 @@ func float_dust():
 	mat.vertex_color_use_as_albedo=true
 	quad.material=mat
 	motes.mesh=quad
-	motes.amount=170
+	motes.amount=170 if f.finger==null else 60
 	motes.lifetime=7
 	motes.preprocess=7
 	motes.local_coords=false
@@ -171,7 +171,7 @@ func change(title,silent=false):
 		rain_mat.set_shader_parameter("fall",Vector3(26,-1.4,7) if dust else Vector3(15,-7,5) if snow else Vector3(3,-2.6,1.5) if ash else Vector3(34,-3,16) if spark else Vector3(5,-32,2))
 		rain_mat.set_shader_parameter("color",Color(f.planet.tint("staub").lightened(.2),.16) if dust else Color(.95,.97,1,.75) if snow else Color(.20,.18,.17,.8) if ash else Color(.75,.70,1,.45) if spark else Color(.82,.88,.45,.34) if title=="Säureregen" else Color(.72,.82,.95,.30))
 		rain_mat.set_shader_parameter("stretch",Vector3(.10,1.5,.1) if dust else Vector3(.10,.20,.10) if snow else Vector3(.085,.13,.085) if ash else Vector3(.025,.6,.02) if spark else Vector3(.02,1.0,.02))
-		rain.multimesh.visible_instance_count=goal.drops
+		rain.multimesh.visible_instance_count=mini(goal.drops,rain.multimesh.instance_count)
 		rain.show()
 	else: rain.hide()
 	for p in f.front.flags.poles: p.cloth.material_override.set_shader_parameter("wind",goal.wind)

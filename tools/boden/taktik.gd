@@ -492,7 +492,7 @@ func build_menu():
 		size_button(menu,Vector2(0,34),12)
 		land_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
-	for entry in [["Noch einmal landen",f.restart],["Zurück in den Orbit",f.go_home.emit]] if f.embedded() else [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
+	for entry in [["Noch einmal landen",f.restart],["Zurück in den Orbit",f.go_home.emit]] if f.embedded() else [["Neu starten",f.restart],["Zum Startmenü",f.finger.home] if f.finger!=null else ["Spiel beenden",get_tree().quit]]:
 		var button=f.action(menu,entry[0],entry[1])
 		button.custom_minimum_size=Vector2(0,36)
 		button.add_theme_font_size_override("font_size",12)
@@ -505,7 +505,7 @@ func bond():
 		var person=f.groups.people[f.groups.chosen[0]]
 		if person.get("grief",-1.0)>f.battle.time: return "Trauert, kämpft verbissen"
 		if f.groups.people.has(person.get("mate",-1)): return "Kamerad: "+f.groups.people[person.mate].get("name","")
-	return "TRUPP  ·  Klick: Inventar"
+	return "TRUPP  ·  %s: Inventar"%("Antippen" if f.finger!=null else "Klick")
 
 func sort_menu(menu,heading,border):
 	# Oben steht nur, was zur Runde gehört. Die Testwerkzeuge liegen hinter einem Knopf.
@@ -787,7 +787,7 @@ func paint_button(id):
 	if flash>0:
 		b.draw_rect(box.grow(-1),Color(.75,.95,1,flash*.45))
 		b.queue_redraw()
-	var key=KEYS.get(id,"")
+	var key=KEYS.get(id,"") if f.finger==null else ""
 	if key!="": b.draw_string(ThemeDB.fallback_font,Vector2(b.size.x-15,14),key,HORIZONTAL_ALIGNMENT_CENTER,12,10,Color(.7,.8,.87,.8))
 
 const KEYS={"crouch":"C","prone":"Z","fire":"V","tank_mg":"V","grenade":"G","trench":"E","sacks":"B","depot":"L","artillery":"T","pilot":"Y","auto":"R"}
@@ -928,6 +928,8 @@ func update_commands():
 		if chosen_group_count()<2: spare.append("group")
 		visible_commands=visible_commands.filter(func(id): return not id in spare)
 		if f.selected!=2 and f.guns.emplacements.any(func(g): return g.side==1 and g.crew.any(func(id): return ids.has(id))): visible_commands.append("pilot")
+		# Selbst fahren braucht Tasten, das Handy lässt es vorerst weg.
+		if f.finger!=null: visible_commands.erase("pilot")
 		if f.pilot.active(): visible_commands=["pilot"]
 		command_buttons.pilot.text="Beenden" if f.pilot.active() else "Steuern"
 	for id in command_buttons:
@@ -1086,7 +1088,7 @@ func show_company():
 func order_button(parent,space,letters):
 	# Der Auftrag gilt ab der nächsten Runde.
 	var orders=preload("res://missionen.gd").ORDERS
-	var names=orders.keys()
+	var names=orders.keys().filter(func(id): return id!="halten")
 	var now=func(): return maxi(0,names.find(f.get_tree().get_meta("auftrag","angriff")))
 	var word=func(): return "Auftrag: "+orders[names[now.call()]][0]
 	var b=f.action(parent,word.call(),func(): pass)
@@ -1215,7 +1217,7 @@ func show_victory(title,won=true):
 		folk_buttons(row,Vector2(140,48),15)
 		f.action(row,"Weiter umsehen",func(): victory.queue_free()).custom_minimum_size=Vector2(150,48)
 	else:
-		for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
+		for entry in [["Neue Runde",f.restart if f.finger==null else f.finger.home],["Weiter umsehen",func(): victory.queue_free()]]:
 			f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(170,48)
 	victory.z_index=30
 	victory.reset_size()
@@ -1291,7 +1293,7 @@ func refresh_frame():
 		next_ui=now+100
 		update_cards()
 	elif now>=next_ui:
-		next_ui=now+125
+		next_ui=now+(125 if f.finger==null else 250)
 		map_due=true
 		update_cards(false)
 		if moving: queue_redraw()
@@ -1300,7 +1302,7 @@ func refresh_frame():
 		mini.queue_redraw()
 		if moving: queue_redraw()
 	elif moving or now>=next_overlay:
-		next_overlay=now+50
+		next_overlay=now+(50 if f.finger==null else 100)
 		queue_redraw()
 
 var last_camera=Transform3D.IDENTITY
@@ -1313,7 +1315,7 @@ func update_cards(redraw=true):
 	refresh_inventory()
 	var cursor=get_viewport().get_mouse_position()
 	if f.front.enabled:
-		var hover=f.mouse.under(cursor) if get_viewport().gui_get_hovered_control()==null and not f.groups.drag and not f.paused else {"kind":"pick","text":""}
+		var hover=f.mouse.under(cursor) if get_viewport().gui_get_hovered_control()==null and not f.groups.drag and not f.paused and (f.finger==null or f.finger.pointing()) else {"kind":"pick","text":""}
 		f.mouse.cursor(hover.kind)
 		tank_hint.text=hover.text
 	else: tank_hint.text=f.tank_hover_text(cursor) if get_viewport().gui_get_hovered_control()==null else ""
@@ -1442,7 +1444,7 @@ func draw_ranges(on_map):
 	# Im Spiel stören die Kreise: Sie erscheinen nur, solange Alt gedrückt ist.
 	if f.front.enabled and not Input.is_key_pressed(KEY_ALT):
 		if not on_map and f.selected>=0 and not f.pilot.active():
-			var rows=[["Alt halten: Reichweiten",Color(blue,.85)]]
+			var rows=[] if f.finger!=null else [["Alt halten: Reichweiten",Color(blue,.85)]]
 			var air=f.weather
 			if f.front.enabled and air.kind!="Klar": rows.push_front(["%s · Sicht %d%%"%[air.kind,roundi(air.sight*100)],Color("ffd68a")])
 			for i in rows.size():

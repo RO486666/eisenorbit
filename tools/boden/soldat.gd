@@ -22,6 +22,8 @@ static func prepare():
 	var image=Image.create_from_data(int(info.knochen)*3,int(info.zeilen),false,Image.FORMAT_RGBAF,FileAccess.get_file_as_bytes("res://soldat_haltung.bin"))
 	var texture=ImageTexture.create_from_image(image)
 	home.set_meta("haltungen",texture)
+	# Vom Handy kommt eine Textur mit Kommazahlen nicht unbeschadet zurück, darum bleibt das Bild hier liegen.
+	home.set_meta("haltungsbild",image)
 	return texture
 
 static func material():
@@ -32,7 +34,8 @@ static func material():
 
 static func statue(mesh,clip,t=.3):
 	# Festes Modell in einer Haltung, für Symbole, Vorschau und Aufstellungen.
-	var image=prepare().get_image()
+	prepare()
+	var image=Engine.get_main_loop().root.get_meta("haltungsbild")
 	var bones=[]
 	var line=roundi(row(clip,t))
 	for b in 15:
@@ -64,7 +67,7 @@ static func row(clip,t):
 	return c[0]+clampf(t,0,1)*c[1]
 
 func part(m,pos,col,angles=Vector3.ZERO):
-	var a=m.get_mesh_arrays()
+	var a=preload("res://formen.gd").of(m)
 	var basis=Basis.from_euler(angles)
 	var shade=col.srgb_to_linear()
 	for i in a[Mesh.ARRAY_INDEX]:

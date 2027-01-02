@@ -9,7 +9,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
-	root.size=Vector2i(1280,720)
+	root.size=Vector2i(int(arg.get("breit","1280")),720)
 	set_meta("volk",arg.get("volk","dominat"))
 	set_meta("fraktion",arg.get("fraktion","union"))
 	set_meta("karte",int(arg.get("karte","0")))

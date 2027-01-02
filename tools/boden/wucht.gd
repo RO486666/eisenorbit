@@ -203,8 +203,11 @@ func wave(seconds,sample,loop=false):
 	var rate=22050
 	var count=int(seconds*rate)
 	var data=PackedByteArray()
-	data.resize(count*2)
+	# Das Abspielen greift am Ende ein Stück weiter. Ohne diesen Rand liest es fremden Speicher,
+	# auf dem Handy stürzt die App dann ab. Bei Schleifen steht dort wieder der Anfang.
+	data.resize((count+32)*2)
 	for i in count: data.encode_s16(i*2,int(clampf(sample.call(float(i)/rate),-1,1)*32000))
+	if loop: for i in 32: data.encode_s16((count+i)*2,data.decode_s16(i*2))
 	var clip=AudioStreamWAV.new()
 	clip.format=AudioStreamWAV.FORMAT_16_BITS
 	clip.mix_rate=rate

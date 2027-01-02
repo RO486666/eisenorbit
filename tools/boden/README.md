@@ -296,3 +296,13 @@ Die Kampfzeit und der Nachschub laufen über den Gefechtszustand. Die Methode co
 
     godot --path tools/boden -s testgelaende_test.gd
     godot --path tools/boden -s boden_abschluss_test.gd
+
+## Handyversion
+
+`python tools/boden_handy.py` baut `build/Eisenorbit-Bodenkampf.apk`, nur mit dem Bodenkampf und der Startseite `handy.tscn`. Mit `--emulator` entsteht dieselbe Fassung für das nachgemachte Handy am PC. Die App heißt `de.eisenorbit.bodenkampf` und liegt neben dem Hauptspiel. Sie wird mit einem Testschlüssel aus `build/` unterschrieben und nirgends veröffentlicht.
+
+- **Steuerung** (`finger.gd`): Antippen wählt den Trupp, ein zweiter Tipp nur den einen Mann. Mit Auswahl ist Antippen der Befehl: hingehen, angreifen, einsteigen. Ziehen schiebt die Karte, zwei Finger zoomen und drehen. Halten zeigt die Plätze, loslassen schickt die Leute hin, halten und ziehen wählt mit einem Rahmen aus. Am PC ausprobieren: `-- --touch-test` anhängen. Prüfung: `finger_test.gd`.
+- **Anzeige oben:** Bilder je Sekunde, Rechenzeit des Kampfes je Bild und wie fein das 3D-Bild gerade gerechnet wird.
+- **Sparstufe:** Ruckelt es, wird zuerst das 3D-Bild gröber, zuletzt gehen die Schatten aus. Braucht der Kampf zu lange, rechnet er nur in jedem zweiten Bild. Gras, Regen und Schwebeteilchen sind von Anfang an weniger, das Leuchten ist aus.
+- **Selbst steuern** fehlt am Handy noch.
+- **Grundformen** (`formen.gd`): Nie ein fertiges Mesh nach seinen Punkten fragen. Das holt sie von der Grafikkarte zurück und hat das Bauen der Karte auf dem Handy auf über eine Minute gebracht.

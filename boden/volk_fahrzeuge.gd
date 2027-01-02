@@ -19,7 +19,7 @@ var far=0.0
 func mark(w): surface.set_uv(Vector2(beat,lerpf(near,far,w)))
 
 func part(m,pos,col,angles=Vector3.ZERO):
-	var a=m.get_mesh_arrays()
+	var a=preload("res://boden/formen.gd").of(m)
 	var basis=Basis.from_euler(angles)
 	var shade=Color(col.srgb_to_linear(),col.a)
 	for i in a[Mesh.ARRAY_INDEX]:
@@ -37,7 +37,7 @@ func ball(p,size,c,rot=Vector3.ZERO,sides=10):
 	lump(m,p,size,c,Basis.from_euler(rot))
 
 func lump(m,p,size,c,basis):
-	var a=m.get_mesh_arrays()
+	var a=preload("res://boden/formen.gd").of(m)
 	var shade=Color(c.srgb_to_linear(),c.a)
 	for i in a[Mesh.ARRAY_INDEX]:
 		var v=a[Mesh.ARRAY_VERTEX][i]

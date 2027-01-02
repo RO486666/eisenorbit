@@ -314,6 +314,9 @@ func _ready():
 		wucht.setup(self)
 		roads.pockets=true
 		helper.setup(self)
+		if Finger.wanted():
+			finger=Finger.new()
+			finger.setup(self)
 		if DisplayServer.get_name()!="headless":
 			klang=preload("res://boden/klang.gd").new()
 			klang.setup.call_deferred(self)
@@ -366,6 +369,7 @@ func _ready():
 	cockpit=preload("res://boden/taktik.gd").new()
 	hud.add_child(cockpit)
 	cockpit.setup(self)
+	if finger!=null: finger.build()
 	ghost=body(kit.barricade())
 	ghost.material_override=color_mat(CYAN)
 	ghost.hide()
@@ -1054,6 +1058,7 @@ func target_order(p):
 			mode=""
 
 func _input(e):
+	if finger!=null and finger.foreign(e): return
 	if facing_drag!=null and e is InputEventMouseButton and not e.pressed and e.button_index==2:
 		_unhandled_input(e)
 		get_viewport().set_input_as_handled()
@@ -1087,6 +1092,9 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 
 var facing_drag=null
+const Finger=preload("res://boden/finger.gd")
+## Nur auf dem Handy gesetzt.
+var finger
 var tank_ghost: Node3D
 
 func show_tank_goal(p):
@@ -1138,6 +1146,7 @@ func facing_plan(p):
 	return spots
 
 func _unhandled_input(e):
+	if finger!=null and finger.foreign(e): return
 	if pilot.input(e): return
 	if facing_drag!=null and e is InputEventMouseButton and e.button_index==2 and not e.pressed:
 		var drag=facing_drag
@@ -2031,8 +2040,10 @@ func refresh():
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode in THROWS else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
+	if finger!=null: orders.text=finger.words(orders.text)
 	if paused: orders.text="Pause · Befehle gehen erst nach „Fortsetzen“ (P)" if front.enabled and cockpit.flashes.get("pause",0)>Time.get_ticks_msec() else "Pause   •   P zum Fortsetzen"
-	var p=ground(get_viewport().get_mouse_position())
+	# Ein Finger schwebt nicht: Ohne Auftrag gibt es die Vorschau nur, solange er hält.
+	var p=ground(get_viewport().get_mouse_position()) if finger==null or mode!="" or finger.pointing() else null
 	abilities.show_nest(p)
 	sandbox.preview(p if get_viewport().gui_get_hovered_control()==null else null)
 	cockpit.refresh_frame()
@@ -2077,13 +2088,15 @@ func toggle_reveal():
 
 func _process(dt):
 	if cinema!=null: return cinema.step(minf(dt,.05))
+	if finger!=null: finger.clock_in()
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if number_field.has_focus() or pilot.active(): move=Vector3.ZERO
 	pilot.step(dt)
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
 	if front.enabled and not pilot.active(): wucht.shake_camera(dt)
-	fight(battle.frame_delta(dt))
+	# Am PC gilt höchstens ein Zwanzigstel, das Handy darf größere Schritte machen, sonst läuft die Schlacht in Zeitlupe.
+	fight(battle.frame_delta(dt) if finger==null else minf(finger.share(dt),.14)*battle.rate)
 	if pilot.active():
 		# Erst nach der Fahrt ansetzen, sonst zittert das Bild hinter dem Panzer her.
 		pilot.follow()
@@ -2095,6 +2108,7 @@ func _process(dt):
 		if s.has("rig") and s.hp>0 and not due(s): continue
 		formation(s)
 	refresh()
+	if finger!=null: finger.clock_out()
 
 func house_cursor():
 	# Wohin zeigt der Spieler mit ausgewählten Leuten? Dort geht das Haus auf, damit man den Platz sieht.

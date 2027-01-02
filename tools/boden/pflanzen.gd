@@ -191,7 +191,7 @@ func boulder(n,lumps):
 		ball.height=2
 		ball.radial_segments=11
 		ball.rings=6
-		var a=ball.get_mesh_arrays()
+		var a=preload("res://formen.gd").of(ball)
 		var points=a[Mesh.ARRAY_VERTEX]
 		var spots=[]
 		for v in points:

@@ -83,7 +83,7 @@ func overlay():
 	title.add_theme_constant_override("outline_size",8)
 	title.add_theme_color_override("font_outline_color",Color(0,0,0,.7))
 	layer.add_child(title)
-	hint.text="Beliebige Taste überspringt"
+	hint.text="Beliebige Taste überspringt" if f.finger==null else "Antippen überspringt"
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hint.offset_left=-260
 	hint.offset_top=-50

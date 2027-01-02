@@ -18,7 +18,7 @@ func ball(p,size,c,rot=Vector3.ZERO,sides=10):
 	m.height=1
 	m.radial_segments=sides
 	m.rings=maxi(4,sides/2)
-	var a=m.get_mesh_arrays()
+	var a=preload("res://formen.gd").of(m)
 	var basis=Basis.from_euler(rot)
 	for i in a[Mesh.ARRAY_INDEX]:
 		surface.set_color(c.srgb_to_linear())

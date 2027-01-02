@@ -35,7 +35,7 @@ func begin(field):
 	clips=home.get_meta("folgen")
 	f.tree_exiting.connect(func():
 		meshes.clear()
-		for key in ["haltungen","folgen"]: if home.has_meta(key): home.remove_meta(key))
+		for key in ["haltungen","haltungsbild","folgen"]: if home.has_meta(key): home.remove_meta(key))
 	kind=str(f.get_tree().get_meta("volk","dominat"))
 	if not NAMES.has(kind): kind="dominat"
 	own=preload("res://landeschiff.gd").crew(f.get_tree())

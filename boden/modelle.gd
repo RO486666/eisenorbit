@@ -14,7 +14,7 @@ func begin():
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 func part(m: PrimitiveMesh, pos: Vector3, col: Color, angles := Vector3.ZERO):
-	var a = m.get_mesh_arrays()
+	var a = preload("res://boden/formen.gd").of(m)
 	var basis = Basis.from_euler(angles)
 	for i in a[Mesh.ARRAY_INDEX]:
 		surface.set_color(col.srgb_to_linear())
