@@ -264,6 +264,7 @@ func facing_tank(f,s):
 	return true
 
 func infantry(f,s):
+	if s.get("wild",false): return f.front.volk.mind(s)
 	var now=f.battle.time
 	if s.ids.any(func(id): return f.rescue.jobs.has(id)): return
 	if s.title=="Panzerjäger" and hunters(f,s): return

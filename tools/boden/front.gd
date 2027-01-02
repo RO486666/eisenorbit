@@ -8,6 +8,7 @@ var towns=[Vector3(-48,0,-66),Vector3(5,0,0),Vector3(66,0,-40),Vector3(68,0,48)]
 var links=[]
 var lanes=[]
 var timer=45.0
+var volk=preload('res://volk.gd').new()
 var flags=preload('res://flaggen.gd').new()
 var owners=[]
 var counters=[]
@@ -114,7 +115,8 @@ func build(f):
 	for i in 6: kit.box(Vector3(-2.5+i,3,2),Vector3(.76,.38,.1),Color("ff9933"))
 	plant.node.add_child(f.body(kit.finish()))
 	var label=Label3D.new()
-	label.text="FABRIK"
+	volk.dress_factory(plant)
+	label.text=volk.goal_name().to_upper()
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	label.position.y=9
 	label.pixel_size=.035
@@ -150,7 +152,7 @@ func extras(f):
 	for entry in [[1,"Panzerjäger",2],[1,"Scharfschütze",1],[2,"Panzerjäger",2],[2,"Schildträger",1],[3,"Panzerjäger",2],[3,"Scharfschütze",1],[4,"Panzerjäger",2],[4,"Panzerjäger",2],[4,"Schildträger",1],[4,"Scharfschütze",1]]:
 		var site=(towns+[factory])[entry[0]]
 		var n=f.squads.size()
-		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),entry[2],true,false)
+		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),volk.size(entry[1],entry[2]),true,false)
 		var team=f.squads.back()
 		team.sandbox_guard=true
 		team.yaw=PI/2
@@ -164,7 +166,8 @@ func extras(f):
 			break
 
 func fireteam(f,p,mg,index,size=4):
-	f.spawn("Feind-MG" if mg else "Feindschützen",p,size,true,mg)
+	var title="Feind-MG" if mg else "Feindschützen"
+	f.spawn(title,p,volk.size(title,size),true,mg and volk.kind!="schwarm")
 	var team=f.squads.back()
 	team.sandbox_guard=true
 	team.yaw=PI/2
@@ -181,7 +184,7 @@ func guards(f):
 			team.station=p
 		f.sandbox.place_one("dominat_tank",p+Vector3(4,0,1),PI/2)
 		if p in [towns[1],towns[3],factory]: f.sandbox.place_one("dominat_tank",p+Vector3(12,0,2),PI/2)
-		f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
+		if volk.kind!="schwarm": f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
 	extras(f)
 
 var hold=0.0
@@ -226,7 +229,7 @@ func goal_tick(f,dt):
 	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 else -.7),0,15)
 	if plant.solid and hold<15: return
 	finished=true
-	f.finish_round("Fabrik zerstört" if not plant.solid else "Fabrik erobert")
+	f.finish_round(volk.goal_name()+(" zerstört" if not plant.solid else " erobert"))
 
 func tick(f,dt):
 	defense.tick(f,dt)
@@ -236,7 +239,7 @@ func tick(f,dt):
 	timer-=dt
 	if timer>0: return
 	# Jede verlorene Flagge kostet den Gegner Nachschub.
-	timer=rng.randf_range(90,130)*(1+.25*f.held)
+	timer=rng.randf_range(90,130)*(1+.25*f.held)*(.65 if volk.kind=="schwarm" else 1.0)
 	var teams=f.squads.filter(func(s): return s.hp>0 and s.has("wave"))
 	if teams.size()>=8: return
 	var attack=rng.randi_range(1,4)==1
@@ -277,8 +280,9 @@ func counterattacks(f):
 
 func assault(f,dest,attack,count,armored):
 	# Ein Zug greift gemeinsam an: Schützentrupps, ein MG und oft ein Panzer.
-	var origin=factory+Vector3(-11,0,0)
+	var origin=volk.arrival(dest)
 	if armored: armor_wave(f,dest)
+	volk.appear(origin)
 	for i in count:
 		var group=fireteam(f,origin+Vector3(0,0,3.5*i-4),i==0,i,3 if i==0 else 4)
 		group.wave=true

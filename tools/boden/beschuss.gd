@@ -62,7 +62,7 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 		var end=aim
 		if f.Specials.absorb(f,hit_point,from,4 if s.mg else 8,s.enemy):
 			var near=minf(f.Specials.DOME,from.distance_to(aim))
-			f.wucht.bolt(from,aim-from.direction_to(aim)*near,Color("ff8a5c") if s.enemy else Color("8fe4ff"),0)
+			f.wucht.bolt(from,aim-from.direction_to(aim)*near,f.front.volk.shot() if s.enemy else Color("8fe4ff"),0)
 			continue
 		if hit: hits+=1
 		else:
@@ -76,7 +76,7 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 				end.y=hit_point.y+.05
 				f.wucht.impact(end)
 			else: end+=from.direction_to(end)*7
-		f.wucht.bolt(from,end,Color("ff8a5c") if s.enemy else Color("8fe4ff"),f.rng.randf()*(.07 if s.mg else .3))
+		f.wucht.bolt(from,end,f.front.volk.shot() if s.enemy else Color("8fe4ff"),f.rng.randf()*(.07 if s.mg else .3))
 	f.wucht.muzzle(origins[shooters[0]],origins[shooters[0]].direction_to(aim),s.mg)
 	pressure(f,hit_point,s.enemy,shooters.size()*(.034 if s.mg else .042))
 	s.kick=.12
@@ -89,6 +89,7 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 
 static func reactions(f,s,dt):
 	# Menschen reagieren selbst: ducken, hinwerfen, wieder aufstehen.
+	if s.get("wild",false): return
 	var moving=s.pos.distance_to(s.goal)>.3
 	s.stress=maxf(0,s.stress-dt*(.16 if s.stress>=PINNED else .24))
 	for i in s.ids.size():

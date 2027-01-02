@@ -94,6 +94,11 @@ var timer_label: Label
 var status: Label
 var projectile
 var holes=[]
+var beast=false
+var hit_at=-99.0
+var knit=0.0
+var haste=1.0
+var hover=false
 var field
 var bar: HBoxContainer
 
@@ -500,7 +505,8 @@ func hit(source,power,weapon="Panzerkanone"):
 	else:
 		track=true
 		part="Kette"
-	if hp>0 and hp<=50 and owner!=0:
+	hit_at=field.battle.time
+	if hp>0 and hp<=50 and owner!=0 and not beast:
 		exit_tank(false,true)
 		part+="   /   Besatzung ausgestiegen"
 	if not can_drive(): set_goal(hull.position)
@@ -694,7 +700,7 @@ func roll(dt):
 			if not drive_route.get("blocked",false) and final_yaw!=null: turn=front_turn(final_yaw)
 		else:
 			var error=angle_difference(hull.rotation.y,atan2(-delta.x*sign_dir,-delta.z*sign_dir))
-			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else spec.pace)*field.weather.pace
+			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else spec.pace)*field.weather.pace*haste
 			# Die letzten Zentimeter gleitet die Kette ohne neue Lenkbewegung ins Ziel.
 			close=delta.length()<.9 and absf(velocity)<1.5
 			if close: error=0

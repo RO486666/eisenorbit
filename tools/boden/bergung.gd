@@ -8,12 +8,13 @@ var next_search=0.0
 var turn=0
 
 func casualty(f,person,p,amount):
-	var wounded=(not person.enemy or f.front.enabled) and amount<115 and not person.body.fatal
-	var node=f.body(f.role_meshes.get(person.role,f.troop_mesh))
+	var skin=f.front.volk.look(person)
+	var wounded=(not person.has("skin") or f.front.volk.kind=="vael") and (not person.enemy or f.front.enabled) and amount<115 and not person.body.fatal
+	var node=f.body(skin if skin!=null else f.role_meshes.get(person.role,f.troop_mesh))
 	f.add_child(node)
-	node.rotation=Vector3(-PI*.5,person.id*1.72,0)
+	node.rotation=Vector3(-PI*.5 if f.front.volk.kind!="schwarm" or not person.enemy else PI,person.id*1.72,0)
 	node.position=p+Vector3.UP*.29
-	if person.enemy: node.material_override=f.color_mat(Color("813d34"))
+	if person.enemy and skin==null: node.material_override=f.color_mat(Color("813d34"))
 	var record={"node":node,"point":p,"person":person,"wounded":wounded,"remaining":100.0,"medic":-1}
 	fallen.append(record)
 	if wounded: f.life.wounded(person,p)

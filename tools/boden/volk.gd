@@ -1,0 +1,256 @@
+extends RefCounted
+## Die Gegner der Runde: Dominat stürmt mit Soldaten, Vael heilen im Kampf und springen nah heran,
+## der Schwarm kennt keine Deckung und kommt in Masse aus dem Boden.
+## Das Hauptspiel setzt die Fraktion über die Szene: get_tree().set_meta("volk","vael").
+
+const Shape=preload("res://volk_modelle.gd")
+const NAMES={"dominat":"Dominat","vael":"Vael","schwarm":"Schwarm"}
+const GOAL={"dominat":"Fabrik","vael":"Fabrik","schwarm":"Brutnest"}
+const ABOUT={
+	"dominat":"Soldaten mit Taktik: Deckung, Umgehen, Panzer.",
+	"vael":"Heilen sich im Kampf und springen nah heran. Schnell nachsetzen!",
+	"schwarm":"Keine Deckung, keine Angst, nur Masse. Haltet Abstand!"}
+# Mesh, Lebenspunkte, Tempo, Faktor für die Truppgröße
+const VAEL={"Feindschützen":["waechter",90,1.2,1.0],"Feind-MG":["strahler",90,1.1,1.0],"Panzerjäger":["lanze",90,1.2,1.0],"Scharfschütze":["fernauge",80,1.15,1.0],"Schildträger":["weber",110,1.2,1.0]}
+const BROOD={"Feindschützen":["beisser",35,1.55,2.75],"Feind-MG":["speier",70,.95,1.0],"Panzerjäger":["sprenger",55,1.35,1.5],"Scharfschütze":["speier",70,.95,1.0],"Schildträger":["beisser",32,1.55,5.0]}
+const SHOTS={"dominat":Color("ff8a5c"),"vael":Color("c58cff"),"schwarm":Color("b6ff4a")}
+var f
+var kind="dominat"
+var meshes={}
+var clock=0.0
+var beams=[]
+
+func begin(field):
+	f=field
+	kind=str(f.get_tree().get_meta("volk","dominat"))
+	if not NAMES.has(kind): kind="dominat"
+
+func next_round(id):
+	f.get_tree().set_meta("volk",id)
+	f.restart()
+
+func table(): return VAEL if kind=="vael" else BROOD if kind=="schwarm" else {}
+func shot(): return SHOTS[kind]
+func goal_name(): return GOAL[kind]
+
+func size(title,n):
+	return roundi(n*table()[title][3]) if table().has(title) else n
+
+func mesh(name):
+	if not meshes.has(name): meshes[name]=Shape.new().call(name)
+	return meshes[name]
+
+func dress(team):
+	if kind=="dominat" or not team.enemy: return
+	var entry=table().get(team.title,table()["Feindschützen"])
+	team.kin=entry[0]
+	team.pace=entry[2]
+	team.node.multimesh.mesh=mesh(entry[0])
+	team.node.material_override.set_shader_parameter("enemy",false)
+	for id in team.ids:
+		var man=f.groups.people[id]
+		man.hp=float(entry[1])
+		man.top=man.hp
+		man.skin=entry[0]
+	team.hp=float(entry[1])*team.ids.size()
+	if kind=="schwarm":
+		team.wild=true
+		team.bite=entry[0]!="speier"
+
+func look(person): return mesh(person.skin) if person.has("skin") else null
+
+func dress_vehicle(v):
+	if kind=="dominat" or v.owner>=0: return
+	v.beast=kind=="schwarm"
+	v.hover=kind=="vael"
+	var body=v.hull.get_child(0)
+	var head=v.gun_node.get_child(0)
+	var paint=body.material_override.duplicate()
+	paint.albedo_color=Color.WHITE
+	body.mesh=mesh("brecher" if v.beast else "schweber")
+	head.mesh=mesh("brecher_kopf" if v.beast else "schweber_turm")
+	for part in [body,head]: part.material_override=paint
+	if v.barrel!=null:
+		v.barrel.mesh=mesh("brecher_maul" if v.beast else "schweber_rohr")
+		v.barrel.material_override=paint
+	v.haste=1.15 if v.beast else 1.25
+
+func dress_factory(plant):
+	if kind!="schwarm": return
+	plant.node.add_child(f.body(mesh("nest")))
+
+# ---- Ankunft ----
+
+func arrival(dest):
+	# Dominat kommt von der Fabrik, Vael springen nah heran, der Schwarm gräbt sich hoch.
+	var home=f.front.factory+Vector3(-11,0,0)
+	if kind=="dominat": return home
+	for i in 14:
+		var way=dest.direction_to(home).rotated(Vector3.UP,f.rng.randf_range(-1.1,1.1))
+		var p=f.roads.world(f.roads.free_cell(dest+way*f.rng.randf_range(34,46)))
+		if p.length()>f.PLAY_RADIUS-8 or f.buildings.any(func(h): return h.center.distance_to(p)<9): continue
+		if f.squads.any(func(s): return not s.enemy and s.hp>0 and s.pos.distance_to(p)<24): continue
+		return p
+	return home
+
+func appear(p):
+	if kind=="vael":
+		for i in 5:
+			var q=p+Vector3(f.rng.randf_range(-5,5),0,f.rng.randf_range(-5,5))
+			var column=f.body(mesh("strahl"))
+			column.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat=StandardMaterial3D.new()
+			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+			mat.albedo_color=Color(.45,.95,.85)
+			column.material_override=mat
+			f.add_child(column)
+			column.position=q
+			beams.append({"node":column,"mat":mat,"left":1.6+i*.15})
+		f.wucht.flash(p+Vector3.UP*2,7,Color("9dffdc"))
+		f.wucht.play("alarm",p,-10)
+	elif kind=="schwarm":
+		f.debris.throw(p+Vector3.UP*.3,Vector3.UP*2,Color("5a4030"),14,.5,7)
+		for i in 16: f.wucht.puff(p+Vector3(f.rng.randf_range(-4,4),0,f.rng.randf_range(-4,4)),Vector3(0,f.rng.randf_range(2,6),0)+f.wucht.spray(1.5),Color(.36,.27,.2,.75),f.rng.randf_range(1.2,2.4),.6,3.2,1.8)
+		f.primary_armor.crater(p)
+		f.wucht.shake(p,.5)
+
+# ---- Kampf ----
+
+func tick(dt):
+	for b in beams.duplicate():
+		b.left-=dt
+		b.mat.albedo_color=Color(.45,.95,.85)*clampf(b.left,0,1)
+		b.node.scale=Vector3(clampf(b.left,.05,1),1,clampf(b.left,.05,1))
+		if b.left<=0:
+			b.node.queue_free()
+			beams.erase(b)
+	clock-=dt
+	if clock>0 or kind=="dominat": return
+	clock=.25
+	if kind=="vael": mend(.25)
+	else: gnaw()
+
+func mend(dt):
+	var weavers=f.squads.filter(func(s): return s.enemy and s.hp>0 and s.get("kin","")=="weber")
+	for s in f.squads:
+		if not s.enemy or s.hp<=0 or not s.has("kin"): continue
+		var rate=2.2+(7.0 if weavers.any(func(w): return w.pos.distance_squared_to(s.pos)<144) else 0.0)
+		for id in s.ids:
+			var man=f.groups.people[id]
+			var gain=minf(rate*dt,man.get("top",100.0)-man.hp)
+			if gain<=0: continue
+			man.hp+=gain
+			s.hp+=gain
+	for v in f.vehicles:
+		if v.owner<0 and v.hp>0 and v.hp<75 and f.battle.time-v.hit_at>7:
+			v.knit+=dt*1.6
+			if v.knit>=1:
+				v.knit=0.0
+				v.hp+=1
+
+func prey(p,reach):
+	# Der Schwarm riecht seine Beute, er braucht keine Sichtlinie.
+	var best=reach*reach
+	var found=null
+	for s in f.squads:
+		if s.enemy or s.hp<=0 or s.has("unload") or f.is_vehicle_rider(s): continue
+		if s.pos.distance_squared_to(p)>pow(reach+12,2): continue
+		for i in s.ids.size():
+			var d=s.members[i].distance_squared_to(p)
+			if d<best:
+				best=d
+				found={"point":s.members[i],"team":s,"id":s.ids[i],"d":sqrt(d)}
+	for v in f.vehicles:
+		if v.owner!=1 or v.hp<=0 or v.unload!=null: continue
+		var d=pow(maxf(0,v.hull.position.distance_to(p)-2.5),2)*1.3
+		if d<best:
+			best=d
+			found={"point":v.hull.position,"vehicle":v,"d":sqrt(d)}
+	return found
+
+func mind(s):
+	# Denkt für eine Meute. Sie sammelt sich nicht und weicht nie.
+	s.stress=0.0
+	s.morale=1.0
+	var alert=s.get("alert_until",0)>f.battle.time or s.has("wave")
+	var goal=prey(s.pos,62.0 if alert else 36.0)
+	if goal==null:
+		s.erase("prey")
+		if s.has("mission") and s.pos.distance_to(s.mission)>5:
+			if s.goal.distance_to(s.mission)>3: f.front.defense.move(f,s,s.mission)
+		elif s.has("station") and s.pos.distance_to(s.goal)<1 and f.rng.randf()<.12:
+			f.front.defense.move(f,s,s.station+Vector3(f.rng.randf_range(-13,13),0,f.rng.randf_range(-13,13)))
+		return
+	if not s.bite and goal.d<19:
+		if s.pos.distance_to(s.goal)>1: f.front.defense.move(f,s,s.pos)
+		return
+	s.prey=goal
+	var q=goal.point
+	if s.goal.distance_to(q)<1.2: return
+	s.follow.clear()
+	s.line=-1
+	s.cover=-1
+	s.goal=f.roads.world(f.roads.free_cell(q)) if goal.has("vehicle") else q
+	s.posts.clear()
+	var wide=2.9 if goal.has("vehicle") else .8
+	for i in s.ids.size():
+		var spot=q+Vector3.RIGHT.rotated(Vector3.UP,i*2.4+s.ids[0])*(wide+i*.16)
+		s.posts[i]={"goal":spot,"idx":-1,"anchor":.5,"gap":1.1}
+
+func gnaw():
+	for s in f.squads.duplicate():
+		if not s.enemy or s.hp<=0 or not s.get("bite",false) or not s.has("prey"): continue
+		s.stress=0.0
+		var goal=s.prey
+		if goal.point.distance_squared_to(s.pos)>500: continue
+		for i in range(s.ids.size()-1,-1,-1):
+			if i>=s.ids.size(): continue
+			var man=f.groups.people[s.ids[i]]
+			if man.get("bite_at",0)>f.battle.time: continue
+			var p=s.members[i]
+			if goal.has("vehicle"):
+				var v=goal.vehicle
+				if v.hp<=0 or v.hull.position.distance_to(p)>4.4: continue
+				if s.kin=="sprenger":
+					burst(s,i,p)
+					continue
+				man.bite_at=f.battle.time+.6
+				if f.rng.randf()<.045: v.hit(p,200,"Flammen")
+				f.wucht.impact(p+p.direction_to(v.hull.position)*1.2+Vector3.UP,true)
+				continue
+			var best=3.4
+			var team=null
+			var at=-1
+			for other in f.squads:
+				if other.enemy or other.hp<=0 or other.pos.distance_squared_to(p)>200 or f.is_vehicle_rider(other): continue
+				for j in other.ids.size():
+					var d=other.members[j].distance_squared_to(p)
+					if d<best:
+						best=d
+						team=other
+						at=j
+			if team==null: continue
+			if s.kin=="sprenger":
+				burst(s,i,p)
+				continue
+			man.bite_at=f.battle.time+f.rng.randf_range(.7,1.1)
+			s.kick=.12
+			team.stress=minf(2,team.stress+.12)
+			f.wucht.puff(team.members[at]+Vector3.UP,f.wucht.spray(1.2),Color(.5,.08,.06,.8),.4,.1,.5,2.0,5.0)
+			f.groups.hurt(team,at,f.rng.randf_range(11,20))
+
+func burst(s,i,p):
+	f.wucht.explosion(p,.7)
+	for j in 10: f.wucht.puff(p+Vector3.UP,f.wucht.spray(5),Color(.6,.95,.2,.8),.8,.3,1.6,2.0,4.0)
+	f.groups.hurt(s,i,999)
+	f.shock(p,7,.9)
+	f.damage_walls(p,70)
+	for other in f.squads.duplicate():
+		if other.enemy or other.hp<=0 or f.is_vehicle_rider(other): continue
+		for j in range(other.ids.size()-1,-1,-1):
+			var d=other.members[j].distance_to(p)
+			if d<3.4: f.groups.hurt(other,j,75*(1.15-d/3.4))
+	for v in f.vehicles:
+		if v.owner==1 and v.hp>0 and v.hull.position.distance_to(p)<5: v.hit(p,135,"Rakete")

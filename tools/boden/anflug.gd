@@ -187,7 +187,7 @@ func space(dt):
 	var fade=clampf(1-t*.8,0,1)
 	var fire=smoothstep(0,.55,drop)
 	veil.color=Color(0,0,0,fade) if t<ENTRY else Color(1,.48,.17,fire*.28).lerp(Color(.93,.95,.97,1),smoothstep(.5,1.0,drop))
-	title.text="EISENORBIT\nKorrun · Brückenkopf 486" if t<3.1 else "Auftrag: Fabrik zerstören oder erobern.\nBringt so viele wie möglich nach Hause."
+	title.text="EISENORBIT\nKorrun · Brückenkopf 486" if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: %s zerstören oder erobern.\nBringt so viele wie möglich nach Hause."%f.front.volk.goal_name()
 	title.modulate.a=clampf(minf((t-.6)*1.6,minf(absf(t-3.1)*3,(ENTRY+.9-t)*1.6)),0,1)
 
 var flames=[]

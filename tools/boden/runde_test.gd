@@ -59,6 +59,7 @@ func plan_attack(target):
 			v.set_goal(f.drive_grid.world(f.drive_grid.closest_free(q)))
 
 func run():
+	set_meta("volk",["dominat","vael","schwarm"][arg("volk",0)])
 	f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	f.set_process(false)

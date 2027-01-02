@@ -60,7 +60,7 @@ func say(kind,p,name="",enemy=false,force=false):
 	# Nicht alle auf einmal: wenige Zurufe bleiben besser hängen.
 	var now=f.battle.time
 	if not f.front.enabled or not force and (now<quiet or calls.size()>=4): return
-	if enemy and not f.vision.sees_ground(p,false): return
+	if enemy and (f.front.volk.kind!="dominat" or not f.vision.sees_ground(p,false)): return
 	for c in calls: if c.p.distance_squared_to(p)<20: return
 	quiet=now+1.1
 	var lines=LINES[kind]
@@ -101,7 +101,7 @@ func dead(person,p):
 func shake(p,enemy,amount):
 	# Wer einen Kameraden fallen sieht, verliert Mut. Erfahrene halten die Gruppe zusammen.
 	for s in f.squads:
-		if s.enemy!=enemy or s.hp<=0 or s.pos.distance_to(p)>15: continue
+		if s.enemy!=enemy or s.hp<=0 or s.get("wild",false) or s.pos.distance_to(p)>15: continue
 		var best=0
 		for id in s.ids: best=maxi(best,level(f.groups.people[id]))
 		s.morale=s.get("morale",1.0)-amount*(1-best*.18)*(1.0 if s.pos.distance_to(p)<8 else .5)

@@ -19,6 +19,7 @@ const FIELD_GUN_RANGE=50.0
 
 func weapon_reach(team):
 	var nest=team.mg and team.cover>=0 and lines[team.cover].get("nest",false)
+	if team.get("bite",false): return .1
 	if not front.enabled: return (34 if nest else 29) if team.mg else 22
 	if nest: return NEST_RANGE
 	if team.title=="Scharfschütze": return SNIPER_RANGE
@@ -242,6 +243,7 @@ func spawn(title,p,n,enemy,mg):
 	for i in n: team.members.append(p+slot(i,n,false))
 	squads.append(team)
 	groups.register(team)
+	if front.enabled: front.volk.dress(team)
 
 func _ready():
 	sandbox.field=self
@@ -250,6 +252,7 @@ func _ready():
 	front.enabled=sandbox.enabled and not get_tree().has_meta("practice")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
+	front.volk.begin(self)
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
@@ -1300,7 +1303,7 @@ func advance_members(s,dt):
 		elif point==dest and not person.has("level") and not post_plan.has("upper"):
 			person.sprint=false
 		else:
-			var speed=infantry_speed(s.stress,person.crouched,person.prone)
+			var speed=infantry_speed(s.stress,person.crouched,person.prone)*s.get("pace",1.0)
 			if person.get("sprint",false):
 				if point.distance_to(dest)<.15: person.sprint=false
 				else: speed=infantry_speed(0,false,false)*1.85
@@ -1716,6 +1719,7 @@ func fight(dt):
 		ship.tick(dt)
 		front.tick(self,dt)
 		Specials.tick(self,dt)
+		front.volk.tick(dt)
 		mouse.tick(dt)
 	fx.advance(self,dt)
 	if front.enabled:
@@ -1726,7 +1730,7 @@ func fight(dt):
 		front.flags.tick(self)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
-		if vehicle.kind!="apc": vehicle.tracks.update(vehicle)
+		if vehicle.kind!="apc" and not vehicle.beast and not vehicle.hover: vehicle.tracks.update(vehicle)
 	step_effects(dt)
 	for vehicle in vehicles: vehicle.deck.advance()
 	vision.scan()
@@ -1797,7 +1801,7 @@ func fight(dt):
 		if not passenger and s.pos!=s.goal:
 			var crouched=s.ids.all(func(id): return groups.people[id].crouched)
 			var prone=s.ids.any(func(id): return groups.people[id].prone)
-			s.pos=roads.advance(s.route,s.pos,s.goal,dt*(infantry_speed(0,false,false)*1.85 if sprinting(s) else infantry_speed(s.stress,crouched,prone)),not s.follow.is_empty())
+			s.pos=roads.advance(s.route,s.pos,s.goal,dt*(infantry_speed(0,false,false)*1.85 if sprinting(s) else infantry_speed(s.stress,crouched,prone)*s.get("pace",1.0)),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
 		# Stagger target acquisition. Actual shots always use fresh range and obstruction checks.
@@ -2361,6 +2365,7 @@ func spawn_vehicle(position,side,paint,kind="panzer"):
 	vehicle.bind_vehicle(self,hull,turret_base,side)
 	vehicle.deployed_enemy=side<0
 	vehicles.append(vehicle)
+	if front.enabled: front.volk.dress_vehicle(vehicle)
 	return vehicle
 
 var tank_meshes={}

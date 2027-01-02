@@ -404,6 +404,13 @@ func build_menu():
 		f.command("Testtreffer"))
 	hit.custom_minimum_size=Vector2(0,36)
 	hit.add_theme_font_size_override("font_size",15)
+	if f.front.enabled:
+		var versus=Label.new()
+		versus.text="Neue Runde gegen"
+		versus.add_theme_font_size_override("font_size",12)
+		menu.add_child(versus)
+		folk_buttons(menu,Vector2(0,34),12)
+		f.enemy_faction_button.hide()
 	for entry in [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
 		var button=f.action(menu,entry[0],entry[1])
 		button.custom_minimum_size=Vector2(0,36)
@@ -786,6 +793,15 @@ func refresh_inventory():
 			lines.append("%s   %d%s" % [heading,count,warehouse])
 	inventory_text.text="\n".join(lines) if has_selection or inspect_ship else "Einheit wählen"
 
+func folk_buttons(parent,space,letters):
+	var line=HBoxContainer.new()
+	parent.add_child(line)
+	for id in f.front.volk.NAMES:
+		var b=f.action(line,f.front.volk.NAMES[id],func(): f.front.volk.next_round(id))
+		b.custom_minimum_size=space
+		b.add_theme_font_size_override("font_size",letters)
+		b.size_flags_horizontal=SIZE_EXPAND_FILL
+
 var victory=null
 func show_victory(title,won=true):
 	var lost=0
@@ -826,8 +842,17 @@ func show_victory(title,won=true):
 	var row=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
 	content.add_child(row)
-	for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
-		f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(170,48)
+	if f.front.enabled:
+		var heading=Label.new()
+		heading.text="Nächste Runde gegen"
+		content.add_child(heading)
+		content.move_child(heading,row.get_index())
+		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		folk_buttons(row,Vector2(140,48),15)
+		f.action(row,"Weiter umsehen",func(): victory.queue_free()).custom_minimum_size=Vector2(150,48)
+	else:
+		for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
+			f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(170,48)
 	victory.reset_size()
 	victory.set_anchors_and_offsets_preset(PRESET_CENTER)
 	victory.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -1255,9 +1280,9 @@ func _draw():
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
-	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,f.held,f.sectors.size()]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,2+f.held*2,f.held,f.sectors.size()]
-	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="Fabrik halten   %d / 15 s"%f.front.hold
+	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s" % [f.supplies,f.held,f.sectors.size(),f.front.volk.goal_name()]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s" % [f.supplies,2+f.held*2,f.held,f.sectors.size(),f.front.volk.goal_name()]
+	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)

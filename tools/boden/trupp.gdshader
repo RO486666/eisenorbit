@@ -20,5 +20,7 @@ void vertex(){
 }
 void fragment(){
 	ALBEDO=enemy ? (COLOR.b>COLOR.r*2.6 ? vec3(.96,.075,.022) : COLOR.rgb*.29) : COLOR.rgb;
+	// Visiere, Kristalle und Säure leuchten von selbst.
+	EMISSION=ALBEDO*smoothstep(.90,.99,max(COLOR.r,max(COLOR.g,COLOR.b)))*(enemy ? .5 : 1.3);
 	ROUGHNESS=.72;
 }

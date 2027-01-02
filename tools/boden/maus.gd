@@ -62,7 +62,7 @@ func under(pixel):
 				if gun.hp>0 and gun.side<0 and gun.node.visible and gun.position.distance_to(p)<2.4: return aim({"gun":gun,"point":gun.position},tank)
 			if tank:
 				for prop in f.sandbox.props:
-					if prop==f.front.plant and prop.solid and prop.position.distance_to(p)<prop.radius+1: return aim({"point":prop.position,"text":"Fabrik beschießen"},tank)
+					if prop==f.front.plant and prop.solid and prop.position.distance_to(p)<prop.radius+1: return aim({"point":prop.position,"text":f.front.volk.goal_name()+" beschießen"},tank)
 	if not man.is_empty():
 		var person=f.groups.people[man[0].ids[man[1]]]
 		if men and person.hp<100 and f.groups.chosen.any(func(id): return id!=person.id and f.groups.people[id].role=="Sanitäter"): return {"kind":"heal","text":"Heilen","man":person.id}
