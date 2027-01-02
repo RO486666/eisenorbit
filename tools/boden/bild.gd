@@ -153,6 +153,19 @@ func run():
 			if i%15==0: print("RAMM ",i/30.0," ",v.hull.position.distance_to(house.center)," v ",v.velocity," steht ",v.stalled)
 		f.focus=house.center+Vector3.UP
 		f.pilot.leave()
+	if arg.has("treffer"):
+		# So viele Panzergranaten auf die Hausecke, die zur Kamera zeigt, "neben" Meter davor.
+		var near=f.buildings.duplicate()
+		near.sort_custom(func(a,b): return a.center.distance_to(f.focus)<b.center.distance_to(f.focus))
+		var spot=near[0].floor.to_global(Vector3(3.4,1,3.6+float(arg.get("neben",".3"))))
+		var gun=f.vehicles.filter(func(o): return o.owner==1 and o.kind=="panzer")[0]
+		for k in int(arg.treffer):
+			gun.resolve_ground(spot)
+			for i in int(float(arg.get("warten","2"))*30):
+				f.wucht.advance(1/30.0)
+				f.debris.tick(1/30.0)
+				f.houses.tick(1/30.0,null)
+		f.focus=spot
 	for i in int(float(arg.zeit)*20): f.fight(.05)
 	if arg.has("echt"):
 		# So viele Bilder läuft das Spiel ganz normal, mit Umrissen und Marken.
@@ -172,12 +185,41 @@ func run():
 			f.wucht.advance(1/30.0)
 			f.debris.tick(1/30.0)
 			await create_timer(1/30.0).timeout
+	var mark=null
+	if arg.has("deckung"):
+		# Vorschau der Deckungsplätze: "haus" an der Hauswand, sonst am nächsten Ding dieser Art.
+		var p
+		if arg.deckung=="haus":
+			var near=f.buildings.duplicate()
+			near.sort_custom(func(a,b): return a.center.distance_to(f.focus)<b.center.distance_to(f.focus))
+			p=near[0].floor.to_global(Vector3(2.4,0,4.2))
+			if arg.get("kaputt","0")=="1":
+				var line=f.lines[near[0].edges[3]]
+				for piece in line.pieces: f.debris.walls(piece.position,300,line)
+		else:
+			var near=f.sandbox.props.filter(func(o): return o.solid and o.kind==arg.deckung)
+			near.sort_custom(func(a,b): return a.position.distance_to(f.focus)<b.position.distance_to(f.focus))
+			p=near[0].position+Vector3(.3,0,.9)
+		f.groups.choose(f.squads.filter(func(s): return not s.enemy and s.ids.size()==8)[0].ids)
+		f.ensure_markers(8)
+		mark=p
+		f.focus=p+Vector3.UP*.5
 	if arg.has("schiff"): f.cockpit.inspect_ship=true
 	for s in f.squads: if s.hp>0: f.formation(s)
 	f.update_camera()
 	f.refresh()
 	f.weather.rain_mat.set_shader_parameter("center",Vector3(f.focus.x,0,f.focus.z))
 	for i in 4: await process_frame
+	if mark!=null:
+		f.set_process(false)
+		var Search=preload("res://stellungssuche.gd")
+		var spots=Search.plan(f,mark)
+		for j in spots.size():
+			f.preview[j].position=spots[j].goal+Vector3.UP*.1
+			f.preview[j].rotation.y=Search.facing(f,spots[j],mark)
+			f.ducken.show_ghost(f.preview[j],spots[j])
+			f.preview[j].show()
+		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://bild_%s.png"%arg.name)
 	quit()

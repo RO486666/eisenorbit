@@ -25,6 +25,7 @@ const SIZE={
 	"barrier":Vector3(.48,.83,.48),"depot":Vector3(.68,.94,.59)
 }
 
+const ELBOW=1.15
 static func nearby(f,p):
 	var best=INF
 	var found=null
@@ -40,7 +41,7 @@ static func nearby(f,p):
 static func available(f,q,reserved):
 	if q.length()>f.PLAY_RADIUS or f.roads.grid.is_point_solid(f.roads.cell(q)): return false
 	for other in reserved:
-		if q.distance_squared_to(other)<.81: return false
+		if q.distance_squared_to(other)<(1.1 if f.front.enabled else .81): return false
 	for vehicle in f.vehicles:
 		var local=vehicle.hull.to_local(q).abs()
 		if local.x<2.34 and local.z<3.36: return false
@@ -73,7 +74,7 @@ static func plan(f,p):
 	var away=(p-threat).normalized() if threat!=null else Vector3.BACK
 	var options=[]
 	for obj in f.sandbox.props:
-		if not obj.solid or not SIZE.has(obj.kind) or obj.position.distance_to(p)>(11.0 if f.front.enabled else 7.0): continue
+		if not obj.solid or not SIZE.has(obj.kind) or obj.position.distance_to(p)>(9.0 if f.front.enabled else 7.0): continue
 		var size=SIZE[obj.kind]
 		var normal=away
 		if obj==primary and p.distance_to(obj.position)>.45: normal=(p-obj.position).normalized()
@@ -84,12 +85,15 @@ static func plan(f,p):
 		var width=size.z if side else size.x
 		var depth=size.x if side else size.z
 		var count=clampi(roundi(width*2/.9),1,4)
+		# An der Front eine gute Armlänge Platz, sonst stecken die Leute ineinander.
+		var gap=ELBOW if f.front.enabled else .96
+		if f.front.enabled: count=clampi(1+floori(width*2/gap),1,6)
 		if obj.kind=="crate": count=2
 		# Hinter hohen Dingen taugen nur die Ecken, von dort tritt man zum Schießen heraus.
 		var tall=f.front.enabled and size.y>=1.3 and width>.6
 		if tall: count=maxi(2,count)
 		for j in count:
-			var along=(j-(count-1)*.5)*.96
+			var along=(j-(count-1)*.5)*gap
 			if tall and j in [0,count-1]: along=signf(along)*(width-.12)
 			var offset=axis*signf(local.dot(axis))*(depth+.55)+tangent*along
 			var q=obj.node.to_global(offset)
@@ -98,6 +102,7 @@ static func plan(f,p):
 			if f.front.enabled and size.y<.7: penalty+=.8
 			if threat!=null: penalty+=maxf(0,-away.dot((q-obj.position).normalized()))*3
 			options.append({"goal":q,"idx":-1,"anchor":.5,"prop":obj.position,"score":q.distance_to(p)+penalty})
+	var home=f.houses.at(p) if f.front.enabled else null
 	for k in f.lines.size():
 		var line=f.lines[k]
 		if line.broken or line.curve.get_closest_point(p).distance_to(p)>(9.0 if f.front.enabled else 6.0): continue
@@ -106,7 +111,7 @@ static func plan(f,p):
 				options.append({"goal":line.seat,"idx":k,"anchor":.5,"gunner":true,"score":-1 if k==idx else 5})
 			continue
 		var length=line.curve.get_baked_length()
-		var count=maxi(1,floori(length/.96))
+		var count=maxi(1,floori(length/(ELBOW if f.front.enabled else .96)))
 		for j in count:
 			var t=(j+.5)/count
 			var q=f.post(k,t)
@@ -115,6 +120,10 @@ static func plan(f,p):
 			if not line.deep:
 				var side=(p-wall).dot(q-wall)
 				if side<-.04 or (absf(side)<=.04 and away.dot(q-wall)<0): q=wall*2-q
+			# Alle bleiben auf der Seite der Hauswand, auf die gezeigt wird.
+			if f.front.enabled and line.get("house",false):
+				if (f.houses.at(q)==null)!=(home==null): q=wall*2-q
+				if (f.houses.at(q)==null)!=(home==null): continue
 			var penalty=0 if k==idx and primary==null else 2
 			if threat!=null and (q-wall).dot(away)<0: penalty+=3
 			options.append({"goal":q,"idx":k,"anchor":t,"score":q.distance_to(p)+penalty})

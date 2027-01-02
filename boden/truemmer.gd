@@ -109,11 +109,13 @@ func walls(hit,damage,only_line=null):
 			var away=(piece.position-ground).normalized() if piece.position.distance_to(ground)>.1 else Vector3.ZERO
 			if line.state[i]>0:
 				if before>=line.hp*.55 and line.state[i]<line.hp*.55:
-					if house: f.houses.damage(line,piece,1)
+					if house:
+						f.houses.damage(line,piece,1)
+						f.houses.wound(line,piece,share)
 					else:
 						piece.scale.y=.62
 						piece.rotation.x=rng.randf_range(-.05,.05)
-					throw(piece.position+Vector3.UP*.7,away,color,3,.3,3)
+					throw(piece.position+Vector3.UP*.7,away,color,9 if house else 3,.38 if house else .3,4 if house else 3)
 				continue
 			changed=true
 			if line.deep:

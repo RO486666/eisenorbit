@@ -9,6 +9,7 @@ const TOP=2.55
 const HALF_X=4.95
 const HALF_Z=3.78
 const WHO=6
+const WOUNDS=5
 const BOX=AABB(Vector3(-HALF_X,0,-HALF_Z),Vector3(HALF_X*2,H+TOP+.6,HALF_Z*2))
 ## Halbe Öffnung in Metern
 const HOLE=2.1
@@ -26,9 +27,17 @@ func material():
 	# Gleiche Oberfläche wie alles Gebaute, dazu das Loch zur Kamera hin.
 	if shader==null:
 		code=preload("res://leuchtend.gdshader").code
-		code=code.replace("varying vec3 place;","uniform vec4 wer[%d];\nvarying vec3 welt_ort;\nvarying vec3 place;"%WHO)
+		code=code.replace("varying vec3 place;","uniform vec4 wer[%d];\nuniform vec4 wunde[%d];\nvarying vec3 welt_ort;\nvarying vec3 place;"%[WHO,WOUNDS])
 		code=code.replace("	ground=w.y;","	ground=w.y;\n	welt_ort=w;")
 		code=code.replace("void fragment() {","""void fragment() {
+	// Einschüsse: ein Loch mit zackigem Rand aus Steinen, ringsum Ruß.
+	float russ=0.0;
+	for(int i=0;i<%d;i++){
+		if(wunde[i].w<=0.0) continue;
+		float weit=length(welt_ort-wunde[i].xyz)/wunde[i].w;
+		if(weit<.68+.42*hash(floor(place*3.1)+2.0)) discard;
+		russ=max(russ,1.0-smoothstep(1.0,2.1,weit+.55*soft(place*4.0)-.1));
+	}
 	if(!IN_SHADOW_PASS){
 		float korn=fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
 		for(int i=0;i<%d;i++){
@@ -40,7 +49,9 @@ func material():
 			float ab=length(weg-strahl*vor)/wer[i].w;
 			if(ab<.86+.14*korn) discard;
 		}
-	}"""%WHO)
+	}"""%[WOUNDS,WHO])
+		code=code.replace("ALBEDO=mix(tone,c,lamp);","ALBEDO=mix(tone,c,lamp)*(1.0-.82*russ);")
+		code=code.replace("EMISSION=c*lamp*1.5","EMISSION=c*lamp*1.5*(1.0-russ)")
 		shader=Shader.new()
 		shader.code=code
 	var mat=ShaderMaterial.new()
@@ -187,6 +198,25 @@ func scarred(style,stage):
 	hurt[key]=kit.finish()
 	return hurt[key]
 
+func wound(line,piece,force):
+	# Ein Treffer unten reißt auch die Wand darüber auf.
+	var idx=f.lines.find(line)
+	for house in f.buildings:
+		if not house.edges.has(idx): continue
+		if house.get("shell")==null: return
+		var p=piece.to_global(Vector3.ZERO)
+		p.y=H+f.rng.randf_range(.5,1.5)
+		house.wounds.append(Vector4(p.x,p.y,p.z,.6+.75*force))
+		if house.wounds.size()>WOUNDS: house.wounds.pop_front()
+		var full=house.wounds.duplicate()
+		while full.size()<WOUNDS: full.append(Vector4.ZERO)
+		house.coat.set_shader_parameter("wunde",full)
+		if f.front.building: return
+		var out=house.center.direction_to(Vector3(p.x,0,p.z))
+		f.debris.throw(p,out,Ruin.LOOKS[house.style].wall.darkened(.45),7,.42,4)
+		f.wucht.puff(p,out*1.5,Color(Ruin.LOOKS[house.style].wall.darkened(.3),.55),2.4,.9,3.4,1.2)
+		return
+
 func damage(line,piece,stage):
 	# Das Stück behält seinen Platz, nur das Aussehen wechselt. Die flache Höhe zählt für Schüsse, das Modell gleicht sie aus.
 	var model=piece.get_child(1)
@@ -210,6 +240,7 @@ func build(house,style):
 	house.coat=mat
 	house.style=style
 	house.seen=[]
+	house.wounds=[]
 
 func inside(house,p):
 	var q=house.floor.to_local(p)
@@ -315,6 +346,7 @@ func fall(house,quiet=false):
 	house.shell.queue_free()
 	house.shell=null
 	house.coat.set_shader_parameter("wer",[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
+	house.coat.set_shader_parameter("wunde",[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 	if quiet: return
 	var c=Ruin.LOOKS[house.style]
 	for i in 7:

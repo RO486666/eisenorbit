@@ -553,6 +553,13 @@ func crater(p):
 	if holes.size()>16: holes.pop_front().queue_free()
 
 func pit(p):
+	# Direkt an einer Hauswand bleibt kein Erdkrater, daneben nur ein kleinerer, der nicht unter die Wand reicht.
+	field.update_obstacles()
+	var ground=Vector3(p.x,0,p.z)
+	var size=1.0
+	for line in field.nearby_obstacles(field.wall_cells,ground-Vector3(3,0,3),ground+Vector3(3,0,3)):
+		if line.get("house",false): size=minf(size,(line.curve.get_closest_point(ground).distance_to(ground)-.2)/2.7)
+	if size<.3: return
 	# Aufgeworfene Erde rings um ein dunkles Loch, jeder Krater etwas anders.
 	var soil=field.planet.tint("erde").darkened(.12)
 	var deep=soil.darkened(.72)
@@ -588,6 +595,7 @@ func pit(p):
 	field.add_child(hole)
 	# Knapp über der Fahrbahn, damit auch Krater auf der Straße zu sehen sind.
 	hole.position=Vector3(p.x,.045,p.z)
+	hole.scale=Vector3.ONE*size
 	hole.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holes.append(hole)
 	if holes.size()>28: holes.pop_front().queue_free()

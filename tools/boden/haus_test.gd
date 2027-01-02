@@ -61,6 +61,11 @@ func run():
 	# Angeschlagen bleibt das Stück stehen, erst wenn eine Seite nachgibt, fällt das Dach. Die Ruine bleibt begehbar.
 	var side=f.lines[house.edges[1]]
 	f.debris.walls(side.pieces[0].position,80,side)
+	assert(house.wounds.size()>0 and house.wounds[0].w>.5)
+	# An der Wand entsteht kein Erdkrater, auf freiem Feld schon.
+	var holes=f.primary_armor.holes.size()
+	f.primary_armor.crater(side.pieces[0].position)
+	assert(f.primary_armor.holes.size()==holes)
 	assert(side.pieces[0].scale.y==1 and f.debris.half(side,side.pieces[0].position) and house.shell!=null)
 	for piece in side.pieces: f.debris.walls(piece.position,300,side)
 	assert(house.shell==null and house.upper.visible)
