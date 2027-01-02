@@ -2071,7 +2071,7 @@ func capture(dt):
 		if point.owner==1: held+=1
 		if point.title=="C": gauge=point.progress
 	# An der Front schickt die Fregatte auch ohne Flaggen ein wenig Nachschub.
-	income+=(2.0+held*2.0 if front.enabled and docked() and enemy_deployed else float(held))*dt
+	income+=((2.0+held*2.0)*front.OWN_SUPPLY[front.hard] if front.enabled and docked() and enemy_deployed else float(held))*dt
 	var delivered=floori(income)
 	if delivered>0:
 		deposit_supply(delivered)

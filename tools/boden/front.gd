@@ -14,6 +14,19 @@ var owners=[]
 var counters=[]
 var rng=RandomNumberGenerator.new()
 var plant
+## Schwierigkeit 0 leicht, 1 normal, 2 hart. Das Hauptspiel kann sie über die Szene setzen: set_meta("haerte",2).
+const LEVELS=["Leicht","Normal","Hart"]
+const FOE_AIM=[.68,1.0,1.22]
+const FOE_PAUSE=[1.4,1.0,.72]
+const OWN_SUPPLY=[1.35,1.0,.85]
+var hard=1
+
+func level_up(f):
+	# Gilt sofort und bleibt für die nächsten Runden.
+	hard=(hard+1)%LEVELS.size()
+	f.get_tree().set_meta("haerte",hard)
+	return LEVELS[hard]
+
 var shell=null
 var flare=0.0
 var warned=-99.0
@@ -312,7 +325,7 @@ func tick(f,dt):
 	timer-=dt
 	if timer>0: return
 	# Jede verlorene Flagge kostet den Gegner Nachschub.
-	timer=rng.randf_range(90,130)*(1+.25*f.held)*(.65 if volk.kind=="schwarm" else 1.0)
+	timer=rng.randf_range(90,130)*(1+.25*f.held)*(.65 if volk.kind=="schwarm" else 1.0)*FOE_PAUSE[hard]
 	var teams=f.squads.filter(func(s): return s.hp>0 and s.has("wave"))
 	if teams.size()>=8: return
 	var attack=rng.randi_range(1,4)==1

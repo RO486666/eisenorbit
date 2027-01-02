@@ -32,6 +32,7 @@ func begin(field):
 		for key in ["haltungen","folgen"]: if home.has_meta(key): home.remove_meta(key))
 	kind=str(f.get_tree().get_meta("volk","dominat"))
 	if not NAMES.has(kind): kind="dominat"
+	f.front.hard=clampi(int(f.get_tree().get_meta("haerte",1)),0,2)
 
 func next_round(id):
 	f.get_tree().set_meta("volk",id)
