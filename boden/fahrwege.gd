@@ -154,6 +154,42 @@ func run_over(vehicle,team,i):
 	field.wucht.puff(p+Vector3.UP*.3,Vector3(0,1.1,0),field.wucht.DUST,.7,.2,.9,2,4)
 	field.groups.hurt(team,i,200)
 
+const NOSE=3.5
+const FLANK=2.1
+func ram(vehicle,candidate):
+	# Mauern brechen, sobald Bug oder Heck sie berührt, nicht erst wenn der halbe Panzer darin steckt.
+	var hull=vehicle.hull
+	var way=candidate-hull.position
+	if way.length_squared()<.0000001: return
+	var ahead=Vector3(-hull.global_basis.z.x,0,-hull.global_basis.z.z).normalized()
+	var side=Vector3(-ahead.z,0,ahead.x)
+	var sense=signf(ahead.dot(way))
+	var size=Vector3(NOSE+1.3,0,NOSE+1.3)
+	for line in field.nearby_obstacles(field.wall_cells,candidate-size,candidate+size):
+		if line.broken or line.deep: continue
+		for i in line.pieces.size():
+			if line.broken: break
+			if line.has("state") and line.state[i]<=0: continue
+			var piece=line.pieces[i]
+			if piece.position.distance_squared_to(candidate)>30: continue
+			for x in [-.9,0.0,.9]:
+				var p=piece.to_global(Vector3(x,0,0))-candidate
+				var front=p.dot(ahead)*sense
+				if front<0 or front>NOSE or absf(p.dot(side))>FLANK: continue
+				field.damage_walls(Vector3(piece.position.x,0,piece.position.z),line.hp,line)
+				if line.get("house",false):
+					# Die Wand bremst spürbar.
+					vehicle.velocity*=.72
+					field.wucht.shake(piece.position,.25)
+				break
+	# Wer unter dem Zwischenboden durchfährt, reißt die Stützen weg.
+	var house=field.houses.at(candidate+ahead*sense*NOSE*.6)
+	if house!=null and house.upper.visible:
+		var q=house.floor.to_local(candidate+ahead*sense*NOSE*.6)
+		if q.z<-.2:
+			house.crushed=true
+			field.Ruin.collapse(field)
+
 func can_move(vehicle, candidate):
 	var origin=vehicle.hull.position
 	for other in field.vehicles:
@@ -188,11 +224,13 @@ func can_move(vehicle, candidate):
 	if not victim.is_empty(): run_over(vehicle,victim[0],victim[1])
 	for object in impacts:
 		field.sandbox.damage(object.position,object.hp,0,object)
-	for line in (field.nearby_obstacles(field.wall_cells,candidate-Vector3(2.2,0,2.2),candidate+Vector3(2.2,0,2.2)) if field.front.enabled else field.lines):
+	if field.front.enabled:
+		ram(vehicle,candidate)
+		return true
+	for line in field.lines:
 		if line.broken or line.deep: continue
 		var curve=line.curve
 		var hit=curve.get_closest_point(candidate)
-		if field.front.enabled and candidate.distance_to(hit)<2.1 and not field.debris.standing(line,hit): continue
 		if candidate.distance_to(hit)<2.1 and candidate.distance_to(hit)<origin.distance_to(curve.get_closest_point(origin)):
 			field.damage_walls(hit,line.hp,line)
 	return true

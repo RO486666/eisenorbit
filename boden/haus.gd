@@ -307,7 +307,7 @@ func check(house,intact):
 	if house.deco.visible and (back.broken or back.has("state") and back.state.any(func(v): return v<=0)):
 		house.deco.hide()
 		if not f.front.building: f.debris.throw(house.floor.to_global(Vector3(0,1.5,-3.9)),-house.floor.global_basis.z,Ruin.LOOKS[house.style].steel,6,.4,3)
-	if intact.size()<5: fall(house,f.front.building)
+	if intact.size()<5 or house.get("crushed",false): fall(house,f.front.building)
 
 func fall(house,quiet=false):
 	# Das Dach kommt herunter, übrig bleibt die Ruine.
@@ -319,7 +319,7 @@ func fall(house,quiet=false):
 	var c=Ruin.LOOKS[house.style]
 	for i in 7:
 		var p=house.floor.to_global(Vector3(f.rng.randf_range(-4,4),H+1.4,f.rng.randf_range(-3,3)))
-		f.debris.throw(p,house.center.direction_to(Vector3(p.x,0,p.z)),c.wall if i%3 else c.steel,7,.62,3.2)
+		f.debris.throw(p,house.center.direction_to(Vector3(p.x,0,p.z)),c.wall.darkened(.45) if i%3 else c.steel.darkened(.35),7,.62,3.2)
 		f.wucht.puff(p,Vector3(f.rng.randf_range(-1,1),.8,f.rng.randf_range(-1,1)),Color(c.wall.darkened(.2),.6),3.2,1.6,5.5,1.0)
 	for i in 14:
 		var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/14)

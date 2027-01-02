@@ -177,7 +177,7 @@ static func collapse(f):
 		if not house.floor.visible: continue
 		var intact=house.edges.filter(func(idx): return not f.debris.weak(f.lines[idx]))
 		if f.front.enabled: f.houses.check(house,intact)
-		if house.upper.visible and (intact.size()<=2 or not intact.has(house.edges[0])):
+		if house.upper.visible and (intact.size()<=2 or house.get("crushed",false) or not intact.has(house.edges[0])):
 			house.upper.hide()
 			var kit=f.kit
 			kit.begin()

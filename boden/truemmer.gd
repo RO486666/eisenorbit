@@ -18,6 +18,7 @@ func setup(field):
 	mesh.size=Vector3.ONE
 	var material=StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo=true
+	material.vertex_color_is_srgb=true
 	material.roughness=1
 	mesh.material=material
 	var node=f.wucht.pool(mesh,COUNT)
@@ -104,7 +105,7 @@ func walls(hit,damage,only_line=null):
 			if share<=0: continue
 			var before=line.state[i]
 			line.state[i]-=damage*share
-			var color=STONE if house else SAND
+			var color=f.Ruin.LOOKS[line.get("style",0)].wall.darkened(.45) if house else SAND
 			var away=(piece.position-ground).normalized() if piece.position.distance_to(ground)>.1 else Vector3.ZERO
 			if line.state[i]>0:
 				if before>=line.hp*.55 and line.state[i]<line.hp*.55:

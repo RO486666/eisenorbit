@@ -130,6 +130,29 @@ func run():
 			f.wucht.advance(1/30.0)
 			f.debris.tick(1/30.0)
 			f.houses.tick(1/30.0,null)
+	if arg.has("rammen"):
+		# Ein Panzer fährt von Hand gesteuert so viele Sekunden gegen das nächste Haus.
+		var near=f.buildings.duplicate()
+		near.sort_custom(func(a,b): return a.center.distance_to(f.focus)<b.center.distance_to(f.focus))
+		var house=near[0]
+		for s in f.squads: if s.enemy: s.hp=0
+		for o in f.vehicles: if o.owner<0: o.hp=0
+		var v=f.vehicles.filter(func(o): return o.owner==1 and o.kind=="panzer")[0]
+		var way=house.floor.global_basis.z.normalized().rotated(Vector3.UP,float(arg.get("winkel","0")))
+		v.hull.position=Vector3(house.center.x,0,house.center.z)+way*13
+		v.hull.rotation.y=atan2(way.x,way.z)
+		f.select_vehicle(v)
+		f.pilot.toggle()
+		f.pilot.aim=house.center
+		for i in int(float(arg.rammen)*30):
+			f.pilot.throttle=1
+			v.drive(1/30.0)
+			f.wucht.advance(1/30.0)
+			f.debris.tick(1/30.0)
+			f.houses.tick(1/30.0,null)
+			if i%15==0: print("RAMM ",i/30.0," ",v.hull.position.distance_to(house.center)," v ",v.velocity," steht ",v.stalled)
+		f.focus=house.center+Vector3.UP
+		f.pilot.leave()
 	for i in int(float(arg.zeit)*20): f.fight(.05)
 	if arg.has("echt"):
 		# So viele Bilder läuft das Spiel ganz normal, mit Umrissen und Marken.

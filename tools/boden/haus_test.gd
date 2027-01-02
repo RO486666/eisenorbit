@@ -71,6 +71,20 @@ func run():
 	assert(not house.deco.visible)
 	for piece in back.pieces: f.debris.walls(piece.position,300,back)
 	assert(not house.upper.visible)
+	# Ein Panzer bricht die Wand mit dem Bug, nicht erst mit der Mitte, und reißt den Zwischenboden mit.
+	var next=f.buildings.filter(func(b): return b.get("shell")!=null)[0]
+	var tank=f.vehicles.filter(func(v): return v.owner==1 and v.kind=="panzer")[0]
+	var way=next.floor.global_basis.z.normalized()
+	tank.hull.rotation.y=atan2(way.x,way.z)
+	tank.hull.position=next.center+way*9
+	f.drive_grid.ram(tank,tank.hull.position-way*.1)
+	assert(next.shell!=null)
+	tank.hull.position=next.center+way*7
+	f.drive_grid.ram(tank,tank.hull.position-way*.1)
+	assert(next.shell==null and next.upper.visible)
+	tank.hull.position=next.center+way*1
+	f.drive_grid.ram(tank,tank.hull.position-way*.1)
+	assert(not next.upper.visible)
 	var t=Time.get_ticks_usec()
 	for i in 200: f.houses.tick(.016,house.center)
 	print("Je Bild %.3f ms"%((Time.get_ticks_usec()-t)/200000.0))
