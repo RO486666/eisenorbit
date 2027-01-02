@@ -54,6 +54,7 @@ func run():
 			f.wucht.advance(1/30.0)
 			f.debris.tick(1/30.0)
 			await create_timer(1/30.0).timeout
+	if arg.has("schiff"): f.cockpit.inspect_ship=true
 	for s in f.squads: if s.hp>0: f.formation(s)
 	f.update_camera()
 	f.refresh()

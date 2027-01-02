@@ -204,9 +204,10 @@ func build_requests():
 		var picture=TextureRect.new()
 		card.add_child(picture)
 		picture.texture=vehicle_icons[entry.vehicle] if entry.has("vehicle") else role_icons.get(entry.role,icons[0])
-		picture.position=Vector2(24,2)
-		picture.size=Vector2(104,64)
+		# Erst schrumpfen erlauben, dann die Größe setzen, sonst verdeckt das Bild den Namen.
 		picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		picture.position=Vector2(2,-10) if entry.has("vehicle") else Vector2(24,2)
+		picture.size=Vector2(148,92) if entry.has("vehicle") else Vector2(104,64)
 		picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.mouse_filter=MOUSE_FILTER_IGNORE
 		for row in [["%d × %s"%[entry.count,entry.name] if entry.get("count",1)>1 else entry.name,66,14,Color.WHITE],["%d Nachschub"%entry.cost,87,13,f.GOLD]]:
@@ -1037,9 +1038,9 @@ func add_card():
 	list.add_child(b)
 	var picture=TextureRect.new()
 	b.add_child(picture)
-	picture.position=Vector2(1,2)
-	picture.size=Vector2(39,38)
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.position=Vector2(1,2)
+	picture.size=Vector2(34,32)
 	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter=MOUSE_FILTER_IGNORE
 	var label=Label.new()
@@ -1144,7 +1145,7 @@ func update_cards(redraw=true):
 		var picked=f.selected==2 and f.armor==vehicle if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
 		b.set_meta("ids",ids)
 		var title="Beutepanzer" if tank and vehicle!=f.primary_armor else "Panzer"
-		if tank and f.front.enabled: title=vehicle.spec.name
+		if tank and f.front.enabled: title="Panzer" if vehicle.kind=="panzer" else vehicle.spec.name
 		if not tank:
 			title=f.groups.people[ids[0]].role
 			for id in ids:
