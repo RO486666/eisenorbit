@@ -3,7 +3,7 @@ extends RefCounted
 ## der Schwarm kennt keine Deckung und kommt in Masse aus dem Boden.
 ## Das Hauptspiel setzt die Fraktion über die Szene: get_tree().set_meta("volk","vael").
 
-const Shape=preload("res://volk_modelle.gd")
+const Shape=preload("res://volk_fahrzeuge.gd")
 const NAMES={"dominat":"Dominat","vael":"Vael","schwarm":"Schwarm"}
 const GOAL={"dominat":"Fabrik","vael":"Fabrik","schwarm":"Brutnest"}
 const ABOUT={
@@ -78,6 +78,43 @@ func figure(role,enemy):
 
 func look(person): return figure(person.role,true) if kind=="vael" and person.has("skin") else mesh(person.skin) if person.has("skin") else null
 
+const HOVERS={"panzer":["gleiter","zinken"],"apc":["traeger","strahler_kopf"],"flak":["gleiter","nadeln"],"art":["gleiter","stern"],"flame":["laeufer","strahler_kopf"]}
+const BEASTS={"panzer":["reisser","reisser_kopf"],"apc":["mutter","stacheln"],"flak":["mutter","stacheln"],"art":["mutter","sack"],"flame":["reisser","schlund"]}
+var walkers=[]
+
+func stride(dt):
+	# Beine bewegen sich nur so schnell, wie das Wesen wirklich vorankommt.
+	for w in walkers.duplicate():
+		if w.v.hp<=0 or not is_instance_valid(w.v.hull):
+			walkers.erase(w)
+			continue
+		var step=w.v.hull.position.distance_to(w.at)+absf(w.v.spin)*dt*2.2
+		w.at=w.v.hull.position
+		w.way=fposmod(w.way+step/3.4,1.0)
+		w.pace=move_toward(w.pace,1.0 if step>dt*.15 else 0.0,dt*3)
+		if not w.v.hull.visible: continue
+		w.mat.set_shader_parameter("walk",w.way)
+		w.mat.set_shader_parameter("stride",w.pace)
+
+func worm(p):
+	# Das Grabwesen bricht durch, brüllt und verschwindet wieder.
+	var body=f.body(mesh("wurm"))
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://wesen.gdshader")
+	body.material_override=mat
+	f.add_child(body)
+	var target=f.headquarters.position-p
+	body.position=p+Vector3.DOWN*11
+	body.rotation.y=atan2(-target.x,-target.z)
+	var tween=body.create_tween()
+	tween.tween_property(body,"position:y",-.2,.75).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(body,"rotation:x",-.22,.5).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(body,"rotation:x",.1,.9).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(body,"rotation:x",-.16,.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func(): f.debris.throw(p+Vector3.UP*.3,Vector3.UP,Color("5a4030"),10,.4,5))
+	tween.tween_property(body,"position:y",-12.0,1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(body.queue_free)
+
 func dress_vehicle(v):
 	if v.owner>=0: return
 	if kind=="dominat":
@@ -93,14 +130,18 @@ func dress_vehicle(v):
 	v.hover=kind=="vael"
 	var body=v.hull.get_child(0)
 	var head=v.gun_node.get_child(0)
-	var paint=body.material_override.duplicate()
-	paint.albedo_color=Color.WHITE
-	body.mesh=mesh("brecher" if v.beast else "schweber")
-	head.mesh=mesh("brecher_kopf" if v.beast else "schweber_turm")
+	var look_=(BEASTS if v.beast else HOVERS)[v.kind]
+	var paint=ShaderMaterial.new()
+	paint.shader=preload("res://wesen.gdshader")
+	paint.set_shader_parameter("pulse",walkers.size()*1.7)
+	paint.set_shader_parameter("hover",1.0 if v.hover and v.kind!="flame" else 0.0)
+	body.mesh=mesh(look_[0])
+	head.mesh=mesh(look_[1])
 	for part in [body,head]: part.material_override=paint
 	if v.barrel!=null:
-		v.barrel.mesh=mesh("brecher_maul" if v.beast else "schweber_rohr")
+		v.barrel.mesh=mesh("reisser_maul" if v.beast else "zinken_rohr")
 		v.barrel.material_override=paint
+	walkers.append({"v":v,"mat":paint,"at":v.hull.position,"way":0.0,"pace":0.0})
 	v.haste=1.15 if v.beast else 1.25
 
 func rust(source,spikes):
@@ -176,6 +217,7 @@ func appear(p):
 		f.wucht.flash(p+Vector3.UP*2,7,Color("9dffdc"))
 		f.wucht.play("alarm",p,-10)
 	elif kind=="schwarm":
+		worm(p)
 		f.debris.throw(p+Vector3.UP*.3,Vector3.UP*2,Color("5a4030"),14,.5,7)
 		for i in 16: f.wucht.puff(p+Vector3(f.rng.randf_range(-4,4),0,f.rng.randf_range(-4,4)),Vector3(0,f.rng.randf_range(2,6),0)+f.wucht.spray(1.5),Color(.36,.27,.2,.75),f.rng.randf_range(1.2,2.4),.6,3.2,1.8)
 		f.primary_armor.crater(p)
@@ -184,6 +226,7 @@ func appear(p):
 # ---- Kampf ----
 
 func tick(dt):
+	stride(dt)
 	for b in beams.duplicate():
 		b.left-=dt
 		b.mat.albedo_color=Color(.45,.95,.85)*clampf(b.left,0,1)
