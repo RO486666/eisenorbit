@@ -22,6 +22,8 @@
 
 **Deine Kompanie:** Wer eine Schlacht überlebt, ist in der nächsten wieder dabei, mit Namen, Rang und Abschüssen. Nach einem Rückzug kommen nur die heim, die am Schiff standen. Nach einer Niederlage kommt niemand heim, nur wer gar nicht gelandet ist, bleibt der Kompanie.
 
+**Kameraden:** In jedem Trupp gehören immer zwei zusammen. Fällt einer, trauert der andere und kämpft danach gut eine Minute verbissener. In ruhigen Momenten reden die Leute über Wetter, Gegend und Verluste.
+
 **Anschluss ans Hauptspiel:** Eingang ist `set_meta("einsatz",{...})`, Ausgang das Signal `round_over(bericht)` und `get_meta("bericht")`. Alle Felder stehen oben in `kompanie.gd`.
 
 ### Tasten im Gefecht

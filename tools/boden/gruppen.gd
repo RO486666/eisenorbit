@@ -18,6 +18,7 @@ func register(team):
 		team.ids.append(next_id)
 		people[next_id]={"body":preload("res://koerper.gd").new(),"id":next_id,"role":team.title,"hp":100.0,"group":next_group,"home":next_group,"pos":team.members[i],"goal":team.members[i],"inventory":f.stockroom.loadout(team),"crouched":false,"prone":false,"hold_fire":false,"enemy":team.enemy}
 		if f.front.enabled: f.life.enlist(people[next_id])
+	if f.front.enabled and not team.enemy: f.life.pair(team.ids)
 
 func ids():
 	var result=[]

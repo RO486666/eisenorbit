@@ -18,6 +18,12 @@ const LINES={
 	"break":["Zurück! Zurück!","Wir müssen hier raus!"],
 	"rally":["Wir sind wieder da!","Weiter geht's!"],
 	"saved":["Ich dachte, das war's.","Danke, Mann.","Ich kann weiter."],
+	"grass":["Riecht ihr das? Echtes Gras.","Fast wie zu Hause.","Wenn das vorbei ist, schlaf ich eine Woche."],
+	"sand":["Überall Sand. Überall.","Wasser sparen, Leute.","Zu Hause glaubt mir das keiner."],
+	"snow":["Ich spür meine Finger nicht mehr.","Bewegt euch, sonst friert ihr fest.","Wer hat den Kaffee?"],
+	"dusk":["Haltet die Augen offen.","Bei Licht gefiel's mir besser.","Da hinten war was."],
+	"dig":["Tiefer! Noch tiefer!","Hört ihr das? Sie kommen.","Hier geht keiner durch.","Munition prüfen!"],
+	"late":["Wir sind schon weit gekommen.","Für die, die nicht mehr da sind.","Bringen wir's zu Ende."],
 	"enemy":["Granate!","Umgeht sie!","Nachladen!","Haltet die Linie!"],
 }
 var f
@@ -42,7 +48,8 @@ func level(person):
 	return 3 if xp>=NEED[3] else 2 if xp>=NEED[2] else 1 if xp>=NEED[1] else 0
 
 func skill(person):
-	return 1.0+level(person)*.14
+	# Wer gerade seinen Kameraden verloren hat, kämpft eine Weile verbissener.
+	return 1.0+level(person)*.14+(.2 if person.get("grief",-1.0)>f.battle.time else 0.0)
 
 func title(person):
 	return RANKS[level(person)]+" "+person.get("name",person.role)
@@ -71,6 +78,48 @@ func say(kind,p,name="",enemy=false,force=false):
 func cry(name,p):
 	calls.append({"p":p,"text":name.get_slice(" ",0)+"! Nein!","until":f.battle.time+2.8,"enemy":false})
 
+func buddy(person):
+	# Immer zwei eines Trupps gehören zusammen.
+	for s in f.squads:
+		if s.enemy or s.hp<=0: continue
+		for id in s.ids:
+			if id==person.id or not f.groups.people.has(id): continue
+			var other=f.groups.people[id]
+			if other.get("mate",-1)==person.id: return other
+	return null
+
+func pair(ids):
+	for i in range(0,ids.size()-1,2):
+		var a=f.groups.people[ids[i]]
+		var b=f.groups.people[ids[i+1]]
+		a.mate=b.id
+		b.mate=a.id
+
+func mourn(person):
+	# Der Kamerad bleibt zurück: erst der Schock, dann die Wut.
+	var mate=buddy(person)
+	if mate==null or not mate.has("name") or not person.has("name"): return false
+	mate.grief=f.battle.time+75
+	mate.erase("mate")
+	var words=["%s! Nein! Bleib bei mir!","%s! Steh auf! Bitte!","%s... Das zahlen sie mir heim!"][rng.randi()%3]%person.name.get_slice(" ",0)
+	calls.append({"p":mate.pos,"text":words,"until":f.battle.time+3.4,"enemy":false})
+	news("%s hat %s verloren"%[mate.name,person.name.get_slice(" ",0)],Color("ffb54a"))
+	return true
+
+var talk=18.0
+func chatter():
+	# In ruhigen Momenten reden die Leute, und sie reden über das, was um sie ist.
+	talk-=.5
+	if talk>0: return
+	talk=rng.randf_range(14,26)
+	var calm=f.squads.filter(func(s): return not s.enemy and s.hp>0 and s.stress<.05 and not s.get("aiming",false) and not s.ids.is_empty() and not f.is_vehicle_rider(s) and s.pos.distance_to(f.focus)<45)
+	if calm.is_empty(): return
+	var kinds=[["grass","sand","snow"][f.terrain_plan.climate if f.terrain_plan else 0]]
+	if f.weather.kind=="Dämmerung": kinds.append("dusk")
+	if f.front.stand!=null and f.front.stand.wave==0: kinds=["dig"]
+	elif lost.size()>=6: kinds.append("late")
+	say(kinds[rng.randi()%kinds.size()],calm[rng.randi()%calm.size()].pos)
+
 func credit(id):
 	var person=f.groups.people.get(id)
 	if person==null or person.enemy: return
@@ -98,7 +147,7 @@ func dead(person,p):
 	var friend=null
 	for s in f.squads:
 		if not s.enemy and s.hp>0 and s.pos.distance_to(p)<16 and not s.ids.is_empty(): friend=s
-	if friend!=null: cry(person.name,friend.pos)
+	if not mourn(person) and friend!=null: cry(person.name,friend.pos)
 	marker(p)
 
 func shake(p,enemy,amount):
@@ -136,6 +185,7 @@ func tick(dt):
 	clock-=dt
 	if clock>0: return
 	clock=.5
+	if f.front.enabled and not f.front.finished: chatter()
 	for s in f.squads:
 		if s.hp<=0 or s.ids.is_empty(): continue
 		var morale=s.get("morale",1.0)
