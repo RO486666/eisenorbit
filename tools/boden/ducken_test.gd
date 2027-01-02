@@ -48,5 +48,17 @@ func run():
 		free_man.next_round=f.battle.time
 		d.shot(free_man,"Schützen",Vector3(-60,0,60),{"idx":-1})
 	assert(not d.hidden(free_man))
+	# Über verwundeten Gegnern steht nichts, über eigenen ein Zeichen.
+	f.reveal_map=true
+	for s in f.squads.duplicate():
+		if s.hp>0 and s.ids.size()>1: f.groups.hurt(s,0,105)
+	var counts=[0,0]
+	for i in 30: f.fight(.05)
+	for body in f.rescue.fallen:
+		if not body.wounded: continue
+		counts[int(body.person.enemy)]+=1
+		assert(body.mark.visible!=body.person.enemy)
+	print("Verwundete eigene und Gegner ",counts)
+	assert(counts[0]>0 and counts[1]>0)
 	print("DUCKEN OK")
 	quit()

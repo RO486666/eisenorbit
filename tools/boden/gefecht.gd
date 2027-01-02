@@ -2011,7 +2011,7 @@ func toggle_reveal():
 	for body in rescue.fallen:
 		if body.person.enemy:
 			body.node.visible=reveal_map or vision.sees_ground(body.point,false)
-			if body.wounded: body.mark.visible=body.node.visible
+			if body.wounded: body.mark.visible=body.node.visible and not front.enabled
 	for b in logistics.boxes:
 		if b.enemy:
 			b.node.visible=enemy_deployed and (reveal_map or vision.sees_ground(b.node.position,false))

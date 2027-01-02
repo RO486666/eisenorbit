@@ -38,10 +38,10 @@ func casualty(f,person,p,amount):
 	record.mark=mark
 	if person.enemy:
 		node.visible=f.reveal_map or f.vision.sees_ground(p,false)
-		mark.visible=node.visible
+		mark.visible=node.visible and not f.front.enabled
 	if f.front.enabled:
-		# Gefallene Gegner brauchen kein Zeichen, eigene Verwundete ein deutliches.
-		if person.enemy: mark.material_override.albedo_color.a=0
+		# Gefallene Gegner bekommen weder Kreis noch Kreuz, eigene Verwundete ein deutliches Zeichen.
+		if person.enemy: return
 		var sign_=Sprite3D.new()
 		sign_.texture=f.cockpit.command_icon("wounded")
 		sign_.pixel_size=.011
@@ -49,7 +49,6 @@ func casualty(f,person,p,amount):
 		sign_.no_depth_test=true
 		mark.add_child(sign_)
 		sign_.position.y=1.5
-		if person.enemy: sign_.hide()
 		return
 	var label=Label3D.new()
 	label.text="+"
@@ -282,7 +281,7 @@ func tick(f,dt):
 			if not body.wounded: continue
 		elif body.wounded and body.person.enemy:
 			body.node.visible=f.reveal_map or f.vision.watched(body.point)
-			body.mark.visible=body.node.visible
+			body.mark.visible=body.node.visible and not f.front.enabled
 		if not body.wounded:
 			body.node.visible=f.reveal_map or not body.person.enemy or f.vision.watched(body.point)
 			continue

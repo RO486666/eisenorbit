@@ -53,6 +53,10 @@ func toggle():
 	return "Hilfe · AN" if on else "Hilfe · AUS"
 
 func tick(dt):
+	if f.front.retreat!=null:
+		text=""
+		key=""
+		return
 	if not on or f.cinema!=null or f.front.finished: return
 	if text!="":
 		until-=dt

@@ -1716,7 +1716,7 @@ func draw_unit_panel(y):
 		draw_circle(Vector2(44,55),17,steel)
 		draw_circle(Vector2(44,55),12,Color("263b4a"))
 		draw_rect(Rect2(40,5,8,47),dead if v.gun or v.hp<=0 else blue)
-		draw_string(font,Vector2(90,20),"%s   %d%%" % [v.spec.name.to_upper(),v.hp],HORIZONTAL_ALIGNMENT_LEFT,130,14,shell if v.hp<100 else green)
+		draw_string(font,Vector2(90,20),"%s   %d%%" % [v.spec.name.to_upper(),v.hp],HORIZONTAL_ALIGNMENT_LEFT,112,12 if v.spec.name.length()>9 else 13,shell if v.hp<100 else green)
 		if f.front.enabled:
 			for zone in v.plates:
 				var tint=dead if v.hp<=0 or v.plates[zone]<=30 else warn if v.plates[zone]<100 else steel
