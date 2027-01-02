@@ -53,6 +53,9 @@ func plan_attack(target):
 		if not v.can_drive(): continue
 		var goal=target if going else rally
 		var p=v.hull.position
+		if v.dry():
+			if p.distance_to(rally)>12 and p.distance_to(v.goal)<2: v.set_goal(f.drive_grid.world(f.drive_grid.closest_free(rally+rally.direction_to(p)*9)))
+			continue
 		if p.distance_to(goal)<(50.0 if v.kind=="art" else 14.0): continue
 		if p.distance_to(v.goal)<2 and f.Specials.nearest_foe(f,v,minf(44,v.spec.reach),true)==null:
 			var q=p.lerp(goal,minf(1,18/p.distance_to(goal)))+Vector3(0,0,(i%4-1.5)*7)

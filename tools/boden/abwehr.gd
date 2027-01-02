@@ -510,6 +510,12 @@ func advance_tank(f,v):
 func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
+	if v.dry() and v.can_drive():
+		# Leergeschossen: zurück zur nächsten eigenen Flagge oder zur Fabrik.
+		var spot=f.logistics.nearest_source(f,p,true)
+		if spot!=null and spot.distance_to(p)>f.logistics.FLAG_REACH-3:
+			if p.distance_to(v.goal)<2: v.set_goal(f.drive_grid.world(f.drive_grid.closest_free(spot+spot.direction_to(p)*11)))
+			return
 	if v.kind=="art": return
 	if v.can_drive() and pincer(f,v): return
 	if v.mission!=null or v.hp<=60: return advance_tank(f,v)

@@ -12,6 +12,7 @@ const TEXT={
 	"drive":"Y drücken, dann steuert ihr diesen Panzer selbst. Noch einmal Y gibt ihn zurück.",
 	"flag":"Flagge genommen, gleich kommt der Gegenangriff. E zieht einen Graben, B zieht Sandsäcke.",
 	"dig":"Baut B zur Festung aus: E zieht einen Graben, B zieht Sandsäcke. Danach die Leute mit Rechtsklick hineinschicken.",
+	"empty":"Ein Fahrzeug hat keine Munition mehr. Fahrt es an eine eigene Flagge, dort lädt es langsam nach.",
 	"hurt":"Der Panzer ist schwer beschädigt. Zieht ihn zurück und drückt B, dann wird er repariert.",
 }
 var f
@@ -90,5 +91,6 @@ func wanted(k):
 		"drive": return f.selected==2 and f.battle.time>15
 		"flag": return f.held>0 and f.front.stand==null
 		"dig": return f.front.stand!=null and ordered
+		"empty": return f.held>0 and f.vehicles.any(func(v): return v.owner==1 and v.hp>0 and v.dry())
 		"hurt": return f.vehicles.any(func(v): return v.owner==1 and v.hp>0 and v.hp<55)
 	return false

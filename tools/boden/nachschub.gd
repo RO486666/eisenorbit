@@ -2,6 +2,11 @@ extends RefCounted
 
 const RADIUS=5.0
 const CAPACITY=600
+## So nah an einer eigenen Flagge (der Gegner auch an seiner Fabrik) lädt alles langsam nach.
+const FLAG_REACH=18.0
+const FLAG_PULSE=5.0
+var flag_at=0.0
+var flag_turn=0
 var boxes=[]
 var pulse=0.0
 var deliveries={}
@@ -163,6 +168,37 @@ func serve(f,b):
 			fill(b,gun,"ammo",10,20)
 	b.label.text="MUN · %d" % b.stock
 
+func sources(f,enemy):
+	var spots=[]
+	for k in f.sectors: if k.owner==(-1 if enemy else 1): spots.append(k.pos)
+	if enemy and f.front.plant.solid: spots.append(f.front.factory)
+	return spots
+
+func nearest_source(f,p,enemy):
+	var best=null
+	for q in sources(f,enemy): if best==null or q.distance_to(p)<best.distance_to(p): best=q
+	return best
+
+func flag_supply(f):
+	# Wer leer ist, zieht sich zur nächsten Flagge zurück. Großkaliber kommt nur halb so schnell nach.
+	flag_turn+=1
+	for enemy in [false,true]:
+		var spots=sources(f,enemy)
+		if spots.is_empty(): continue
+		var close=func(p): return spots.any(func(q): return q.distance_to(p)<FLAG_REACH)
+		for v in f.vehicles:
+			if v.owner!=(-1 if enemy else 1) or v.hp<=0 or not close.call(v.hull.position): continue
+			if v.kind in ["panzer","art"] and v.inventory.cannon<20 and (v.kind=="panzer" or flag_turn%2==0): v.inventory.cannon+=1
+			if v.kind!="art" and v.inventory.mg<600: v.inventory.mg=mini(600,v.inventory.mg+30)
+		for gun in f.guns.emplacements:
+			if gun.side==(-1 if enemy else 1) and gun.hp>0 and gun.ammo<10 and flag_turn%2==0 and close.call(gun.position): gun.ammo+=1
+		for s in f.squads:
+			if s.enemy!=enemy or s.hp<=0 or f.is_vehicle_rider(s) or not close.call(s.pos): continue
+			for id in s.ids:
+				var bag=f.groups.people[id].inventory
+				var full=400 if s.mg else 60
+				if bag.ammo<full: bag.ammo=mini(full,bag.ammo+(40 if s.mg else 8))
+
 func damage(p,amount,radius):
 	for b in boxes:
 		if b.node.position.distance_to(p)<=radius: b.hp-=amount
@@ -180,6 +216,9 @@ func tick(f,dt):
 			b.node.queue_free()
 			b.circle.queue_free()
 	if pulse<=0: pulse=.5
+	if f.battle.time>=flag_at:
+		flag_at=f.battle.time+FLAG_PULSE
+		flag_supply(f)
 	if f.battle.time>=check_at:
 		check_at=f.battle.time+1
 		for enemy in [false,true]: courier(f,enemy)

@@ -8,7 +8,7 @@
 
 **Zweiter Auftrag, Verteidigen:** Im Menü oder nach der Runde auf „Flagge B halten“ stellen. Flagge A und B gehören dir, du hast zweieinhalb Minuten zum Eingraben, dann kommen zwölf Minuten lang Angriffswellen, auch von den Seiten. Fällt B, bleiben sechzig Sekunden für den Gegenstoß.
 
-**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
+**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Wer leergeschossen ist, lädt an einer eigenen Flagge langsam nach (18 m Umkreis), der Gegner genauso. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
 
