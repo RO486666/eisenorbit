@@ -318,6 +318,8 @@ func storm(f,s):
 	return true
 
 func infantry(f,s):
+	# Den Kommandanten führt sein Auftrag, siehe jagd.gd
+	if s.has("chief"): return
 	if s.get("homing",false): return
 	if s.get("wild",false): return f.front.volk.mind(s)
 	var now=f.battle.time
@@ -593,6 +595,8 @@ func reposition(f,v):
 			tank_moves[v.hull.get_instance_id()]=now+7
 			break
 		return
+	# Ein Konvoi fährt seinen Weg, siehe konvoi.gd
+	if v.has_meta("konvoi"): return
 	if (v.dry() or v.get_meta("retired",false) and tank_moves.get(v.hull.get_instance_id(),0)<f.battle.time) and v.can_drive():
 		# Leergeschossen: zurück zur nächsten eigenen Flagge oder zur Fabrik.
 		var spot=f.logistics.nearest_source(f,p,true)

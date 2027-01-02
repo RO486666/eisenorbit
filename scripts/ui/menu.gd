@@ -27,7 +27,9 @@ const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", 
 ## „Halten“ gibt es am Boden auch schon (auftrag=halten), es kommt erst mit der Verteidigung ins Menü.
 const DROP_JOBS := [["Angriff", "angriff", "Nimm drei Flaggen, dann fällt der Schild. Danach stürm die Fabrik."],
 	["Sabotage", "sabotage", "Spreng drei Orbitalgeschütze. Vorsicht, sie feuern auch auf dich."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
-	["Bergung", "bergung", "Hol die Fracht aus dem Wrack und bring sie zum Schiff."]]
+	["Bergung", "bergung", "Hol die Fracht aus dem Wrack und bring sie zum Schiff."],
+	["Konvoi", "konvoi", "Lauer den Lastern an der Straße auf. Vier von sechs müssen brennen."],
+	["Kopfgeld", "kopfgeld", "Jag den Kommandanten, bevor ihn sein Schiff abholt."]]
 const HIVE_JOB := ["Ausrotten", "angriff", "Vernichte die Brutmutter. Sie legt Eier, und jede lebende Spore heilt sie."]
 const DROP_SIDES := ["union", "dominat", "vael", "schwarm"]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
@@ -1420,7 +1422,7 @@ func _build_drop() -> void:
 ## Mutanten haben keine Anlagen, die man sprengen könnte.
 static func drop_jobs() -> Array:
 	if App.settings.drop_foe == 3:
-		return [HIVE_JOB] + DROP_JOBS.slice(2)
+		return [HIVE_JOB] + DROP_JOBS.slice(2, 4)
 	return DROP_JOBS
 
 

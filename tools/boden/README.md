@@ -102,7 +102,10 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `ortsplan.gd` | die drei Schlachtfelder |
 | `kompanie.gd` | Überlebende und Gefallene über mehrere Schlachten, Anschluss ans Hauptspiel |
 | `hilfe.gd` | kurze Hilfe für die ersten Runden, im Menü abschaltbar |
-| `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |
+| `klang.gd` | Musik in drei Spuren je nach Gefecht (`tools/build_bodenmusik.py`), Wetterklang, Waffenklang je Volk |
+| `missionen.gd` | Aufträge Sabotage, Rettung, Bergung, Grundlage für alle weiteren |
+| `konvoi.gd` | Auftrag „Konvoi“: dreimal zwei Laster auf der Straße zum Verladeplatz, vier müssen brennen |
+| `jagd.gd` | Auftrag „Kopfgeld“: der Kommandant zieht umher, flieht bei Gefahr und wird nach einer Frist abgeholt |
 | `himmel.gdshader` | Himmel, Ringplanet, Berge |
 | `landeschiff.gd`, `anflug.gd` | Fregatte, Landung, Ersatzschiff |
 | `bauwerk.gd` | Gräben und Sandsäcke ziehen |

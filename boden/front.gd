@@ -241,10 +241,11 @@ func deploy(f):
 		stand.begin(f)
 	guards(f)
 	var order=str(f.get_tree().get_meta("auftrag","angriff"))
-	# Mutanten haben keine Geschütze, die man sprengen könnte.
-	if hive!=null and order=="sabotage": order="angriff"
-	if job==null and order in ["sabotage","rettung","bergung"]:
-		job=preload("res://boden/missionen.gd").new()
+	# Mutanten haben keine Geschütze, keine Laster und keinen Kommandanten.
+	if hive!=null and order in ["sabotage","konvoi","kopfgeld"]: order="angriff"
+	var jobs={"sabotage":"res://boden/missionen.gd","rettung":"res://boden/missionen.gd","bergung":"res://boden/missionen.gd","konvoi":"res://boden/konvoi.gd","kopfgeld":"res://boden/jagd.gd"}
+	if job==null and jobs.has(order):
+		job=load(jobs[order]).new()
 		job.begin(f,order)
 
 func extras(f):
@@ -336,6 +337,7 @@ func goal_text(f):
 
 func clock_text(f):
 	var rest=ceili(stand.left()) if stand!=null else maxi(0,ceili(LIMIT-f.battle.time))
+	if job!=null and job.deadline()!=null: rest=mini(rest,ceili(maxf(0,job.deadline())))
 	return "%d:%02d"%[rest/60,rest%60]
 
 func time_up(f):

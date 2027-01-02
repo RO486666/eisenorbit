@@ -144,7 +144,7 @@ scripts/
   app/           Einstellungen, Bilanz, Ton, Updates, eingefrorene Gefechte
 assets/          Atlas, Hintergrund, Schriften, Töne (aus tools/)
 tools/           relief/ (alle Modelle, Feuer, Nebel, Wolken), ui/ (Platten der Oberfläche, Flottenbilder, Schriftzug), icon.tscn (App-Symbol), build_art.py (Symbole, Effekte),
-                 build_worlds.py, build_audio.py (Musik, Töne), build_sounds.py mit sounds/ (Waffentöne aus Aufnahmen), build_apk.sh, build_engine.sh
+                 build_worlds.py, build_audio.py (Musik, Töne), build_bodenmusik.py (Musik im Bodenkampf, läuft in Blender), build_sounds.py mit sounds/ (Waffentöne aus Aufnahmen), build_apk.sh, build_engine.sh
 test/            automatische Prüfungen
 android/         schlanke Engine (engine-arm64.apk), lokal auch der Signaturschlüssel
 ```

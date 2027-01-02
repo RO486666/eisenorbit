@@ -72,6 +72,17 @@ func run():
 			f.wucht.advance(1/30.0)
 			f.debris.tick(1/30.0)
 			if i%6==0: await process_frame
+	if arg.has("konvoi"):
+		# Ein Konvoi ist seit so vielen Sekunden unterwegs, die Kamera folgt dem letzten Laster.
+		var job=f.front.job
+		job.next=0
+		for i in int(float(arg.konvoi)*10):
+			f.battle.time+=.1
+			job.tick(.1)
+			for v in f.vehicles:
+				if v.has_meta("konvoi"): v.drive(.1)
+		f.focus=job.rolling().back().v.hull.position+Vector3.UP
+	if arg.has("kopfgeld"): f.focus=f.front.job.boss.pos+Vector3.UP
 	if arg.has("salve"):
 		# Ein Orbitalgeschütz feuert: 1 kurz nach dem Abschuss, 2 kurz vor dem Einschlag, 3 kurz danach
 		var job=f.front.job

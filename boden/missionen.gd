@@ -8,7 +8,9 @@ const ORDERS={
 	"halten":["Flagge B halten","Grabt euch ein und haltet B, bis die Flotte zurück ist"],
 	"sabotage":["Orbitalgeschütze sprengen","Drei Geschütze beschießen die Flotte und auch euch. Sprengt sie mit Panzern, Granaten oder einer Ladung"],
 	"rettung":["Gefangene befreien","Holt acht Gefangene aus dem Lager und bringt mindestens vier zum Schiff"],
-	"bergung":["Flugschreiber bergen","Findet das Wrack, nehmt den Flugschreiber und tragt ihn zum Schiff"]}
+	"bergung":["Flugschreiber bergen","Findet das Wrack, nehmt den Flugschreiber und tragt ihn zum Schiff"],
+	"konvoi":["Konvoi abfangen","Laster fahren auf der Straße zum Verladeplatz. Legt euch auf die Lauer und zerstört vier von sechs"],
+	"kopfgeld":["Kommandanten ausschalten","Er zieht mit Leibwache von Flagge zu Flagge. Erwischt ihn, bevor sein Schiff kommt"]}
 const CHARGE=12.0
 const NEED=4
 const Luft=preload("res://boden/atemluft.gd")
@@ -139,6 +141,12 @@ func marks():
 	if kind=="bergung" and spots[0].done: out=[box_at]
 	if freed or carrier>=0: out.append(f.headquarters_ramp())
 	return out
+
+## Ein Weg, den die kleine Karte zeigen soll
+func trail(): return []
+
+## Eigene Frist in Sekunden, sonst null
+func deadline(): return null
 
 func goal():
 	match kind:

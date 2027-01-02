@@ -77,7 +77,7 @@ func choices():
 	var folk=func(list): return list.map(func(id): return [id,Volk.NAMES[id]])
 	var hive=get_tree().get_meta("volk")=="schwarm"
 	# Die Brut kennt nur einen Auftrag: ausrotten.
-	var jobs=[["angriff","Ausrotten"]] if hive else [["angriff","Fabrik"],["sabotage","Sabotage"],["rettung","Rettung"],["bergung","Bergung"]]
+	var jobs=[["angriff","Ausrotten"]] if hive else [["angriff","Fabrik"],["sabotage","Sabotage"],["rettung","Rettung"],["bergung","Bergung"],["konvoi","Konvoi"],["kopfgeld","Kopfgeld"]]
 	var me=get_tree().get_meta("fraktion")
 	return [
 		["Du spielst","fraktion",folk.call(["union","dominat","vael"])],

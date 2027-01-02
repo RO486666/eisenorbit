@@ -1508,6 +1508,8 @@ func draw_map():
 		for a in f.front.luft.fields:
 			if f.front.luft.works(a): mini.draw_circle(uv(a.p),a.r*.5*(uv(Vector3(2,0,0)).x-uv(Vector3.ZERO).x),Color("8fd8ff",.5),false,1)
 		if f.front.job!=null:
+			var trail=f.front.job.trail()
+			if trail.size()>1: mini.draw_polyline(PackedVector2Array(trail.map(uv)),Color("ffb54a"),3)
 			for p in f.front.job.marks(): mini.draw_rect(Rect2(uv(p)-Vector2.ONE*5,Vector2.ONE*10),Color("ffca48"),false,2)
 	draw_ranges(true)
 	mini.draw_circle(uv(f.headquarters.position),4.6,green)
@@ -1708,9 +1710,14 @@ func _draw():
 	if f.front.stand!=null and f.docked(): text="Nachschub  %d    +%d/s     •     %s     •     %s"%[f.supplies,roundi(f.front.supply_rate(f)),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
 	var half=(310 if f.front.hive==null else 345) if f.front.enabled else 254
+	var letters=17
+	if f.front.enabled:
+		# Die Leiste wächst mit dem Text, und reicht der Platz nicht, wird die Schrift kleiner. Die Uhr muss immer draufpassen.
+		half=clampf(snappedf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x*.5+24,10),half,maxf(half,x-290))
+		while letters>11 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,letters).x>half*2-16: letters-=1
 	draw_rect(Rect2(x-half,17,half*2,45),dark)
 	draw_rect(Rect2(x-half,17,half*2,45),Color("405261"),false,1)
-	draw_string(font,Vector2(x-half,45),text,HORIZONTAL_ALIGNMENT_CENTER,half*2,17,green)
+	draw_string(font,Vector2(x-half,45),text,HORIZONTAL_ALIGNMENT_CENTER,half*2,letters,green)
 	var status_y=y-130 if f.front.enabled else command_row.position.y-6 if command_row.visible else y-18
 	if f.selected==2 or not f.groups.chosen.is_empty():
 		var top=y+command_plate.offset_top

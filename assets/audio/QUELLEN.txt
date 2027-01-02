@@ -14,4 +14,7 @@ Musik im Gefecht (music)
   Lizenz:    Creative Commons Namensnennung 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
   Geändert:  Stille am Anfang und Ende gekürzt, leiser gemacht, kleiner gepackt
 
+Musik im Bodenkampf (boden_ruhe, boden_kampf, boden_not)
+  Für dieses Spiel erzeugt (tools/build_bodenmusik.py)
+
 Alle anderen Töne sind für dieses Spiel erzeugt (tools/build_audio.py).
