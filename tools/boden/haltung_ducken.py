@@ -1,5 +1,6 @@
 """Baut die stufenlose Duckhaltung "hocke" aus der Zielhaltung: t=0 ganz tief, t=1 aufrecht.
 Becken senken, Beine mit zwei Gelenken nachführen, Oberkörper vorbeugen, Waffe waagerecht lassen.
+Richtet außerdem im Knien und Schleichen den Kopf auf (nur einmal auf frische Daten anwenden, Merker "kopf").
 Aufruf im Ordner tools/boden: python haltung_ducken.py (ersetzt eine vorhandene Folge "hocke")."""
 import json, math
 from array import array
@@ -84,6 +85,17 @@ for n in range(STEPS):
         if side: pose[ft] = mul(turn(add(foot, [0, -.08, -.08]), low * -.55), pose[ft])
     for m in pose:
         for r in m: out.extend(r)
+# Beim Knien und Schleichen hebt jeder den Kopf und schaut nach vorn statt auf den Boden.
+look = [r[:3] for r in get(base, HEAD)]
+for clip in () if info.get('kopf') else ('knien', 'schleichen'):
+    first, count, _ = info['folgen'][clip]
+    for row in range(first, first + count + 1):
+        # Ein Stück aus den Schultern heraus, sonst verschwindet das Gesicht hinter der Brust.
+        neck = add(at(get(row, HEAD), joint[HEAD]), [0, .07, -.07])
+        t = sub(neck, [dot(look[k], joint[HEAD]) for k in range(3)])
+        o = row * W + HEAD * 12
+        data[o:o + 12] = array('f', [v for k in range(3) for v in look[k] + [t[k]]])
+info['kopf'] = True
 info['folgen']['hocke'] = [info['zeilen'], STEPS - 1, 1.0]
 info['zeilen'] += STEPS
 data.extend(out)
