@@ -1366,7 +1366,7 @@ func _inspect(c: int) -> void:
 	_card.owner_name = "Niemandem unterstellt" if t < 0 else "Gehört dir" if t == 0 else "Gehört dem Gegner"
 	_card.owner_col = Kit.NEUTRAL if t < 0 else Kit.PAINT[Kit.paints(sides())[t]][0]
 	_card.bonus = "%s: %s" % [ControlPoint.TITLES[cp.kind], ControlPoint.EFFECTS[cp.kind]] if cp != null else "Heimatwelt"
-	_card.why = "Erst den Himmel freikämpfen, dann landen"
+	_card.why = "Erst die Raumstation zerstören, dann landen"
 	_card.open(_lands[c], (_field.system.center - _field.center_of(c)).normalized(), _field.map.sun)
 	var m := _map_rect()
 	_card.position = Vector2(m.end.x + 18.0, clampf(m.position.y, 8.0, maxf(8.0, _room().y - _card.size.y - 8.0)))

@@ -46,7 +46,7 @@ func _draw_worlds(sim: BattleSim, n: float, big: float) -> void:
 		if not w.held():
 			continue
 		var free := view.landing_block(w.cell) == ""
-		var air: Array = view.sky(w.cell)
+		var air: Array = [0.0, 0.0, false] if view.station_shields(w.cell) else view.sky(w.cell)
 		var say := "%d %s am Boden" % [w.heads(), "Mutanten" if w.folk == "schwarm" else "Kämpfer"]
 		if w.name == view.front:
 			say = "Hier kämpfen deine Truppen"

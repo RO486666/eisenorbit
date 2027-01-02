@@ -21,17 +21,18 @@ func run():
 	var house=whole[0]
 	f.groups.choose([])
 	wait(f)
-	assert(not open(house))
+	assert(not open(house) and house.open==0)
 	# Jemand geht hinein und wieder heraus.
 	f.spawn("Schützen",house.center,4,false,false)
 	var team=f.squads.back()
 	for i in 4: team.members[i]=house.floor.to_global(Vector3(-2+i,0,1))
 	wait(f)
 	assert(open(house) and whole.filter(open).size()==1)
+	assert(house.open==1 and whole.filter(func(h): return h.open>0).size()==1)
 	for i in 4: team.members[i]=house.center+Vector3(0,0,60)
 	team.pos=team.members[0]
 	wait(f)
-	assert(house.seen.is_empty())
+	assert(house.seen.is_empty() and house.open==0)
 	# Gegner verraten sich nur, wenn sie gesehen werden.
 	f.spawn("Feindschützen",house.center,4,true,false)
 	var foe=f.squads.back()
@@ -47,7 +48,7 @@ func run():
 	# Der Zeiger öffnet es, Ausgewählte dahinter auch.
 	wait(f)
 	wait(f,40,house.center)
-	assert(open(house))
+	assert(open(house) and house.open==0)
 	wait(f)
 	assert(not open(house))
 	f.focus=house.center

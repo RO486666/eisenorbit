@@ -708,8 +708,18 @@ func to_screen(w: Vector2) -> Vector2:
 	return (w - cam_pos) * zoom + get_viewport_rect().size * 0.5
 
 
+## Solange die Raumstation dessen steht, der hier unten sitzt, landet niemand. Bei freien Welten zählen alle Gegner.
+func station_shields(c: int) -> bool:
+	if invading or sim.winner >= 0:
+		return false
+	var t := sim.home.find(c) if sim.cells[c] == null else worlds()[c].guard
+	if t >= 0 and t < sim.teams.size() and not sim._wild(t) and sim.teams[t].side != sim.eye:
+		return sim.teams[t].alive
+	return range(sim.teams.size()).any(func(i: int) -> bool: return not sim._wild(i) and sim.teams[i].side != sim.eye and sim.teams[i].alive)
+
+
 ## Warum die Fregatte hier noch nicht landen kann, leer: Der Weg ist frei.
-## Frei ist er mit Lufthoheit und einer Fregatte am Planeten. Über einer Heimatwelt muss die Raumstation weg sein.
+## Erst muss die Raumstation des Gegners weg sein, egal wo. Dann braucht es Lufthoheit und eine Fregatte am Planeten.
 func landing_block(c: int) -> String:
 	if not WorldInfo.can_land():
 		return "Landen geht bisher nur am PC"
@@ -720,8 +730,8 @@ func landing_block(c: int) -> String:
 	if front != "" or sim.winner >= 0:
 		return ""
 	var cp: ControlPoint = sim.cells[c]
-	if cp == null and sim.teams[sim.home.find(c)].alive:
-		return "Erst die Raumstation an diesem Planeten zerstören"
+	if station_shields(c):
+		return "Erst die Raumstation des Gegners zerstören, dann landen"
 	if cp != null and cp.dome and cp.owner >= 0 and sim.teams[cp.owner].side != sim.eye:
 		return "Erst den Schildgenerator zerstören"
 	var s := sky(c)

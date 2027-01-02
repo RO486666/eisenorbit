@@ -130,22 +130,28 @@ func _midway() -> void:
 	var c: int = v.sim.home[1]
 	var w := v.worlds()[c]
 	ok("Station steht, Landen gesperrt", v.landing_block(c).contains("Raumstation"))
-	var point: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return v.worlds()[p.cell].held())[0]
-	ok("Fremder Planet gesperrt", v.landing_block(point.cell) != "")
+	var point: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return v.worlds()[p.cell].guard == 1)[0]
+	_bring(v, point.cell)
+	ok("Fremder Planet gesperrt, auch mit Fregatte (%s)" % v.landing_block(point.cell), v.worlds().all(func(o: WorldInfo) -> bool: return not o.held() or v.landing_block(o.cell).contains("Raumstation")))
+	for u: Unit in v.sim.warships(0):
+		if u.pos.distance_to(point.pos) < point.ring + 800.0:
+			u.alive = false
 	point.owner = 0
 	for u: Unit in v.sim.units:
 		if u.side != 0 and u.pos.distance_to(point.pos) < point.ring + 800.0 and u.def.role != ShipDef.Role.STATION:
 			u.alive = false
+	v.sim._kill(v.sim.teams[1].station, 0)
+	await wait(0.3)
+	point.owner = 0
 	var big := _bring(v, point.cell, "cruiser")
 	ok("Ohne Fregatte keine Landung (%s)" % v.landing_block(point.cell), v.landing_block(point.cell).contains("Fregatte"))
 	big.alive = false
 	_bring(v, point.cell)
 	ok("Mit Fregatte frei (%s)" % v.landing_block(point.cell), v.landing_block(point.cell) == "")
-	v.sim._kill(v.sim.teams[1].station, 0)
 	for i in 6:
 		_bring(v, c)
 	await wait(0.6)
-	ok("Station zerstört, Gefecht läuft weiter, Landen frei", v.sim.winner < 0 and not v.over and v.landing_block(c) == "" and v.hud.msg.contains("landen"))
+	ok("Station zerstört, Gefecht läuft weiter, Landen frei (%s)" % v.landing_block(c), v.sim.winner < 0 and not v.over and v.landing_block(c) == "")
 	v.hud.show_world(c)
 	ok("Taste Landen ist an", v.hud.card.visible and not v.hud.card._go.disabled)
 	await picture("1b_station_weg")
@@ -177,7 +183,7 @@ func _bring(v: BattleView, c: int, d := "frigate") -> Unit:
 ## Hinauf und hinunter mitten im Bodenkampf.
 func _switch(_w: WorldInfo) -> void:
 	var v := main.battle
-	var at: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return p.owner != 0 and v.worlds()[p.cell].held())[0]
+	var at: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return p.owner != 0 and v.worlds()[p.cell].guard == 1)[0]
 	var w := v.worlds()[at.cell]
 	var old := get_window().content_scale_size
 	for u: Unit in v.sim.units:

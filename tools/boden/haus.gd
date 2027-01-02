@@ -1,7 +1,7 @@
 extends RefCounted
 ## Der obere Teil der Häuser: zweites Stockwerk und Dach über dem begehbaren Erdgeschoss aus ruine.gd.
-## Ein Haus ist von außen ganz zu. Ist jemand drin oder zeigt der Spieler mit Leuten darauf, geht nur ein kleines
-## Stück zur Kamera hin auf. Bricht eine Wand unten weg, stürzt das Dach ein und die Ruine bleibt stehen.
+## Ein Haus ist von außen ganz zu. Ist jemand drin, geht alles auf, was den Blick auf den Boden verdeckt. Zeigt der
+## Spieler mit Leuten darauf oder stehen sie dahinter, geht nur ein kleines Stück zur Kamera hin auf. Bricht eine Wand unten weg, stürzt das Dach ein und die Ruine bleibt stehen.
 
 const Ruin=preload("res://ruine.gd")
 const H=Ruin.H
@@ -27,8 +27,8 @@ func material():
 	# Gleiche Oberfläche wie alles Gebaute, dazu das Loch zur Kamera hin.
 	if shader==null:
 		code=preload("res://leuchtend.gdshader").code
-		code=code.replace("varying vec3 place;","uniform vec4 wer[%d];\nuniform vec4 wunde[%d];\nvarying vec3 welt_ort;\nvarying vec3 place;"%[WHO,WOUNDS])
-		code=code.replace("	ground=w.y;","	ground=w.y;\n	welt_ort=w;")
+		code=code.replace("varying vec3 place;","uniform vec4 wer[%d];\nuniform vec4 wunde[%d];\nuniform float offen=0.0;\nuniform float ebene=0.0;\nvarying vec3 welt_ort;\nvarying vec3 haus_ort;\nvarying vec3 haus_auge;\nvarying vec3 place;"%[WHO,WOUNDS])
+		code=code.replace("	ground=w.y;","	ground=w.y;\n	welt_ort=w;\n	haus_ort=VERTEX;\n	haus_auge=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.0)).xyz;")
 		code=code.replace("void fragment() {","""void fragment() {
 	// Einschüsse: ein Loch mit zackigem Rand aus Steinen, ringsum Ruß.
 	float russ=0.0;
@@ -38,8 +38,20 @@ func material():
 		if(weit<.68+.42*hash(floor(place*3.1)+2.0)) discard;
 		russ=max(russ,1.0-smoothstep(1.0,2.1,weit+.55*soft(place*4.0)-.1));
 	}
+	// Jemand ist drin: Dach und obere Wände lassen die Sonne herein.
+	if(IN_SHADOW_PASS && offen>.5 && haus_ort.y>ebene+2.3) discard;
 	if(!IN_SHADOW_PASS){
 		float korn=fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
+		// Alles weg, was von der Kamera aus vor dem Innenraum liegt, vom Boden bis in Kopfhöhe.
+		if(offen>korn && haus_auge.y>haus_ort.y){
+			vec3 blick=haus_ort-haus_auge;
+			for(int i=0;i<3;i++){
+				float hoch=ebene+.06+.9*float(i);
+				if(haus_ort.y<hoch+.06) continue;
+				vec3 ziel=haus_auge+blick*((hoch-haus_auge.y)/blick.y);
+				if(abs(ziel.x)<4.6 && abs(ziel.z)<3.42) discard;
+			}
+		}
 		for(int i=0;i<%d;i++){
 			if(wer[i].w<=0.0) continue;
 			vec3 strahl=normalize(CAMERA_POSITION_WORLD-wer[i].xyz);
@@ -240,6 +252,8 @@ func build(house,style):
 	house.coat=mat
 	house.style=style
 	house.seen=[]
+	house.crowd=[]
+	house.open=0.0
 	house.wounds=[]
 
 func inside(house,p):
@@ -273,6 +287,7 @@ func refresh():
 	for house in f.buildings:
 		if house.get("shell")==null: continue
 		var list=guests.get(house.id,[])
+		house.crowd=list.duplicate()
 		for p in mine:
 			if house.center.distance_squared_to(p)<400 and BOX.intersects_segment(house.floor.to_local(p),house.floor.to_local(eye))!=null: list.append(p)
 		house.guests=merge(list)
@@ -310,6 +325,12 @@ func tick(dt,cursor):
 		if house.get("shell")==null: continue
 		var wanted=house.get("guests",[])
 		if aimed!=null and aimed.id==house.id: wanted=[Vector3(cursor.x,maxf(cursor.y,0)+.9,cursor.z)]+wanted
+		var full_open=not house.crowd.is_empty()
+		if full_open!=(house.open>=1.0) or house.open>0 and not full_open:
+			house.open=move_toward(house.open,1.0 if full_open else 0.0,dt*3.5)
+			house.coat.set_shader_parameter("offen",house.open)
+		# Steht jemand oben, bleibt der Zwischenboden unter seinen Füßen.
+		if full_open: house.coat.set_shader_parameter("ebene",H if house.crowd.any(func(p): return p.y>H) else 0.0)
 		if wanted.is_empty() and house.seen.is_empty(): continue
 		# Löcher wandern mit und öffnen sich weich.
 		var next=[]
@@ -345,6 +366,8 @@ func fall(house,quiet=false):
 	if house.get("shell")==null: return
 	house.shell.queue_free()
 	house.shell=null
+	house.open=0.0
+	house.coat.set_shader_parameter("offen",0.0)
 	house.coat.set_shader_parameter("wer",[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 	house.coat.set_shader_parameter("wunde",[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 	if quiet: return
