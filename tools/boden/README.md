@@ -6,7 +6,7 @@
 
 **Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten.
 
-**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft, wie oft er angreift und wie viel Nachschub du bekommst. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
+**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
 

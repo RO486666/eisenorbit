@@ -873,9 +873,9 @@ func duel(dt):
 	if field.front.enabled:
 		coax_time=maxf(0,coax_time-dt)
 		if not chamber.is_empty() and ready_weapon(chamber) and not boarding:
-			duel_time=maxf(0,duel_time-dt)
+			duel_time=maxf(0,duel_time-dt*pace())
 		return field.pilot.gunner(self,dt) if field.pilot.vehicle==self else engage(dt)
-	duel_time=maxf(0,duel_time-dt)
+	duel_time=maxf(0,duel_time-dt*pace())
 	if fire_order!=null and owner==1:
 		if gun or inventory.cannon<=0 or repairing: fire_order=null
 		elif field.shot_vehicle!=self and point_turret(fire_order,dt*3.1) and duel_time<=0:
@@ -1100,3 +1100,7 @@ func engage(dt):
 		if staffed(2): burst(gun_node.to_global(Vector3(.5,.63,-2.68)),end,infantry)
 		if staffed(4): burst(gun_node.to_global(Vector3(-.84,1.61,-1.46)),end,infantry)
 	reload_time=1.5
+
+func pace():
+	# Gegner laden je nach Schwierigkeit langsamer oder schneller.
+	return field.front.FOE_AIM[field.front.hard] if owner<0 and field.front.enabled else 1.0

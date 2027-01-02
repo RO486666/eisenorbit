@@ -349,7 +349,7 @@ func gnaw():
 			s.kick=.12
 			team.stress=minf(2,team.stress+.12)
 			f.wucht.puff(team.members[at]+Vector3.UP,f.wucht.spray(1.2),Color(.5,.08,.06,.8),.4,.1,.5,2.0,5.0)
-			f.groups.hurt(team,at,f.rng.randf_range(11,20))
+			f.groups.hurt(team,at,f.rng.randf_range(11,20)*f.front.FOE_AIM[f.front.hard])
 
 func burst(s,i,p):
 	f.wucht.explosion(p,.7)
@@ -361,6 +361,6 @@ func burst(s,i,p):
 		if other.enemy or other.hp<=0 or f.is_vehicle_rider(other): continue
 		for j in range(other.ids.size()-1,-1,-1):
 			var d=other.members[j].distance_to(p)
-			if d<3.4: f.groups.hurt(other,j,75*(1.15-d/3.4))
+			if d<3.4: f.groups.hurt(other,j,75*(1.15-d/3.4)*f.front.FOE_AIM[f.front.hard])
 	for v in f.vehicles:
 		if v.owner==1 and v.hp>0 and v.hull.position.distance_to(p)<5: v.hit(p,135,"Rakete")

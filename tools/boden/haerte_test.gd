@@ -21,6 +21,8 @@ func _initialize():
 	assert(hits[0]<hits[1] and hits[1]<hits[2])
 	var mine=odds.call(own,foe)
 	assert(mine[0]==mine[1] and mine[1]==mine[2])
+	var foes=f.vehicles.filter(func(v): return v.owner<0)
+	assert(foes[0].pace()>1.0 and f.primary_armor.pace()==1.0)
 	assert(f.front.hard==2 and f.front.level_up(f)=="Leicht")
 	assert(get_meta("haerte")==0)
 	print("HÄRTE OK")
