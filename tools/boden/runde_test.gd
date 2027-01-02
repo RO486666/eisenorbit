@@ -96,7 +96,7 @@ func run():
 				going=true
 			plan_attack(target)
 		if f.battle.time>log_next:
-			log_next=f.battle.time+60
+			log_next=f.battle.time+(60 if f.front.sealed() else 20)
 			print("t=%4d  eigene %3d/%d  gegner %3d/%d  Flaggen %s  Nachschub %d  Fabrik %s"%[f.battle.time,men(false),f.vehicles.filter(func(v): return v.owner==1 and v.hp>0).size(),men(true),f.vehicles.filter(func(v): return v.owner<0 and v.hp>0).size(),f.sectors.map(func(s): return s.owner),f.supplies,f.front.plant.get("hp","?")])
 	print("ENDE t=%d gewonnen=%s  %s  real %.0fs"%[f.battle.time,f.front.finished,f.notice+" "+str(f.squads.filter(func(q): return q.hp>0 and not q.enemy).map(func(q): return q.title)),(Time.get_ticks_msec()-clock)*.001])
 	assert(f.front.finished)
