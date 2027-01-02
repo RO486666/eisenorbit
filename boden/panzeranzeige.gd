@@ -73,6 +73,8 @@ func bar():
 		say(r.position+Vector2(0,20),e[1],13,TEXT if e[3] else DIM,HORIZONTAL_ALIGNMENT_CENTER,SLOT.x)
 		say(r.position+Vector2(0,41),str(e[2]),18,BAD if e[2]<=0 else TEXT,HORIZONTAL_ALIGNMENT_CENTER,SLOT.x)
 	var keys=("WASD fahren  ·  " if pilot.vehicle!=null else "")+"Links feuern"+("  ·  Rechts MG  ·  Q Nebel" if pilot.vehicle!=null and pilot.vehicle.kind=="panzer" else "")+"  ·  V "+("von oben" if pilot.sight else "Panzeransicht")+"  ·  Y beenden"
+	var long=ThemeDB.fallback_font.get_string_size(keys,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+28
+	draw_style_box(plate(Color(.03,.07,.11,.62),Color(0,0,0,0)),Rect2((size.x-long)*.5,box.position.y-29,long,25))
 	say(Vector2(0,box.position.y-11),keys,14,Color("c3d6df"),HORIZONTAL_ALIGNMENT_CENTER,size.x)
 
 var plates={}

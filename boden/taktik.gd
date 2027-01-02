@@ -1726,6 +1726,11 @@ func _draw():
 				if not area.visible: continue
 				draw_rect(area.get_rect(),Color("08131fe8"))
 				draw_rect(area.get_rect(),Color("476579"),false,1.5)
+			if f.pilot.active() and f.selected==2:
+				# Beim Selbststeuern bleibt links nur das Panzerbild mit der Panzerung, die Mitte gehört der Waffenleiste.
+				var box=Rect2(8,top,238,y-8-top)
+				draw_rect(box,Color("08131fe8"))
+				draw_rect(box,Color("476579"),false,1.5)
 		else:
 			draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
 			draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
@@ -1769,6 +1774,7 @@ func draw_crew(font,top):
 		var tint=green if v.plates[zone]==100 else f.GOLD if v.plates[zone]>30 else f.RED
 		draw_string(font,Vector2(column,top+26),"%s %d%%" % [zone,v.plates[zone]],HORIZONTAL_ALIGNMENT_LEFT,77,11,tint)
 		column+=77
+	if f.pilot.active(): return
 	draw_string(font,Vector2(248,top+26),"BESATZUNG   %d/5" % v.aboard.size(),HORIZONTAL_ALIGNMENT_LEFT,165,13,blue)
 	for i in 5:
 		var tint=green if v.staffed(i) else f.RED
