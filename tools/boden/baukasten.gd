@@ -173,24 +173,36 @@ static func dress(f):
 	for entry in [["silo",Vector3(6,0,-20)],["silo",Vector3(1.5,0,-20.5)],["silo",Vector3(6,0,20)],["bunker",Vector3(-20,0,-14),PI/2],["bunker",Vector3(-20,0,15),PI/2],["mast",Vector3(-4,0,21)],["pipes",Vector3(-7,0,-20)],["pipes",Vector3(-10,0,20)],["blast",Vector3(-25,0,-7),PI/2],["blast",Vector3(-25,0,8),PI/2],["turbine",Vector3(4,0,-28)]]:
 		put.call(entry[0],base+entry[1],entry[2] if entry.size()>2 else 0.0,.2)
 
-const STORE="user://meine_karte.json"
+## Jedes Schlachtfeld hat seine eigene Sicherung, sonst lägen die Teile beim nächsten mitten auf der Straße.
+static func store(k): return "user://meine_karte%s.json"%("" if k==0 else "_%d"%k)
+
+static func here(f): return store(maxi(0,preload("res://ortsplan.gd").PLANS.find(f.front.plan)))
+
+static func own(k):
+	if not FileAccess.file_exists(store(k)): return 0
+	var list=JSON.parse_string(FileAccess.get_file_as_string(store(k)))
+	return list.size() if list is Array else 0
 
 static func save(f):
 	var list=[]
 	for o in f.sandbox.placed: list.append([o[0],o[1].x,o[1].z,o[2]])
-	var file=FileAccess.open(STORE,FileAccess.WRITE)
+	var file=FileAccess.open(here(f),FileAccess.WRITE)
 	file.store_string(JSON.stringify(list))
-	f.tell("Karte gesichert · %d eigene Teile"%list.size())
+	f.tell("%s gesichert · %d eigene Teile, in jeder neuen Runde dabei"%[f.front.plan.name if f.front.enabled else "Karte",list.size()])
 
 static func load_own(f):
-	if not FileAccess.file_exists(STORE): return 0
-	var list=JSON.parse_string(FileAccess.get_file_as_string(STORE))
+	if not FileAccess.file_exists(here(f)): return 0
+	var list=JSON.parse_string(FileAccess.get_file_as_string(here(f)))
 	if not list is Array: return 0
 	for o in list:
-		if o is Array and o.size()==4: f.sandbox.place_one(str(o[0]),Vector3(o[1],0,o[2]),o[3])
+		if not (o is Array and o.size()==4): continue
+		var p=Vector3(o[1],0,o[2])
+		f.sandbox.place_one(str(o[0]),p,o[3])
+		# Geladenes gehört weiter zur Karte, sonst löscht das nächste Sichern alles Frühere.
+		f.sandbox.placed.append([str(o[0]),p,float(o[3])])
 	return list.size()
 
 static func wipe(f):
-	if FileAccess.file_exists(STORE): DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
+	if FileAccess.file_exists(here(f)): DirAccess.remove_absolute(ProjectSettings.globalize_path(here(f)))
 	f.sandbox.placed.clear()
 	f.tell("Eigene Teile gelöscht · gilt ab der nächsten Runde")

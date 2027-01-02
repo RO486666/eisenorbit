@@ -78,7 +78,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 
 **Soldaten:** Jede Panzerplatte hängt an einem von fünfzehn Knochen. Der Shader liest die Haltung aus `soldat_haltung.bin`, darum kostet ein ganzer Trupp nur einen Zeichenaufruf. Die Folgen heißen ruhe, zielen, lauf, sprint, gang, knien, schleichen, liegen, kriechen, sitzen, sterben, arbeit, wurf und treffer.
 
-**Kartenbaukasten:** Im Testmenü ein Teil wählen und platzieren. „Karte sichern" behält die eigenen Teile, „Eigene Teile löschen" räumt sie ab. „Wetter wechseln" schaltet durch alle Wetterlagen.
+**Kartenbaukasten:** Im Testmenü ein Teil wählen und platzieren. „Karte sichern" behält die eigenen Teile für dieses Schlachtfeld (jedes hat seine eigene Sicherung), sie sind dann in jeder neuen Runde dabei und man kann daran weiterbauen, „Eigene Teile löschen" räumt sie ab. „Wetter wechseln" schaltet durch alle Wetterlagen.
 
 **Quellen:** Die Bewegungen stammen aus der Universal Animation Library 1 und 2 von Quaternius (CC0). Liegen, Kriechen und die Waffenhaltung sind selbst gebaut. Alle Modelle entstehen per Code.
 

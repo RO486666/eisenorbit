@@ -29,6 +29,24 @@ func run():
 			assert(not f.drive_grid.grid.get_id_path(f.drive_grid.closest_free(start),wide).is_empty())
 		# Kein Haus steht auf einer Straße.
 		assert(not f.buildings.any(func(b): return front.on_road(b.center,7)))
+		# Eigene Teile bleiben bei ihrem Schlachtfeld.
+		var kit=f.sandbox.Kit
+		assert(kit.here(f)==kit.store(k) and (k==0)==(kit.store(k)=="user://meine_karte.json"))
+		var path=kit.store(k)
+		var before=FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+		f.sandbox.placed=[["hedge",Vector3(-60,0,60+k),0.0]]
+		kit.save(f)
+		assert(kit.own(k)==1)
+		# Weiterbauen: Was geladen wurde, bleibt beim nächsten Sichern dabei.
+		f.sandbox.placed.clear()
+		var things=f.sandbox.props.size()
+		assert(kit.load_own(f)==1 and f.sandbox.props.size()==things+1)
+		f.sandbox.placed.append(["log",Vector3(-60,0,70+k),0.0])
+		kit.save(f)
+		assert(kit.own(k)==2)
+		kit.wipe(f)
+		assert(kit.own(k)==0)
+		if before!=null: FileAccess.open(path,FileAccess.WRITE).store_buffer(before)
 		for i in 20: f.fight(.05)
 		f.queue_free()
 		await process_frame

@@ -919,13 +919,16 @@ func order_button(parent,space,letters):
 
 func map_button(parent,space,letters):
 	var plans=preload("res://ortsplan.gd").PLANS
+	var hint=func(k):
+		var own=f.sandbox.Kit.own(k)
+		return plans[k].hint+("\nMit deinen %d eigenen Teilen"%own if own>0 else "")
 	var b=f.action(parent,"Karte: "+plans[int(f.get_tree().get_meta("karte",0))].name,func(): pass)
-	b.tooltip_text=plans[int(f.get_tree().get_meta("karte",0))].hint
+	b.tooltip_text=hint.call(int(f.get_tree().get_meta("karte",0)))
 	b.pressed.connect(func():
 		var next=(int(f.get_tree().get_meta("karte",0))+1)%plans.size()
 		f.get_tree().set_meta("karte",next)
 		b.text="Karte: "+plans[next].name
-		b.tooltip_text=plans[next].hint)
+		b.tooltip_text=hint.call(next))
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
