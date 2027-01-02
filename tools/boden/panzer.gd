@@ -56,7 +56,7 @@ func load_round(round_kind):
 func load_status():
 	if kind!="panzer" and not gun and staffed(2): return "lädt %.1f s"%duel_time if kind=="art" and duel_time>0 else "feuerbereit"
 	if gun or not staffed(2): return "Kanone ausgefallen"
-	if chamber.is_empty(): return "Kammer leer"
+	if chamber.is_empty(): return "Keine Granate geladen"
 	if not ready_weapon(chamber): return chamber+" leer"
 	if duel_time>0: return "%s laden · %.1f s"%[chamber,duel_time]
 	return chamber+" bereit"
@@ -684,7 +684,7 @@ func display():
 	if hp==0: name="Wrack"
 	field.primary_armor.status.text="%s %d%%   •   Artillerie ×%d%s" % [name,hp,field.primary_armor.inventory.artillery,details]
 	if field.front.enabled and owner==1 and details=="":
-		field.primary_armor.status.text=("RÜCKWÄRTS   ·   " if reverse else "")+("TURM DREHT AUTONOM" if fire_order==null else "ZIEL   ·   "+pending)+"   ·   "+load_status()
+		field.primary_armor.status.text=("Rückwärtsgang   ·   " if reverse else "")+("Turm sucht selbst Ziele" if fire_order==null else "Ziel   ·   "+pending)+"   ·   "+load_status()
 	if field.primary_armor.shell_time>=0:
 		field.primary_armor.timer_label.visible=not field.cam.is_position_behind(field.primary_armor.aim)
 		var label=field.primary_armor.timer_label
@@ -1134,6 +1134,8 @@ func engage(dt):
 		var side=field.ship.nearest(hull.position)
 		if side.distance_to(hull.position)<field.CANNON_RANGE*.9: target=side
 	tracking=target
+	# Ohne Ziel steckt immer schon etwas im Rohr.
+	if target==null and chamber.is_empty() and owner==1 and field.front.enabled: load_round("HE" if ready_weapon("HE") else "ATX")
 	if target==null: return
 	var aligned=track_turret(target,dt)
 	var shell="HE" if armor_target==null else "AT"

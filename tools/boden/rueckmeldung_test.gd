@@ -22,7 +22,8 @@ func run():
 		if v.hit_time>0 or v.stalled>.65: break
 	print("Kontakt ",v.hull.position.distance_to(f.sectors[1].pos)," ",v.hit_text," ",v.stalled)
 	assert(v.hit_time>0 and v.hull.position.distance_to(f.sectors[1].pos)<=f.CANNON_RANGE)
-	assert(v.hit_text.contains("Front") and v.can_drive())
+	# Die Gegner stehen verteilt, der erste Treffer kann auch die Seite erwischen.
+	assert((v.hit_text.contains("Front") or v.hit_text.contains("Seite")) and v.can_drive())
 	var contact=v.hull.position
 	# Nach dem Treffer muss der Panzer weiterfahren, auch wenn ihn kurz etwas aufhält.
 	print("Grund ",v.stop_reason()," Tempo ",v.velocity)

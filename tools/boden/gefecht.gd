@@ -1446,7 +1446,8 @@ func formation(s):
 	s.node.visible=first_visible>=0
 	s.label.visible=s.enemy and first_visible>=0 and cam.is_position_in_frustum(s.members[first_visible])
 	if s.label.visible:
-		if s.label.text!="▼":
+		if front.enabled: cockpit.foe_badge(s)
+		elif s.label.text!="▼":
 			s.label.text="▼"
 			s.label.reset_size()
 		var marker=s.members[first_visible]+Vector3.UP*2.35
@@ -1971,7 +1972,7 @@ func refresh():
 	elif mode=="Artillerie": orders.text="T   •   Ziel innerhalb von 26 m eines Trupps anklicken"
 	elif mode!="": orders.text=mode+"   /   Ziel anklicken    •    Esc abbrechen"+("    /    max. 16 m" if mode in THROWS else "    /    min. 7 m")
 	if notice_time>0: orders.text=notice
-	if paused: orders.text="Pause   •   P zum Fortsetzen"
+	if paused: orders.text="Pause · Befehle gehen erst nach „Fortsetzen“ (P)" if front.enabled and cockpit.flashes.get("pause",0)>Time.get_ticks_msec() else "Pause   •   P zum Fortsetzen"
 	var p=ground(get_viewport().get_mouse_position())
 	abilities.show_nest(p)
 	sandbox.preview(p if get_viewport().gui_get_hovered_control()==null else null)
@@ -2114,7 +2115,8 @@ func show_sectors(occupied):
 		if label.text!=point.title+suffix:
 			label.text=point.title+suffix
 			label.reset_size()
-		label.modulate=col
+		label.modulate=col if not front.enabled else Color.WHITE
+		if front.enabled: cockpit.flag_badge(label,point,col)
 		var rect=label.get_rect()
 		rect.position=cam.unproject_position(point.pos+Vector3.FORWARD*point.radius)-rect.size*.5
 		for j in 5:

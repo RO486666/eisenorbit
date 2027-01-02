@@ -109,7 +109,7 @@ func setup(scene):
 	f.objective.hide()
 	f.orders.hide()
 
-const SLOT_GLYPHS={"ammo":"M4 20V9L6 4L8 9V20Z M10 20V9L12 4L14 9V20Z M16 20V9L18 4L20 9V20Z","grenades":"grenade","smoke":"smoke","incendiary":"incendiary","bandages":"bandage","kits":"repair","sandbags":"M3 20V15H11V20Z M13 20V15H21V20Z M8 14V9H16V14Z","mines":"mine","cannon":"AT","mg":"tank_mg","artillery":"artillery","rockets":"M3 9H15L21 12L15 15H3Z M3 6L7 9 M3 18L7 15"}
+const SLOT_GLYPHS={"ammo":"ammo","grenades":"grenade","smoke":"smoke","incendiary":"incendiary","bandages":"bandage","kits":"service","sandbags":"sacks","mines":"mine","cannon":"AT","mg":"tank_mg","artillery":"artillery","rockets":"rockets"}
 
 func build_front():
 	# Aufgeräumt: Trupps links oben, Karte rechts oben, Auswahl links unten, Befehle rechts unten.
@@ -159,6 +159,7 @@ func build_slots():
 		style_command(slot)
 		slot.custom_minimum_size=Vector2(66,56)
 		slot.icon=command_icon(SLOT_GLYPHS[key])
+		slot.add_theme_constant_override("icon_max_width",26)
 		slot.tooltip_text=f.stockroom.LABELS[key]
 		slot.set_meta("item",key)
 		slots.append(slot)
@@ -234,12 +235,15 @@ func build_requests():
 		f.front.withdraw(f))
 	build_retreat()
 
-var retreat_panel=PanelContainer.new()
-var retreat_text=Label.new()
-var retreat_bar=ProgressBar.new()
+var retreat_panel
+var retreat_text
+var retreat_bar
 var retreat_go
 
 func build_retreat():
+	retreat_panel=PanelContainer.new()
+	retreat_text=Label.new()
+	retreat_bar=ProgressBar.new()
 	add_child(retreat_panel)
 	retreat_panel.add_theme_stylebox_override("panel",f.panel(dark,f.GOLD))
 	var content=VBoxContainer.new()
@@ -415,6 +419,7 @@ func build_menu():
 			b.custom_minimum_size=Vector2(40,38)
 			b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
 			b.icon=command_icon(glyphs[i])
+			b.add_theme_constant_override("icon_max_width",24)
 			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Menü"][i]
 			b.text=""
 	add_child(test_panel)
@@ -628,7 +633,7 @@ func build_commands():
 	add_command("screen","Nebel",func(): f.armor.screen_smoke())
 	add_command("reverse","Rückwärts",func(): f.armor.reverse=not f.armor.reverse)
 	add_command("cannon","Kanone",f.command.bind("Kanone"),"F")
-	add_command("pilot","Selbst steuern",func(): f.pilot.toggle(),"Y")
+	add_command("pilot","Steuern",func(): f.pilot.toggle(),"Y")
 	add_command("tank_mg","MG Feuer einstellen",func(): f.armor.toggle_mg(),"V")
 	var hatch=f.primary_armor.hatch
 	hatch.reparent(command_row,false)
@@ -651,9 +656,10 @@ func build_commands():
 			btn.reparent(command_plate,false)
 			btn.custom_minimum_size=Vector2(40,38)
 			btn.clip_text=true
-			btn.add_theme_constant_override("icon_max_width",18)
+			btn.add_theme_constant_override("icon_max_width",28)
+			btn.draw.connect(paint_button.bind(id))
 			btn.add_theme_constant_override("v_separation",1)
-			btn.add_theme_font_size_override("font_size",11)
+			btn.add_theme_font_size_override("font_size",12)
 		return
 	for id in ["auto","crouch","prone","fire","group","split","ride","artillery","service"]:
 		var button=command_buttons[id]
@@ -688,7 +694,7 @@ func arrange_front():
 	var rows=1 if shown.size()<=6 else 2
 	var columns=ceili(float(shown.size())/rows)
 	var hints={"HE":"Plasma-Druckwelle gegen Infanterie und Deckung","AT":"Penetrator gegen Panzer","ATX":"Bunkerbrecher · an der Fregatte nachladen","Koax":"Koaxiales MG · Ziel anklicken","cover":"Deckung wählen · Wand, Haus oder Hindernis anklicken"}
-	var cell=Vector2(82,64)
+	var cell=Vector2(94,74)
 	var wide=columns*cell.x+16
 	command_area.position=Vector2(size.x-wide-10,size.y-rows*cell.y-50)
 	command_area.size=Vector2(wide,rows*cell.y+40)
@@ -718,11 +724,62 @@ func select_weapon(kind):
 	f.command("Kanone")
 
 func add_command(id,title,callback,key=""):
-	var button=f.action(command_row,title,callback)
+	var button=f.action(command_row,title,press.bind(id,callback))
 	style_command(button)
 	if not key.is_empty(): button.tooltip_text=title+"  ["+key+"]"
 	command_buttons[id]=button
 	return button
+
+const ANSWERS={
+	"HE":"HE gewählt · Ziel anklicken","AT":"AT gewählt · Panzer anklicken","ATX":"ATX gewählt · Bunker oder Panzer anklicken","Koax":"Koax-MG gewählt · Ziel anklicken",
+	"screen":"Nebelwand steht","artillery":"Artillerie · Ziel anklicken","cover":"Deckung anklicken","grenade":"Granate · Ziel anklicken","smoke":"Rauch · Ziel anklicken","incendiary":"Brandsatz · Ziel anklicken",
+}
+var flashes={}
+var lights={}
+
+func press(id,callback):
+	# Jeder Druck gibt eine Antwort: Aufleuchten, Ton und ein Satz in der Leiste.
+	flashes[id]=Time.get_ticks_msec()+220
+	if f.front.enabled and f.paused:
+		if f.klang!=null: f.klang.ui("deny",-14)
+		flashes["pause"]=Time.get_ticks_msec()+1600
+		return
+	var before=f.notice_time
+	callback.call()
+	if not f.front.enabled: return
+	if f.klang!=null: f.klang.ui("click",-16)
+	if f.notice_time<=before and ANSWERS.has(id) and (f.mode!="" or id=="screen"): f.tell(ANSWERS[id])
+	if id=="reverse": f.tell("Rückwärtsgang drin · Ziel mit Rechtsklick" if f.armor.reverse else "Vorwärtsgang drin")
+	if id=="auto": f.tell("Dauerfeuer" if f.groups.chosen.all(func(who): return f.groups.people[who].get("rapid",false)) else "Normalfeuer")
+	update_commands()
+
+func light(id,on,fill=-1.0):
+	# Merkt sich, ob ein Knopf leuchtet und wie weit er geladen ist.
+	var state=[on,snappedf(fill,.02)]
+	if lights.get(id,[false,-1.0])==state: return
+	lights[id]=state
+	command_buttons[id].queue_redraw()
+
+func paint_button(id):
+	var b=command_buttons[id]
+	var state=lights.get(id,[false,-1.0])
+	var box=Rect2(Vector2.ZERO,b.size)
+	var flash=clampf((flashes.get(id,0)-Time.get_ticks_msec())/220.0,0,1)
+	if state[0]:
+		b.draw_rect(box.grow(-2),Color(f.GOLD,.16))
+		b.draw_rect(box.grow(-1),f.GOLD,false,2)
+	if state[1]>=0:
+		# Was im Rohr steckt: Der Balken füllt sich, bei Grün ist die Kanone bereit.
+		var ready=state[1]>=1
+		b.draw_rect(Rect2(5,b.size.y-7,b.size.x-10,4),Color(0,0,0,.6))
+		b.draw_rect(Rect2(5,b.size.y-7,(b.size.x-10)*state[1],4),green if ready else f.GOLD)
+	if flash>0:
+		b.draw_rect(box.grow(-1),Color(.75,.95,1,flash*.45))
+		b.queue_redraw()
+	var key=KEYS.get(id,"")
+	if key!="": b.draw_string(ThemeDB.fallback_font,Vector2(b.size.x-15,14),key,HORIZONTAL_ALIGNMENT_CENTER,12,10,Color(.7,.8,.87,.8))
+
+const KEYS={"crouch":"C","prone":"Z","fire":"V","tank_mg":"V","grenade":"G","trench":"E","sacks":"B","depot":"L","artillery":"T","pilot":"Y"}
 
 func style_command(button):
 	button.custom_minimum_size=Vector2(69,54)
@@ -757,8 +814,10 @@ func update_commands():
 				for kind in ["HE","AT","ATX","Koax"]:
 					var btn=command_buttons[kind]
 					btn.disabled=not vehicle.ready_weapon(kind)
-					if kind=="Koax": btn.icon=command_buttons.tank_mg.icon
-					btn.modulate=blue if (f.mode=="Kanone" and vehicle.weapon==kind) or (vehicle.fire_order!=null and vehicle.pending==kind) else Color.WHITE
+					var aimed=(f.mode=="Kanone" and vehicle.weapon==kind) or (vehicle.fire_order!=null and vehicle.pending==kind)
+					var inside=kind!="Koax" and vehicle.chamber==kind
+					var wait=vehicle.SWITCH_SECONDS if vehicle.duel_time<=vehicle.SWITCH_SECONDS else vehicle.LOAD_SECONDS
+					light(kind,aimed,clampf(1-vehicle.duel_time/wait,0,1) if inside else -1.0)
 				command_buttons.ATX.text="ATX [%d/2]" % vehicle.atx
 				command_buttons.Koax.text="Koax-MG"
 				command_buttons.reverse.text="Vorwärts" if vehicle.reverse else "Rückwärts"
@@ -833,9 +892,10 @@ func update_commands():
 		visible_commands=visible_commands.filter(func(id): return not id in spare)
 		if f.selected!=2 and f.guns.emplacements.any(func(g): return g.side==1 and g.crew.any(func(id): return ids.has(id))): visible_commands.append("pilot")
 		if f.pilot.active(): visible_commands=["pilot"]
-		command_buttons.pilot.text="Beenden" if f.pilot.active() else "Selbst steuern"
+		command_buttons.pilot.text="Beenden" if f.pilot.active() else "Steuern"
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
+	if f.front.enabled: refresh_symbols(vehicle,ids)
 	unit_area.visible=f.front.enabled and (f.selected==2 or not ids.is_empty())
 	command_area.visible=unit_area.visible and not visible_commands.is_empty()
 	if f.front.enabled:
@@ -844,7 +904,6 @@ func update_commands():
 			if f.selected!=2:
 				command_buttons.prone.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
 				command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer halt"
-				command_buttons.cover.modulate=blue if f.mode=="Deckung" else Color.WHITE
 				command_buttons.medic.text="Heilen"
 				command_buttons.mine.text="Mine"
 				command_buttons.tank_mine.text="AT-Mine"
@@ -860,6 +919,33 @@ func update_commands():
 	command_row.visible=not visible_commands.is_empty()
 	command_plate.visible=f.selected==2 or not ids.is_empty()
 	command_plate.offset_top=minf(-137,command_row.position.y-size.y-43) if command_row.visible else -137
+
+func swap_icon(id,glyph):
+	var icon=command_icon(glyph)
+	if command_buttons[id].icon!=icon: command_buttons[id].icon=icon
+
+func refresh_symbols(vehicle,ids):
+	# Der Knopf zeigt, was der nächste Druck bewirkt, und leuchtet, solange etwas gilt.
+	var tank=f.selected==2
+	swap_icon("tank_mg","tank_mg" if vehicle.mg_hold_fire else "mg_hold")
+	swap_icon("reverse","forward" if vehicle.reverse else "reverse")
+	swap_icon("hatch","hatch" if vehicle.owner==1 else "hatch_in")
+	light("reverse",tank and vehicle.reverse)
+	light("tank_mg",tank and vehicle.mg_hold_fire)
+	light("screen",false,clampf(1-vehicle.smoke_delay/35.0,0,.98) if tank and vehicle.smoke_delay>0 else -1.0)
+	light("artillery",f.mode=="Artillerie")
+	light("pilot",f.pilot.active())
+	light("service",tank and vehicle.repairing)
+	for pair in [["cover","Deckung"],["grenade","Granate"],["smoke","Rauch"],["incendiary","Brand"],["nest","MG-Nest"],["mine","Schützenmine"],["tank_mine","Panzermine"],["depot","Lager"],["trench","Graben"],["sacks","Sandsäcke"]]: light(pair[0],f.mode==pair[1])
+	if tank or ids.is_empty(): return
+	var all=func(key): return ids.all(func(id): return f.groups.people[id].get(key,false))
+	swap_icon("crouch","stand" if all.call("crouched") else "crouch")
+	swap_icon("prone","stand" if all.call("prone") else "prone")
+	swap_icon("fire","fire_free" if all.call("hold_fire") else "fire")
+	light("crouch",all.call("crouched"))
+	light("prone",all.call("prone"))
+	light("fire",all.call("hold_fire"))
+	light("auto",all.call("rapid"))
 
 func refresh_inventory():
 	if f.front.enabled:
@@ -1590,52 +1676,12 @@ func draw_crew(font,top):
 		draw_string(font,at+Vector2(15,0),v.SEATS[i],HORIZONTAL_ALIGNMENT_LEFT,104,12,Color.WHITE)
 		draw_string(font,at+Vector2(117,0),"#%d" % v.aboard[i] if v.staffed(i) else "frei",HORIZONTAL_ALIGNMENT_RIGHT,42,12,tint)
 
-const GLYPHS={
-	"eye":"M1 12Q12 2 23 12Q12 22 1 12Z M12 8A4 4 0 1 1 11.99 8",
-	"ship":"M12 1L17 8V17L21 21H3L7 17V8Z M9 12H15 M9 23V21 M15 23V21",
-	"pause":"M7 4V20 M17 4V20",
-	"menu":"M3 5H21 M3 12H21 M3 19H21",
-	"cover":"M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z M8 12H16",
-	"HE":"M12 2L15 9L22 7L17 14L21 21L12 17L4 21L7 14L2 7L9 9Z",
-	"AT":"M2 9H15L22 12L15 15H2Z M6 9V15 M17 3V7 M17 17V21",
-	"ATX":"M3 19L16 6 M6 22L19 9 M17 2V6H22 M13 4L20 11 M2 13L11 22",
-	"sacks":"M2 15H11V20H2Z M13 15H22V20H13Z M7 9H17V14H7Z M4 4H8 M16 4H20",
-	"smoke":"M5 22V12H15V22Z M7 9Q1 3 10 5Q15 -1 18 5Q24 6 19 10H15",
-	"incendiary":"M12 2Q14 8 18 10L19 7Q25 20 12 22Q1 21 5 10L8 13Z M11 20L13 14L15 20",
-	"rescue":"M3 16H21M5 16V21M19 16V21M9 5H15M12 2V8M7 12H19M3 11H4",
-
-	"grenade":"M9 8V5H16L21 10 M12 5V2H17 M8 8H15L19 13V18L15 22H8L4 18V13Z M5 15H18 M11 9V21",
-	"bandage":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
-	"medic":"M9 3H15V9H21V15H15V21H9V15H3V9H9Z M1 2V22 M23 2V22",
-	"cargo":"M2 5H22V20H2Z M2 10H22 M10 10V14H14V10",
-	"reverse":"M12 5L4 12L12 19 M20 5L12 12L20 19",
-	"screen":"M5 17C0 16 1 9 6 9C7 3 16 3 17 9C24 9 24 17 18 17H5 M7 21H17",
-	"cannon":"M12 1V7 M12 17V23 M1 12H7 M17 12H23 M12 4A8 8 0 1 1 11.99 4 M11 12H13",
-	"pilot":"M12 2A10 10 0 1 0 12.01 2 M12 9A3 3 0 1 0 12.01 9 M2 11H9 M15 11H22 M12 15V22",
-	"tank_mg":"M2 5H14L21 8H2Z M2 12H15L22 15H2Z M2 19H13L20 22H2Z",
-	"auto":"M2 4H14L21 7H2Z M2 11H15L22 14H2Z M2 18H13L20 21H2Z",
-	"hatch":"M13 6V3H3V21H13V18 M9 12H22L17 7 M22 12L17 17",
-	"ride":"M12 2V15L7 10 M12 15L17 10 M3 13V20H21V13",
-	"fire":"M12 3A9 9 0 1 1 11.99 3 M6 6L18 18",
-	"crouch":"M10 3A2 2 0 1 1 9.99 3 M10 8L7 14L16 15L18 21 M8 13L4 20H10 M10 9L14 12L21 9",
-	"prone":"M19 9A2 2 0 1 1 18.99 9 M2 16L7 13L11 16L16 13L21 16 M2 20H22",
-	"group":"M3 9V3H9 M15 3H21V9 M3 15V21H9 M15 21H21V15 M7 12H17 M12 7V17",
-	"split":"M3 12H21 M8 7L3 12L8 17 M16 7L21 12L16 17",
-	"repair":"M4 20L13 11Q10 3 17 3L15 8L18 10L22 7Q22 15 15 14L7 22Z",
-	"service":"M4 20L13 11Q10 3 17 3L15 8L18 10L22 7Q22 15 15 14L7 22Z",
-	"nest":"M2 18H22V22H2Z M5 7H13V12H5Z M13 9H22 M10 12L6 18 M10 12L14 18",
-	"trench":"M1 7H7L10 19H14L17 7H23 M9 2L15 8 M15 2L9 8",
-	"depot":"M2 10L12 2L22 10V21H2Z M8 21V12H16V21",
-	"mine":"M3 18H21L18 11H6Z M12 11V5 M4 5L7 8 M20 5L17 8",
-	"tank_mine":"M2 19H22L19 12H5Z M8 12V8H16V12 M12 8V2 M3 4L6 7 M21 4L18 7",
-	"artillery":"M2 20H22 M5 17L10 12H14L19 17 M10 12L18 2L21 5L14 12"
-}
+const Symbole=preload("res://symbole.gd")
+var glyph_cache={}
 
 func command_icon(id):
-	var image=Image.new()
-	var path=GLYPHS.get(id,id if id.begins_with("M") else "M3 12H21")
-	image.load_svg_from_string('<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="%s" fill="none" stroke="#92dcff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>' % path)
-	return ImageTexture.create_from_image(image)
+	if not glyph_cache.has(id): glyph_cache[id]=Symbole.texture(id)
+	return glyph_cache[id]
 
 func ammo_fraction(ids,v=null):
 	if v!=null: return clampf((v.inventory.cannon*20+v.inventory.mg)/1000.0,0,1)
@@ -1717,7 +1763,7 @@ func draw_unit_panel(y):
 			var ratio=ammo_fraction(ids)
 			draw_string(font,Vector2(85,77),"Munition   %d%%" % roundi(ratio*100),HORIZONTAL_ALIGNMENT_LEFT,135,12,f.GOLD if ratio>.15 else f.RED)
 		ammo_symbol(Vector2(86,96),ammo,true)
-		draw_texture(command_buttons.grenade.icon,Vector2(151,84))
+		draw_texture_rect(command_icon("grenade"),Rect2(149,82,26,26),false)
 		draw_string(font,Vector2(180,101),str(grenades),HORIZONTAL_ALIGNMENT_LEFT,43,13,blue)
 	draw_set_transform(Vector2.ZERO)
 
@@ -1727,3 +1773,52 @@ func ammo_symbol(at,count,belt):
 		var h=1.6 if belt else 4.0
 		draw_colored_polygon(PackedVector2Array([pos+Vector2(0,-h),pos+Vector2(14,-h),pos+Vector2(20,0),pos+Vector2(14,h),pos+Vector2(0,h)]),f.GOLD)
 	draw_string(ThemeDB.fallback_font,at+Vector2(24,5),str(count),HORIZONTAL_ALIGNMENT_LEFT,44,13,blue)
+
+const FOE_ICONS={"MG":"tank_mg","Feind-MG":"tank_mg","Panzerjäger":"rockets","Scharfschütze":"cannon","Schildträger":"cover"}
+
+func foe_badge(s):
+	# Kleines rundes Zeichen über einem Gegnertrupp: Es zeigt, womit man es zu tun hat.
+	var label=s.label
+	if not label.has_meta("badge"):
+		label.set_meta("badge",true)
+		label.text=""
+		var disc=f.panel(Color("240d0eE6"),f.RED)
+		disc.set_border_width_all(2)
+		disc.set_corner_radius_all(14)
+		disc.set_content_margin_all(0)
+		label.add_theme_stylebox_override("normal",disc)
+		label.custom_minimum_size=Vector2(28,28)
+		var art=TextureRect.new()
+		label.add_child(art)
+		art.texture=command_icon(FOE_ICONS.get(s.title,"fire_free"))
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.position=Vector2(4,4)
+		art.size=Vector2(20,20)
+		art.mouse_filter=MOUSE_FILTER_IGNORE
+		label.draw.connect(func(): label.draw_colored_polygon(PackedVector2Array([Vector2(9,27),Vector2(19,27),Vector2(14,34)]),f.RED))
+	label.size=Vector2(28,28)
+	# Aus der Ferne kleiner, damit die Zeichen das Gefecht nicht verdecken.
+	label.scale=Vector2.ONE*clampf(46.0/maxf(1,f.distance),.62,1.0)
+	label.modulate.a=.92
+
+func flag_badge(label,point,color):
+	# Runde Flaggenmarke: Der Ring füllt sich, während die Flagge die Seite wechselt.
+	if not label.has_meta("ring"):
+		var disc=f.panel(Color("08131fe8"),color)
+		disc.set_border_width_all(2)
+		disc.set_corner_radius_all(17)
+		disc.content_margin_left=12
+		disc.content_margin_right=12
+		disc.content_margin_top=4
+		disc.content_margin_bottom=4
+		label.set_meta("ring",disc)
+		label.add_theme_stylebox_override("normal",disc)
+		label.add_theme_font_size_override("font_size",18)
+		label.custom_minimum_size=Vector2(34,34)
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		label.reset_size()
+	var disc=label.get_meta("ring")
+	if disc.border_color!=color or not label.has_theme_color_override("font_color"):
+		disc.border_color=color
+		label.add_theme_color_override("font_color",color.lightened(.35))
