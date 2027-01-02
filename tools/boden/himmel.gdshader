@@ -9,7 +9,7 @@ uniform vec3 sun=vec3(0,1,0);
 uniform float cover=.45;
 uniform float dark=0.0;
 uniform float wind=1.0;
-global uniform float welt;
+uniform vec3 berg:source_color=vec3(.3,.35,.3);
 uniform sampler2D noise:repeat_enable,filter_linear_mipmap;
 varying vec3 dir;
 void vertex(){
@@ -75,10 +75,10 @@ void fragment(){
 	// Dunst und Bergketten verbergen den Kartenrand
 	c=mix(haze,c,smoothstep(-.01,.20,h));
 	float az=atan(d.x,d.z)/6.28318;
-	float far_=.050+.085*textureLod(noise,vec2(az*2.0,.31),0.0).r+.02*textureLod(noise,vec2(az*9.0,.11),0.0).r;
-	float mid=.015+.075*textureLod(noise,vec2(az*3.0,.77),0.0).r+.02*textureLod(noise,vec2(az*14.0,.52),0.0).r;
-	c=mix(c,mix(haze,top*.55,.30),smoothstep(-.002,.002,far_-h)*.85);
-	c=mix(c,mix(haze,welt<.5?vec3(.07,.10,.07):welt<1.5?vec3(.30,.14,.07):vec3(.55,.64,.74),.42),smoothstep(-.002,.002,mid-h));
+	float far_=.030+.055*textureLod(noise,vec2(az*2.0,.31),0.0).r+.02*textureLod(noise,vec2(az*9.0,.11),0.0).r;
+	float mid=.008+.040*textureLod(noise,vec2(az*3.0,.77),0.0).r+.02*textureLod(noise,vec2(az*14.0,.52),0.0).r;
+	c=mix(c,mix(haze,top*.55,.14),smoothstep(-.002,.002,far_-h)*.85);
+	c=mix(c,mix(haze,berg,.16),smoothstep(-.002,.002,mid-h));
 	c=mix(c,haze*.9,smoothstep(.02,-.10,h)*.5);
 	ALBEDO=c;
 }

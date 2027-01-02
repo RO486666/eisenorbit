@@ -1,6 +1,6 @@
 extends RefCounted
 
-const HARD=["rock","container","barrier","depot","blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","werk","wrack"]
+const HARD=["rock","container","barrier","depot","blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","luftwerk","orbital","werk","wrack"]
 var field
 var grid=AStarGrid2D.new()
 var revision=-1
@@ -36,6 +36,10 @@ func sync():
 	for object in field.sandbox.props:
 		if object.solid and object.kind in HARD: mark(object.position,object.radius+2.85)
 	if field.front.enabled:
+		for pool in field.front.lakes.pools:
+			for p in field.front.lakes.cells(pool,1.0,2.6):
+				var id=cell(p)
+				if grid.is_in_boundsv(id): grid.set_point_solid(id,true)
 		for x in [-2.3,2.3]:
 			for z in range(-22,13,3): mark(field.headquarters.to_global(Vector3(x,0,z)),5.4)
 	else:

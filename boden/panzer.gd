@@ -538,9 +538,8 @@ func crater(p):
 
 func pit(p):
 	# Aufgeworfene Erde rings um ein dunkles Loch, jeder Krater etwas anders.
-	var land=int(field.get_tree().get_meta("welt",0))
-	var soil=[Color("4b3a28"),Color("8a5c36"),Color("8d979f")][land]
-	var deep=[Color("15100b"),Color("2e1c0f"),Color("2b3036")][land]
+	var soil=field.planet.tint("erde").darkened(.12)
+	var deep=soil.darkened(.72)
 	var tool=SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_smooth_group(-1)

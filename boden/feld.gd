@@ -121,11 +121,14 @@ func batch(mesh: Mesh, n: int, rig: bool=false) -> MultiMesh:
 	return m
 
 func height(x: float,z: float) -> float:
+	if planet!=null: return planet.height(x,z)
 	if terrain_plan and terrain_plan.number==486: return 12*smoothstep(140,160,Vector2(x,z).length())
 	var outside = smoothstep(56,99,Vector2(x,z).length())
 	return (terrain_plan.height_at(x,z) if terrain_plan else 0.0)+outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
 
 var scene_env
+## Planetenart (welten.gd), nur in der echten Schlacht
+var planet=null
 var scene_sun
 
 var soil
@@ -160,6 +163,7 @@ func landscape():
 	sun.directional_shadow_max_distance = 35 if mobile else 72
 	sun.shadow_bias = .04
 	add_child(sun)
+	if planet!=null: return planet_ground()
 	var plane = PlaneMesh.new()
 	plane.size = Vector2(320,320)
 	plane.subdivide_depth = 90 if flat_map else 220
@@ -259,6 +263,23 @@ func landscape():
 				for i in instances.size(): chunk.multimesh.set_instance_transform(i,instances[i])
 				add_child(chunk)
 			group.queue_free()
+
+func planet_ground():
+	var noise = FastNoiseLite.new()
+	noise.frequency = .011
+	noise.fractal_octaves = 6
+	soil = noise.get_seamless_image(768,768)
+	soil.generate_mipmaps()
+	var mat = ShaderMaterial.new()
+	mat.shader = preload("res://boden/boden.gdshader")
+	mat.set_shader_parameter("flecken",ImageTexture.create_from_image(soil))
+	mat.set_shader_parameter("offset",terrain_plan.phase)
+	planet.ground(mat)
+	planet.skin=mat
+	add_child(barriers)
+	if DisplayServer.get_name()=="headless": return
+	planet.terrain(self,mat)
+	planet.border(self)
 
 func populate(n: int):
 	var changed = count!=n

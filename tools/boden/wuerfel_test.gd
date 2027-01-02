@@ -24,7 +24,7 @@ func run():
 	var from=arg("von",1)
 	for n in range(from,from+arg("zahl",4)):
 		set_meta("wurf",n)
-		set_meta("einsatz",{"welt":n%3,"gefahren":["minen","truemmer","sturm"],"staerke":1.3 if n%2 else .7})
+		set_meta("einsatz",{"aussehen":load("res://welten.gd").WORLDS.keys()[n%16],"gefahren":["minen","truemmer","sturm"],"staerke":1.3 if n%2 else .7})
 		var f=load("res://gefecht.tscn").instantiate()
 		root.add_child(f)
 		f.set_process(false)
@@ -47,6 +47,10 @@ func run():
 		print(n," ",front.plan.name," ",front.plan.art," Häuser ",houses," Dinge ",cover," Gegner ",men," Minen ",f.abilities.mines.size()," erste ",front.plan.first)
 		assert(houses>=5 and cover>120)
 		assert(not f.buildings.any(func(b): return front.on_road(b.center,7)))
+		for pool in front.lakes.pools:
+			assert(f.roads.grid.is_point_solid(f.roads.cell(pool.at)) and f.drive_grid.grid.is_point_solid(f.drive_grid.cell(pool.at)))
+			assert(not f.squads.any(func(s): return s.members.any(func(p): return front.lakes.blocked(p))))
+		print("   ",f.planet.now.name," Gewässer ",front.lakes.pools.size())
 		for i in 20: f.fight(.05)
 		f.queue_free()
 		await process_frame

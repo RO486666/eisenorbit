@@ -127,8 +127,10 @@ func orbit_stage():
 	ball.rings=48
 	planet=f.body(ball)
 	var ground=StandardMaterial3D.new()
-	ground.albedo_texture=picture("world_%s.webp"%f.get_tree().get_meta("einsatz",{}).get("aussehen",["terra","rust","ice"][f.terrain_plan.climate]))
-	ground.albedo_color=Color(.60,.64,.70)
+	var globe=[f.planet.id,Color.WHITE]
+	if f.planet.BALL.has(globe[0]): globe=[f.planet.BALL[globe[0]][0],Color(f.planet.BALL[globe[0]][1])]
+	ground.albedo_texture=picture("world_%s.webp"%globe[0])
+	ground.albedo_color=Color(.60,.64,.70)*globe[1]
 	ground.roughness=1
 	ground.disable_fog=true
 	ground.rim_enabled=true

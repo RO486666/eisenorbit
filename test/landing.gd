@@ -58,7 +58,7 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	var cfg := {"map": Catalog.MAPS[0], "layout": 77, "seed": 5, "level": 1, "levels": [1], "factions": [0, 1], "title": "Test", "warp_in": false,
+	var cfg := {"map": Catalog.GROUND[0], "layout": 77, "seed": 5, "level": 1, "levels": [1], "factions": [0, 1], "ground": true, "held": [0.17, 0.6], "title": "Test", "warp_in": false,
 		"fleets": [PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0]), PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])], "mods": [{"ore": 2500.0}, {"ore": 2500.0}]}
 	_survey(cfg)
 	main.start_battle(cfg)
@@ -79,6 +79,8 @@ func _run() -> void:
 	v.sim.teams[0].cheats.erase("sicht")
 	v.sim.fog.off = false
 	v.hud.card.visible = false
+	await _midway()
+	v = main.battle
 	# Sieg oben
 	v.sim._fall(v.sim.teams[1])
 	await wait(5.5)
@@ -112,12 +114,54 @@ func _run() -> void:
 	ok("Zurück im Menü", main.screen is Menu and main.battle == null)
 
 
+## Drei Mannschaften: Die erste Raumstation fällt, das Gefecht läuft weiter, und dort darf man schon landen.
+func _midway() -> void:
+	var keep := main.battle.cfg
+	var fleet := PackedInt32Array([2, 3, 5, 1, 2, 1, 0, 0, 0, 0])
+	main.start_battle({"map": Catalog.GROUND[0], "layout": 77, "seed": 5, "level": 1, "levels": [1, 1], "factions": [0, 1, 2], "sides": [0, 1, 2], "ground": true, "held": [0.0, 0.3, 0.3], "title": "Test", "warp_in": false,
+		"fleets": [fleet, fleet, fleet], "mods": [{}, {}, {}]})
+	await wait(1.0)
+	var v := main.battle
+	v.sim.teams[0].cheats["sicht"] = true
+	var c: int = v.sim.home[1]
+	var w := v.worlds()[c]
+	ok("Station steht, Landen gesperrt", v.landing_block(c).contains("Raumstation"))
+	var point: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return v.worlds()[p.cell].held())[0]
+	ok("Fremder Planet gesperrt", v.landing_block(point.cell) != "")
+	point.owner = 0
+	ok("Im Orbit erobert, Landen frei", v.landing_block(point.cell) == "")
+	v.sim._kill(v.sim.teams[1].station, 0)
+	await wait(0.6)
+	ok("Station zerstört, Gefecht läuft weiter, Landen frei", v.sim.winner < 0 and not v.over and v.landing_block(c) == "" and v.hud.msg.contains("landen"))
+	v.hud.show_world(c)
+	ok("Taste Landen ist an", v.hud.card.visible and not v.hud.card._go.disabled)
+	await picture("1b_station_weg")
+	var time := v.sim.time
+	v.hud.card._go.pressed.emit()
+	await _ground(w, false)
+	ok("Niederlage mitten im Gefecht gemerkt, Weltraum stand still", w.tries == 1 and main.screen == null and v.visible and v.sim.time - time < 1.0)
+	main._land(w)
+	await _ground(w, true)
+	ok("Mitten im Gefecht erobert", w.taken and not v.over and v.ground[c] == [true, 1])
+	time = v.sim.time
+	await wait(1.0)
+	ok("Danach geht die Raumschlacht weiter", v.sim.time > time)
+	v._lands.clear()
+	ok("Auch nach dem Einfrieren noch erobert", v.worlds()[c].taken)
+	main.start_battle(keep)
+	await wait(1.0)
+
+
 func _fight(w: WorldInfo, win: bool) -> void:
 	if win:
 		main._land(w)
 	else:   # einmal so, wie es der Spieler macht
 		var go := (main.screen as OrbitHud).card._go
 		await tap(go.get_global_transform_with_canvas() * (go.size * 0.5))
+	await _ground(w, win)
+
+
+func _ground(w: WorldInfo, win: bool) -> void:
 	var n := 0
 	while (main.landing == null or not main.landing.ready_to_play) and n < 600:
 		n += 1
@@ -154,7 +198,7 @@ func _survey(cfg: Dictionary) -> void:
 	var looks := {}
 	for n in 60:
 		var sim := BattleSim.new()
-		var c := cfg.merged({"layout": 1000 + n, "map": Catalog.MAPS[n % Catalog.MAPS.size()], "factions": [n % 3, (n + 1) % 3]}, true)
+		var c := cfg.merged({"layout": 1000 + n, "map": Catalog.GROUND[n % Catalog.GROUND.size()], "factions": [n % 3, (n + 1) % 3]}, true)
 		sim.setup(c)
 		var a := WorldInfo.survey(sim, c)
 		var b := WorldInfo.survey(sim, c)
@@ -163,7 +207,7 @@ func _survey(cfg: Dictionary) -> void:
 			looks[a[i].look] = true
 			if a[i].order(900) != b[i].order(900) or a[i].held() and a[i].land() == WorldInfo.Land.NONE:
 				ok("Steckbrief gleich und landbar, System %d" % n, false)
-		if held.size() < 2 or held.size() > 4 or not held.any(func(w: WorldInfo) -> bool: return w.capital):
+		if held.size() < 2 or held.size() > 5 or not held.any(func(w: WorldInfo) -> bool: return w.capital):
 			ok("Garnisonen in System %d: %d" % [n, held.size()], false)
 		sim.dispose()
 	ok("60 Systeme vermessen, %d Arten von Planeten" % looks.size(), looks.size() >= 9)

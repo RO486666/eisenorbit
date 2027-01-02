@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "aschekranz"
+title = "Aschekranz"
+size_name = "Mittel"
+about = "Verbrannte Welten, die langsam ins schwarze Loch fallen."
+field_seed = 89
+extent = Vector2(12600, 8000)
+rings = PackedInt32Array(6, 6)
+sun = "loch"
+sun_size = 390.0
+twin = false
+ore_fields = 13
+ore_amount = 3200
+nebulas = 3
+belts = 3
+tint = Color(0.95, 0.9, 1.08, 1)
+looks = PackedStringArray("ash", "moon", "lava", "city", "ash", "ice", "rust", "lava", "moon", "ash")

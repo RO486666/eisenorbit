@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "veltheim"
+title = "Veltheim"
+size_name = "Klein"
+about = "Grüne Welten, vor Jahren von der Union besiedelt."
+field_seed = 21
+extent = Vector2(9800, 6200)
+rings = PackedInt32Array(2, 6)
+sun = "gelb"
+sun_size = 380.0
+twin = false
+ore_fields = 10
+ore_amount = 3000
+nebulas = 1
+belts = 2
+tint = Color(1.0, 1.0, 0.96, 1)
+looks = PackedStringArray("terra", "ocean", "jungle", "city", "terra", "rust")

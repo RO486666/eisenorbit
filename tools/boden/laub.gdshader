@@ -19,7 +19,10 @@ void vertex(){
 void fragment(){
 	float full=smoothstep(35.0,110.0,away);
 	vec3 c=COLOR.rgb;
-	if(kind.x<.5){
+	if(kind.x<.25){
+		// Pilzhüte und Kristalle leuchten von innen.
+		EMISSION=c*(.55+.25*sin(TIME*.9+kind.y*6.0));
+	}else if(kind.x<.5){
 		// Nadelzweig: Stiel mit schrägen Nadeln, zur Spitze schmaler
 		float side=abs(UV.y-.5)*2.0;
 		float wide=(1.0-UV.x*.85)*smoothstep(-.1,.18,UV.x);
@@ -38,7 +41,7 @@ void fragment(){
 		c*=1.0-.25*smoothstep(.05,.0,abs(p.y))*(1.0-full);
 	}
 	// Im Eis liegt Schnee auf Zweigen und Steinen.
-	if(welt>1.5) c=mix(c,vec3(.64,.71,.79),smoothstep(.35,.8,up+.35*(hash(floor(UV*7.0)+kind.y*9.0)-.5))*.85);
+	if(welt>1.5 && kind.x>.25) c=mix(c,vec3(.64,.71,.79),smoothstep(.35,.8,up+.35*(hash(floor(UV*7.0)+kind.y*9.0)-.5))*.85);
 	if(!FRONT_FACING) NORMAL=-NORMAL;
 	ALBEDO=c;
 	ROUGHNESS=1.0;

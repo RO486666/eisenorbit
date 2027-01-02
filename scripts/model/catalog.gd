@@ -175,6 +175,15 @@ const MAPS: Array[MapDef] = [
 	preload("res://data/maps/thron.tres"),
 	preload("res://data/maps/zufall.tres"),
 ]
+## Systeme für das Gefecht mit Bodenkampf: immer eins gegen eins, und auf jeder Welt kann man landen.
+const GROUND: Array[MapDef] = [
+	preload("res://data/maps/veltheim.tres"),
+	preload("res://data/maps/kharos.tres"),
+	preload("res://data/maps/nifra.tres"),
+	preload("res://data/maps/ayndor.tres"),
+	preload("res://data/maps/aschekranz.tres"),
+	preload("res://data/maps/sarvos.tres"),
+]
 ## Das System für die Verteidigung, steht nicht zur Wahl.
 const DEFENSE: MapDef = preload("res://data/maps/kelvara.tres")
 ## Unerforschte Systeme für die Säuberung, nach Größe.
@@ -188,7 +197,7 @@ const FRONTIER: Array[MapDef] = [
 const HOMELAND: Array[MapDef] = [preload("res://data/maps/heimat_0.tres"), preload("res://data/maps/heimat_1.tres")]
 
 static func map(id: String) -> MapDef:
-	for m: MapDef in MAPS + FRONTIER + HOMELAND:
+	for m: MapDef in MAPS + GROUND + FRONTIER + HOMELAND:
 		if m.id == id:
 			return m
 	return DEFENSE if id == DEFENSE.id else MAPS[0]

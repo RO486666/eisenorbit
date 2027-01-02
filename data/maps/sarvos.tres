@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sarvos"
+title = "Sarvos"
+size_name = "Groß"
+about = "Ein altes Kernsystem, auf jeder Welt sieht es anders aus."
+field_seed = 144
+extent = Vector2(14000, 9000)
+rings = PackedInt32Array(2, 4, 8)
+sun = "gelb"
+sun_size = 420.0
+twin = false
+ore_fields = 16
+ore_amount = 3400
+nebulas = 3
+belts = 2
+tint = Color(1.0, 1.0, 1.05, 1)
+looks = PackedStringArray("terra", "ice", "lava", "ocean", "rust", "city", "moon", "jungle", "ash", "terra", "ice", "rust")

@@ -21,7 +21,8 @@ func run():
 	var team=f.squads[0]
 	var point=team.members[0]
 	f.vehicles[1].resolve_ground(point)
-	assert(f.rescue.fallen.any(func(b): return not b.wounded and b.point.distance_to(point)<.2))
+	# Ein Volltreffer schleudert ihn bis zu 4,6 m weit.
+	assert(f.rescue.fallen.any(func(b): return not b.wounded and b.point.distance_to(point)<4.7))
 	f.focus=Vector3.ZERO
 	f.distance=70
 	f._process(.01)

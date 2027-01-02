@@ -2,6 +2,8 @@ shader_type spatial;
 // Gebrauchter Stahl: Kratzer, Rostfahnen, Schlamm am Fahrwerk, Lampen leuchten.
 uniform float wear=1.0;
 uniform float soot=0.0;
+global uniform vec3 staub;
+global uniform vec3 erde;
 global uniform float welt;
 varying vec3 place;
 varying vec3 side;
@@ -25,10 +27,10 @@ void fragment(){
 	vec3 tone=c*(.84+.30*patch_);
 	tone=mix(tone,vec3(.235,.095,.040)*(.6+.6*streak),rust*.72);
 	tone=mix(tone,tone*.55+vec3(.06),scratch);
-	tone=mix(tone,welt<.5?vec3(.135,.095,.058):welt<1.5?vec3(.40,.27,.155):vec3(.50,.56,.63),mud);
+	tone=mix(tone,erde,mud);
 	// Sandstaub oder Schnee bleibt auf allem Flachen liegen.
 	float lie=smoothstep(.55,.95,side.y)*smoothstep(.38,.62,soft(place*2.3+11.0)*.7+.3*patch_)*min(1.0,welt);
-	tone=mix(tone,welt<1.5?vec3(.42,.29,.17):vec3(.60,.67,.75),lie*(welt<1.5?.55:.8)*(1.0-soot));
+	tone=mix(tone,staub,lie*(welt<1.5?.55:.8)*(1.0-soot));
 	tone=mix(tone,vec3(.022,.019,.017)+tone*.16,soot*(.72+.28*patch_));
 	ALBEDO=mix(tone,c,clamp(lamp,0.0,1.0));
 	EMISSION=c*clamp(lamp,0.0,1.0)*1.15;

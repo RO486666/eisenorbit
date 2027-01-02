@@ -26,7 +26,7 @@ func begin(field):
 func open(p,gap):
 	# Frei von Straßen, Häusern, Mauern und allem, was schon dasteht.
 	if p.length()>f.PLAY_RADIUS-6 or f.front.on_road(p,3+gap): return false
-	if f.front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<2+gap): return false
+	if f.front.on_lane(p,2+gap) or f.front.lakes.blocked(p,gap): return false
 	if f.buildings.any(func(b):
 		var q=b.floor.to_local(p).abs()
 		return q.x<4.9+gap and q.z<3.7+gap): return false

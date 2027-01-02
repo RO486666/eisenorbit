@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "nifra"
+title = "Nifra"
+size_name = "Mittel"
+about = "Gefrorene Monde um einen kalten blauen Stern."
+field_seed = 55
+extent = Vector2(11400, 7200)
+rings = PackedInt32Array(4, 6)
+sun = "blau"
+sun_size = 350.0
+twin = false
+ore_fields = 11
+ore_amount = 3000
+nebulas = 3
+belts = 1
+tint = Color(0.86, 0.96, 1.14, 1)
+looks = PackedStringArray("ice", "moon", "ocean", "ice", "city", "moon", "ice", "terra")

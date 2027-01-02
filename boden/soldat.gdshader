@@ -4,7 +4,7 @@ uniform sampler2D poses : filter_nearest,repeat_disable;
 uniform float fixed_row=-1.0;
 uniform vec4 wash : source_color=vec4(0.0);
 uniform float ghost=0.0;
-global uniform float welt;
+global uniform vec3 erde;
 varying float kind;
 varying vec3 place;
 mat4 grab(int b,int r){
@@ -37,7 +37,7 @@ void fragment(){
 	float shine=smoothstep(.90,.99,top)*step(.25,abs(c.r-c.b));
 	// Abnutzung: Erde an den Beinen, jeder Soldat etwas anders.
 	float dirt=smoothstep(.75,.05,place.y)*(.2+.35*kind)+.10*fract(sin(dot(floor(place*23.0),vec3(12.9,78.2,37.7)))*43758.5);
-	c=mix(c*(.90+.18*kind),welt<.5?vec3(.20,.145,.09):welt<1.5?vec3(.42,.28,.16):vec3(.58,.65,.72),clamp(dirt,0.0,.5)*(1.0-shine));
+	c=mix(c*(.90+.18*kind),erde,clamp(dirt,0.0,.5)*(1.0-shine));
 	c=mix(c,wash.rgb,wash.a);
 	ALBEDO=c;
 	EMISSION=COLOR.rgb*shine*1.5*(1.0-wash.a);

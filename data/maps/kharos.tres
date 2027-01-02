@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/model/map_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "kharos"
+title = "Kharos"
+size_name = "Klein"
+about = "Sand, Glut und Asche. Hier wächst nichts mehr."
+field_seed = 34
+extent = Vector2(10200, 6400)
+rings = PackedInt32Array(4, 4)
+sun = "rot"
+sun_size = 560.0
+twin = false
+ore_fields = 10
+ore_amount = 3200
+nebulas = 1
+belts = 1
+tint = Color(1.12, 0.94, 0.86, 1)
+looks = PackedStringArray("rust", "lava", "ash", "rust", "city", "lava")

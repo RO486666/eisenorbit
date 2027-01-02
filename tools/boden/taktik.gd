@@ -1048,11 +1048,16 @@ func show_company():
 
 func order_button(parent,space,letters):
 	# Der Auftrag gilt ab der nächsten Runde.
-	var word=func(): return "Auftrag: Flagge B halten" if f.get_tree().get_meta("auftrag","angriff")=="halten" else "Auftrag: Fabrik angreifen"
+	var orders=preload("res://missionen.gd").ORDERS
+	var names=orders.keys()
+	var now=func(): return maxi(0,names.find(f.get_tree().get_meta("auftrag","angriff")))
+	var word=func(): return "Auftrag: "+orders[names[now.call()]][0]
 	var b=f.action(parent,word.call(),func(): pass)
 	b.pressed.connect(func():
-		f.get_tree().set_meta("auftrag","angriff" if f.get_tree().get_meta("auftrag","angriff")=="halten" else "halten")
+		f.get_tree().set_meta("auftrag",names[(now.call()+1)%names.size()])
+		b.tooltip_text=orders[names[now.call()]][1]
 		b.text=word.call())
+	b.tooltip_text=orders[names[now.call()]][1]
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
@@ -1076,12 +1081,15 @@ func map_button(parent,space,letters):
 
 func land_button(parent,space,letters):
 	# Auch die Landschaft gilt ab der nächsten Runde.
-	var names=["Grasland","Wüste","Eis"]
-	var b=f.action(parent,"Landschaft: "+names[int(f.get_tree().get_meta("welt",0))],func(): pass)
+	var worlds=f.planet.WORLDS
+	var names=worlds.keys()
+	var b=f.action(parent,"Planet: "+worlds[f.planet.id].name,func(): pass)
 	b.pressed.connect(func():
-		var next=(int(f.get_tree().get_meta("welt",0))+1)%3
-		f.get_tree().set_meta("welt",next)
-		b.text="Landschaft: "+names[next])
+		var next=names[(names.find(str(f.get_tree().get_meta("planet",f.planet.id)))+1)%names.size()]
+		f.get_tree().set_meta("planet",next)
+		b.text="Planet: "+worlds[next].name
+		b.tooltip_text=worlds[next].text)
+	b.tooltip_text=f.planet.now.text
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
@@ -1425,6 +1433,11 @@ func draw_ranges(on_map):
 		draw_string(ThemeDB.fallback_font,p,"%d m" % item[1],HORIZONTAL_ALIGNMENT_RIGHT,width-18,14,item[2])
 		at.y+=20
 
+func pool_shape(pool):
+	var out=PackedVector2Array()
+	for i in 32: out.append(uv(pool.at+Vector3(cos(i*TAU/32),0,sin(i*TAU/32))*pool.shape[i]))
+	return out
+
 var map_revision=-1
 var map_walls=PackedVector2Array()
 
@@ -1432,9 +1445,14 @@ func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
 	if f.front.enabled:
 		for lane in f.front.lanes: mini.draw_line(uv(lane[0]),uv(lane[1]),Color('597781'),1)
-		for edge in f.front.links: mini.draw_line(uv(edge[0]),uv(edge[1]),Color("84919e"),2)
+		for pool in f.front.lakes.pools: mini.draw_colored_polygon(pool_shape(pool),Color(f.front.lakes.LOOKS[f.front.lakes.kind].hell,.55))
+		for way in f.front.ways.ways: mini.draw_polyline(PackedVector2Array(Array(way).map(uv)),Color("84919e"),2)
 		mini.draw_rect(Rect2(uv(f.front.factory)-Vector2.ONE*4,Vector2.ONE*8),f.RED)
 		mini.draw_circle(uv(f.headquarters.position),10,green,false,1.8)
+		for a in f.front.luft.fields:
+			if f.front.luft.works(a): mini.draw_circle(uv(a.p),a.r*.5*(uv(Vector3(2,0,0)).x-uv(Vector3.ZERO).x),Color("8fd8ff",.5),false,1)
+		if f.front.job!=null:
+			for p in f.front.job.marks(): mini.draw_rect(Rect2(uv(p)-Vector2.ONE*5,Vector2.ONE*10),Color("ffca48"),false,2)
 	draw_ranges(true)
 	mini.draw_circle(uv(f.headquarters.position),4.6,green)
 	mini.draw_circle(uv(f.headquarters.position),2.0,dark)
@@ -1769,6 +1787,9 @@ func draw_unit_panel(y):
 		if f.front.enabled:
 			var ratio=ammo_fraction(ids)
 			draw_string(font,Vector2(85,77),"Munition   %d%%" % roundi(ratio*100),HORIZONTAL_ALIGNMENT_LEFT,135,12,f.GOLD if ratio>.15 else f.RED)
+			if f.front.luft.on:
+				var left=f.front.luft.share(ids)
+				draw_string(font,Vector2(178,77),"Luft %d%%"%roundi(left*100),HORIZONTAL_ALIGNMENT_LEFT,50,11,Color("8fd8ff") if left>.3 else f.RED)
 		ammo_symbol(Vector2(86,96),ammo,true)
 		draw_texture_rect(command_icon("grenade"),Rect2(149,82,26,26),false)
 		draw_string(font,Vector2(180,101),str(grenades),HORIZONTAL_ALIGNMENT_LEFT,43,13,blue)

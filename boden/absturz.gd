@@ -22,7 +22,7 @@ func spot():
 		if f.front.on_road(p,7) or p.distance_to(f.headquarters.position)<48 or p.distance_to(f.front.factory)<30: continue
 		if f.front.towns.any(func(t): return t.distance_to(p)<24): continue
 		if f.buildings.any(func(b): return b.center.distance_to(p)<11): continue
-		if f.front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<7): continue
+		if f.front.on_lane(p,7) or f.front.lakes.blocked(p,7): continue
 		if f.squads.any(func(s): return s.hp>0 and s.pos.distance_to(p)<20) or f.vehicles.any(func(v): return v.hull.position.distance_to(p)<20): continue
 		if f.lines.any(func(l): return not l.broken and l.curve.get_closest_point(p).distance_to(p)<6): continue
 		if f.sandbox.props.any(func(o): return o.solid and o.position.distance_to(p)<o.radius+4): continue

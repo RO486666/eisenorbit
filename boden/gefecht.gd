@@ -257,7 +257,13 @@ func _ready():
 		kit.skin.shader=preload("res://boden/leuchtend.gdshader")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	var land=int(get_tree().get_meta("einsatz",{}).get("welt",get_tree().get_meta("welt",0))) if front.enabled else 0
-	RenderingServer.global_shader_parameter_set("welt",float(land))
+	if front.enabled:
+		planet=preload("res://boden/welten.gd").new()
+		planet.read(self,land)
+		land=planet.now.land
+		get_tree().set_meta("welt",land)
+		planet.globals()
+	else: RenderingServer.global_shader_parameter_set("welt",0.0)
 	if id!=0: terrain_plan=preload("res://boden/karte.gd").new(id,land if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	company.setup(self)
 	front.gefahren.read(self)
@@ -2596,6 +2602,10 @@ func rebuild_routes():
 				var local=obj.node.to_local(roads.world(cell)).abs()
 				if local.x<size.x+.18 and local.z<size.z+.18:
 					roads.block(obj,cell)
+	for pool in front.lakes.pools:
+		for p in front.lakes.cells(pool,.5,.3):
+			var wet=roads.cell(p)
+			if roads.grid.is_in_boundsv(wet): roads.block(null,wet)
 	if not is_instance_valid(headquarters): return
 	var center=roads.cell(headquarters.position)
 	var span=58 if front.enabled else 13

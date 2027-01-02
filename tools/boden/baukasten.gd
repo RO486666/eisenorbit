@@ -25,8 +25,10 @@ const PARTS={
 	"pipes":["Rohrleitung",Vector3(3.0,1.25,.62),2.6,160],
 	"silo":["Silo",Vector3(1.9,5.5,1.9),2.3,340],
 	"turbine":["Windturbine",Vector3(.55,3.0,.55),1.0,160],
+	"luftwerk":["Luftwerk",Vector3(1.5,2.2,1.5),1.8,260],
+	"orbital":["Orbitalgeschütz",Vector3(2.1,2.4,2.1),2.7,620],
 }
-const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine"]
+const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","luftwerk","orbital"]
 
 static func shape(f,kind,turn=0):
 	var kit=f.kit
@@ -120,6 +122,29 @@ static func shape(f,kind,turn=0):
 				var a=i*TAU/3+turn
 				kit.box(Vector3(sin(a)*2.3,10.8+cos(a)*2.3,-.8),Vector3(.32,4.5,.1),PALE,Vector3(0,.3,-a))
 			kit.box(Vector3(0,11.2,.7),Vector3(.15,.15,.15),ALARM)
+		"luftwerk":
+			kit.tube(Vector3(0,.25,0),1.75,.5,STEEL,Vector3.ZERO,.92,12)
+			kit.tube(Vector3(0,1.5,0),1.05,2.1,PALE,Vector3.ZERO,.9,12)
+			kit.tube(Vector3(0,2.75,0),1.2,.4,DARK,Vector3.ZERO,.8,12)
+			kit.tube(Vector3(0,3.35,0),.34,.9,GLOW,Vector3.ZERO,.5,8)
+			for y in [.9,1.5,2.1]: kit.tube(Vector3(0,y,0),1.12,.09,GLOW,Vector3.ZERO,1,12)
+			for i in 3:
+				var a=i*TAU/3
+				kit.tube(Vector3(sin(a)*1.35,1.1,cos(a)*1.35),.24,1.7,PLATE,Vector3.ZERO,1,8)
+				kit.tube(Vector3(sin(a)*1.35,2.0,cos(a)*1.35),.24,.24,STEEL,Vector3.ZERO,.3,8)
+		"orbital":
+			kit.tube(Vector3(0,.4,0),2.6,.8,STEEL,Vector3.ZERO,.9,12)
+			kit.tube(Vector3(0,1.1,0),1.7,.7,DARK,Vector3.ZERO,.9,12)
+			for x in [-1,1]:
+				kit.box(Vector3(x*1.15,2.2,0),Vector3(.45,2.0,1.6),PLATE)
+				kit.box(Vector3(x*1.4,2.5,0),Vector3(.1,.5,.9),ALARM)
+			# Das Doppelrohr zeigt steil in den Himmel.
+			var tilt=Vector3(-.5,0,0)
+			var aim=Basis.from_euler(tilt)
+			kit.box(aim*Vector3(0,0,0)+Vector3(0,2.7,0),Vector3(1.7,1.9,1.5),PALE,tilt)
+			for x in [-.45,.45]:
+				kit.tube(aim*Vector3(x,3.4,0)+Vector3(0,2.7,0),.26,5.2,STEEL,tilt,.8,8)
+				for k in 4: kit.tube(aim*Vector3(x,1.7+k*.9,0)+Vector3(0,2.7,0),.36,.16,ALARM if k%2 else DARK,tilt,1,8)
 	var mesh=kit.finish()
 	if kit.skin==null:
 		var skin=ShaderMaterial.new()
@@ -132,25 +157,32 @@ static func dress(f):
 	var front=f.front
 	var rng=RandomNumberGenerator.new()
 	rng.seed=4861+int(front.plan.get("wurf",0))*17
+	var bare=f.planet.barren()
 	var put=func(kind,p,turn=0.0,gap=1.2):
+		# Ohne Luft wächst keine Hecke und fällt kein Baum.
+		if bare: kind={"hedge":"blast","log":"barrier"}.get(kind,kind)
 		if p.length()>131 or p.distance_to(f.headquarters.position)<33: return false
 		var r=PARTS[kind][2] if PARTS.has(kind) else 1.2
 		if f.sandbox.props.any(func(o): return o.position.distance_to(p)<r+o.radius+gap): return false
 		if f.buildings.any(func(b): return b.center.distance_to(p)<r+6.2): return false
-		if front.links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r+3.0): return false
-		if front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r+2.2): return false
+		if front.on_road(p,r+3.0): return false
+		if front.on_lane(p,r+2.2) or front.lakes.blocked(p,r+1.5): return false
 		if f.lines.any(func(l): return l.curve.get_closest_point(p).distance_to(p)<r+1.6): return false
 		if front.towns.any(func(t): return t.distance_to(p)<r+9.5) or front.factory.distance_to(p)<r+15: return false
 		f.sandbox.make_prop(kind,p,turn)
 		return true
-	for e in front.links:
-		var axis=e[0].direction_to(e[1])
-		var side=axis.cross(Vector3.UP)
-		var n=int(e[0].distance_to(e[1])/21)
+	for way in front.ways.ways:
+		# Die Lampen folgen dem Bogen der Straße.
+		var curve=Curve3D.new()
+		for q in way: curve.add_point(q)
+		var n=int(curve.get_baked_length()/21)
 		for i in range(1,n):
 			var s=1 if i%2 else -1
-			put.call("lamp",e[0]+axis*i*21+side*3.9*s,atan2(-side.x*s,-side.z*s)-PI/2,.2)
-			if i%3==1: put.call("car",e[0]+axis*(i*21+8)+side*5.6*s,atan2(axis.x,axis.z)+rng.randf_range(-.5,.5))
+			var at=curve.sample_baked(i*21)
+			var axis=curve.sample_baked(i*21-1).direction_to(curve.sample_baked(i*21+1))
+			var side=axis.cross(Vector3.UP)
+			put.call("lamp",at+side*4.3*s,atan2(-side.x*s,-side.z*s)-PI/2,.2)
+			if i%3==1: put.call("car",curve.sample_baked(i*21+8)+side*6.0*s,atan2(axis.x,axis.z)+rng.randf_range(-.5,.5))
 	for t in front.towns:
 		for i in 7:
 			var a=i*TAU/7+rng.randf()*.5

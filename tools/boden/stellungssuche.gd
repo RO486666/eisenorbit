@@ -15,6 +15,7 @@ const SIZE={
 	"pipes":Vector3(3.0,1.25,.62),
 	"silo":Vector3(1.9,5.5,1.9),
 	"turbine":Vector3(.55,3.0,.55),
+	"luftwerk":Vector3(1.5,2.2,1.5),"orbital":Vector3(2.1,2.4,2.1),
 	"crate":Vector3(.68,.94,.59),"barrel":Vector3(.48,1.18,.48),
 	"rock":Vector3(1.2,1.2,1.12),"container":Vector3(1.82,1.9,1),
 	"fuel":Vector3(1.2,1.86,.82),"generator":Vector3(.84,1.22,.7),"werk":Vector3(3.2,4.2,2.3),"wrack":Vector3(2.8,2.0,1.3),

@@ -5,15 +5,25 @@ extends "res://boden/modelle.gd"
 var dice=RandomNumberGenerator.new()
 var land=0 # 0 Grasland, 1 Wüste, 2 Eis
 
+## Die Planetenart (welten.gd) bestimmt Arten und Farben, ohne sie gilt nur die Landschaft.
+var world={}
+
 func on(where):
-	land=where
+	if where is Object:
+		world=where.now
+		land=world.land
+	else: land=where
 	return self
+
+func leafy(n,usual): return Color(world.blatt[n%world.blatt.size()]) if world.has("blatt") else usual
+func barky(usual): return Color(world.rinde) if world.has("rinde") else usual
+func stony(usual): return Color(world.stein) if world.has("stein") else Color(world.fels) if world.has("fels") else usual
 
 func wood(a,b,thick,col,thin=.6):
 	var y=(b-a).normalized()
 	var x=(Vector3.BACK if absf(y.z)<.9 else Vector3.RIGHT).cross(y).normalized()
 	surface.set_uv(Vector2.ZERO)
-	surface.set_uv2(Vector2.ZERO)
+	surface.set_uv2(Vector2(dice.randf() if col.a<.25 else 0.0,0))
 	tube((a+b)*.5,thick,a.distance_to(b),col,Basis(x,y,x.cross(y)).get_euler(),thin,7)
 
 func card(p,right,up,normal,col,kind,sway):
@@ -48,6 +58,7 @@ func ready():
 	return mesh
 
 func bush(n,color):
+	if color==null: return rubble(n)
 	color=Color(color)
 	dice.seed=70+n
 	begin()
@@ -61,8 +72,8 @@ func bush(n,color):
 func broadleaf(n):
 	dice.seed=20+n
 	begin()
-	var bark=Color("5a4a3b")
-	var leaf=[Color("56793c"),Color("6b8a3c"),Color("4b7342")][n%3]
+	var bark=barky(Color("5a4a3b"))
+	var leaf=leafy(n,[Color("56793c"),Color("6b8a3c"),Color("4b7342")][n%3])
 	var lean=Vector3(dice.randf_range(-.25,.25),0,dice.randf_range(-.25,.25))
 	var fork=Vector3(0,2.2,0)+lean
 	wood(Vector3.ZERO,fork,.27,bark,.72)
@@ -100,6 +111,7 @@ func fir(n,sparse=1.0):
 	return ready()
 
 func tree(n):
+	if world.has("wald"): return call(world.wald[n%world.wald.size()],n)
 	if land==1: return [cactus,dead,acacia][n%3].call(n)
 	if land==2: return dead(n) if n%3==2 or n==4 else fir(n)
 	return broadleaf(n) if n%3==2 or n==4 else fir(n)
@@ -130,7 +142,7 @@ func dead(n):
 	# Toter Baum: nur Äste, im Eis mit Schnee
 	dice.seed=75+n
 	begin()
-	var bark=Color("8a7560") if land==1 else Color("4e463f")
+	var bark=barky(Color("8a7560") if land==1 else Color("4e463f"))
 	var fork=Vector3(dice.randf_range(-.4,.4),2.3,dice.randf_range(-.4,.4))
 	wood(Vector3.ZERO,fork,.25,bark,.65)
 	for i in 4: wood(Vector3.UP*.25,Vector3(cos(i*1.57)*.6,-.05,sin(i*1.57)*.6),.1,bark,.35)
@@ -195,13 +207,162 @@ func boulder(n,lumps):
 			var normal=(r-p).cross(q-p)
 			if normal.length()<.0001: continue
 			normal=normal.normalized()
-			var tone=Color(["7d7b75","a07c5c","7b828a"][land]).darkened(.16*absf(noise.get_noise_3dv(p*6)))
+			var tone=stony(Color(["7d7b75","a07c5c","7b828a"][land])).darkened(.16*absf(noise.get_noise_3dv(p*6)))
 			if land==1: tone=tone.darkened(.12*absf(sin(p.y*7.0)))
-			if normal.y>.62 and land==0: tone=tone.lerp(Color("5f6d3c"),.55)
+			if normal.y>.62 and land==0: tone=tone.lerp(Color(world.decke[1]) if world.has("decke") else Color("5f6d3c"),.55)
 			for v in [p,q,r]:
 				surface.set_color(Color(tone.srgb_to_linear(),1))
 				surface.set_normal(normal)
 				surface.set_uv(Vector2.ZERO)
 				surface.set_uv2(Vector2.ZERO)
 				surface.add_vertex(v)
+	return ready()
+
+# ---- Gewächse und Gestein ferner Welten ----
+
+func glow(a,b,thick,col,thin=.6):
+	# Wie wood, leuchtet aber von innen (Alpha .15, siehe laub.gdshader).
+	wood(a,b,thick,Color(col,.15),thin)
+
+func rubble(n):
+	# Geröll statt Busch: genug, um sich dahinter zu ducken.
+	return boulder(n+5,[[Vector3(0,.3,0),Vector3(1.0,.62,.9)],[Vector3(1.0,.2,.5),Vector3(.62,.45,.55)],[Vector3(-.9,.22,.55),Vector3(.7,.5,.6)],[Vector3(.25,.18,-1.0),Vector3(.66,.42,.5)],[Vector3(-.75,.14,-.8),Vector3(.45,.34,.42)]])
+
+func needle(n):
+	# Schlanke Felsnadeln in einer Gruppe
+	return boulder(n+9,[[Vector3(0,1.6,0),Vector3(.62,2.9,.58)],[Vector3(.62,.8,.35),Vector3(.46,1.7,.42)],[Vector3(-.5,.6,.45),Vector3(.5,1.2,.45)],[Vector3(.1,.2,-.6),Vector3(.8,.5,.6)]])
+
+func palm(n):
+	dice.seed=110+n
+	begin()
+	var bark=barky(Color("7a674e"))
+	var leaf=leafy(n,Color("5f8f46"))
+	var p=Vector3.ZERO
+	var lean=Vector3(dice.randf_range(-.35,.35),0,dice.randf_range(-.35,.35))
+	for i in 6:
+		var q=p+Vector3(0,.82,0)+lean*(.25+.16*i)
+		wood(p,q,.2-.018*i,bark.lightened(.05*(i%2)),.9)
+		p=q
+	for i in 9:
+		var a=i*TAU/9+n
+		var out=Vector3(cos(a),0,sin(a))
+		var from=p
+		for j in 3:
+			var to=from+(out*.82+Vector3.UP*(.34-.42*j)).normalized()*.85
+			var mid=(from+to)*.5
+			var flat=out.cross(Vector3.UP)
+			card(mid,(to-from)*1.15,flat*(.85-.14*j),(Vector3.UP+out*.3).normalized(),leaf.lightened(.05*j+.06*dice.randf()),.4,.5+.25*j)
+			from=to
+	return ready()
+
+func jungle(n):
+	# Hoher Baum mit Brettwurzeln, breitem Dach und Lianen
+	dice.seed=130+n
+	begin()
+	var bark=barky(Color("5d4c3a"))
+	var leaf=leafy(n,Color("3d7a2e"))
+	var fork=Vector3(dice.randf_range(-.3,.3),4.3,dice.randf_range(-.3,.3))
+	wood(Vector3.ZERO,fork,.34,bark,.62)
+	for i in 5: wood(Vector3.UP*1.1,Vector3(cos(i*1.26)*.95,-.05,sin(i*1.26)*.95),.16,bark,.5)
+	for i in 6:
+		var a=i*TAU/6+n*.7
+		var tip=fork+Vector3(cos(a)*1.9,.6+.5*(i%2),sin(a)*1.9)
+		wood(fork-Vector3.UP*.3,tip,.13,bark,.4)
+		tuft(tip,Vector3(1.35,.62,1.35),24,leaf.lightened(.03*i),.98,.8)
+		if i%2==0: wood(tip-Vector3.UP*.2,tip-Vector3.UP*dice.randf_range(1.5,2.6),.03,leaf.darkened(.3),.8)
+	tuft(fork+Vector3.UP*1.3,Vector3(1.6,.75,1.6),30,leaf.lightened(.1),1.0,1.0)
+	return ready()
+
+func charred(n):
+	# Verkohlter Stamm, in den Rissen glimmt es noch.
+	dice.seed=150+n
+	begin()
+	var bark=barky(Color("2a2220"))
+	var top=Vector3(dice.randf_range(-.4,.4),dice.randf_range(2.4,3.6),dice.randf_range(-.4,.4))
+	wood(Vector3.ZERO,top,.27,bark,.45)
+	for i in 4: wood(Vector3.UP*.3,Vector3(cos(i*1.57)*.6,-.05,sin(i*1.57)*.6),.12,bark,.35)
+	for i in 5:
+		var a=i*TAU/5+n
+		var from=top*dice.randf_range(.45,.95)
+		wood(from,from+Vector3(cos(a)*dice.randf_range(.5,1.2),dice.randf_range(.3,1.0),sin(a)*dice.randf_range(.5,1.2)),.085,bark.lightened(.04),.2)
+	if world.get("hitze",0.0)>.5:
+		for i in 5:
+			var a=i*2.4+n
+			var y=.25+.3*i
+			var out=Vector3(cos(a),0,sin(a))*(.262-.018*i)+top*(y/top.y)
+			glow(Vector3(out.x,y,out.z),Vector3(out.x,y+.3,out.z),.035,Color(world.glut),.5)
+	return ready()
+
+func pilz(n):
+	# Riesenpilze: blasser Stiel, leuchtender Hut mit Lamellen
+	dice.seed=170+n
+	begin()
+	var stem=barky(Color("b8ad96"))
+	for k in 3:
+		var at=[Vector3.ZERO,Vector3(1.15,0,.5),Vector3(-.75,0,.95)][k]
+		var high=[3.5,1.9,1.25][k]*dice.randf_range(.85,1.2)
+		var wide=[1.55,.95,.66][k]
+		var cap=leafy(n+k,Color("a8487c"))
+		var top=at+Vector3(dice.randf_range(-.3,.3),high,dice.randf_range(-.3,.3))
+		wood(at,top,.17+.05*(2-k),stem,.7)
+		surface.set_uv(Vector2.ZERO)
+		surface.set_uv2(Vector2(dice.randf(),0))
+		tube(top+Vector3.UP*.02,wide,.12,Color(cap.lightened(.2),.15),Vector3.ZERO,1.02,14)
+		tube(top+Vector3.UP*.24,wide*1.03,.34,cap,Vector3.ZERO,.74,14)
+		tube(top+Vector3.UP*.54,wide*.76,.28,cap.lightened(.06),Vector3.ZERO,.35,14)
+		for i in 6:
+			var a=i*TAU/6+n
+			glow(top+Vector3(cos(a)*wide*.7,.42,sin(a)*wide*.7),top+Vector3(cos(a)*wide*.66,.5,sin(a)*wide*.66),.1,cap.lightened(.45),.6)
+	return ready()
+
+func coral(n):
+	# Verzweigte Kalksäulen mit leuchtenden Spitzen
+	dice.seed=190+n
+	begin()
+	var col=leafy(n,Color("c87a3c"))
+	for i in 7:
+		var a=i*TAU/7+n
+		var out=Vector3(cos(a),0,sin(a))
+		var p=out*.25
+		for j in 3:
+			var q=p+Vector3.UP*dice.randf_range(.6,1.1)+out.rotated(Vector3.UP,dice.randf_range(-.8,.8))*dice.randf_range(.1,.45)
+			wood(p,q,.19-.045*j,col.darkened(.35-.1*j),.72)
+			p=q
+		glow(p,p+Vector3.UP*.16,.1,col.lightened(.35),.5)
+	return ready()
+
+func crystal_tree(n):
+	# Kristallgruppe, an der Wurzel Stein
+	dice.seed=210+n
+	begin()
+	var stone=stony(Color("6f6698"))
+	for i in 6:
+		var a=i*2.4+n
+		var h=[4.2,2.8,2.1,1.7,1.2,.9][i]*dice.randf_range(.85,1.15)
+		var out=Vector3(cos(a),0,sin(a))*(0.0 if i==0 else .28+.09*i)
+		var tip=out*(1.6+.2*i)+Vector3.UP*h
+		var thick=.34-.04*i
+		var col=leafy(n+i,Color("8fe4ff"))
+		surface.set_uv(Vector2.ZERO)
+		surface.set_uv2(Vector2(dice.randf(),0))
+		var way=(tip-out).normalized()
+		glow(out-way*.2,out+way*h*.8,thick,col.darkened(.25),.92)
+		glow(out+way*h*.8,out+way*h,thick*.92,col.lightened(.1),.06)
+	for i in 5: wood(Vector3(cos(i*1.26)*.3,-.1,sin(i*1.26)*.3),Vector3(cos(i*1.26)*.75,.22,sin(i*1.26)*.75),.24,stone,.5)
+	return ready()
+
+func pylon(n):
+	# Magneteisen: gestapelte Platten, die schief aus dem Boden ragen
+	dice.seed=230+n
+	begin()
+	surface.set_uv(Vector2.ZERO)
+	surface.set_uv2(Vector2.ZERO)
+	var y=.2
+	var at=Vector3.ZERO
+	for i in 6:
+		var h=dice.randf_range(.45,.8)
+		var w=1.3-.17*i
+		box(at+Vector3.UP*(y+h*.5),Vector3(w,h,w*.8),stony(Color("6c5650")).darkened(.06*(i%3)),Vector3(dice.randf_range(-.07,.07),i*.5+n,dice.randf_range(-.07,.07)))
+		y+=h
+		at+=Vector3(dice.randf_range(-.1,.1),0,dice.randf_range(-.1,.1))
 	return ready()

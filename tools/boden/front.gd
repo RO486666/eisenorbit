@@ -25,6 +25,9 @@ const OWN_SUPPLY=[1.35,1.0,.85]
 var hard=1
 ## Auftrag „Verteidigen“, sonst null.
 var stand=null
+## Sabotage, Rettung oder Bergung, sonst null, siehe missionen.gd.
+var job=null
+var luft=preload("res://atemluft.gd").new()
 
 func level_up(f):
 	# Gilt sofort und bleibt für die nächsten Runden.
@@ -54,8 +57,15 @@ const KEYS=3
 func shift():
 	return Vector3(-108,0,-28) if enabled else Vector3.ZERO
 
-func on_road(p,r):
-	return links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r)
+## Der Verlauf der Straßen und die Gewässer dieser Karte
+var ways=preload("res://strassen.gd").new()
+var lakes=preload("res://seen.gd").new()
+
+func on_road(p,r): return ways.road(p)<r
+
+func on_lane(p,r):
+	if not ways.side_near.is_empty(): return ways.lane(p)<r
+	return lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r)
 
 func district(f,center,plots):
 	var count=0
@@ -70,7 +80,7 @@ func district(f,center,plots):
 			var p=center+axis*26+side*signum*9
 			if p.length()>129 or on_road(p,9) or plots.any(func(q): return q.distance_to(p)<13): continue
 			if f.buildings.any(func(h): return h.center.distance_to(p)<13): continue
-			if lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<8): continue
+			if on_lane(p,8): continue
 			plots.append(p)
 			var facing=-signum*side
 			f.place_house(p,atan2(facing.x,facing.z))
@@ -81,16 +91,7 @@ func district(f,center,plots):
 			count+=1
 		if not added: continue
 		lanes.append([center,end])
-		var kit=f.kit
-		kit.begin()
-		var rot=Vector3(0,atan2(axis.x,axis.z),0)
-		kit.box(center+axis*16,Vector3(4,.022,28),Color("454d52"),rot)
-		for edge in [-1,1]:
-			kit.box(center+axis*16+side*edge*1.93+Vector3.UP*.016,Vector3(.1,.015,28),Color("79b1ba"),rot)
-			for j in 5:
-				kit.box(center+axis*(8+j*4)+side*edge*1.72+Vector3.UP*.018,Vector3(.24,.02,.72),Color("b8e3eb"),rot)
-		f.add_child(f.body(kit.finish()))
-		if count>=plan.get("homes",3): break
+		if count>=maxi(plan.get("homes",3),f.planet.now.get("homes",0)): break
 
 func build(f):
 	building=true
@@ -99,19 +100,10 @@ func build(f):
 	var base=f.headquarters.position
 	plan=preload("res://ortsplan.gd").pick(f)
 	preload("res://ortsplan.gd").apply(f,plan)
-	var kit=f.kit
-	kit.begin()
-	for edge in links:
-		var length=edge[0].distance_to(edge[1])
-		var mid=(edge[0]+edge[1])*.5
-		var axis=edge[0].direction_to(edge[1])
-		var rot=Vector3(0,atan2(axis.x,axis.z),0)
-		kit.box(mid,Vector3(6,.03,length),Color("555650"),rot)
-		for side in [-1,1]:
-			kit.box(mid+axis.cross(Vector3.UP)*side*2.7+Vector3.UP*.021,Vector3(.09,.02,length-16),Color("c4b998"),rot)
-		for j in range(2,int(length/5)-2):
-			kit.box(edge[0]+axis*(j*5+2)+Vector3.UP*.022,Vector3(.13,.02,2),Color("cdb784"),rot)
-	f.add_child(f.body(kit.finish()))
+	ways.plan(self)
+	var dice=RandomNumberGenerator.new()
+	dice.seed=int(plan.get("wurf",0))*53+9
+	lakes.plan(f,dice)
 	# Brückenkopf vor der Rampe: Stellungen nach Osten, Lichter am Rand der Landezone.
 	for z in [-26,-18,8,16]: f.wall(Vector3(-88,0,z),false,PI/2)
 	for p in [Vector3(-106,0,24),Vector3(-102,0,24)]: f.sandbox.make_prop("container",p)
@@ -120,7 +112,7 @@ func build(f):
 		var plots=[]
 		for j in 24:
 			var spot=center+Vector3.RIGHT.rotated(Vector3.UP,(j*7+3)*PI/12)*19
-			if spot.length()>130 or on_road(spot,10) or plots.any(func(q): return q.distance_to(spot)<14): continue
+			if spot.length()>130 or on_road(spot,10.5) or plots.any(func(q): return q.distance_to(spot)<14): continue
 			plots.append(spot)
 			f.place_house(spot,.08*(j%4))
 			if plots.size()==4: break
@@ -136,11 +128,14 @@ func build(f):
 			if not on_road(post,6): f.wall(post,false,PI/2)
 			for j in 18:
 				var pos=center+Vector3.RIGHT.rotated(Vector3.UP,j*.35)*side*26
-				if lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(pos,e[0],e[1]).distance_to(pos)<4): continue
+				if on_lane(pos,4): continue
 				if pos.length()>133 or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
 				if j%3==0: f.abilities.plant_bush(pos)
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
+	ways.build(f)
+	if f.planet.now.get("nacht",false) and DisplayServer.get_name()!="headless": preload("res://scheinwerfer.gd").new().setup.call_deferred(f)
+	lakes.build(f)
 	plant=f.sandbox.make_prop("generator",factory+Vector3(2,0,-6))
 	plant.hp=WORKS
 	# Ein ganzes Werk: kein Panzer fährt es um, und niemand läuft hindurch.
@@ -161,11 +156,11 @@ func build(f):
 	rng.seed=486+int(plan.get("wurf",0))*31
 	var used=[]
 	var rolled=plan.has("wurf")
-	for i in plan.get("trees",430):
+	for i in int(plan.get("trees",430)*(f.planet.now.get("dichte",1.0) if rolled else 1.0)):
 		var p=Vector3(rng.randf_range(-129,129),0,rng.randf_range(-100,100))
 		if p.length()>131 or p.distance_to(base)<36 or (p.x<-66 and p.z>=-58 and p.z<=0) or p.distance_to(factory)<24: continue
-		if towns.any(func(t): return t.distance_to(p)<35): continue
-		if links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<6): continue
+		if towns.any(func(t): return t.distance_to(p)<(25 if rolled and f.planet.now.get("dichte",1.0)>1 else 35)): continue
+		if on_road(p,6.5) or on_lane(p,4) or lakes.blocked(p,2.5): continue
 		if used.any(func(q): return q.distance_to(p)<5): continue
 		used.append(p)
 		if rolled:
@@ -174,6 +169,7 @@ func build(f):
 			else: f.sandbox.make_prop("rock" if rng.randf()<plan.rock else "tree",p,rng.randf_range(0,TAU))
 		elif i%4==0: f.abilities.plant_bush(p)
 		else: f.sandbox.make_prop("rock" if i%3==0 else "tree",p,rng.randf_range(0,TAU))
+	luft.build(f)
 	f.sandbox.Kit.dress(f)
 	f.sandbox.Kit.load_own(f)
 	building=false
@@ -191,6 +187,10 @@ func deploy(f):
 		stand=preload("res://halten.gd").new()
 		stand.begin(f)
 	guards(f)
+	var order=str(f.get_tree().get_meta("auftrag","angriff"))
+	if job==null and order in ["sabotage","rettung","bergung"]:
+		job=preload("res://missionen.gd").new()
+		job.begin(f,order)
 
 func extras(f):
 	# Je näher an der Fabrik, desto mehr Spezialisten.
@@ -269,6 +269,7 @@ func supply_rate(f):
 
 func goal_text(f):
 	if stand!=null: return stand.goal()
+	if job!=null: return job.goal()
 	return "%d Flaggen"%KEYS if sealed() else "%s %d %%"%[volk.goal_name(),ceili(100*maxf(0,plant.hp)/WORKS)]
 
 func clock_text(f):
@@ -398,6 +399,9 @@ func goal_tick(f,dt):
 	time_up(f)
 	if finished: return
 	shield_tick(f,dt)
+	if job!=null:
+		job.tick(dt)
+		if finished: return
 	var own=0
 	var foes=0
 	for s in f.squads:
@@ -429,6 +433,7 @@ func last_stand(f):
 
 func tick(f,dt):
 	defense.tick(f,dt)
+	luft.tick(dt)
 	goal_tick(f,dt)
 	if not f.enemy_deployed or not plant.solid or finished or stand!=null: return
 	counterattacks(f)

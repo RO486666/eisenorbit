@@ -22,6 +22,13 @@ const LINES={
 	"orbit":["Da oben sterben sie auch.","War das eins von unseren?","Mein Bruder fliegt da oben.","Der Himmel fällt uns auf den Kopf."],
 	"sand":["Überall Sand. Überall.","Wasser sparen, Leute.","Zu Hause glaubt mir das keiner."],
 	"snow":["Ich spür meine Finger nicht mehr.","Bewegt euch, sonst friert ihr fest.","Wer hat den Kaffee?"],
+	"air":["Luft! Ich brauch Luft!","Zurück ins Feld, schnell!","Anzeige ist rot!"],
+	"void":["Man hört nur sich selbst atmen.","Schau auf deine Luft.","Kein Wind. Gar nichts."],
+	"dark":["Irgendwas leuchtet da hinten.","Wird es hier nie hell?","Licht aus, sonst sehen sie uns.","Bleibt dicht zusammen."],
+	"heat":["Mir schmelzen die Sohlen weg.","Nicht in die Risse treten!","Wer wollte hier bitte wohnen?"],
+	"toxic":["Nichts anfassen.","Die Pilze bewegen sich doch.","Lasst bloß den Helm zu."],
+	"odd":["Hört ihr das Summen auch?","Fast schön hier. Fast.","So was seh ich nie wieder."],
+	"ruin":["Hier haben mal Leute gewohnt.","Ganze Straßen, alles leer.","Schaut in jedes Fenster."],
 	"dusk":["Haltet die Augen offen.","Bei Licht gefiel's mir besser.","Da hinten war was."],
 	"dig":["Tiefer! Noch tiefer!","Hört ihr das? Sie kommen.","Hier geht keiner durch.","Munition prüfen!"],
 	"late":["Wir sind schon weit gekommen.","Für die, die nicht mehr da sind.","Bringen wir's zu Ende."],
@@ -116,7 +123,7 @@ func chatter():
 	talk=rng.randf_range(14,26)
 	var calm=f.squads.filter(func(s): return not s.enemy and s.hp>0 and s.stress<.05 and not s.get("aiming",false) and not s.ids.is_empty() and not f.is_vehicle_rider(s) and s.pos.distance_to(f.focus)<45)
 	if calm.is_empty(): return
-	var kinds=[["grass","sand","snow"][f.terrain_plan.climate if f.terrain_plan else 0]]
+	var kinds=[{"mond":"void","moon":"void","dunkel":"dark","lava":"heat","venus":"heat","ash":"ruin","gift":"toxic","jungle":"toxic","kristall":"odd","city":"ruin"}.get(f.planet.id,["grass","sand","snow"][f.terrain_plan.climate if f.terrain_plan else 0])]
 	if f.weather.kind=="Dämmerung": kinds.append("dusk")
 	if f.front.stand!=null and f.front.stand.wave==0: kinds=["dig"]
 	elif lost.size()>=6: kinds.append("late")

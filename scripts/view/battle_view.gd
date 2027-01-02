@@ -12,7 +12,7 @@ signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 const RISE := 11.0                  ## so viel höher auf dem Schirm steht ein Schiff je Flughöhe
 const PART_ICONS := [Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD, Atlas.IC_SMALL]   ## Zeichen der Trefferzonen, Reihenfolge wie Unit.Part
 const SHADOW := Vector2(16, 24)     ## so weit daneben fällt sein Schatten auf den darunter
-const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look"]
+const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look", "ground"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
 const AIM_MISSION := 200       ## plus Mission.Kind
@@ -48,6 +48,7 @@ var cinema: Cinema
 var over := false
 var invading := false        ## Der Weltraum ist erobert, jetzt geht es um die Garnisonen am Boden.
 var _lands: Array[WorldInfo] = []
+var ground := {}             ## Landungen mitten im Gefecht: Platz -> [am Boden erobert, gescheiterte Versuche]
 var clock := 0.0
 var sky_time := 0.0              ## dreht die Planeten, steht in der Pause still
 
@@ -609,6 +610,9 @@ func _finish(outcome: int) -> void:
 func worlds() -> Array[WorldInfo]:
 	if _lands.is_empty() and WorldInfo.allowed(cfg, sim):
 		_lands = WorldInfo.survey(sim, cfg)
+		for c: int in ground:
+			_lands[c].taken = ground[c][0]
+			_lands[c].tries = ground[c][1]
 	return _lands
 
 
@@ -632,6 +636,19 @@ func to_screen(w: Vector2) -> Vector2:
 	return (w - cam_pos) * zoom + get_viewport_rect().size * 0.5
 
 
+## Warum die Fregatte hier noch nicht landen kann, leer: Der Weg ist frei.
+## Frei ist er, sobald die Raumstation über der Heimatwelt zerstört ist oder der Planet im Orbit erobert wurde.
+func landing_block(c: int) -> String:
+	if not WorldInfo.can_land():
+		return "Landen geht bisher nur am PC"
+	if invading:
+		return ""
+	var cp: ControlPoint = sim.cells[c]
+	if cp == null:
+		return "Erst die Raumstation an diesem Planeten zerstören" if sim.teams[sim.home.find(c)].alive else ""
+	return "" if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye else "Erst den Planeten im Weltraum erobern"
+
+
 ## Was von der eigenen Flotte noch da ist, hilft am Boden.
 func drop_supply() -> int:
 	return mini(1500, 700 + 20 * sim.warships(sim.me).size())
@@ -645,7 +662,7 @@ func fill_card(card: PlanetCard, c: int) -> void:
 	var cp: ControlPoint = sim.cells[c]
 	card.bonus = "%s: %s" % [ControlPoint.TITLES[cp.kind], ControlPoint.EFFECTS[cp.kind]] if cp != null else "Heimatwelt"
 	card.supply = drop_supply()
-	card.why = "Erst die Raumschlacht gewinnen, dann landen" if not invading else "" if WorldInfo.can_land() else "Landen geht bisher nur am PC"
+	card.why = landing_block(c)
 	card.open(w, (sim.system.suns[0][0] - world_rect(c).get_center()).normalized(), sim.map.sun)
 
 
@@ -682,9 +699,15 @@ func overview_all() -> void:
 ## Diese Welt ist auch am Boden genommen.
 func conquered(c: int) -> void:
 	worlds()[c].taken = true
+	remember(c)
 	if sim.cells[c] != null:
 		sim.cells[c].owner = sim.me
 	_paint_worlds()
+
+
+## Auch ein eingefrorenes Gefecht weiß noch, wo schon gelandet wurde.
+func remember(c: int) -> void:
+	ground[c] = [worlds()[c].taken, worlds()[c].tries]
 
 
 ## Während des Bodenkampfs ruht hier alles.
@@ -1138,7 +1161,8 @@ func _consume() -> void:
 			E.CUT:
 				_paint_worlds()
 				if int(a) == sim.me:
-					hud.alarm(p, "%s ist abgeschnitten und bringt nichts mehr ein" % sim.cell_name(sim.cell_at(p)))
+					if not (hud.msg_t > 0.0 and hud.msg.begins_with("Raumstation zerstört")):   # die Landung ist wichtiger
+						hud.alarm(p, "%s ist abgeschnitten und bringt nichts mehr ein" % sim.cell_name(sim.cell_at(p)))
 			E.RANK:
 				if int(a) == sim.me:
 					var fresh := []
@@ -1150,6 +1174,9 @@ func _consume() -> void:
 					_sparks.emit(Atlas.RING, p, 0, 760, Kit.GOLD, 1.2, FxPool.Mode.WAVE)
 			E.OUT:
 				_knock_out(p, int(a))
+				var lost := sim.home[int(a)]
+				if lost >= 0 and not worlds().is_empty() and worlds()[lost].held() and landing_block(lost) == "":
+					hud.toast("Raumstation zerstört! %s anklicken und landen" % worlds()[lost].name, Kit.GREEN, 7.0)
 			E.STAR:
 				if on and int(b) == sim.me:
 					_sparks.emit(Atlas.RING, p, 0, a * 2.0 + 60.0, Kit.GOLD, 0.8, FxPool.Mode.WAVE)

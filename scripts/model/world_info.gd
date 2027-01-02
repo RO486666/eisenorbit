@@ -2,7 +2,7 @@ class_name WorldInfo
 extends RefCounted
 ## Was es auf den Planeten eines Gefechts gibt: Landschaft, Gefahren und wer am Boden sitzt.
 ## Alles folgt aus der Zahl des Sonnensystems, derselbe Planet ist also immer gleich.
-## Gilt nur für das Gefecht, nicht für Galaxis, Verteidigung, Säuberung und Mehrspieler.
+## Gilt nur für das Gefecht mit Bodenkampf, nicht für Galaxis, Verteidigung, Säuberung und Mehrspieler.
 
 enum Land { NONE = -1, GREEN, DESERT, ICE }
 
@@ -49,7 +49,7 @@ var tries := 0                 ## so oft ist die Landung schon gescheitert
 
 
 static func allowed(cfg: Dictionary, sim: BattleSim) -> bool:
-	return sim.swarm == null and not cfg.has("galaxy") and not cfg.has("humans") and not cfg.has("swarm") and not cfg.has("purge")
+	return cfg.get("ground", false) and sim.swarm == null and not cfg.has("galaxy") and not cfg.has("humans") and not cfg.has("swarm") and not cfg.has("purge")
 
 
 ## Läuft der Bodenkampf auf diesem Gerät? Das Handy ist noch nicht so weit, und die kleine Engine
@@ -63,7 +63,6 @@ static func survey(sim: BattleSim, cfg: Dictionary) -> Array[WorldInfo]:
 	var out: Array[WorldInfo] = []
 	var foes := range(sim.teams.size()).filter(func(t: int) -> bool: return sim.teams[t].side != sim.eye)
 	var level: int = cfg.get("level", 1)
-	var free: Array = []
 	for c in sim.cells.size():
 		var w := WorldInfo.new()
 		var g := RandomNumberGenerator.new()
@@ -86,30 +85,21 @@ static func survey(sim: BattleSim, cfg: Dictionary) -> Array[WorldInfo]:
 			w.capital = not w.mine
 			if w.capital:
 				w._man(sim, t, 1.35)
-		elif d[1] != Land.NONE:
-			free.append([g.randf(), w])
 		out.append(w)
-	# Zwei bis drei weitere Welten sind besetzt, der Rest ergibt sich der Flotte.
-	free.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	# Lieber verschiedene Landschaften, damit sich jede Landung anders anfühlt.
-	var seen := {}
-	for w in out:
-		if w.capital:
-			seen[w.land()] = true
-	for i in mini(free.size(), 2 if sim.points.size() < 12 else 3):
-		if foes.is_empty():
-			break
-		var at := 0
-		for k in free.size():
-			if not seen.has(free[k][1].land()):
-				at = k
-				break
-		var w: WorldInfo = free.pop_at(at)[1]
-		seen[w.land()] = true
-		w._man(sim, foes[i % foes.size()], [0.7, 1.0, 0.85][i])
-		if i == 1:   # Auf einer Welt haben sich die Mutanten eingenistet.
-			w.folk = "schwarm"
-			w.strength = 0.8
+	# Was der Gegner am Anfang besitzt, ist auch am Boden besetzt, nah an seiner Heimat am stärksten.
+	# Auf einer Welt haben sich Mutanten eingenistet. Mehr als vier solche Welten wären zu viel Arbeit.
+	var held: Array = cfg.get("held", [])
+	for t: int in foes:
+		var n := 0
+		for cp in sim.claim(t, held[t]) if t < held.size() else []:
+			var w := out[cp.cell]
+			if n == 4 or w.land() == Land.NONE:
+				continue
+			w._man(sim, t, [1.1, 0.95, 0.8, 0.7][n])
+			if n == 2:
+				w.folk = "schwarm"
+				w.strength = 0.8
+			n += 1
 	return out
 
 
@@ -161,3 +151,23 @@ func grade() -> String:
 func order(supply: int) -> Dictionary:
 	return {"volk": folk, "haerte": clampi(level, 0, 2), "welt": land(), "wurf": number, "auftrag": "angriff", "nachschub": supply,
 		"name": name, "aussehen": look, "gefahren": dangers.duplicate(), "staerke": power()}
+
+
+## Eine einzelne Welt für den reinen Bodenkampf aus dem Menü.
+static func single(look_: String, number_: int, folk_: String, level_: int) -> WorldInfo:
+	var w := WorldInfo.new()
+	var g := RandomNumberGenerator.new()
+	g.seed = number_
+	w.number = number_
+	w.look = look_
+	w.name = BattleSim.NAMES[g.randi() % BattleSim.NAMES.size()]
+	var d: Array = TYPES[look_]
+	w.heat = g.randi_range(d[2], d[3])
+	w.gravity = snappedf(g.randf_range(0.6, 1.4), 0.1)
+	w.dangers.assign(d[5])
+	if not d[6].is_empty() and g.randf() < 0.55:
+		w.dangers.append(d[6][g.randi() % d[6].size()])
+	w.folk = folk_
+	w.strength = [0.8, 1.0, 1.25][level_]
+	w.level = level_
+	return w

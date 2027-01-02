@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal play(cfg: Dictionary)
 signal resume
+signal drop(order: Dictionary)   ## nur Bodenkampf, ohne Raumschlacht
 signal travel(fresh: Galaxy)   ## zur Sternkarte, null heißt: zur gespeicherten
 
 const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4, 1, 1, 0, 0, 0, 0, 0]],
@@ -12,8 +13,19 @@ const FLEETS := [["Klein", [2, 1, 1, 0, 0, 0, 0, 0, 0, 0]], ["Normal", [2, 3, 4,
 const ROOM := [0, 10, 44, 150]
 const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei eingestellt."],
 	["Verteidigung", "Eine Heimatwelt, eine Festung, und von draußen kommt der Schwarm."],
-	["Säuberung", "Erkunde ein fremdes System und befreie es Welt für Welt vom Schwarm."],
+	["Bodenkampf", "Direkt auf den Planeten: Soldaten und Panzer, ohne Raumschlacht."],
 	["Galaxis", "50 Systeme ausbauen, Handel treiben und Krieg führen."]]
+const ROLES := ["Ich greife an", "Ich verteidige"]
+const ROLE_TEXT := ["Der Feind hält schon Planeten, am Boden sitzen Garnisonen.",
+	"Du hältst die meisten Planeten, der Feind kommt mit großer Flotte."]
+## Anteil der Planeten am Anfang, du und der Gegner, je Lage
+const HELD := [[0.17, 0.6], [0.6, 0.25]]
+## Ausgleich für die Seite mit weniger Planeten, je Lage: Startflotte, Startkapital, Einkommen. Gemessen mit test/boden_balance.gd.
+const BOOST := [[1.1, 1.2, 1.1], [0.9, 1.0, 1.0]]
+const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", "ice", "moon"]
+const DROP_JOBS := [["Angriff", "angriff", "Nimm alle Flaggen und stürm am Ende die Fabrik."], ["Halten", "halten", "Halte deine Stellung, bis die Flotte dich abholt."],
+	["Sabotage", "sabotage", "Schleich dich zu den Anlagen und spreng sie."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
+	["Bergung", "bergung", "Hol die Fracht aus dem Wrack und bring sie zum Schiff."]]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
@@ -51,6 +63,8 @@ var _field_id := ""
 var _clock := 0.0
 var _sky := Control.new()     ## Sonne und Planeten der Vorschau
 var _globes: Array[Globe] = []
+var _card := PlanetCard.new() ## Steckbrief eines Planeten aus der Vorschau
+var _lands: Array[WorldInfo] = []
 var _left := Callable()       ## nur die Einstellungen, über einem Gefecht oder der Sternkarte: läuft beim Verlassen
 
 
@@ -85,6 +99,7 @@ func _ready() -> void:
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_paint_marks)
 	add_child(marks)
+	add_child(_card)
 	get_viewport().size_changed.connect(_build)
 	Updater.changed.connect(_build)
 	Lan.me.changed.connect(_net_news)
@@ -119,7 +134,7 @@ func _notification(what: int) -> void:
 func _above() -> String:
 	if page == "lobby" or page == "setup" and hosting():
 		return "multi"
-	return "single" if page in ["setup", "defense", "purge", "galaxy"] else "start"
+	return "single" if page in ["setup", "defense", "purge", "ground", "galaxy"] else "start"
 
 
 func open(p: String) -> void:
@@ -243,8 +258,27 @@ func _tell_lobby() -> void:
 	Lan.me.show({"title": "%s, %s" % [Catalog.map(App.settings.map).title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"], "rows": rows})
 
 
+## Gefecht mit Landungen: eigene Systeme, immer eins gegen eins. Im Mehrspieler und am Handy gibt es das noch nicht.
+static func with_ground() -> bool:
+	return App.settings.ground and WorldInfo.can_land() and not hosting()
+
+
+## Das gewählte System, mit Boden sind es andere als ohne.
+static func field() -> MapDef:
+	if not with_ground():
+		return Catalog.map(App.settings.map)
+	var m := Catalog.map(App.settings.field)
+	return m if Catalog.GROUND.has(m) else Catalog.GROUND[0]
+
+
+static func role() -> int:
+	return clampi(App.settings.role, 0, 1)
+
+
 ## Seite jeder Mannschaft nach der Auswahl, ohne Lücken durchgezählt. Der Spieler ist auf Seite 0.
 static func sides() -> Array:
+	if with_ground():
+		return [0, 1]
 	var s := App.settings
 	var out := [0]
 	var seen := [0]
@@ -261,6 +295,11 @@ static func sides() -> Array:
 ## Schlüssel einer Einstellung für Mitspieler i, der erste nutzt die alten Namen.
 static func _key(what: String, i: int) -> String:
 	return what if i == 1 else "%s%d" % [what, i]
+
+
+## Mit Boden zeigt die Vorschau schon die Garnisonen, darum steht auch ein zufälliger Gegner vorher fest.
+static func _hidden(i: int) -> int:
+	return (dice / 7 + i) % 3
 
 
 ## Gefecht nach der gespeicherten Auswahl.
@@ -283,7 +322,7 @@ static func make_config() -> Dictionary:
 			names.append(guests[t - 1].name)
 		elif t > 0:
 			var foe: int = s[_key("foe", t)]
-			facs.append(randi() % 3 if foe == 0 else foe - 1)
+			facs.append(foe - 1 if foe > 0 else _hidden(t) if with_ground() else randi() % 3)
 			levels.append(clampi(s[_key("level", t)], 0, AiCommander.LEVELS.size() - 1))
 			var crew: Array = Catalog.CHIEFS[facs[t]]
 			names.append(crew[(dice + t) % crew.size()])
@@ -292,10 +331,20 @@ static func make_config() -> Dictionary:
 	var what := AiCommander.LEVELS[levels[0]].title as String
 	if ally.size() > 2:
 		what = shape_name(ally)
-	var out := {"map": Catalog.map(s.map), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": fleets,
+	var out := {"map": field(), "layout": dice, "seed": randi() % 9999, "warp_in": true, "fleets": fleets,
 		"mods": mods, "level": levels.min(), "levels": levels, "sides": ally, "names": names,
 		"factions": facs, "domination": s.mode == 1, "profile": randi() % 3,
-		"title": "%s, %s" % [Catalog.map(s.map).title, what]}
+		"title": "%s, %s" % [field().title, what]}
+	if with_ground():
+		out.merge({"ground": true, "held": HELD[role()], "domination": false}, true)
+		# Wer weniger Planeten hat, bekommt dafür die größere Flotte und mehr Erz.
+		var weak := role()
+		var boost: Array = BOOST[weak]
+		var more := PackedInt32Array()
+		for n in f:
+			more.append(roundi(n * boost[0]))
+		out.fleets[weak] = more
+		out.mods[weak] = {"ore": ore * boost[1], "supply": ROOM[size] + [12, 24, 50, 110][size], "income": boost[2]}
 	if hosting():   # Auf allen Geräten gelten die Grenzen vom Handy, damit keins davon überfordert ist.
 		out.merge({"humans": guests.size() + 1, "wide": false, "title": "Multiplayer, %s" % Catalog.map(s.map).title}, true)
 	return out
@@ -372,6 +421,7 @@ func _build() -> void:
 	scale = Vector2(k, k)
 	_m = App.margins() / k
 	marks.queue_redraw()
+	_card.visible = false
 	for b in btns:
 		b.queue_free()
 	btns.clear()
@@ -398,6 +448,8 @@ func _build() -> void:
 			_build_defense()
 		"purge":
 			_build_purge()
+		"ground":
+			_build_drop()
 		"galaxy":
 			_build_galaxy()
 		"multi":
@@ -448,7 +500,7 @@ func _paint_shop(b: UiButton, r: Rect2, _down: bool) -> void:
 	Kit.text(b, "Kommt später", Vector2(r.size.x * 0.5, r.size.y - 18), 18, Kit.GOLD, 1, Kit.BOLD)
 
 
-## Womit man allein spielt: Gefecht, Verteidigung, Säuberung und Galaxis.
+## Womit man allein spielt: Gefecht, Verteidigung, Bodenkampf und Galaxis.
 func _build_single() -> void:
 	var f := _frame()
 	_back_btn(Vector2(f.position.x, f.position.y - 66))
@@ -458,7 +510,8 @@ func _build_single() -> void:
 	var w := (f.size.x - 12.0 * (n - 1)) / n
 	for i in MODES_SOLO.size():
 		var m: Array = MODES_SOLO[i]
-		var b := _btn(m[0], Rect2(f.position.x + i * (w + 12), f.position.y, w, f.size.y), open.bind(["setup", "defense", "purge", "galaxy"][i]), Kit.AMBER, false, m[1])
+		var b := _btn(m[0], Rect2(f.position.x + i * (w + 12), f.position.y, w, f.size.y), open.bind(["setup", "defense", "ground", "galaxy"][i]), Kit.AMBER, false, m[1])
+		b.disabled = i == 2 and not WorldInfo.can_land()
 		b.painter = _paint_solo.bind(i)
 
 
@@ -692,24 +745,24 @@ func _paint_solo(b: UiButton, r: Rect2, down: bool, i: int) -> void:
 			var h := minf(inner.size.y * 0.78, inner.size.x * 0.85)
 			var wide := 810.0 * inner.size.x / h
 			b.draw_texture_rect_region(Stage.FLEETS[Catalog.SWARM], Rect2(inner.position + Vector2(0, (inner.size.y - 110 - h) * 0.5), Vector2(inner.size.x, h)), Rect2(710 - wide * 0.5, 0, wide, 810), Color(1.15, 1.15, 1.15) if down else Color.WHITE)
-		2:
-			_paint_scout(b, inner, false)
+		2:   # ein Bild aus dem Bodenkampf
+			var tex: Texture2D = preload("res://assets/bodenkampf.webp")
+			var h := inner.size.y - 108.0
+			var wide := minf(tex.get_width(), tex.get_height() * inner.size.x / h)
+			b.draw_texture_rect_region(tex, Rect2(inner.position, Vector2(inner.size.x, h)), Rect2((tex.get_width() - wide) * 0.5, 0, wide, tex.get_height()), Color(0.45, 0.45, 0.45) if not on else Color(1.2, 1.2, 1.2) if down else Color.WHITE)
 		3:
 			var h := inner.size.y - 108.0
 			var wide := minf(1536.0, 904.0 * inner.size.x / h)
 			b.draw_texture_rect_region(preload("res://assets/galaxy.webp"), Rect2(inner.position, Vector2(inner.size.x, h)), Rect2(768.0 - wide * 0.5, 0, wide, 904), Color(1.25, 1.25, 1.25) if down else Color.WHITE)
-	if i == 2:
-		Kit.module(b, ModuleDef.Kind.PROBE, Vector2(36, r.size.y - 92), 30, Kit.ICE)
-	else:
-		Kit.icon(b, [Atlas.IC_SWORDS, Atlas.IC_SHIELD, 0, Atlas.IC_PLANET][i], Vector2(36, r.size.y - 92), 36, Kit.ICE if on else Kit.DIM)
+	Kit.icon(b, [Atlas.IC_SWORDS, Atlas.IC_SHIELD, Atlas.IC_FLAG, Atlas.IC_PLANET][i], Vector2(36, r.size.y - 92), 36, Kit.ICE if on else Kit.DIM)
 	Kit.text(b, b.caption, Vector2(62, r.size.y - 80), 34, Kit.TEXT if on else Color(Kit.TEXT, 0.7), 0, Kit.TITLE, r.size.x - 70)
 	Kit.paragraph(b, b.sub, Rect2(18, r.size.y - 66, r.size.x - 34, 44), 17, Kit.DIM)
 	if on:
 		Kit.plate(b, r, Kit.RIM, Kit.ICE)
 	else:
-		var tag := Kit.text_w("Kommt bald", 16, Kit.BOLD) + 22
+		var tag := Kit.text_w("Nur am PC", 16, Kit.BOLD) + 22
 		b.draw_rect(Rect2(r.size.x - tag - 14, 14, tag, 28), Color(0, 0.01, 0.02, 0.75))
-		Kit.text(b, "Kommt bald", Vector2(r.size.x - tag * 0.5 - 14, 34), 16, Kit.AMBER, 1, Kit.BOLD)
+		Kit.text(b, "Nur am PC", Vector2(r.size.x - tag * 0.5 - 14, 34), 16, Kit.AMBER, 1, Kit.BOLD)
 
 
 ## Umriss mit der abgeschnittenen Ecke unten rechts.
@@ -862,13 +915,21 @@ func _build_setup() -> void:
 	var tw := clampf(f.size.x - 124 - 256 - 40 - 220, 380, 480)
 	_pick(["Sonnensystem", "Mannschaften"], tab, Rect2(f.end.x - 256 - 20 - tw, top, tw, 54), func(i: int) -> void:
 		tab = i
-		_build(), [Catalog.map(App.settings.map).title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"])
-	var id := "%s %d %s" % [App.settings.map, dice, ally]
+		_build(), [field().title, shape_name(ally) if ally.size() > 2 else "1 gegen 1"])
+	var id := "%s %d %s" % [field().id, dice, ally]
+	if with_ground():
+		id += " %d %s %d" % [role(), _factions(), App.settings.level]
 	if _field_id != id:
 		if _field != null:
 			_field.dispose()
 		_field = BattleSim.new()
-		_field.setup({"map": Catalog.map(App.settings.map), "layout": dice, "sides": ally, "factions": _factions()})
+		var cfg := {"map": field(), "layout": dice, "sides": ally, "factions": _factions(), "level": App.settings.level}
+		if with_ground():
+			cfg.merge({"ground": true, "held": HELD[role()]})
+		_field.setup(cfg)
+		_lands.clear()
+		if with_ground():
+			_lands = WorldInfo.survey(_field, cfg)
 		_field_id = id
 	if tab == 0:
 		_build_system(f)
@@ -877,7 +938,7 @@ func _build_setup() -> void:
 		_build_teams(f)
 
 
-## Links die Karte, rechts neun Systeme, darunter Siegart, Startflotte und Startkapital.
+## Links die Karte, rechts die Systeme, darunter der Schalter für den Bodenkampf, Siegart oder Lage, Startflotte und Startkapital.
 func _build_system(f: Rect2) -> void:
 	var m := _map_rect()
 	_btn("Neu würfeln", Rect2(m.end.x - 146, m.position.y + 10, 136, 46), func() -> void:
@@ -885,16 +946,19 @@ func _build_system(f: Rect2) -> void:
 		_build(), Kit.AMBER).painter = _paint_dice
 	var x := m.end.x + 18
 	var w := f.end.x - x
-	var low := 190.0
+	var both := WorldInfo.can_land() and not hosting()
+	var maps := Catalog.GROUND if with_ground() else Catalog.MAPS
+	var low := 241.0 if both else 190.0
 	var bw := (w - 16.0) / 3.0
-	var bh := (f.size.y - low - 30.0) / 3.0
-	for i in Catalog.MAPS.size():
-		var d := Catalog.MAPS[i]
+	var lines := maps.size() / 3
+	var bh := (f.size.y - low - 6.0 - 8.0 * lines) / lines
+	for i in maps.size():
+		var d := maps[i]
 		var r := Rect2(x + (i % 3) * (bw + 8), f.position.y + (i / 3) * (bh + 8), bw, bh)
 		_btn(d.title, r, func() -> void:
-			App.settings.map = d.id
+			App.settings["field" if with_ground() else "map"] = d.id
 			App.save_settings()
-			_build(), Kit.ICE, App.settings.map == d.id).painter = _paint_card.bind(d)
+			_build(), Kit.ICE, field() == d).painter = _paint_card.bind(d)
 		if d.wild:
 			continue
 		var c := r.position + _orbit(r.size)
@@ -904,7 +968,17 @@ func _build_system(f: Rect2) -> void:
 	var box := Rect2(x, f.end.y - low, w, low)
 	plates.append(box)
 	var row := Rect2(x + 12, box.position.y + 11, w - 24, 44)
-	_choice("Sieg durch", "mode", MODES, row)
+	if both:
+		labels.append(["Bodenkampf", Vector2(row.position.x + 4, row.position.y + row.size.y * 0.5 + 6)])
+		_pick(["Ohne", "Mit Landung"], 1 if App.settings.ground else 0, Rect2(row.position.x + 116, row.position.y, row.size.x - 116, row.size.y), func(i: int) -> void:
+			App.settings.ground = i == 1
+			App.save_settings()
+			_build())
+		row.position.y += 51
+	if with_ground():
+		_choice("Lage", "role", ROLES, row)
+	else:
+		_choice("Sieg durch", "mode", MODES, row)
 	row.position.y += 51
 	_choice("Startflotte", "fleet", FLEETS.map(func(l: Array) -> String: return l[0]), row)
 	row.position.y += 51
@@ -1004,7 +1078,7 @@ func _factions() -> Array:
 	var out := [clampi(App.settings.faction, 0, 2)]
 	var guests := _crew()
 	for i in range(1, sides().size()):
-		out.append(guests[i - 1].faction if i <= guests.size() else clampi(App.settings[_key("foe", i)] - 1, 0, 2))
+		out.append(guests[i - 1].faction if i <= guests.size() else _hidden(i) if with_ground() and App.settings[_key("foe", i)] == 0 else clampi(App.settings[_key("foe", i)] - 1, 0, 2))
 	return out
 
 
@@ -1012,21 +1086,24 @@ func _factions() -> Array:
 ## Ein Tipp schaltet weiter.
 func _build_players(r: Rect2, names: Array, emblems: Array) -> void:
 	var s := App.settings
-	var n := clampi(s.players, 2, 4)
+	var n := 2 if with_ground() else clampi(s.players, 2, 4)
 	var x := r.position.x + 14
 	var y := r.position.y + 8
 	r.size.y = 54 + (n - 1) * 54 + 8
 	plates.append(r)
 	var shapes: Array = SHAPES[n]
-	labels.append(["Spieler", Vector2(x, y + 28)])
 	var guests := _crew()
-	_pick(["2", "3", "4"], n - 2, Rect2(x + 74, y, 204, 44), func(i: int) -> void:
-		if i + 2 > guests.size() and s.players != i + 2:
-			s.players = i + 2
-			_line_up(SHAPES[s.players][0][1]))
-	labels.append(["Aufstellung", Vector2(x + 306, y + 28)])
-	_pick(shapes.map(func(e: Array) -> String: return e[0]), shapes.find_custom(func(e: Array) -> bool: return e[1] == sides()),
-		Rect2(x + 402, y, r.end.x - 14 - x - 402, 44), func(i: int) -> void: _line_up(shapes[i][1]))
+	if n == 2 and with_ground():
+		labels.append(["Mit Bodenkampf gibt es bisher nur eins gegen eins.", Vector2(x, y + 28)])
+	else:
+		labels.append(["Spieler", Vector2(x, y + 28)])
+		_pick(["2", "3", "4"], n - 2, Rect2(x + 74, y, 204, 44), func(i: int) -> void:
+			if i + 2 > guests.size() and s.players != i + 2:
+				s.players = i + 2
+				_line_up(SHAPES[s.players][0][1]))
+		labels.append(["Aufstellung", Vector2(x + 306, y + 28)])
+		_pick(shapes.map(func(e: Array) -> String: return e[0]), shapes.find_custom(func(e: Array) -> bool: return e[1] == sides()),
+			Rect2(x + 402, y, r.end.x - 14 - x - 402, 44), func(i: int) -> void: _line_up(shapes[i][1]))
 	var look := Kit.paints(sides())
 	var x0 := x + 74.0
 	var cw := (r.end.x - 14.0 - x0 - 16.0) / 3.0
@@ -1085,7 +1162,7 @@ func _paint() -> void:
 	if page == "set":
 		Kit.text(root, "OPTIONEN" if _left.is_valid() else "EINSTELLUNGEN", Vector2(btns[-1].position.x + 146, _m.y + 47), 40, Kit.TEXT, 0, Kit.TITLE)
 	elif page != "setup":
-		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "galaxy": "GALAXIS", "multi": "MULTIPLAYER", "lobby": "MULTIPLAYER"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
+		Kit.text(root, {"single": "SINGLEPLAYER", "defense": "VERTEIDIGUNG", "purge": "SÄUBERUNG", "ground": "BODENKAMPF", "galaxy": "GALAXIS", "multi": "MULTIPLAYER", "lobby": "MULTIPLAYER"}[page], _frame().position + Vector2(146, -27), 38, Kit.TEXT, 0, Kit.TITLE)
 	else:
 		_paint_setup()
 	if page in ["multi", "lobby"]:
@@ -1152,15 +1229,15 @@ func _paint_setup() -> void:
 		Kit.text(root, "MULTIPLAYER" if hosting() else "NEUES GEFECHT", Vector2(f.position.x + 146, f.position.y - 27), 38, Kit.TEXT, 0, Kit.TITLE)
 	if tab == 0:
 		var r := _map_rect()
-		var m := Catalog.map(App.settings.map)
+		var m := field()
 		_paint_map(r)
 		Kit.text(root, m.title, Vector2(r.position.x + 18, r.position.y + 42), 36, Kit.TEXT, 0, Kit.TITLE)
 		var rec := App.record(record_key(m.id, sides().size()), App.settings.level)
-		Kit.text(root, "%d Welten, noch unerforscht" % _field.system.spots.size(), Vector2(r.position.x + 18, r.position.y + 64), 17, Kit.DIM)
+		Kit.text(root, ("%d Welten. Klick einen Planeten an" if with_ground() else "%d Welten, noch unerforscht") % _field.system.spots.size(), Vector2(r.position.x + 18, r.position.y + 64), 17, Kit.DIM)
 		if rec.best > 0.0:
 			Kit.text(root, "Bestzeit " + Kit.clock(rec.best), Vector2(r.position.x + 18, r.position.y + 85), 17, Kit.GOLD)
 		Kit.text(root, m.about, Vector2(r.position.x + 18, r.end.y - 14), 17, Kit.DIM, 0, Kit.FONT, r.size.x - 40)
-		Kit.text(root, MODE_TEXT[App.settings.mode], Vector2(r.end.x + 34, f.end.y - 13), 16, Kit.DIM, 0, Kit.FONT, f.end.x - r.end.x - 48)
+		Kit.text(root, ROLE_TEXT[role()] if with_ground() else MODE_TEXT[App.settings.mode], Vector2(r.end.x + 34, f.end.y - 13), 16, Kit.DIM, 0, Kit.FONT, f.end.x - r.end.x - 48)
 		return
 	var fd := Catalog.FACTIONS[clampi(App.settings.faction, 0, 2)]
 	var y := f.position.y + _poster_h()
@@ -1229,10 +1306,15 @@ func _raise_globes() -> void:
 		_globes.append(Globe.sun(kind, s[1] * k, o + s[0] * k))
 	for c in _field.cells.size():
 		var cp: ControlPoint = _field.cells[c]
-		if cp != null or _field.cell_owner(c) != 0:   # Was dort draußen liegt, muss man erst finden.
+		if _lands.is_empty() and (cp != null or _field.cell_owner(c) != 0):   # Was dort draußen liegt, muss man erst finden.
 			continue
 		var at := o + _field.center_of(c) * k
-		_globes.append(Globe.planet(_field.teams[0].fleet.faction.home_look, 430.0 * k, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
+		var look: String = cp.look if cp != null else _field.teams[_field.home.find(c)].fleet.faction.home_look
+		var big := cp.r * 1.5 * k if cp != null else 430.0 * k
+		_globes.append(Globe.planet(look, big, at, o + _field.system.center * k, kind, c * 7 + _field.layout))
+		if not _lands.is_empty():
+			var half := maxf(big + 9.0, 20.0)
+			_btn("", Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), _inspect.bind(c)).painter = _paint_world.bind(c, big)
 	for g in _globes:
 		if g.get_parent() == null:
 			_sky.add_child(g)
@@ -1247,8 +1329,96 @@ func _paint_marks() -> void:
 	var fit := _map_fit(_map_rect())
 	var look := Kit.paints(sides())
 	var w := clampf(560.0 * float(fit[1]), 28, 62)
-	var st := _field.teams[0].station
-	Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[0] * SpriteBatch.SKIN)
+	for t in _field.teams.size() if not _lands.is_empty() else 1:
+		var st := _field.teams[t].station
+		Portraits.draw(marks, st.def.sprite, fit[0] + st.pos * float(fit[1]), w, w, Color.WHITE, look[t] * SpriteBatch.SKIN)
+	for l in _lands:
+		if l.held():
+			var big: float = (_field.cells[l.cell].r * 1.5 if _field.cells[l.cell] != null else 430.0) * float(fit[1])
+			Kit.badge(marks, fit[0] + _field.center_of(l.cell) * float(fit[1]) + Vector2(big, -big) * 0.85, "!", Kit.RED, 13)
+
+
+## Ring um einen Planeten der Vorschau, in der Farbe des Besitzers.
+func _paint_world(b: UiButton, r: Rect2, down: bool, c: int, big: float) -> void:
+	var t := _field.cell_owner(c)
+	var col: Color = Kit.NEUTRAL if t < 0 else Kit.PAINT[Kit.paints(sides())[t]][0]
+	var on := down or b.is_hovered() or _card.visible and _card.info != null and _card.info.cell == c
+	b.draw_arc(r.get_center(), big + 5.0, 0, TAU, 40, Color.WHITE if on else Color(col, 0.9), 3.0 if on else 2.0, true)
+
+
+## Steckbrief eines Planeten aus der Vorschau, rechts neben der Karte.
+func _inspect(c: int) -> void:
+	var t := _field.cell_owner(c)
+	var cp: ControlPoint = _field.cells[c]
+	_card.owner_name = "Niemandem unterstellt" if t < 0 else "Gehört dir" if t == 0 else "Gehört dem Gegner"
+	_card.owner_col = Kit.NEUTRAL if t < 0 else Kit.PAINT[Kit.paints(sides())[t]][0]
+	_card.bonus = "%s: %s" % [ControlPoint.TITLES[cp.kind], ControlPoint.EFFECTS[cp.kind]] if cp != null else "Heimatwelt"
+	_card.why = "Erst den Himmel freikämpfen, dann landen"
+	_card.open(_lands[c], (_field.system.center - _field.center_of(c)).normalized(), _field.map.sun)
+	var m := _map_rect()
+	_card.position = Vector2(m.end.x + 18.0, clampf(m.position.y, 8.0, maxf(8.0, _room().y - _card.size.y - 8.0)))
+	for b in btns:
+		b.queue_redraw()
+
+
+## Nur Bodenkampf: links der Planet, rechts Landschaft, Gegner, Auftrag und Schwierigkeit.
+func _build_drop() -> void:
+	var f := _frame()
+	var top := f.position.y - 66
+	var s := App.settings
+	_back_btn(Vector2(f.position.x, top))
+	var w := drop_world()
+	var job: Array = DROP_JOBS[clampi(s.drop_job, 0, DROP_JOBS.size() - 1)]
+	var go := _btn("Landen", Rect2(f.end.x - 300, top, 300, 54), func() -> void:
+		drop.emit(w.order(900).merged({"auftrag": job[1]}, true)), Kit.AMBER, false, "", true)
+	go.lamp = true
+	go.disabled = not WorldInfo.can_land()
+	var lw := f.size.x * 0.48
+	var show := _btn("", Rect2(f.position, Vector2(lw, f.size.y)), Callable(), Kit.LINE)
+	show.disabled = true
+	show.painter = _paint_drop.bind(w, job)
+	_btn("Neu würfeln", Rect2(f.position.x + lw - 146, f.position.y + 10, 136, 46), func() -> void:
+		dice = randi() % 1000000
+		_build(), Kit.AMBER).painter = _paint_dice
+	var at := f.position + Vector2(lw * 0.5, f.size.y * 0.42)
+	_globes.append(Globe.planet(w.look, f.size.y * 0.24, at, at + Vector2(-300, -220), "gelb", w.number))
+	var x := f.position.x + lw + 18
+	var rw := f.end.x - x
+	var row := 72.0
+	var h := f.size.y - 3.0 * row - 8.0
+	var cw := (rw - 16.0) / 3.0
+	var ch := (h - 16.0) / 3.0
+	for i in DROP_LOOKS.size():
+		var r := Rect2(x + (i % 3) * (cw + 8), f.position.y + (i / 3) * (ch + 8), cw, ch)
+		_btn(WorldInfo.TYPES[DROP_LOOKS[i]][0], r, func() -> void:
+			s.drop_look = i
+			App.save_settings()
+			_build(), Kit.ICE, s.drop_look == i).painter = func(b: UiButton, q: Rect2, down: bool) -> void:
+				Kit.key(b, q, down, b.active, Kit.ICE if b.active else Kit.LINE)
+				Kit.text(b, b.caption, Vector2(q.size.x * 0.5, q.size.y - 10), 17, Kit.TEXT if b.active else Color(Kit.TEXT, 0.8), 1, Kit.BOLD, q.size.x - 8)
+		var c := r.position + Vector2(cw * 0.5, (ch - 26.0) * 0.5 + 3.0)
+		_globes.append(Globe.planet(DROP_LOOKS[i], minf(cw, ch - 30.0) * 0.44, c, c + Vector2(-60, -50), "gelb", i * 3 + 1))
+	for g in _globes:
+		_sky.add_child(g)
+	_lines([["Gegner", "drop_folk", ["Dominat", "Vael", "Mutanten"]], ["Auftrag", "drop_job", DROP_JOBS.map(func(j: Array) -> String: return j[0])],
+		["Schwierigkeit", "drop_level", ["Leicht", "Normal", "Schwer"]]], Rect2(x, f.position.y + h + 8.0, rw, row))
+
+
+static func drop_world() -> WorldInfo:
+	var s := App.settings
+	return WorldInfo.single(DROP_LOOKS[clampi(s.drop_look, 0, DROP_LOOKS.size() - 1)], dice + 1, ["dominat", "vael", "schwarm"][clampi(s.drop_folk, 0, 2)], clampi(s.drop_level, 0, 2))
+
+
+func _paint_drop(b: UiButton, r: Rect2, _down: bool, w: WorldInfo, job: Array) -> void:
+	Kit.plate(b, r, Kit.WELL)
+	var inner := r.grow(-3)
+	b.draw_polygon(_cut(inner), PackedColorArray([Color(0.01, 0.02, 0.035), Color(0.05, 0.12, 0.2), Color(0.01, 0.02, 0.035), Color(0.01, 0.02, 0.035), Color(0.01, 0.015, 0.03)]))
+	Kit.text(b, w.name.to_upper(), Vector2(22, 46), 38, Kit.TEXT, 0, Kit.TITLE)
+	Kit.text(b, "%s, %d °C" % [w.type(), w.heat], Vector2(22, 70), 18, Kit.ICE, 0, Kit.BOLD)
+	var y := r.size.y - 110.0
+	Kit.text(b, "%d %s, %d %s" % [w.heads(), "Mutanten" if w.folk == "schwarm" else "Kämpfer", w.tanks(), "Bestien" if w.folk == "schwarm" else "Panzer"], Vector2(22, y), 19, Kit.RED.lightened(0.35), 0, Kit.BOLD)
+	Kit.text(b, "Gefahren: " + (", ".join(w.dangers.map(func(d: String) -> String: return WorldInfo.DANGERS[d][0])) if not w.dangers.is_empty() else "keine bekannt"), Vector2(22, y + 25), 17, Kit.GOLD)
+	Kit.paragraph(b, job[2], Rect2(20, y + 36, r.size.x - 40, 48), 18, Kit.TEXT)
 
 
 ## Der Schwarm zieht auf den Planeten zu.

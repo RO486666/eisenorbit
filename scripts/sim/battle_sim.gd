@@ -246,12 +246,10 @@ func setup(cfg: Dictionary) -> void:
 		_count_supply(t)
 	var held: Array = cfg.get("held", [])   # Galaxis: Der Verteidiger besitzt schon einen Teil des Systems.
 	for t in held.size():
-		var near := points.duplicate()
-		near.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_squared_to(teams[t].station.pos) < b.pos.distance_squared_to(teams[t].station.pos))
-		for i in roundi(near.size() * float(held[t])):
-			near[i].owner = t
-			near[i].by = t
-			near[i].progress = 1.0
+		for cp in claim(t, held[t]):
+			cp.owner = t
+			cp.by = t
+			cp.progress = 1.0
 	if swarm != null:
 		swarm.setup(self, cfg.swarm, cfg.get("purge", cfg.get("waves", 10)), cfg.get("prep", 300.0))
 	if cfg.has("galaxy") and swarm is Purge:   # Die Flotte wartet im Hyperraum, bis das Mutterschiff einen Platz hat.
@@ -260,6 +258,8 @@ func setup(cfg: Dictionary) -> void:
 	_link()
 	_update_sight()
 	fog.setup(self)
+	if cfg.get("ground", false):   # Späher haben das System schon vermessen, nur die Flotten sieht man nicht.
+		fog.reveal(self)
 	if map.lone > 0:   # Das eigene System kennt man, nur nicht, was gerade darin herumfliegt.
 		fog.reveal(self)
 
@@ -482,11 +482,19 @@ func _add_point(c: int, kind: int, look: int, title: String) -> void:
 	cp.kind = kind as ControlPoint.Kind
 	cp.pos = center_of(c)
 	cp.name = title
-	cp.look = ControlPoint.LOOKS[kind][look]
+	cp.look = ControlPoint.LOOKS[kind][look] if map.looks.is_empty() else map.looks[points.size() % map.looks.size()]
 	cp.r = ControlPoint.SIZES[cp.look]
 	cp.ring = cp.r + 150.0
 	cells[c] = cp
 	points.append(cp)
+
+
+## Die Planeten, die Mannschaft t bei diesem Anteil am Anfang besitzt: die nächsten an ihrer Heimat.
+func claim(t: int, share: float) -> Array[ControlPoint]:
+	var near := points.duplicate()
+	var from := center_of(home[t])
+	near.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_squared_to(from) < b.pos.distance_squared_to(from))
+	return near.slice(0, roundi(near.size() * share))
 
 
 func center_of(c: int) -> Vector2:

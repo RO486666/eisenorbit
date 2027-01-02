@@ -28,7 +28,11 @@ Am PC (`scripts/app/desk.gd`, `Desk.on`) wählt die linke Maustaste aus und zieh
 
 ## Landung auf Planeten (Probe)
 
-Nur im Gefecht, nicht in Galaxis, Verteidigung, Säuberung und Mehrspieler. Ein Klick auf einen Planeten zeigt seinen Steckbrief (`scripts/ui/planet_card.gd`): Landschaft, Wetter, Gefahren, Garnison. Alles folgt aus der Zahl des Sonnensystems (`scripts/model/world_info.gd`), derselbe Planet bleibt also gleich. Nach dem Sieg im Weltraum führt „Planeten erobern“ in den Orbit (`scripts/ui/orbit_hud.gd`). Dort wählt man einen roten Planeten und landet, `scripts/app/landing.gd` zeigt so lange den Bodenkampf. Sind alle Garnisonen gefallen, gehört das System dem Spieler.
+Vor dem Gefecht steht der Schalter „Bodenkampf: Ohne / Mit Landung“ (`Menu.with_ground`). Ohne bleibt das Gefecht, wie es war. Mit Landung gibt es eigene Systeme (`Catalog.GROUND`, `data/maps/veltheim.tres` und fünf weitere), immer eins gegen eins, und eine Seite hält schon Planeten (`Menu.HELD`, Ausgleich in `Menu.BOOST`, gemessen mit `test/boden_balance.tscn`). Das System ist von Anfang an vermessen, jeder Planet lässt sich anklicken, auch in der Vorschau.
+
+Ein Klick auf einen Planeten zeigt seinen Steckbrief (`scripts/ui/planet_card.gd`): Landschaft, Wetter, Gefahren, Garnison. Alles folgt aus der Zahl des Sonnensystems (`scripts/model/world_info.gd`), derselbe Planet bleibt also gleich. Gelandet wird, sobald die Raumstation über der Heimatwelt zerstört oder der Planet im Orbit erobert ist (`BattleView.landing_block`), auch mitten im Gefecht. Nach dem Sieg im Weltraum führt „Planeten erobern“ in den Orbit (`scripts/ui/orbit_hud.gd`). `scripts/app/landing.gd` zeigt so lange den Bodenkampf. Sind alle Garnisonen gefallen, gehört das System dem Spieler.
+
+Singleplayer, „Bodenkampf“ startet nur den Kampf am Boden: Planet, Gegner, Auftrag und Schwierigkeit frei gewählt. Nicht dabei sind bisher Galaxis, Verteidigung und Mehrspieler. Test der Seiten: `res://test/boden_menue.tscn`.
 
 - Der Bodenkampf entsteht in `tools/boden/`. `python tools/boden_einbauen.py` kopiert ihn nach `boden/`, dort nichts von Hand ändern. `--pruefen` sagt, ob die Kopie noch passt.
 - Die kleine Engine der fertigen Pakete ist ohne 3D gebaut (`disable_3d` in `tools/engine_options.py`). Darum geht die Landung bisher nur mit dem normalen Godot: `Eisenorbit.bat`. Vor einer Veröffentlichung braucht die Engine 3D.
@@ -63,7 +67,7 @@ Regeln in `scripts/sim/siege.gd`, Karten `data/maps/heimat_*.tres`. `scripts/sim
 
 ## Säuberung
 
-Singleplayer, „Säuberung“: Man kommt nur mit dem Mutterschiff, ein paar Begleitern und zwei Bauschiffen in ein unbekanntes System mit 8 bis 24 Welten. Zuerst muss eine alte Station gefunden und von Bauschiffen zur Werft ausgebaut werden, vorher gibt es keine Ausbauten. Befallene Planeten setzen Sporen aus, die im All reifen, sich vermehren und zu Rudeln werden, die weitere Planeten befallen. Ein Planet ist sauber, wenn seine Brutstöcke zerstört sind und jemand seinen Ring hält. Der Brutplanet ist durch seine Brutstöcke geschützt. In Nebeln und Asteroidenfeldern lauern Rudel, Signale bergen Erz, Schiffe, Sternkarten oder Fallen. Verloren ist es, wenn Mutterschiff und Werft weg sind. Regeln in `scripts/sim/purge.gd`.
+Steht seit dem Bodenkampf nicht mehr im Menü, eingefrorene Einsätze laufen weiter. Man kommt nur mit dem Mutterschiff, ein paar Begleitern und zwei Bauschiffen in ein unbekanntes System mit 8 bis 24 Welten. Zuerst muss eine alte Station gefunden und von Bauschiffen zur Werft ausgebaut werden, vorher gibt es keine Ausbauten. Befallene Planeten setzen Sporen aus, die im All reifen, sich vermehren und zu Rudeln werden, die weitere Planeten befallen. Ein Planet ist sauber, wenn seine Brutstöcke zerstört sind und jemand seinen Ring hält. Der Brutplanet ist durch seine Brutstöcke geschützt. In Nebeln und Asteroidenfeldern lauern Rudel, Signale bergen Erz, Schiffe, Sternkarten oder Fallen. Verloren ist es, wenn Mutterschiff und Werft weg sind. Regeln in `scripts/sim/purge.gd`.
 
 ## Galaxis
 

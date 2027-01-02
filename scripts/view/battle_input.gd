@@ -930,6 +930,12 @@ func _tap(p: Vector2) -> void:
 		if d < bd:
 			bd = d
 			own = u
+	# Ein Planet unter der Maus zählt, außer sie steht genau auf einem Schiff: Um umkämpfte Welten schwärmen immer welche.
+	if Desk.on and not Input.is_key_pressed(KEY_SHIFT):
+		var c := view.world_at(w)
+		if c >= 0 and (enemy == null or enemy.pos.distance_to(w) > enemy.def.radius) and (own == null or own.pos.distance_to(w) > own.def.radius):
+			view.hud.show_world(c)
+			return
 	if enemy != null and (own == null or enemy.pos.distance_to(w) - enemy.def.radius < bd):
 		if sel.is_empty() or Desk.on:
 			view.hud.show_unit(enemy)

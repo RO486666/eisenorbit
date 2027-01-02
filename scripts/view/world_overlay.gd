@@ -30,6 +30,34 @@ func _arc(c: Vector2, r: float, frac: float, col: Color, w: float) -> void:
 	if frac > 0.0:
 		draw_arc(c, r, a0, lerpf(a0, a1, frac), 40, col, w, true)
 
+## Gefecht mit Bodenkampf: unter jeder besetzten Welt steht, was dort zu tun ist. Unter der Maus leuchtet ein Ring.
+func _draw_worlds(sim: BattleSim, n: float, big: float) -> void:
+	if view.worlds().is_empty():
+		return
+	var g := maxf(n, big * 0.5)
+	var hover := view.world_at(view.get_global_mouse_position()) if Desk.on and not view.input.aiming() and view.placing < 0 else -1
+	for w in view.worlds():
+		var r := view.world_rect(w.cell)
+		if not view._view_rect.grow(300).intersects(r):
+			continue
+		var at := r.get_center()
+		if w.cell == hover:
+			draw_arc(at, r.size.x * 0.5 + 10.0 * n, 0, TAU, 72, Color(1, 1, 1, 0.75), 4.0 * n, true)
+		if not w.held():
+			continue
+		var free := view.landing_block(w.cell) == ""
+		var say := "Klicken und landen" if free else "%d %s am Boden" % [w.heads(), "Mutanten" if w.folk == "schwarm" else "Kämpfer"]
+		var col := Kit.GREEN if free else Kit.RED.lightened(0.25)
+		if w.capital:
+			say = "%s: %s" % [w.name, say]
+		var wide := Kit.BOLD.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x * g
+		var p := at + Vector2(-wide * 0.5, r.size.y * 0.5 + 34.0 * g)
+		draw_rect(Rect2(p.x - 10.0 * g, p.y - 20.0 * g, wide + 20.0 * g, 29.0 * g), Color(0.01, 0.04, 0.08, 0.72))
+		draw_set_transform(p, 0.0, Vector2(g, g))
+		Kit.text(self, say, Vector2.ZERO, 19, Color(col, 0.7 + 0.3 * sin(view.clock * 4.0)) if free else col, 0, Kit.BOLD)
+		draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
 	var sim := view.sim
 	if sim == null or sim.teams.size() < 2 or sim.teams[sim.me].station == null:
@@ -85,6 +113,7 @@ func _draw() -> void:
 			Kit.icon(self, Atlas.IC_DOME, Vector2(left - 32.0 * g, at.y), 36.0 * g, Kit.WARP[cp.owner].lightened(0.35))
 		if live and cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
+	_draw_worlds(sim, n, big)
 	if sim.swarm is Purge:
 		_draw_purge(sim, sim.swarm, z, n, big)
 	elif sim.swarm != null:

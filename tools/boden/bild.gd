@@ -14,6 +14,7 @@ func run():
 	set_meta("karte",int(arg.get("karte","0")))
 	set_meta("wurf",int(arg.get("wurf","0")))
 	set_meta("welt",int(arg.get("welt","0")))
+	if arg.has("planet"): set_meta("planet",arg.planet)
 	var f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	await process_frame

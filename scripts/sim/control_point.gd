@@ -10,7 +10,7 @@ const ORE_REFINERY := 9.0
 const ORE_DIG := 4.0         ## je Bergwerk
 ## Aussehen je Art, siehe assets/world_*.webp
 const LOOKS: Array = [["lava", "rust"], ["gas", "storm"], ["moon", "ice"], ["terra", "ocean", "city"]]
-const SIZES := {"lava": 200.0, "rust": 215.0, "gas": 290.0, "storm": 275.0, "moon": 180.0, "ice": 205.0, "terra": 230.0, "ocean": 235.0, "city": 220.0}
+const SIZES := {"lava": 200.0, "rust": 215.0, "gas": 290.0, "storm": 275.0, "moon": 180.0, "ice": 205.0, "terra": 230.0, "ocean": 235.0, "city": 220.0, "jungle": 230.0, "ash": 210.0}
 
 var kind := Kind.REFINERY
 var cell := 0

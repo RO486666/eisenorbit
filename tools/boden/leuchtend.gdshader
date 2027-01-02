@@ -1,6 +1,8 @@
 shader_type spatial;
 // Gemeinsame Oberfläche aller gebauten Dinge: Flecken, Regenfahnen, Risse, Moos und Erde am Boden.
 // Lampen (Alpha unter 0.5 oder helles Türkis) leuchten selbst.
+global uniform vec3 staub;
+global uniform vec3 erde;
 global uniform float welt; // 0 Grasland, 1 Wüste, 2 Eis
 varying vec3 place;
 varying vec3 side;
@@ -37,18 +39,18 @@ void fragment() {
 	// Auf der Straße liegt ein weicher Schleier aus Körnern, sonst sieht es nach Tarnmuster aus.
 	float road=1.0-smoothstep(.06,.14,ground);
 	float veil=.30+.45*smoothstep(.25,.85,soft(vec3(place.x*.10,3.0,place.z*.21)))+.5*(soft(place*23.0)-.5)+.25*(fine-.5);
-	if(welt<.5) tone=mix(tone,vec3(.075,.105,.032),moss);
+	if(welt<.5) tone=mix(tone,staub,moss);
 	else if(welt<1.5){
 		// Flugsand sammelt sich in den Ecken und auf allem Flachen.
 		float drift=smoothstep(.38,.80,.6*soft(vec3(place.x*.16,0.0,place.z*.34)+21.0)+.3*soft(place*.9)+.14*fine);
-		tone=mix(tone,vec3(.42,.28,.16)*(.85+.3*fine),clamp(mix(moss+drift*flat_*.75,veil,road),0.0,.85));
+		tone=mix(tone,staub*(.85+.3*fine),clamp(mix(moss+drift*flat_*.75,veil,road),0.0,.85));
 	}else{
 		// Schnee liegt oben auf, auf der Straße nur in Flecken.
 		float cover=smoothstep(.36,.74,.6*soft(vec3(place.x*.15,0.0,place.z*.32)+5.0)+.3*soft(place*.8)+.14*fine);
 		float snow=smoothstep(.55,.85,flat_)*mix(cover*.75,.55+.45*cover,smoothstep(.15,.5,ground));
-		tone=mix(tone,vec3(.62,.69,.77)*(.88+.2*fine),clamp(mix(snow+moss*.5,veil,road),0.0,1.0));
+		tone=mix(tone,staub*(.88+.2*fine),clamp(mix(snow+moss*.5,veil,road),0.0,1.0));
 	}
-	vec3 soil=welt<.5?vec3(.13,.092,.055):welt<1.5?vec3(.30,.19,.11):vec3(.45,.52,.60);
+	vec3 soil=erde;
 	tone=mix(tone,soil,smoothstep(.5,.0,ground+.3*(big-.5))*.6*wall);
 	ALBEDO=mix(tone,c,lamp);
 	EMISSION=c*lamp*1.5;

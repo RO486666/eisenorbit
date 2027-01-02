@@ -68,11 +68,23 @@ func show_menu() -> void:
 	var m := Menu.new()
 	m.play.connect(start_battle)
 	m.travel.connect(func(fresh: Galaxy) -> void: show_galaxy(fresh))
+	m.drop.connect(start_drop)
 	m.resume.connect(func() -> void:
 		if not resume_battle():
 			show_menu())
 	screen = m
 	add_child(m)
+
+
+## Nur Bodenkampf, ohne Raumschlacht darüber.
+func start_drop(order: Dictionary) -> void:
+	_clear()
+	Menu.dice = randi() % 1000000
+	landing = Landing.new(order)
+	landing.done.connect(func(_r: Dictionary) -> void:
+		show_menu()
+		(screen as Menu).open("ground"))
+	add_child(landing)
 
 
 ## Merkt sich, ob das Spiel beim nächsten Start auf der Sternkarte weitergeht.
@@ -119,7 +131,9 @@ func start_battle(cfg: Dictionary, frozen := {}) -> void:
 		show_menu())
 	battle.ended.connect(_battle_over)
 	battle.parked.connect(show_menu)
+	_stats = {"men": 0, "tries": 0}
 	add_child(battle)
+	battle.hud.card.land.connect(_land)
 	if battle.link != null and battle.link.host:
 		Lan.me.launch(battle)
 
@@ -195,7 +209,7 @@ func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	layer.layer = 8
 	layer.scale = Vector2.ONE * App.hud_scale()
 	var won := outcome > 0
-	_stats = {"time": st.time, "kills": st.kills, "lost": st.lost, "men": 0, "tries": 0}
+	_stats = {"time": st.time, "kills": st.kills, "lost": st.lost, "men": _stats.get("men", 0), "tries": _stats.get("tries", 0)}
 	var bases := battle.worlds().filter(func(w: WorldInfo) -> bool: return w.held()).size()
 	var keys := [["Menü", Kit.LINE, show_menu], ["Neue Wahl", Kit.LINE, _again.bind(cfg)], ["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.again(cfg))]]
 	if won and bases > 0:   # Oben ist alles erobert, jetzt kommt der Boden.
@@ -237,11 +251,13 @@ func _leave_orbit() -> void:
 
 
 func _land(w: WorldInfo) -> void:
-	if landing != null or not WorldInfo.can_land():
+	if landing != null or battle.landing_block(w.cell) != "":
 		return
+	battle.hud.card.visible = false
 	battle.shelve(true)
-	screen.queue_free()
-	screen = null
+	if screen != null:   # Mitten im Gefecht gibt es keine Anzeige für den Orbit.
+		screen.queue_free()
+		screen = null
 	landing = Landing.new(w.order(battle.drop_supply()))
 	landing.done.connect(_lift_off.bind(w))
 	add_child(landing)
@@ -256,24 +272,29 @@ func _lift_off(report: Dictionary, w: WorldInfo) -> void:
 	landing.queue_free()
 	landing = null
 	battle.shelve(false)
-	show_orbit()
-	var o := screen as OrbitHud
+	var tell: Callable = battle.hud.toast
+	if battle.invading:
+		show_orbit()
+		tell = (screen as OrbitHud).tell
+	else:
+		Sfx.song("music")
 	_stats.men += (report.get("gefallen", []) as Array).size()
 	if report.is_empty():
-		o.tell("Landung auf %s abgebrochen" % w.name, Kit.GOLD)
+		tell.call("Landung auf %s abgebrochen" % w.name, Kit.GOLD, 6.0)
 		return
 	_stats.tries += 1
 	if not report.sieg:
 		w.tries += 1
-		o.tell("%s hält noch, aber die Besatzung ist geschwächt" % w.name, Kit.RED)
+		battle.remember(w.cell)
+		tell.call("%s hält noch, aber die Besatzung ist geschwächt" % w.name, Kit.RED, 6.0)
 		Sfx.play("lose", 0.6)
 		return
 	battle.conquered(w.cell)
 	Sfx.play("win", 0.7)
-	if battle.worlds().any(func(x: WorldInfo) -> bool: return x.held()):
-		o.tell("%s ist erobert!" % w.name)
+	if not battle.invading or battle.worlds().any(func(x: WorldInfo) -> bool: return x.held()):
+		tell.call("%s ist erobert!" % w.name, Kit.GREEN, 6.0)
 		return
-	o.add_child(_system_won())
+	screen.add_child(_system_won())
 
 
 ## Alle Garnisonen sind gefallen.

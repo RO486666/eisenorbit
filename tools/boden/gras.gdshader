@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode cull_disabled,specular_disabled;
 // Halme wiegen sich im Wind, die Wurzel nimmt die Farbe des Bodens auf.
 uniform float reach=85.0;
-global uniform float welt;
+uniform vec3 unten=vec3(.05,.10,.028);
+uniform vec3 oben1=vec3(.17,.27,.07);
+uniform vec3 oben2=vec3(.42,.37,.14);
 varying float tip;
 varying float shade;
 void vertex(){
@@ -17,16 +19,7 @@ void vertex(){
 	NORMAL=vec3(0.0,1.0,0.0);
 }
 void fragment(){
-	vec3 low=vec3(.05,.10,.028);
-	vec3 high=mix(vec3(.17,.27,.07),vec3(.42,.37,.14),shade);
-	if(welt>1.5){
-		low=vec3(.30,.33,.33);
-		high=mix(vec3(.50,.52,.46),vec3(.66,.72,.78),shade);
-	}else if(welt>.5){
-		low=vec3(.30,.15,.05);
-		high=mix(vec3(.46,.33,.12),vec3(.62,.47,.20),shade);
-	}
-	ALBEDO=mix(low,high,tip);
+	ALBEDO=mix(unten,mix(oben1,oben2,shade),tip);
 	NORMAL=normalize((VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz);
 	ROUGHNESS=1.0;
 }

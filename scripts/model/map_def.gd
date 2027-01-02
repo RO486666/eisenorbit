@@ -31,6 +31,8 @@ extends Resource
 @export var tint := Color.WHITE
 ## Heimatwelten. Mehr als zwei entstehen erst in rolled().
 @export var homes := 2
+## Nur für das Gefecht mit Bodenkampf: So sehen die Planeten reihum aus. Leer: gewürfelt.
+@export var looks := PackedStringArray()
 
 func size() -> Vector2:
 	return extent

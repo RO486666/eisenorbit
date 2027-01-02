@@ -25,19 +25,25 @@ static func grow(f,noise,offset):
 	rng.seed=4861
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://gras.gdshader")
+	var colors=f.planet.now.get("halme",[["#3f5930","#73814a","#ac9d66"],["#955c40","#b59b61","#ceb67c"],["#959c9c","#bcbfb5","#d4dce4"]][f.terrain_plan.climate])
+	for i in 3:
+		var c=Color(colors[i]).srgb_to_linear()
+		mat.set_shader_parameter(["unten","oben1","oben2"][i],Vector3(c.r,c.g,c.b))
+	var thick=float(f.planet.now.get("gras",1.0))
+	if thick<=0: return
 	var shapes=[blades(rng,20,.32),blades(rng,16,.52)]
 	var w=noise.get_width()
 	var look=func(u,v): return noise.get_pixel(posmod(int(u*w),w),posmod(int(v*w),w)).r
 	var tiles={}
 	# In Wüste und Eis stehen nur einzelne dürre Büschel.
-	for i in CLUMPS/[1,7,6][f.terrain_plan.climate]:
+	for i in int(CLUMPS*thick):
 		var p=Vector3(rng.randf_range(-142,142),0,rng.randf_range(-142,142))
 		if p.length()>142: continue
 		var a=look.call(p.x*.014+offset,p.z*.014+offset)
 		var b=look.call(p.x*.054,p.z*.054)
 		var dry=.67*a+.32*b
 		if dry>.58 or dry>.51 and rng.randf()<.6: continue
-		if f.front.on_road(p,4.1) or f.front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<2.9): continue
+		if f.front.on_road(p,4.4) or f.front.on_lane(p,3.0) or f.front.lakes.blocked(p,1.5): continue
 		if p.length()<132 and f.roads.grid.is_point_solid(f.roads.cell(p)): continue
 		p.y=f.height(p.x,p.z)
 		var key=[floori(p.x/TILE),floori(p.z/TILE),0 if rng.randf()<.72 else 1]

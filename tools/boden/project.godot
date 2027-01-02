@@ -12,6 +12,14 @@ window/stretch/aspect="expand"
 window/size/window_width_override=1280
 window/size/window_height_override=720
 [shader_globals]
+staub={
+"type": "vec3",
+"value": Vector3(0.08, 0.1, 0.03)
+}
+erde={
+"type": "vec3",
+"value": Vector3(0.13, 0.09, 0.055)
+}
 welt={
 "type": "float",
 "value": 0.0

@@ -19,6 +19,7 @@ func _ready() -> void:
 	OS.add_logger(slips)
 	App.records = {}
 	App.settings.tips = false
+	App.settings.ground = false   # die Seiten mit Bodenkampf prüft test/boden_menue.gd
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _run()
@@ -439,16 +440,17 @@ func _purge() -> void:
 	print("Säuberung")
 	main.show_menu()
 	await wait(0.4)
-	await tap(btn(main.screen, "Singleplayer"))
-	await tap(btn(main.screen, "Säuberung"))
 	var menu := main.screen as Menu
+	menu.open("purge")   # steht nicht mehr zur Wahl, eingefrorene Einsätze laufen aber weiter
+	await wait(0.2)
 	ok("Seite Säuberung liegt frei", menu.page == "purge" and clean(menu.btns))
 	await tap(btn(menu, "Vael"))
 	await tap(btn(menu, "Klein"))
 	await tap(btn(menu, "Schwer"))
 	ok("Fraktion, Größe und Stufe gewählt", App.settings.faction == 2 and App.settings.purge_size == 0 and App.settings.purge == 2)
 	await tap(btn(menu, "Zurück"))
-	await tap(btn(menu, "Säuberung"))
+	menu.open("purge")
+	await wait(0.2)
 	await tap(btn(menu, "Einsatz starten"))
 	await wait(2.5)
 	var v := main.battle
