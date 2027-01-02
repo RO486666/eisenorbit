@@ -47,6 +47,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `volk_fahrzeuge.gd`, `wesen.gdshader` | Großeinheiten der Vael und des Schwarms |
 | `gras.gd`, `erde.gdshader`, `pflanzen.gd`, `laub.gdshader` | Gras, Boden, Bäume, Büsche, Felsen |
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
+| `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
 | `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |
 | `himmel.gdshader` | Himmel, Ringplanet, Berge |

@@ -21,7 +21,10 @@ func enlarge():
 	var tool=SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.append_from(source,0,Transform3D(Basis(Vector3.UP,PI).scaled(Vector3.ONE*SCALE),Vector3(0,-.55,-8.2)))
-	tool.set_material(source.surface_get_material(0))
+	var hull=ShaderMaterial.new()
+	hull.shader=preload("res://schiff.gdshader")
+	hull.set_shader_parameter("paint",source.surface_get_material(0).albedo_texture)
+	tool.set_material(hull)
 	return tool.commit()
 
 func gate(kit):

@@ -865,6 +865,7 @@ func show_victory(title,won=true):
 	else:
 		for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
 			f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(170,48)
+	victory.z_index=30
 	victory.reset_size()
 	victory.set_anchors_and_offsets_preset(PRESET_CENTER)
 	victory.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -873,7 +874,7 @@ func show_victory(title,won=true):
 func toggle():
 	test_panel.visible=not test_panel.visible
 	# Das offene Menü liegt über allem, auch über der Befehlsleiste.
-	test_panel.move_to_front()
+	test_panel.z_index=20
 	if not test_panel.visible: f.number_field.release_focus()
 
 func add_card():
