@@ -29,7 +29,8 @@ static func grow(f,noise,offset):
 	var w=noise.get_width()
 	var look=func(u,v): return noise.get_pixel(posmod(int(u*w),w),posmod(int(v*w),w)).r
 	var tiles={}
-	for i in CLUMPS:
+	# In Wüste und Eis stehen nur einzelne dürre Büschel.
+	for i in CLUMPS/[1,7,6][f.terrain_plan.climate]:
 		var p=Vector3(rng.randf_range(-142,142),0,rng.randf_range(-142,142))
 		if p.length()>142: continue
 		var a=look.call(p.x*.014+offset,p.z*.014+offset)

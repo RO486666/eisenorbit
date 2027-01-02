@@ -256,7 +256,7 @@ var shrubs=[]
 func grow(position):
 	# Vier Buschformen werden geteilt, jede Stelle dreht ihre anders.
 	if shrubs.is_empty():
-		for i in 4: shrubs.append(preload("res://pflanzen.gd").new().bush(i,[Color("56703a"),Color("4a6a3e"),Color("667a3c"),Color("506b45")][i]))
+		for i in 4: shrubs.append(preload("res://pflanzen.gd").new().on(field.terrain_plan.climate).bush(i,[["56703a","4a6a3e","667a3c","506b45"],["8c7a45","7d6c3e","96824a","74693f"],["566761","5d6f66","4f625e","64756c"]][field.terrain_plan.climate][i]))
 	var node=field.body(shrubs[bushes.size()%4])
 	field.add_child(node)
 	node.position=position

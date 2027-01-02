@@ -225,10 +225,10 @@ func landscape():
 			2:
 				for j in 3:
 					kit.box(Vector3(j*.08,.1,0),Vector3(.04,.24,.033),Color("536035"),Vector3(.3*j,0,j*.48-.5))
-		if terrain_plan and ((k==2 and terrain_plan.climate!=0) or (k==1 and terrain_plan.climate==1)): continue
+		if terrain_plan and ((k==2 and terrain_plan.climate!=0) or (k==1 and terrain_plan.climate==1 and not wide)) and not (wide and k==2): continue
 		var group = MultiMeshInstance3D.new()
 		var growth=kit.finish()
-		if wide and k<2: growth=preload("res://pflanzen.gd").new().call(["rock","fir"][k],1)
+		if wide and k<2: growth=preload("res://pflanzen.gd").new().on(terrain_plan.climate).call(["rock","fir"][k],1)
 		group.multimesh = batch(growth,[680,510,12000][k])
 		if k==2: group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(group)

@@ -256,7 +256,9 @@ func _ready():
 		kit.skin=ShaderMaterial.new()
 		kit.skin.shader=preload("res://leuchtend.gdshader")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
-	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
+	var land=int(get_tree().get_meta("einsatz",{}).get("welt",get_tree().get_meta("welt",0))) if front.enabled else 0
+	RenderingServer.global_shader_parameter_set("welt",float(land))
+	if id!=0: terrain_plan=preload("res://karte.gd").new(id,land if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	company.setup(self)
 	front.volk.begin(self)
 	pilot.f=self

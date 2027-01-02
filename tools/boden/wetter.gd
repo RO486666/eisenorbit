@@ -7,8 +7,15 @@ const KINDS={
 	"Regen":{"sight":.78,"aim":.85,"pace":.85,"fog":.0048,"haze":Color("7d8a94"),"top":Color("45525f"),"low":Color("8b979f"),"sun":.50,"tint":Color("c9d6e4"),"ambient":.42,"shade":Color("a9bccd"),"drops":1400,"wind":1.7,"hint":"Kürzere Sicht, schlechtes Zielen, schwerer Boden"},
 	"Nebel":{"sight":.55,"aim":.9,"pace":1.0,"fog":.0098,"haze":Color("a3adb0"),"top":Color("98a5aa"),"low":Color("c4cac7"),"sun":.48,"tint":Color("e6e8e2"),"ambient":.50,"shade":Color("c6d0d2"),"drops":0,"wind":.5,"hint":"Kaum Sicht, gut zum Anschleichen"},
 	"Staubsturm":{"sight":.5,"aim":.7,"pace":.9,"fog":.0075,"haze":Color("a5835f"),"top":Color("85705a"),"low":Color("b0936f"),"sun":.70,"tint":Color("ffd0a0"),"ambient":.40,"shade":Color("c9b7a0"),"drops":1100,"wind":2.6,"hint":"Kaum Sicht, Schüsse gehen daneben"},
+	"Schneesturm":{"sight":.5,"aim":.75,"pace":.8,"fog":.0090,"haze":Color("b9c6d2"),"top":Color("8496a8"),"low":Color("c3ced8"),"sun":.50,"tint":Color("dbe8f6"),"ambient":.46,"shade":Color("b6cae0"),"drops":1400,"wind":2.4,"hint":"Kaum Sicht, Fahrzeuge kommen schwer voran"},
 	"Dämmerung":{"sight":.8,"aim":.95,"pace":1.0,"fog":.0026,"haze":Color("46506e"),"top":Color("1c2747"),"low":Color("d4714a"),"sun":.85,"tint":Color("ffb489"),"ambient":.58,"shade":Color("7f97d8"),"drops":0,"wind":.8,"hint":"Dunkler, Mündungsfeuer verrät jeden"},
 }
+# Jede Landschaft hat ihr eigenes Wetter und bei klarem Himmel ihr eigenes Licht.
+const SKIES=[["Regen","Nebel","Staubsturm","Dämmerung"],["Staubsturm","Staubsturm","Dämmerung"],["Schneesturm","Nebel","Dämmerung"]]
+const LIGHT=[{},
+	{"fog":.0021,"haze":Color("d9b58e"),"top":Color("4d83a8"),"low":Color("f0d2a4"),"sun":1.62,"tint":Color("ffdca8"),"ambient":.44,"shade":Color("d8c3b4")},
+	{"fog":.0024,"haze":Color("c3d2e0"),"top":Color("5d8fbd"),"low":Color("dfe9f2"),"sun":1.18,"tint":Color("fff0dc"),"ambient":.40,"shade":Color("a8c4ee")}]
+var land=0
 var f
 var kind="Klar"
 var sight=1.0
@@ -20,7 +27,7 @@ var next=0.0
 var rain
 var dome
 var air={"cover":.42,"dark":0.0}
-const COVER={"Klar":.42,"Regen":.95,"Nebel":.9,"Staubsturm":1.0,"Dämmerung":.38}
+const COVER={"Klar":.42,"Regen":.95,"Nebel":.9,"Staubsturm":1.0,"Schneesturm":1.0,"Dämmerung":.38}
 var rain_mat
 var wrecks=0.0
 var thunder=6.0
@@ -31,8 +38,11 @@ func setup(field):
 	f=field
 	rng.randomize()
 	next=rng.randf_range(210,330)
-	now=KINDS.Klar.duplicate()
-	goal=KINDS.Klar
+	land=f.terrain_plan.climate
+	if land==1: f.wucht.DUST=Color(.74,.50,.30,.46)
+	if land==2: f.wucht.DUST=Color(.84,.89,.95,.46)
+	goal=look("Klar")
+	now=goal.duplicate()
 	var mesh=QuadMesh.new()
 	mesh.size=Vector2.ONE
 	rain_mat=ShaderMaterial.new()
@@ -81,19 +91,23 @@ func heaven():
 	dome.material_override=mat
 	f.add_child(dome)
 
+func look(title):
+	return KINDS[title].merged(LIGHT[land],true) if title=="Klar" else KINDS[title]
+
 func change(title,silent=false):
 	if kind==title: return
 	kind=title
-	goal=KINDS[title]
+	goal=look(title)
 	next=f.battle.time+rng.randf_range(200,340)
 	sight=goal.sight
 	aim=goal.aim
 	pace=goal.pace
-	if title in ["Regen","Staubsturm"]:
+	if title in ["Regen","Staubsturm","Schneesturm"]:
 		var dust=title=="Staubsturm"
-		rain_mat.set_shader_parameter("fall",Vector3(26,-1.4,7) if dust else Vector3(5,-32,2))
-		rain_mat.set_shader_parameter("color",Color(.86,.62,.38,.16) if dust else Color(.72,.82,.95,.30))
-		rain_mat.set_shader_parameter("stretch",Vector3(.10,1.5,.1) if dust else Vector3(.02,1.0,.02))
+		var snow=title=="Schneesturm"
+		rain_mat.set_shader_parameter("fall",Vector3(26,-1.4,7) if dust else Vector3(15,-7,5) if snow else Vector3(5,-32,2))
+		rain_mat.set_shader_parameter("color",Color(.86,.62,.38,.16) if dust else Color(.95,.97,1,.75) if snow else Color(.72,.82,.95,.30))
+		rain_mat.set_shader_parameter("stretch",Vector3(.10,1.5,.1) if dust else Vector3(.10,.20,.10) if snow else Vector3(.02,1.0,.02))
 		rain.multimesh.visible_instance_count=goal.drops
 		rain.show()
 	else: rain.hide()
@@ -125,7 +139,7 @@ func paint():
 func tick(dt):
 	if f.battle.time>next:
 		# Meist klar, damit das Wetter etwas Besonderes bleibt.
-		var names=["Regen","Nebel","Staubsturm","Dämmerung"] if kind=="Klar" else ["Klar"]
+		var names=SKIES[land] if kind=="Klar" else ["Klar"]
 		change(names[rng.randi()%names.size()])
 	if rain.visible: rain_mat.set_shader_parameter("center",Vector3(f.focus.x,0,f.focus.z))
 	var moving=false

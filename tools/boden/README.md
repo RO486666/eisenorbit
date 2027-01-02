@@ -18,6 +18,8 @@
 | Vael | heilen sich im Kampf, springen nah heran, schweben |
 | Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
 
+**Landschaft:** Grasland, Wüste oder Eis, im Menü oder nach der Runde wählbar, gilt ab der nächsten Runde. Karte und Deckung bleiben gleich, aber Pflanzen, Licht und Wetter ändern sich: In der Wüste kommen vor allem Staubstürme, im Eis Nebel und Schneestürme, die Fahrzeuge bremsen. Das Hauptspiel setzt sie mit `welt` im Einsatz (0, 1, 2). Alle Oberflächen lesen sie aus dem globalen Shaderwert `welt` in `project.godot`.
+
 **Deine Kompanie:** Wer eine Schlacht überlebt, ist in der nächsten wieder dabei, mit Namen, Rang und Abschüssen. Nach einem Rückzug kommen nur die heim, die am Schiff standen. Nach einer Niederlage kommt niemand heim, nur wer gar nicht gelandet ist, bleibt der Kompanie.
 
 **Anschluss ans Hauptspiel:** Eingang ist `set_meta("einsatz",{...})`, Ausgang das Signal `round_over(bericht)` und `get_meta("bericht")`. Alle Felder stehen oben in `kompanie.gd`.
@@ -87,7 +89,7 @@ Eine ganze Runde ohne Bild simulieren (`volk` 0 Dominat, 1 Vael, 2 Schwarm):
 
 Ein Bild aufnehmen, es landet unter `user://bild_probe.png`:
 
-    godot --path tools/boden -s bild.gd -- name=probe ort=0,0 weite=30 wetter=Regen volk=schwarm
+    godot --path tools/boden -s bild.gd -- name=probe ort=0,0 weite=30 wetter=Regen volk=schwarm welt=0
 
 Die folgenden Abschnitte beschreiben die älteren Probeszenen und einzelne Bausteine.
 

@@ -3,6 +3,11 @@ extends "res://modelle.gd"
 ## Farbe Alpha: 1 = Holz, .7 = Laub, .4 = Nadelzweig. UV2: x Zufall je Karte, y wie stark es im Wind schwankt.
 
 var dice=RandomNumberGenerator.new()
+var land=0 # 0 Grasland, 1 Wüste, 2 Eis
+
+func on(where):
+	land=where
+	return self
 
 func wood(a,b,thick,col,thin=.6):
 	var y=(b-a).normalized()
@@ -43,6 +48,7 @@ func ready():
 	return mesh
 
 func bush(n,color):
+	color=Color(color)
 	dice.seed=70+n
 	begin()
 	for i in 5:
@@ -75,6 +81,7 @@ func fir(n,sparse=1.0):
 	dice.seed=40+n
 	begin()
 	var leaf=[Color("3d6242"),Color("345a44"),Color("4b6b40")][n%3]
+	if land==1: return spire(n)
 	var top=5.4+.5*(n%3)
 	wood(Vector3.ZERO,Vector3.UP*top,.2,Color("57473a"),.15)
 	var rings=int(10*sparse)
@@ -92,16 +99,81 @@ func fir(n,sparse=1.0):
 	card(Vector3.UP*(top+.1),Vector3.UP*.7,Vector3.RIGHT*.3,Vector3.UP,leaf.lightened(.2),.4,.9)
 	return ready()
 
-func tree(n): return broadleaf(n) if n%3==2 or n==4 else fir(n)
+func tree(n):
+	if land==1: return [cactus,dead,acacia][n%3].call(n)
+	if land==2: return dead(n) if n%3==2 or n==4 else fir(n)
+	return broadleaf(n) if n%3==2 or n==4 else fir(n)
 
-func rock(n):
+func cactus(n):
+	# Säulenkaktus mit Rippen und Armen
+	dice.seed=60+n
+	begin()
+	var skin=Color("6f7d4a").lightened(.05*(n%2))
+	var high=dice.randf_range(3.2,4.4)
+	wood(Vector3.ZERO,Vector3.UP*high,.34,skin,.82)
+	wood(Vector3.UP*high,Vector3.UP*(high+.25),.28,skin.lightened(.08),.3)
+	for i in 3+n%2:
+		var a=i*2.2+n
+		var out=Vector3(cos(a),0,sin(a))
+		var y=dice.randf_range(1.1,2.1)
+		var elbow=Vector3.UP*(y+.15)+out*.85
+		wood(Vector3.UP*y,elbow,.19,skin,.95)
+		wood(elbow,elbow+Vector3.UP*dice.randf_range(.8,1.5)+out*.08,.2,skin.lightened(.05),.6)
+	for i in 9:
+		# Rippen als helle Stachelreihen
+		var a=i*TAU/9
+		var out=Vector3(cos(a),0,sin(a))
+		wood(out*.335+Vector3.UP*.1,out*.285+Vector3.UP*high,.03,skin.darkened(.35),.8)
+	return ready()
+
+func dead(n):
+	# Toter Baum: nur Äste, im Eis mit Schnee
+	dice.seed=75+n
+	begin()
+	var bark=Color("8a7560") if land==1 else Color("4e463f")
+	var fork=Vector3(dice.randf_range(-.4,.4),2.3,dice.randf_range(-.4,.4))
+	wood(Vector3.ZERO,fork,.25,bark,.65)
+	for i in 4: wood(Vector3.UP*.25,Vector3(cos(i*1.57)*.6,-.05,sin(i*1.57)*.6),.1,bark,.35)
+	for i in 6:
+		var a=i*TAU/6+n
+		var elbow=fork+Vector3(cos(a)*dice.randf_range(.8,1.3),dice.randf_range(.5,1.3),sin(a)*dice.randf_range(.8,1.3))
+		wood(fork-Vector3.UP*.5*(i%2),elbow,.11,bark,.55)
+		for j in 3:
+			var b=a+(j-1)*.8
+			var tip=elbow+Vector3(cos(b)*.8,dice.randf_range(.3,1.0),sin(b)*.8)
+			wood(elbow,tip,.055,bark.lightened(.06),.25)
+	return ready()
+
+func acacia(n):
+	# Schirmakazie: schräger Stamm, flaches Dach
+	dice.seed=85+n
+	begin()
+	var bark=Color("6d5743")
+	var leaf=Color("8a8446")
+	var fork=Vector3(.35,2.4,-.2)
+	wood(Vector3.ZERO,fork,.2,bark,.7)
+	for i in 6:
+		var a=i*TAU/6+n
+		var tip=fork+Vector3(cos(a)*1.5,1.0+.15*(i%2),sin(a)*1.5)
+		wood(fork,tip,.09,bark,.4)
+		tuft(tip,Vector3(1.05,.34,1.05),20,leaf.lightened(.03*i),.7,.6)
+	tuft(fork+Vector3.UP*1.3,Vector3(1.2,.36,1.2),22,leaf.lightened(.1),.75,.7)
+	return ready()
+
+func spire(n):
+	# Felsnadel am Rand der Wüste
+	return boulder(n,[[Vector3(0,1.9,0),Vector3(1.0,2.5,.9)],[Vector3(.7,.9,-.3),Vector3(.8,1.3,.7)],[Vector3(-.7,.5,.4),Vector3(.9,.8,.8)]])
+
+func rock(n): return boulder(n,[[Vector3(0,.38,0),Vector3(1.28,.78,1.1)],[Vector3(.62,.28,-.45),Vector3(.72,.58,.7)],[Vector3(-.75,.16,.55),Vector3(.5,.38,.45)]])
+
+func boulder(n,lumps):
 	# Gebrochener Fels mit Moos auf den flachen Seiten
 	dice.seed=90+n
 	begin()
 	var noise=FastNoiseLite.new()
 	noise.seed=n
 	noise.frequency=.55
-	for lump in [[Vector3(0,.38,0),Vector3(1.28,.78,1.1)],[Vector3(.62,.28,-.45),Vector3(.72,.58,.7)],[Vector3(-.75,.16,.55),Vector3(.5,.38,.45)]]:
+	for lump in lumps:
 		var ball=SphereMesh.new()
 		ball.radius=1
 		ball.height=2
@@ -123,8 +195,9 @@ func rock(n):
 			var normal=(r-p).cross(q-p)
 			if normal.length()<.0001: continue
 			normal=normal.normalized()
-			var tone=Color("7d7b75").darkened(.16*absf(noise.get_noise_3dv(p*6)))
-			if normal.y>.62: tone=tone.lerp(Color("5f6d3c"),.55)
+			var tone=Color(["7d7b75","a07c5c","7b828a"][land]).darkened(.16*absf(noise.get_noise_3dv(p*6)))
+			if land==1: tone=tone.darkened(.12*absf(sin(p.y*7.0)))
+			if normal.y>.62 and land==0: tone=tone.lerp(Color("5f6d3c"),.55)
 			for v in [p,q,r]:
 				surface.set_color(Color(tone.srgb_to_linear(),1))
 				surface.set_normal(normal)

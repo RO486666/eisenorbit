@@ -420,6 +420,7 @@ func build_menu():
 		versus.add_theme_font_size_override("font_size",12)
 		menu.add_child(versus)
 		order_button(menu,Vector2(0,34),12)
+		land_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
 		f.enemy_faction_button.hide()
 	for entry in [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
@@ -907,6 +908,17 @@ func order_button(parent,space,letters):
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
+func land_button(parent,space,letters):
+	# Auch die Landschaft gilt ab der nächsten Runde.
+	var names=["Grasland","Wüste","Eis"]
+	var b=f.action(parent,"Landschaft: "+names[int(f.get_tree().get_meta("welt",0))],func(): pass)
+	b.pressed.connect(func():
+		var next=(int(f.get_tree().get_meta("welt",0))+1)%3
+		f.get_tree().set_meta("welt",next)
+		b.text="Landschaft: "+names[next])
+	b.custom_minimum_size=space
+	b.add_theme_font_size_override("font_size",letters)
+
 func level_button(parent,space,letters):
 	var b=f.action(parent,"Schwierigkeit: "+f.front.LEVELS[f.front.hard],func(): pass)
 	b.pressed.connect(func(): b.text="Schwierigkeit: "+f.front.level_up(f))
@@ -969,6 +981,7 @@ func show_victory(title,won=true):
 		content.add_child(choice)
 		content.move_child(choice,row.get_index())
 		order_button(choice,Vector2(240,40),15)
+		land_button(choice,Vector2(200,40),15)
 		level_button(choice,Vector2(210,40),15)
 		folk_buttons(row,Vector2(140,48),15)
 		f.action(row,"Weiter umsehen",func(): victory.queue_free()).custom_minimum_size=Vector2(150,48)

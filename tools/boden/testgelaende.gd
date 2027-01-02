@@ -282,7 +282,7 @@ var placed=[]
 func prop_shape(kind):
 	if Kit.PARTS.has(kind): return Kit.shape(field,kind,props.size()%6)
 	if field.front.enabled and kind in ["tree","rock"]:
-		var mesh=Plants.new().call(kind,props.size()%6)
+		var mesh=Plants.new().on(field.terrain_plan.climate).call(kind,props.size()%6)
 		return {"mesh":mesh,"radius":.85 if kind=="tree" else 1.28,"hp":58 if kind=="tree" else 120}
 	var kit=field.kit
 	kit.begin()

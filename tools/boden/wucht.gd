@@ -75,7 +75,7 @@ func puff(pos,velocity,color,life,from,to,drag=1.6,gravity=0.0):
 
 func spray(spread): return Vector3(rng.randf_range(-spread,spread),rng.randf_range(0,spread),rng.randf_range(-spread,spread))
 
-const DUST=Color(.60,.50,.37,.42)
+var DUST=Color(.60,.50,.37,.42)
 const SMOKE=Color(.20,.19,.185,.62)
 const FLAME=Color(1,.62,.18,.95)
 

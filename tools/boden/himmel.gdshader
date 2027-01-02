@@ -9,6 +9,7 @@ uniform vec3 sun=vec3(0,1,0);
 uniform float cover=.45;
 uniform float dark=0.0;
 uniform float wind=1.0;
+global uniform float welt;
 uniform sampler2D noise:repeat_enable,filter_linear_mipmap;
 varying vec3 dir;
 void vertex(){
@@ -77,7 +78,7 @@ void fragment(){
 	float far_=.050+.085*textureLod(noise,vec2(az*2.0,.31),0.0).r+.02*textureLod(noise,vec2(az*9.0,.11),0.0).r;
 	float mid=.015+.075*textureLod(noise,vec2(az*3.0,.77),0.0).r+.02*textureLod(noise,vec2(az*14.0,.52),0.0).r;
 	c=mix(c,mix(haze,top*.55,.30),smoothstep(-.002,.002,far_-h)*.85);
-	c=mix(c,mix(haze,vec3(.07,.10,.07),.42),smoothstep(-.002,.002,mid-h));
+	c=mix(c,mix(haze,welt<.5?vec3(.07,.10,.07):welt<1.5?vec3(.30,.14,.07):vec3(.55,.64,.74),.42),smoothstep(-.002,.002,mid-h));
 	c=mix(c,haze*.9,smoothstep(.02,-.10,h)*.5);
 	ALBEDO=c;
 }

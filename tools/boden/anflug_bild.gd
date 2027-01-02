@@ -3,6 +3,7 @@ extends SceneTree
 var shots=[1.0,2.6,4.6,6.3,8.2,10.5,12.6,14.1,15.2,20,26,34]
 
 func _initialize():
+	if not OS.get_cmdline_user_args().is_empty(): set_meta("welt",int(OS.get_cmdline_user_args()[0]))
 	change_scene_to_file("res://gefecht.tscn")
 	call_deferred("run")
 

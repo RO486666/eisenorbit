@@ -25,11 +25,13 @@ void fragment(){
 	vec3 dirt=mix(vec3(.050,.112,.030),vec3(.20,.235,.075),b);
 	vec3 mud=mix(vec3(.113,.072,.041),vec3(.37,.267,.16),b);
 	if (biome==1){
-		dirt=mix(vec3(.32,.122,.051),vec3(.62,.346,.131),a);
-		mud=mix(vec3(.22,.094,.035),vec3(.46,.22,.08),b);
+		// Windwellen im Sand, dunklerer Fels in den Fahrspuren
+		float welle=sin(ort.x*2.1+ort.y*1.1+9.0*a+5.0*b);
+		dirt=mix(vec3(.30,.175,.092),vec3(.50,.345,.20),a)*(1.0+.07*welle*smoothstep(.35,.6,b));
+		mud=mix(vec3(.20,.125,.075),vec3(.38,.25,.15),b);
 	}else if(biome==2){
-		dirt=mix(vec3(.25,.39,.52),vec3(.86,.94,.98),a);
-		mud=mix(vec3(.14,.21,.31),vec3(.5,.62,.75),b);
+		dirt=mix(vec3(.25,.39,.52),vec3(.80,.87,.92),a)*.74;
+		mud=mix(vec3(.14,.21,.31),vec3(.5,.62,.75),b)*.74;
 	}
 	ALBEDO=mix(dirt,mud,dry)*(.55+.45*kies+.42*fein)* (1.-.27*tread);
 	ROUGHNESS=.96;

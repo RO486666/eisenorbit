@@ -11,6 +11,7 @@ func _initialize():
 func run():
 	root.size=Vector2i(1280,720)
 	set_meta("volk",arg.get("volk","dominat"))
+	set_meta("welt",int(arg.get("welt","0")))
 	var f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	await process_frame

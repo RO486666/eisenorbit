@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled,specular_disabled;
 // Blätter und Nadeln werden aus den Karten ausgeschnitten, in der Ferne füllen sie sich, damit nichts flimmert.
+global uniform float welt;
 varying float away;
+varying float up;
 varying flat vec3 kind;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5); }
 void vertex(){
@@ -12,6 +14,7 @@ void vertex(){
 	VERTEX.z+=UV2.y*(gust*.03+shiver);
 	away=distance((MODEL_MATRIX*vec4(VERTEX,1.0)).xyz,CAMERA_POSITION_WORLD);
 	kind=vec3(COLOR.a,UV2.x,0.0);
+	up=normalize(mat3(MODEL_MATRIX)*NORMAL).y;
 }
 void fragment(){
 	float full=smoothstep(35.0,110.0,away);
@@ -34,6 +37,8 @@ void fragment(){
 		c*=.95+.5*hash(id+kind.y*7.0);
 		c*=1.0-.25*smoothstep(.05,.0,abs(p.y))*(1.0-full);
 	}
+	// Im Eis liegt Schnee auf Zweigen und Steinen.
+	if(welt>1.5) c=mix(c,vec3(.64,.71,.79),smoothstep(.35,.8,up+.35*(hash(floor(UV*7.0)+kind.y*9.0)-.5))*.85);
 	if(!FRONT_FACING) NORMAL=-NORMAL;
 	ALBEDO=c;
 	ROUGHNESS=1.0;
