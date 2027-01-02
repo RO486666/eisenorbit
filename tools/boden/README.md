@@ -34,6 +34,8 @@
 
 **Sandsäcke:** Jeder Soldat trägt zwei, ein Pionier fünf, ein Abschnitt Wall braucht zwei. Neue gibt es an Munitionskisten und langsam an eigenen Flaggen.
 
+**Häuser:** Erdgeschoss und Zwischenboden stehen in `ruine.gd`, darüber setzt `haus.gd` ein zweites Stockwerk mit Dach, acht Bauarten. Von außen ist ein Haus ganz zu. Ein kleines Stück zur Kamera hin geht auf, wenn eigene oder gesehene Leute drin sind, wenn man mit Ausgewählten darauf zeigt oder wenn Ausgewählte dahinter stehen. Angeschlagene Wandstücke zeigen Löcher, zerstörte werden zu Stümpfen mit Schutt. Gibt eine Hausseite nach, fällt das Dach, die Ruine bleibt begehbar.
+
 **Gräben:** Echte Löcher im Boden (`graben.gd`, `graben.gdshader`): Boden, Straße und Gras werden dort ausgeschnitten, darin steht ein Erdgitter mit Wall, Bohlen und Laufbrettern. Wer hineingeht, steht 92 cm tiefer und schützt sich nach vorn am besten von allen Deckungen. Nur Pioniere graben, ein Volltreffer verschüttet das getroffene Stück. Panzer fahren darüber. Vor jeder Flagge liegt ein Graben mit einem Trupp (`front.gd`, `trench`).
 
 **Gegner erkennen:** Sichtbare Gegner haben einen roten Umriss, aus der Ferne dazu einen Punkt (`taktik.gd`, `rim`).

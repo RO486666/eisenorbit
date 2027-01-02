@@ -37,17 +37,11 @@ static func extras(kit,style):
 		1:
 			kit.box(Vector3(0,2.2,-3.88),Vector3(3.4,.8,.1),c.steel)
 			for i in 4: kit.box(Vector3(-1.2+i*.8,2.2,-3.95),Vector3(.44,.42,.05),c.light)
-			kit.box(Vector3(4.56,H+1.95,-3.06),Vector3(.62,.5,.62),c.wall.darkened(.25))
-			kit.tube(Vector3(4.56,H+2.5,-3.06),.17,.7,c.steel,Vector3.ZERO,.9,8)
 		2:
-			kit.tube(Vector3(-4.56,H+2.0,-3.06),.06,.6,c.steel,Vector3.ZERO,1.0,6)
-			kit.tube(Vector3(-4.5,H+2.4,-3.15),.16,.24,c.wall.lightened(.25),Vector3(-.8,.4,0),4.2,12)
 			for x in [-3,0,3]: kit.box(Vector3(x,2.5,-4.05),Vector3(1.7,.06,.62),Color("a34a35"),Vector3(-.32,0,0))
 		3:
 			for x in [-3,-1,1,3]: kit.box(Vector3(x,1.35,-3.85),Vector3(.12,2.7,.16),c.steel)
 			kit.box(Vector3(0,2.45,-3.86),Vector3(8.6,.1,.08),c.light)
-			kit.tube(Vector3(-4.56,H+2.5,-3.06),.05,1.6,c.steel,Vector3.ZERO,.5,6)
-			kit.tube(Vector3(-4.56,H+3.3,-3.06),.11,.14,Color(1,.25,.16,.3),Vector3.ZERO,1.0,7)
 		4:
 			# Lehmbau: Balkenköpfe ragen heraus, ein Sonnensegel spendet Schatten.
 			for i in 9: kit.tube(Vector3(-4+i,2.28,-3.95),.09,.62,c.steel,Vector3(PI/2,0,0),1.0,7)
@@ -56,8 +50,6 @@ static func extras(kit,style):
 				for s in [-1,1]: kit.tube(Vector3(x+s*1.15,.85,-4.85),.04,1.7,c.steel,Vector3.ZERO,1.0,5)
 		5:
 			# Wüstenstation: Wassertank auf der Ecke, Kühlrippen an der Wand.
-			kit.tube(Vector3(4.5,H+2.35,-3.1),.62,1.1,Color("8f9a9c"),Vector3.ZERO,1.0,12)
-			kit.tube(Vector3(4.5,H+2.98,-3.1),.64,.18,c.steel,Vector3.ZERO,.3,12)
 			kit.tube(Vector3(4.05,1.6,-3.9),.06,3.3,c.steel,Vector3.ZERO,1.0,6)
 			for i in 9: kit.box(Vector3(-2.6+i*.32,.5,-3.9),Vector3(.10,.8,.26),Color("9c8f7a"))
 			kit.box(Vector3(-1.3,2.55,-3.9),Vector3(3.0,.08,.3),c.light)
@@ -67,13 +59,10 @@ static func extras(kit,style):
 			for x in [-2.7,-.9,.9,2.7]:
 				kit.tube(Vector3(x,1.7,-3.84),.36,.12,c.steel,Vector3(PI/2,0,0),1.0,12)
 				kit.tube(Vector3(x,1.7,-3.91),.25,.06,c.light,Vector3(PI/2,0,0),1.0,12)
-			kit.tube(Vector3(-4.56,H+2.9,-3.06),.05,2.4,c.steel,Vector3.ZERO,.5,6)
-			for i in 3: kit.box(Vector3(-4.56,H+2.5+i*.5,-3.06),Vector3(.9-.2*i,.04,.04),c.steel)
 			icicles(kit)
 		7:
 			# Blockhütte: runde Stämme, Kamin, Brennholz an der Wand.
 			for i in [0,1,5,6]: kit.tube(Vector3(0,.22+i*.38,-3.88),.19,9.2,c.wall.darkened(.08*(i%3)),Vector3(0,0,PI/2),1.0,8)
-			kit.box(Vector3(4.56,H+1.9,-3.06),Vector3(.7,1.1,.7),Color("7d7a76"))
 			for i in 9: kit.tube(Vector3(-3.0+(i%5)*.3+(.15 if i>4 else 0.0),.16+.27*floori(i/5.0),-4.45),.14,.8,Color("8a6a4a"),Vector3(PI/2,0,0),1.0,7)
 			icicles(kit)
 
@@ -94,6 +83,7 @@ static func decorate(f,line,style=0):
 	var kit=f.kit
 	var c=LOOKS[style]
 	line.height=2.55
+	line.style=style
 	for i in line.pieces.size():
 		var piece=line.pieces[i]
 		piece.get_child(0).hide()
@@ -186,6 +176,7 @@ static func collapse(f):
 	for house in f.buildings:
 		if not house.floor.visible: continue
 		var intact=house.edges.filter(func(idx): return not f.debris.weak(f.lines[idx]))
+		if f.front.enabled: f.houses.check(house,intact)
 		if house.upper.visible and (intact.size()<=2 or not intact.has(house.edges[0])):
 			house.upper.hide()
 			var kit=f.kit

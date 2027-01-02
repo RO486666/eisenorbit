@@ -79,6 +79,7 @@ var ship=preload("res://landeschiff.gd").new()
 var mouse=preload("res://maus.gd").new()
 var barrage=preload("res://dauerfeuer.gd").new()
 var trenches=preload("res://graben.gd").new()
+var houses=preload("res://haus.gd").new()
 const Units=preload("res://einheiten.gd")
 const Specials=preload("res://spezialisten.gd")
 const SNIPER_RANGE=45.0
@@ -285,6 +286,7 @@ func _ready():
 	pilot.f=self
 	barrage.f=self
 	trenches.setup(self)
+	houses.setup(self)
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
@@ -2086,11 +2088,19 @@ func _process(dt):
 		pilot.follow()
 		update_camera()
 		wucht.shake_camera(dt)
+	if front.enabled: houses.tick(dt,house_cursor())
 	for s in squads:
 		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
 		if s.has("rig") and s.hp>0 and not due(s): continue
 		formation(s)
 	refresh()
+
+func house_cursor():
+	# Wohin zeigt der Spieler mit ausgewählten Leuten? Dort geht das Haus auf, damit man den Platz sieht.
+	if selected==2 or groups.chosen.is_empty() or pilot.active() or get_viewport().gui_get_hovered_control()!=null: return null
+	var screen=get_viewport().get_mouse_position()
+	var upper=Ruin.pick(self,screen)
+	return upper.point if upper!=null else ground(screen)
 
 func step_effects(dt):
 	var original_tank=tank
@@ -2769,10 +2779,11 @@ func place_house(center,heading=0.0):
 	add_child(floor_mesh)
 	floor_mesh.position=center
 	floor_mesh.rotation.y=heading
-	var gallery=body(Ruin.gallery(kit,Ruin.look(self,center),front.enabled))
+	var gallery=body(Ruin.gallery(kit,Ruin.look(self,center)))
 	floor_mesh.add_child(gallery)
 	buildings.append({"center":center,"heading":heading,"floor":floor_mesh,"upper":gallery,
 		"id":buildings.size(),"surfaces":Ruin.surfaces(),"edges":edges,"ladder":floor_mesh.to_global(Vector3(0,0,-.35))})
+	if front.enabled: houses.build(buildings.back(),Ruin.look(self,center))
 
 func upgrade_test_wall(line):
 	line.height=1.72

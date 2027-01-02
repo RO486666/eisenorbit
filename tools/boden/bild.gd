@@ -59,6 +59,35 @@ func run():
 			team.members[i]=team.posts[i].goal
 		team.pos=c
 		team.goal=c
+	if arg.has("haus"):
+		# Nächstes Haus: 1 Trupp geht hinein, 2 Wand angeschlagen und getroffen, 3 Rückwand weg, 4 oben drauf
+		var near=f.buildings.duplicate()
+		near.sort_custom(func(a,b): return a.center.distance_to(f.focus)<b.center.distance_to(f.focus))
+		var house=near[0]
+		f.focus=house.center+Vector3.UP
+		var team=f.squads.filter(func(s): return not s.enemy and s.title=="Schützen")[0]
+		if arg.haus in ["1","4"]:
+			for i in team.ids.size():
+				var q=house.floor.to_global(Vector3(-3.5+(i%4)*1.0,2.65,-2.7+floori(i/4.0)) if arg.haus=="4" else Vector3(-3.6+(i%4)*.9,0,1.0+floori(i/4.0)))
+				team.members[i]=q
+				team.posts[i]={"goal":q,"idx":-1,"anchor":.5}
+				if arg.haus=="4":
+					team.posts[i].upper=house.id
+					f.groups.people[team.ids[i]].level=house.id
+			team.pos=team.members[0]
+			team.goal=team.pos
+		if arg.haus=="2":
+			for k in [2,1]:
+				var line=f.lines[house.edges[k]]
+				f.debris.walls(line.pieces[0].position,80 if k==2 else 150,line)
+		if arg.haus=="3":
+			for k in [0,1]:
+				var line=f.lines[house.edges[k]]
+				for piece in line.pieces.slice(0,3): f.debris.walls(piece.position,200,line)
+		for i in int(float(arg.get("warten","1.5"))*30):
+			f.wucht.advance(1/30.0)
+			f.debris.tick(1/30.0)
+			f.houses.tick(1/30.0,null)
 	for i in int(float(arg.zeit)*20): f.fight(.05)
 	if f.pilot.active():
 		f.pilot.aim=f.pilot.place()+f.pilot.forward()*30

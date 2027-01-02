@@ -9,19 +9,22 @@ const TOP=2.55
 const HALF_X=4.95
 const HALF_Z=3.78
 const WHO=6
+const BOX=AABB(Vector3(-HALF_X,0,-HALF_Z),Vector3(HALF_X*2,H+TOP+.6,HALF_Z*2))
 ## Halbe Öffnung in Metern
 const HOLE=2.1
 
 var f
 var shells={}
 var code=""
+var shader
+var hurt={}
 var clock=0.0
 
 func setup(field): f=field
 
 func material():
 	# Gleiche Oberfläche wie alles Gebaute, dazu das Loch zur Kamera hin.
-	if code=="":
+	if shader==null:
 		code=preload("res://leuchtend.gdshader").code
 		code=code.replace("varying vec3 place;","uniform vec4 wer[%d];\nvarying vec3 welt_ort;\nvarying vec3 place;"%WHO)
 		code=code.replace("	ground=w.y;","	ground=w.y;\n	welt_ort=w;")
@@ -38,9 +41,10 @@ func material():
 			if(ab<.86+.14*korn) discard;
 		}
 	}"""%WHO)
+		shader=Shader.new()
+		shader.code=code
 	var mat=ShaderMaterial.new()
-	mat.shader=Shader.new()
-	mat.shader.code=code
+	mat.shader=shader
 	return mat
 
 func wall(kit,c,a,b,style,long):
@@ -57,7 +61,8 @@ func wall(kit,c,a,b,style,long):
 	kit.box(at.call(0,H+TOP-.24,0),Vector3(length,.50,.42),c.wall.darkened(.05),spin)
 	for i in n+1:
 		var x=-length*.5+i*step
-		kit.box(at.call(x,H+TOP*.5,0),Vector3(step*.42 if i>0 and i<n else step*.44,TOP-.3,.42),c.wall.darkened(.04*((i*3+style)%3)),spin)
+		var edge=step*.24 if i==0 else -step*.24 if i==n else 0.0
+		kit.box(at.call(x+edge*.5,H+TOP*.5,0),Vector3(step*.42 if edge==0 else step*.24,TOP-.3,.42),c.wall.darkened(.04*((i*3+style)%3)),spin)
 		if i>0 and i<n and style in [0,3,6]: kit.box(at.call(x,H+TOP*.5,.25),Vector3(.13,TOP,.10),c.steel,spin)
 	for i in n:
 		var x=-length*.5+(i+.5)*step
@@ -153,11 +158,52 @@ func roof(kit,c,style):
 			kit.box(Vector3(-2.9,y+1.7,1.3),Vector3(.85,2.2,.85),Color("7d7a76"))
 			kit.box(Vector3(-2.9,y+2.84,1.3),Vector3(1.0,.12,1.0),Color("5c5a57"))
 
+func scarred(style,stage):
+	# Getroffene Wandstücke: 1 angeschlagen mit Löchern und Ruß, 2 nur noch ein gezackter Stumpf mit Schutt.
+	var key=style*10+stage
+	if hurt.has(key): return hurt[key]
+	var c=Ruin.LOOKS[style]
+	var kit=f.kit
+	var dice=RandomNumberGenerator.new()
+	dice.seed=key+5
+	kit.begin()
+	var tops=[3,1,2,4] if stage==2 else [8,6,7,8]
+	for col in 4:
+		for row in tops[col]:
+			if stage==1 and row>=3 and row<=5 and col in [1,2]: continue
+			if stage==1 and dice.randf()<.13: continue
+			var soot=c.wall.darkened(.12+.30*dice.randf()) if row<7 else c.steel
+			kit.box(Vector3((col-1.5)*.6+dice.randf_range(-.02,.02),.16+row*.32,dice.randf_range(-.04,.04)),Vector3(.58,.305,.45),soot,Vector3(0,dice.randf_range(-.05,.05),0))
+	kit.box(Vector3(-1.12,1.3 if stage==1 else .55,0),Vector3(.16,2.6 if stage==1 else 1.1,.56),c.steel.darkened(.2),Vector3(0,0,0 if stage==1 else .12))
+	if stage==1:
+		kit.box(Vector3(-.1,.94,0),Vector3(1.1,.1,.6),c.steel.darkened(.2),Vector3(0,0,-.06))
+	else:
+		# Schutt zu beiden Seiten, dazu verbogener Stahl
+		for i in 26:
+			var s=dice.randf_range(.14,.42)
+			var z=dice.randf_range(-1.25,1.25)
+			kit.box(Vector3(dice.randf_range(-1.2,1.2),s*.28+maxf(0,.34-absf(z)*.3)*dice.randf(),z),Vector3(s*1.3,s*.7,s),(c.wall if i%5 else c.steel).darkened(dice.randf()*.3),Vector3(dice.randf_range(-.4,.4),dice.randf()*TAU,dice.randf_range(-.4,.4)))
+		for x in [-.5,.1,.7]: kit.tube(Vector3(x,1.0,0),.025,1.1,c.steel.darkened(.3),Vector3(dice.randf_range(-.5,.5),0,dice.randf_range(-.5,.5)),1.0,5)
+	hurt[key]=kit.finish()
+	return hurt[key]
+
+func damage(line,piece,stage):
+	# Das Stück behält seinen Platz, nur das Aussehen wechselt. Die flache Höhe zählt für Schüsse, das Modell gleicht sie aus.
+	var model=piece.get_child(1)
+	model.mesh=scarred(line.get("style",0),stage)
+	piece.rotation.x=0
+	if stage==2: model.scale.y=1.0/piece.scale.y
+
 func build(house,style):
 	var node=f.body(shell(style))
 	var mat=material()
 	node.material_override=mat
 	house.floor.add_child(node)
+	f.kit.begin()
+	f.kit.box(Vector3(0,2.57,-3.9),Vector3(9.2,.06,.14),Ruin.LOOKS[style].steel)
+	Ruin.extras(f.kit,style)
+	house.deco=f.body(f.kit.finish())
+	house.floor.add_child(house.deco)
 	# Auch der Zwischenboden geht auf, wenn jemand darunter steht.
 	house.upper.material_override=mat
 	house.shell=node
@@ -184,9 +230,21 @@ func refresh():
 		if v.hull.visible and v.hp>0:
 			var house=at(v.hull.position)
 			if house!=null: guests[house.id]=guests.get(house.id,[])+[v.hull.position+Vector3.UP*1.4]
+	# Auch wer ausgewählt ist und hinter einem Haus steht, soll zu sehen sein.
+	var mine=[]
+	if f.selected==2: mine.append(f.armor.hull.position+Vector3.UP*1.4)
+	elif f.groups.chosen.size()<60:
+		for s in f.mouse.chosen_teams():
+			if s.enemy or s.hp<=0 or s.get("inside",false): continue
+			for p in s.members: mine.append(p+Vector3.UP*.9)
+		mine=merge(mine,2.4)
+	var eye=f.cam.position
 	for house in f.buildings:
 		if house.get("shell")==null: continue
-		house.guests=merge(guests.get(house.id,[]))
+		var list=guests.get(house.id,[])
+		for p in mine:
+			if house.center.distance_squared_to(p)<400 and BOX.intersects_segment(house.floor.to_local(p),house.floor.to_local(eye))!=null: list.append(p)
+		house.guests=merge(list)
 
 var grid={}
 var known=0
@@ -203,12 +261,12 @@ func at(p):
 		if inside(f.buildings[id],p): return f.buildings[id]
 	return null
 
-func merge(list):
+func merge(list,gap=1.5):
 	# Dicht stehende Leute teilen sich ein Loch.
 	var out=[]
 	for p in list:
 		if out.size()>=WHO: break
-		if not out.any(func(q): return q.distance_to(p)<1.5): out.append(p)
+		if not out.any(func(q): return q.distance_to(p)<gap): out.append(p)
 	return out
 
 func tick(dt,cursor):
@@ -241,6 +299,15 @@ func tick(dt,cursor):
 		var full=next.duplicate()
 		while full.size()<WHO: full.append(Vector4.ZERO)
 		house.coat.set_shader_parameter("wer",full)
+
+func check(house,intact):
+	# Was an der Rückwand hängt, fällt mit dem ersten zerstörten Stück. Das Dach fällt, sobald eine Seite nachgibt.
+	if house.get("coat")==null: return
+	var back=f.lines[house.edges[0]]
+	if house.deco.visible and (back.broken or back.has("state") and back.state.any(func(v): return v<=0)):
+		house.deco.hide()
+		if not f.front.building: f.debris.throw(house.floor.to_global(Vector3(0,1.5,-3.9)),-house.floor.global_basis.z,Ruin.LOOKS[house.style].steel,6,.4,3)
+	if intact.size()<5: fall(house,f.front.building)
 
 func fall(house,quiet=false):
 	# Das Dach kommt herunter, übrig bleibt die Ruine.
