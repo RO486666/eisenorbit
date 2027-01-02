@@ -30,6 +30,7 @@
 | Alt halten | Reichweiten und Sichtfelder zeigen |
 | WASD, Mausrad | Kamera |
 | P | Pause |
+| M | Ton aus und an |
 
 Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, rechts MG, 1 Spreng, 2 Panzergranate, 3 Bunkerbrecher, Q Nebel, Y oder Escape beendet.
 
@@ -44,6 +45,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `volk_fahrzeuge.gd`, `wesen.gdshader` | Großeinheiten der Vael und des Schwarms |
 | `gras.gd`, `erde.gdshader`, `pflanzen.gd`, `laub.gdshader` | Gras, Boden, Bäume, Büsche, Felsen |
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
+| `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |
 | `himmel.gdshader` | Himmel, Ringplanet, Berge |
 | `landeschiff.gd`, `anflug.gd` | Fregatte, Landung, Ersatzschiff |
 | `bauwerk.gd` | Gräben und Sandsäcke ziehen |

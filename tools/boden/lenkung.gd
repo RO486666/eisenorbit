@@ -91,7 +91,7 @@ func input(e):
 			KEY_2: shell="AT"
 			KEY_3: shell="ATX"
 			KEY_Q: if vehicle!=null: vehicle.screen_smoke()
-			KEY_P,KEY_F11,KEY_N:
+			KEY_P,KEY_F11,KEY_N,KEY_M:
 				return false
 		return true
 	if e is InputEventMouseButton:

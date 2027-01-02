@@ -215,9 +215,10 @@ func appear(p):
 			column.position=q
 			beams.append({"node":column,"mat":mat,"left":1.6+i*.15})
 		f.wucht.flash(p+Vector3.UP*2,7,Color("9dffdc"))
-		f.wucht.play("alarm",p,-10)
+		f.wucht.play("jump" if f.wucht.clips.has("jump") else "alarm",p,-4)
 	elif kind=="schwarm":
 		worm(p)
+		f.wucht.play("roar",p,6,.8)
 		f.debris.throw(p+Vector3.UP*.3,Vector3.UP*2,Color("5a4030"),14,.5,7)
 		for i in 16: f.wucht.puff(p+Vector3(f.rng.randf_range(-4,4),0,f.rng.randf_range(-4,4)),Vector3(0,f.rng.randf_range(2,6),0)+f.wucht.spray(1.5),Color(.36,.27,.2,.75),f.rng.randf_range(1.2,2.4),.6,3.2,1.8)
 		f.primary_armor.crater(p)

@@ -111,6 +111,7 @@ func explosion(p,size=1.0):
 		var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)
 		puff(p+ray*.7+Vector3.UP*.25,ray*rng.randf_range(4,7)*size,DUST,rng.randf_range(.9,1.9),.6*size,2.2*size,2.5)
 	shake(p,.62*size)
+	if f.klang!=null: f.klang.thud(.09*size)
 	play("blast",p,4*size)
 
 func impact(p,hard=false):
@@ -120,9 +121,13 @@ func impact(p,hard=false):
 	else:
 		puff(p,Vector3.UP*rng.randf_range(1.2,2.6)+spray(.3),DUST,rng.randf_range(.35,.65),.10,.50,2.2)
 
-func muzzle(p,direction,mg):
+func muzzle(p,direction,mg,foe=false):
 	puff(p+direction*.25,direction*2,FLAME,.05,.10,.26 if mg else .32,1)
-	play("mg" if mg else "rifle",p,-7 if mg else -5)
+	if f.klang!=null:
+		f.klang.thud(.012)
+		var own=f.klang.GUNS.get(f.front.volk.kind)
+		if foe and own!=null and clips.has(own[0]): return play(own[0],p,own[1],own[2])
+	play("mg" if mg else "rifle",p,-7 if mg else -5,.86 if foe else 1.0)
 
 func bolt(a,b,color,delay=0.0,speed=130.0,length=2.6):
 	if bolts.size()>=BOLTS: return
@@ -229,11 +234,11 @@ func make_clips():
 		var beat=.62+.38*sin(TAU*14*t)
 		return (sin(TAU*28*t)*.42+sin(TAU*56*t+.6)*.28+sin(TAU*84*t)*.13+sin(TAU*7*t)*.10)*beat,true)
 
-func play(key,p,volume):
+func play(key,p,volume,tone=1.0):
 	if not clips.has(key): return
 	var now=f.battle.time
 	# Gleichzeitige Salven klingen sonst wie ein einziger überlauter Knall.
-	if now-last_sound.get(key,-1)<(.045 if key in ["rifle","mg"] else .03): return
+	if now-last_sound.get(key,-1)<(.045 if key in ["rifle","mg","laser","spit"] else .03): return
 	last_sound[key]=now
 	var pick=null
 	for voice in voices:
@@ -246,7 +251,7 @@ func play(key,p,volume):
 	pick.stream=clips[key]
 	pick.position=p
 	pick.volume_db=volume
-	pick.pitch_scale=rng.randf_range(.88,1.13)
+	pick.pitch_scale=rng.randf_range(.88,1.13)*tone
 	pick.play()
 
 func motor_sound(_dt):

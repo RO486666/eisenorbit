@@ -77,7 +77,7 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 				f.wucht.impact(end)
 			else: end+=from.direction_to(end)*7
 		f.wucht.bolt(from,end,f.front.volk.shot() if s.enemy else Color("8fe4ff"),f.rng.randf()*(.07 if s.mg else .3))
-	f.wucht.muzzle(origins[shooters[0]],origins[shooters[0]].direction_to(aim),s.mg)
+	f.wucht.muzzle(origins[shooters[0]],origins[shooters[0]].direction_to(aim),s.mg,s.enemy)
 	pressure(f,hit_point,s.enemy,shooters.size()*(.034 if s.mg else .042))
 	s.kick=.12
 	for i in hits:

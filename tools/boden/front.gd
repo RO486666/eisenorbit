@@ -274,6 +274,7 @@ func shield_tick(f,dt):
 	f.life.news("Der Schild fällt · Jetzt auf %s!"%("das Brutnest" if volk.kind=="schwarm" else "die Fabrik"),Color("62e3a7"))
 	f.wucht.flash(plant.position+Vector3.UP*6,14,Color("ffffff"))
 	f.wucht.play("alarm",plant.position,0)
+	if f.klang!=null: f.klang.ui("shieldfall",-4)
 	f.wucht.shake(plant.position,.8)
 	# Der Gegner merkt es auch und wirft alles nach vorn.
 	timer=minf(timer,12)
@@ -335,6 +336,7 @@ func counterattacks(f):
 		owners[i]=s.owner
 		if s.owner==1:
 			f.life.say("flag",s.pos,"",false,true)
+			if f.klang!=null: f.klang.ui("point",-8)
 			f.life.news("Flagge %s erobert · Rechnet mit einem Gegenangriff!"%s.title,Color("62e3a7"))
 			for team in f.squads:
 				if team.enemy or team.hp<=0 or team.pos.distance_to(s.pos)>20: continue

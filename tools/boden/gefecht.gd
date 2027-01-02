@@ -279,6 +279,9 @@ func _ready():
 	debris.f=self
 	if front.enabled:
 		wucht.setup(self)
+		if DisplayServer.get_name()!="headless":
+			klang=preload("res://klang.gd").new()
+			klang.setup.call_deferred(self)
 		debris.setup(self)
 		weather.setup(self)
 	primary_armor.setup(self)
@@ -1162,6 +1165,7 @@ func _unhandled_input(e):
 			KEY_E: dig()
 			KEY_L: depot_mode()
 			KEY_ESCAPE: select(selected)
+			KEY_M: if klang!=null: klang.toggle()
 			KEY_N: restart()
 			_: super._unhandled_input(e)
 		return
@@ -1726,6 +1730,7 @@ func impact():
 			s.stress=2
 
 var debris=preload("res://truemmer.gd").new()
+var klang=null
 var weather=preload("res://wetter.gd").new()
 var life=preload("res://leben.gd").new()
 
@@ -2573,6 +2578,7 @@ func deposit_supply(amount: int):
 
 func finish_round(title,won=true):
 	tell(title)
+	if klang!=null: klang.ui("win" if won else "lose",-5)
 	enemy_deployed=false
 	cockpit.show_victory(title,won)
 
