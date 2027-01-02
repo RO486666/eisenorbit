@@ -103,6 +103,90 @@ func build(field):
 	ship.rotation.y=atan2(out.x,out.z)
 	return ship
 
+const MAX_HP=2400.0
+const AREA=AABB(Vector3(-5.2,1.1,BACK),Vector3(10.4,8.5,32))
+var hp=MAX_HP
+var dead=false
+var hit_at=-99.0
+var scars=[]
+var parked=[]
+
+func nearest(p):
+	# Nächster Punkt der Bordwand, auf ihn zielen feindliche Panzer.
+	var q=f.headquarters.to_local(p)
+	return f.headquarters.to_global(Vector3(clampf(q.x,-4.6,4.6),0,clampf(q.z,BACK+2,6)))
+
+func struck(p,damage):
+	if dead or not f.docked() or damage<30: return
+	var q=f.headquarters.to_local(p)
+	if absf(q.x)>7.2 or q.z<BACK-2 or q.z>10: return
+	hp-=damage
+	hit_at=f.battle.time
+	scar(Vector3(clampf(q.x,-4.9,4.9),f.rng.randf_range(1.8,5),clampf(q.z,BACK+1,7)))
+	f.debris.throw(f.headquarters.to_global(Vector3(q.x,3,q.z)),f.headquarters.basis.x*signf(q.x),f.kit.WHITE,7,.42,5)
+	if hp>0:
+		if hp<MAX_HP*.5: f.life.news("Die Fregatte brennt! %d %%"%int(hp/MAX_HP*100),Color("ff7a6b"))
+		return
+	explode()
+
+func scar(q):
+	# Jeder Treffer reißt dort ein Loch, wo er einschlägt.
+	if scars.size()>=26: scars.pop_front().queue_free()
+	var kit=f.kit
+	kit.begin()
+	for i in 7: kit.box(Vector3(0,f.rng.randf_range(-.9,.9),f.rng.randf_range(-.9,.9)),Vector3(.5,f.rng.randf_range(.4,.9),f.rng.randf_range(.4,.9)),Color("14110f").lightened(i*.012),Vector3(f.rng.randf()*3,0,0))
+	for i in 3: kit.box(Vector3(.1,f.rng.randf_range(-.5,.5),f.rng.randf_range(-.5,.5)),Vector3(.55,.12,.5),Color("c9592b"),Vector3(f.rng.randf()*3,0,0))
+	var node=f.body(kit.finish())
+	f.headquarters.add_child(node)
+	node.position=Vector3(signf(q.x+.01)*4.1,q.y,q.z)
+	scars.append(node)
+
+func explode():
+	dead=true
+	cancel()
+	for pair in parked:
+		pair[0].held=false
+	parked.clear()
+	for i in 9:
+		var q=f.headquarters.to_global(Vector3(f.rng.randf_range(-4,4),2.5,f.rng.randf_range(BACK+2,7)))
+		f.wucht.explosion(q,1.7)
+		f.debris.throw(q,Vector3.UP,f.kit.WHITE if i%2 else f.kit.EDGE,16,.8,7)
+	f.shock(f.headquarters.position,24,1.6)
+	f.Specials.hurt_around(f,f.headquarters.position,9,90)
+	var burnt=f.color_mat(Color("2b2725"))
+	burnt.shading_mode=BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	f.headquarters.material_override=burnt
+	for part in f.headquarters.get_children(): if part is MeshInstance3D: part.material_override=burnt
+	f.headquarters.rotation.z=.07
+	f.headquarters.position.y=-.5
+	f.stockroom.stock(f.headquarters).clear()
+	f.life.news("Die Fregatte ist verloren! Kein Nachschub mehr.",Color("ff505d"))
+	f.tell("Fregatte zerstört   /   Flugabwehr ausschalten, dann Ersatz rufen")
+
+func flak():
+	return f.vehicles.filter(func(v): return v.owner<0 and v.hp>0 and v.kind=="flak").size()
+
+func replace():
+	# Ersatz wagt den Anflug erst, wenn keine feindliche Flugabwehr mehr steht.
+	if not dead or f.flight>0: return
+	if flak()>0: return f.tell("Erst die Flugabwehr ausschalten · noch %d"%flak())
+	f.headquarters.hide()
+	f.headquarters.material_override=null
+	for part in f.headquarters.get_children(): if part is MeshInstance3D: part.material_override=null
+	f.headquarters.rotation.z=0
+	f.headquarters.position.y=0
+	for node in scars: node.queue_free()
+	scars.clear()
+	hp=MAX_HP
+	dead=false
+	f.lift_off(30.0)
+	f.tell("Neue Fregatte im Anflug")
+
+func heal(dt):
+	if dead: return
+	if f.battle.time-hit_at>25: hp=minf(MAX_HP,hp+6*dt)
+	if hp<MAX_HP*.55 and f.docked() and f.rng.randf()<dt*3: f.weather.smoke(f.headquarters.to_global(Vector3(f.rng.randf_range(-3,3),5.5,f.rng.randf_range(BACK+3,2))))
+
 func height(z):
 	if z<=DOOR: return DECK
 	return lerpf(DECK,0,clampf((z-DOOR)/(RAMP_END-DOOR),0,1))
@@ -166,6 +250,7 @@ func place_vehicle(v):
 	v.hull.rotation=Vector3(atan2(high-low,4.8),f.headquarters.rotation.y+PI,0)
 
 func step_vehicle(v,dt):
+	if v.held: return
 	var blocked=f.vehicles.any(func(o): return o!=v and o.hp>0 and o.unload==null and o.hull.position.distance_to(f.headquarters.to_global(Vector3(0,0,CLEAR+2)))<6.2)
 	v.velocity=move_toward(v.velocity,0.0 if blocked and v.unload>4 else ROLL,dt*1.4)
 	v.unload+=v.velocity*dt
@@ -180,17 +265,27 @@ func step_vehicle(v,dt):
 func request(entry):
 	# Auftrag annehmen und bezahlen, dann der Reihe nach ausladen.
 	if f.paused: return
-	if not f.docked(): return f.tell("Landeschiff ist im Orbit")
+	if not f.docked(): return f.tell("Keine Fregatte am Boden")
 	if waiting.size()>=6: return f.tell("Laderampe ist ausgelastet")
 	if not f.battle.spend(entry.cost): return f.tell("Zu wenig Nachschub")
 	waiting.append(entry)
 	f.tell(entry.name+" angefordert")
 
 func tick(dt):
-	if waiting.is_empty() or not f.docked(): return
+	heal(dt)
+	if waiting.is_empty() and parked.is_empty() or not f.docked(): return
 	var deep=f.squads.any(func(s): return s.hp>0 and s.has("unload") and s.unload.any(func(q): return q.y<7.0))
-	deep=deep or f.vehicles.any(func(v): return v.unload!=null and v.unload<10.5)
+	deep=deep or f.vehicles.any(func(v): return v.unload!=null and not v.held and v.unload<10.5)
 	if deep: return
+	if not parked.is_empty():
+		# Panzer der ersten Landung rollen nach den Trupps heraus.
+		var pair=parked.pop_front()
+		pair[0].held=false
+		pair[0].hull.show()
+		put_vehicle(pair[0])
+		pair[0].set_goal(pair[1])
+		if pair[0]==f.primary_armor: f.tank_goal=pair[1]
+		return
 	var entry=waiting.pop_front()
 	var out=outward()
 	var side=out.cross(Vector3.UP)
@@ -224,6 +319,11 @@ func cancel():
 	waiting.clear()
 	for s in f.squads:
 		if s.has("unload"): land_team(s)
+	for pair in parked:
+		pair[0].held=false
+		pair[0].hull.show()
+		pair[0].unload=CLEAR+3
+	parked.clear()
 
 func jets(ship,dt):
 	jet_clock-=dt

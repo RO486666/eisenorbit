@@ -26,6 +26,7 @@ const TURN=.62
 const TURN_PUSH=.85
 const TURRET_TURN=.78
 var velocity=0.0
+var held=false
 var mission=null
 var kind="panzer"
 var unload=null
@@ -1059,6 +1060,9 @@ func engage(dt):
 			nearest=distance
 			infantry=p
 	var target=armor_target if armor_target!=null else infantry
+	if target==null and owner<0 and field.docked():
+		var side=field.ship.nearest(hull.position)
+		if side.distance_to(hull.position)<field.CANNON_RANGE*.9: target=side
 	tracking=target
 	if target==null: return
 	var aligned=track_turret(target,dt)

@@ -1,0 +1,301 @@
+extends Node
+## Vom Weltall auf den Boden in einem Zug: Orbit, Eintritt in die Lufthülle, Landung, Rampe auf, Truppen raus.
+## Jede Taste überspringt. Beim Neustart beginnt es gleich mit der Landung.
+
+const SPACE=Vector3(0,3000,0)
+const ENTRY=5.6
+const CLOUDS=7.4
+const TOUCH=13.0
+const OPEN=14.4
+var f
+var t=0.0
+var stage=Node3D.new()
+var craft
+var planet
+var eye=Camera3D.new()
+var layer=CanvasLayer.new()
+var veil=ColorRect.new()
+var title=Label.new()
+var hint=Label.new()
+var bars=[]
+var slope
+var bolts=[]
+var rng=RandomNumberGenerator.new()
+var fog=0.0
+var landed=false
+var thump=false
+
+static func picture(name):
+	var path=ProjectSettings.globalize_path("res://../../assets/"+name).simplify_path()
+	if not FileAccess.file_exists(path): return null
+	var image=Image.load_from_file(path)
+	return ImageTexture.create_from_image(image) if image!=null else null
+
+func begin(field):
+	f=field
+	f.cinema=self
+	f.add_child(self)
+	rng.seed=486
+	t=CLOUDS-.5 if f.get_tree().has_meta("gelandet") else 0.0
+	f.get_tree().set_meta("gelandet",true)
+	f.hud.visible=false
+	for s in f.squads:
+		if s.enemy: continue
+		s.node.hide()
+		s.label.hide()
+		for mark in s.marks: mark.hide()
+	for v in f.vehicles: if v.owner==1: v.hull.hide()
+	slope=f.headquarters.get_node("Rampe")
+	tilt(1)
+	overlay()
+	f.add_child(eye)
+	eye.far=6000
+	eye.fov=52
+	eye.current=true
+	f.headquarters.hide()
+	craft=f.headquarters.duplicate()
+	f.add_child(craft)
+	craft.show()
+	if t<ENTRY: orbit_stage()
+	else: f.add_child(stage)
+
+func overlay():
+	layer.layer=20
+	add_child(layer)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	veil.color=Color(0,0,0,1)
+	layer.add_child(veil)
+	for side in 2:
+		var bar=ColorRect.new()
+		bar.color=Color.BLACK
+		bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		bar.set_anchors_preset(Control.PRESET_TOP_WIDE if side==0 else Control.PRESET_BOTTOM_WIDE)
+		if side==0: bar.offset_bottom=74
+		else: bar.offset_top=-74
+		layer.add_child(bar)
+		bars.append(bar)
+	title.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	title.offset_left=60
+	title.offset_top=-190
+	title.add_theme_font_size_override("font_size",30)
+	title.add_theme_constant_override("outline_size",8)
+	title.add_theme_color_override("font_outline_color",Color(0,0,0,.7))
+	layer.add_child(title)
+	hint.text="Beliebige Taste überspringt"
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hint.offset_left=-260
+	hint.offset_top=-50
+	hint.modulate=Color(1,1,1,.55)
+	layer.add_child(hint)
+
+func flat(color,texture=null,glow=1.0):
+	var mat=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=color*glow
+	mat.albedo_texture=texture
+	mat.disable_fog=true
+	return mat
+
+func orbit_stage():
+	f.add_child(stage)
+	stage.position=SPACE
+	fog=f.scene_env.fog_density
+	f.scene_env.fog_enabled=false
+	# Himmel aus dem Hauptspiel
+	var dome=SphereMesh.new()
+	dome.radius=2600
+	dome.height=5200
+	dome.flip_faces=true
+	var sky=f.body(dome)
+	sky.material_override=flat(Color(1.5,1.5,1.8),picture("nebula.webp"))
+	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(sky)
+	var dot=QuadMesh.new()
+	dot.size=Vector2(3.4,3.4)
+	var shine=flat(Color.WHITE)
+	shine.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	dot.material=shine
+	var stars=MultiMeshInstance3D.new()
+	stars.multimesh=f.batch(dot,700)
+	for i in 700:
+		var d=Vector3(rng.randfn(),rng.randfn(),rng.randfn()).normalized()*2300
+		stars.multimesh.set_instance_transform(i,Transform3D(Basis().scaled(Vector3.ONE*rng.randf_range(.3,1.5)),d))
+	stage.add_child(stars)
+	var ball=SphereMesh.new()
+	ball.radius=900
+	ball.height=1800
+	ball.radial_segments=96
+	ball.rings=48
+	planet=f.body(ball)
+	var ground=StandardMaterial3D.new()
+	ground.albedo_texture=picture("world_terra.webp")
+	ground.albedo_color=Color(.60,.64,.70)
+	ground.roughness=1
+	ground.disable_fog=true
+	ground.rim_enabled=true
+	ground.rim=1.0
+	planet.material_override=ground
+	stage.add_child(planet)
+	planet.position=Vector3(120,-1010,-950)
+	# Rest der Flotte und Schüsse in der Ferne
+	for i in 4:
+		var other=f.body(preload("res://union_frigate.res"))
+		stage.add_child(other)
+		other.position=Vector3(-130+i*95,18+i*17-(i%2)*40,-190-i*48)
+		other.rotation.y=PI+.2*i
+		other.scale=Vector3.ONE*2.4
+	var beam=BoxMesh.new()
+	beam.size=Vector3(.5,.5,15)
+	for i in 14:
+		var ray=f.body(beam)
+		ray.material_override=flat(Color("7fdcff") if i%2 else Color("ff7a4c"),null,1.6)
+		stage.add_child(ray)
+		ray.position=Vector3(rng.randf_range(-240,240),rng.randf_range(-20,110),rng.randf_range(-420,-180))
+		ray.rotation.y=(PI*.5+rng.randf_range(-.4,.4))*(1 if i%2 else -1)
+		bolts.append(ray)
+
+func tilt(amount):
+	# 1 = Rampe hochgeklappt, 0 = offen
+	var hinge=Vector3(0,f.ship.DECK,f.ship.DOOR)
+	var turn=Basis(Vector3.RIGHT,-amount*1.72)
+	for node in [slope,craft.get_node("Rampe") if craft!=null else null]:
+		if node!=null: node.transform=Transform3D(turn,hinge-turn*hinge)
+
+func step(dt):
+	t+=dt
+	var home=f.headquarters.global_position
+	if t<CLOUDS:
+		space(dt)
+	elif t<OPEN+1.6:
+		close_space()
+		ground(dt,home)
+	else: finish()
+
+func space(dt):
+	var away=t/ENTRY
+	var drop=clampf((t-ENTRY)/(CLOUDS-ENTRY),0,1)
+	craft.global_position=SPACE+Vector3(0,-22*away*away-60*drop*drop,-150*away-220*drop)
+	craft.rotation=Vector3(.05+.28*away,PI+.16*sin(t*.5),.10*sin(t*.8))
+	var behind=Vector3(lerpf(34,15,away),lerpf(9,16,away),lerpf(52,44,away))
+	var shake=drop*drop*.9
+	eye.global_position=craft.global_position+behind+Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),0)*shake
+	eye.look_at(craft.global_position+Vector3(0,-1,-24))
+	if planet!=null: planet.rotation.y+=dt*.006
+	if t>ENTRY-.3: glow(drop)
+	for ray in bolts: ray.position-=ray.basis.z*dt*130
+	var fade=clampf(1-t*.8,0,1)
+	var fire=smoothstep(0,.55,drop)
+	veil.color=Color(0,0,0,fade) if t<ENTRY else Color(1,.48,.17,fire*.28).lerp(Color(.93,.95,.97,1),smoothstep(.5,1.0,drop))
+	title.text="EISENORBIT\nKorrun · Brückenkopf 486" if t<3.1 else "Auftrag: Fabrik zerstören oder erobern.\nBringt so viele wie möglich nach Hause."
+	title.modulate.a=clampf(minf((t-.6)*1.6,minf(absf(t-3.1)*3,(ENTRY+.9-t)*1.6)),0,1)
+
+var flames=[]
+
+func glow(drop):
+	# Glühende Luft schlägt am Bug zurück.
+	if flames.is_empty():
+		var ball=SphereMesh.new()
+		ball.radial_segments=12
+		ball.rings=6
+		for i in 26:
+			var node=f.body(ball)
+			var mat=flat(Color(1,.5,.16,.5))
+			mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+			node.material_override=mat
+			craft.add_child(node)
+			flames.append(node)
+	for i in flames.size():
+		var p=fmod(t*2.6+i*.0385,1.0)
+		var a=i*2.4
+		var wide=2.2+p*5.5
+		flames[i].position=Vector3(cos(a)*wide,2.5+sin(a)*wide*.7,13-p*34)
+		flames[i].scale=Vector3(1.6+p*2,1.2+p*2,4+p*5)
+		flames[i].material_override.albedo_color=Color(1,.55-.3*p,.2-.15*p,(1-p)*.5*smoothstep(0,.3,drop))
+
+func close_space():
+	if stage==null: return
+	stage.queue_free()
+	stage=null
+	planet=null
+	bolts.clear()
+	for node in flames: node.queue_free()
+	flames.clear()
+	f.scene_env.fog_enabled=true
+
+func ground(dt,home):
+	var k=clampf((t-CLOUDS)/(TOUCH-CLOUDS),0,1)
+	var high=95*pow(1-k,2.3)
+	var out=f.ship.outward()
+	var here=home+Vector3.UP*high-out*high*.55
+	if craft!=null:
+		craft.global_position=here
+		craft.rotation=Vector3(-.16*(1-k)*sin(k*PI),f.headquarters.rotation.y,.05*sin(t*1.7)*(1-k))
+		if t<TOUCH+.3:
+			f.ship.jets(craft,dt)
+			for x in [-4.2,4.2]:
+				for z in [-19.0,2.0]: f.wucht.puff(craft.to_global(Vector3(x,1.0,z)),Vector3.DOWN*16,Color(.6,.9,1,.9),.22,1.5,.5,1)
+	var side=out.cross(Vector3.UP)
+	var from=home+out*41+side*17+Vector3.UP*5.5
+	var close=home+out*34+side*11+Vector3.UP*6.5
+	eye.global_position=from.lerp(close,smoothstep(0,1,k))+Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),0)*.13*smoothstep(.55,.95,k)*(1.0 if t<TOUCH else 0.0)
+	eye.look_at(here+Vector3.UP*3.2+out*4)
+	veil.color=Color(.93,.95,.97,clampf(1-(t-CLOUDS)*1.1,0,1))
+	title.modulate.a=0
+	if t>=TOUCH and not thump:
+		thump=true
+		f.wucht.shake(home+out*20,1.1)
+		f.wucht.play("blast",home,-2)
+		for i in 40:
+			var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/40)
+			f.wucht.puff(home+ray*7+Vector3.UP*.4,ray*rng.randf_range(6,13),f.wucht.DUST,rng.randf_range(1.5,3),1.2,4.5,1.7)
+	var open=smoothstep(TOUCH+.2,OPEN,t)
+	tilt(1-open)
+	if t>=OPEN and not landed: unload()
+	if landed:
+		# Die Kamera gleitet in die Spielansicht.
+		var blend=smoothstep(OPEN,OPEN+1.6,t)
+		f.update_camera()
+		eye.global_transform=eye.global_transform.interpolate_with(f.cam.global_transform,blend)
+		eye.fov=lerpf(52,f.cam.fov,blend)
+		for s in f.squads: if not s.enemy and s.hp>0: f.formation(s)
+	f.wucht.advance(dt)
+	f.debris.tick(dt)
+
+func unload():
+	landed=true
+	tilt(0)
+	f.headquarters.show()
+	craft.queue_free()
+	craft=null
+	var row=0
+	for s in f.squads:
+		if s.enemy or s.hp<=0 or f.is_vehicle_rider(s) or f.vehicles.any(func(v): return is_same(v.personnel,s)): continue
+		s.node.show()
+		f.ship.put_team(s,row)
+		row+=ceili(s.ids.size()/4.0)
+	for v in f.vehicles:
+		if v.owner!=1 or v.hp<=0: continue
+		f.ship.parked.append([v,v.hull.position])
+		v.unload=-.5
+		v.velocity=0
+		v.held=true
+		f.ship.place_vehicle(v)
+	f.focus=f.headquarters_ramp()+Vector3(9,1,4)
+
+func finish():
+	if not landed: unload()
+	close_space()
+	f.hud.visible=true
+	f.cam.current=true
+	eye.queue_free()
+	f.cinema=null
+	f.update_camera()
+	f.life.news("Brückenkopf steht · Nehmt Flagge B!",Color("a9d8ff"))
+	queue_free()
+
+func _input(e):
+	if (e is InputEventKey or e is InputEventMouseButton) and e.pressed and t>.3:
+		get_viewport().set_input_as_handled()
+		if t<OPEN: finish()

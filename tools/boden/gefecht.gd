@@ -86,13 +86,27 @@ var shuttle: MeshInstance3D
 const FLIGHT_TIME=36.0
 
 func docked():
-	return flight<=0
+	return flight<=0 and not ship.dead
+
+var cinema=null
+
+func lift_off(time):
+	flight=time
+	shuttle=body(headquarters.mesh)
+	add_child(shuttle)
+	shuttle.transform=headquarters.transform
+	for part in [0,1]: shuttle.add_child(body(headquarters.get_child(part).mesh))
 
 func orbit(dt):
+	if front.enabled and ship.dead: return
 	if docked():
-		if supplies>=30 or front.enabled and ship.active() and supplies>0: return
-		if front.enabled: ship.cancel()
-		supplies=0
+		if supplies>=30 and not front.enabled: return
+		if front.enabled:
+			# An der Front bleibt sie stehen, bis ihr Lager leer ist.
+			var stock=stockroom.stock(headquarters)
+			if stock.get("ammo",0)>0 or ship.active(): return
+			ship.cancel()
+		else: supplies=0
 		flight=FLIGHT_TIME
 		shuttle=body(headquarters.mesh)
 		add_child(shuttle)
@@ -110,8 +124,8 @@ func orbit(dt):
 		shuttle.queue_free()
 		headquarters.show()
 		headquarters.set_meta("inventory",stockroom.FRIGATE_STOCK.duplicate())
-		deposit_supply(920)
-		tell("Fregatte gelandet · 920 Nachschub eingetroffen")
+		deposit_supply(300 if front.enabled else 920)
+		tell("Fregatte gelandet · %d Nachschub eingetroffen"%(300 if front.enabled else 920))
 
 var stockroom=preload("res://inventar.gd").new()
 var lines = []
@@ -181,7 +195,8 @@ func build(path,trench):
 		curve.add_point(path[i])
 		if i: pieces.append(segment(path[i-1],path[i],trench))
 	lines.append({"curve":curve,"deep":trench,"pieces":pieces,"broken":false,"hp":100})
-	rebuild_routes()
+	if front.enabled and not front.building: close_routes(lines.back())
+	else: rebuild_routes()
 	walls.append(curve.sample_baked(curve.get_baked_length()*.5))
 
 func post(idx,t,enemy=false):
@@ -251,6 +266,7 @@ func _ready():
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
 	life.f=self
+	works.f=self
 	debris.f=self
 	if front.enabled:
 		wucht.setup(self)
@@ -324,6 +340,8 @@ func _ready():
 		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
 		formation(s)
 	refresh()
+	# Nur im echten Spiel, nicht in Tests und Werkzeugen.
+	if front.enabled and get_tree().current_scene==self and DisplayServer.get_name()!="headless": preload("res://anflug.gd").new().begin(self)
 
 func ensure_markers(count):
 	while preview.size()<count:
@@ -792,7 +810,10 @@ func tell(msg):
 	notice=msg
 	notice_time=2.2
 
+var works=preload("res://bauwerk.gd").new()
+
 func dig():
+	if front.enabled: return works.begin("Graben")
 	if armor.repairing: return tell("B beendet die Reparatur")
 	if paused: return
 	if job.size(): return tell("Pioniere arbeiten   /   Rechtsklick mit 4 bricht ab")
@@ -832,7 +853,7 @@ func trench_joint(point):
 
 func extend_line(p):
 	if draft.is_empty(): return
-	while draft[-1].distance_to(p)>=STEP-.25 and plans.size()<mini(24,supplies/8):
+	while draft[-1].distance_to(p)>=STEP-.25 and plans.size()<mini(24,supplies/(works.cost() if front.enabled else 8)):
 		var origin=draft[-1]
 		var direction=(p-origin).normalized()
 		if draft.size()>1 and direction.dot((origin-draft[-2]).normalized())<.78: break
@@ -859,6 +880,7 @@ func extend_line(p):
 
 var job = {}
 func confirm_line():
+	if front.enabled: return works.confirm()
 	drawing=false
 	if draft.size()<5:
 		clear_draft()
@@ -888,6 +910,7 @@ func stop_work():
 	work.hide()
 
 func excavate(dt):
+	if front.enabled: works.tick(dt)
 	if job.is_empty(): return
 	if builder.hp<=0:
 		stop_work()
@@ -1110,7 +1133,9 @@ func _unhandled_input(e):
 			KEY_4: select(3)
 			KEY_T: command("Artillerie")
 			KEY_X: armor.toggle_crew()
-			KEY_B: armor.repair()
+			KEY_B:
+				if front.enabled and selected!=2 and not groups.chosen.is_empty(): works.begin("Sandsäcke")
+				else: armor.repair()
 			KEY_H:
 				if cockpit.test_panel.visible:
 					cockpit.toggle()
@@ -1126,7 +1151,7 @@ func _unhandled_input(e):
 	if drawing and e is InputEventMouseButton and not e.pressed and e.button_index==1 and paused:
 		clear_draft()
 		return
-	if mode=="Graben" and not paused:
+	if mode in ["Graben","Sandsäcke"] and not paused:
 		if e is InputEventMouseMotion and drawing:
 			var spot=ground(e.position)
 			if spot!=null: extend_line(spot)
@@ -1573,10 +1598,17 @@ func wall_intercept(start,finish):
 		if distance<best:
 			best=distance
 			nearest=point
+	if front.enabled and docked():
+		var from=headquarters.to_local(start)
+		if not ship.AREA.has_point(from):
+			var local=ship.AREA.intersects_segment(from,headquarters.to_local(finish))
+			if local!=null and start.distance_squared_to(headquarters.to_global(local))<best: nearest=headquarters.to_global(local)
 	return nearest
 
 func damage_walls(hit,damage,only_line=null):
-	if front.enabled: return debris.walls(hit,damage,only_line)
+	if front.enabled:
+		if only_line==null and not front.building: ship.struck(hit,damage)
+		return debris.walls(hit,damage,only_line)
 	var changed=false
 	for i in lines.size():
 		var line=lines[i]
@@ -1838,7 +1870,7 @@ func refresh():
 	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d   F %ds   Vorrat %d" % [stockroom.total("grenades"),ceili(cooldown),supplies]
 	if individual>=0 and selected!=2:
 		orders.text=active().title+"   /   Soldat "+str(individual+1)+"   •   Rechtsklick bewegt nur ihn"
-	if mode=="Graben": orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*8,supplies]
+	if mode in ["Graben","Sandsäcke"]: orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*(works.cost() if front.enabled else 8),supplies]
 	elif mode in ["Geben","Einlagern","Entnehmen"]:
 		orders.text=mode+"   •   Ziel mit Linksklick wählen"
 	elif mode=="Deckung": orders.text="Deckung anklicken · Esc zum Abbrechen"
@@ -1887,6 +1919,7 @@ func toggle_reveal():
 	tell("Alles sehen · AN" if reveal_map else "Alles sehen · AUS")
 
 func _process(dt):
+	if cinema!=null: return cinema.step(minf(dt,.05))
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if number_field.has_focus(): move=Vector3.ZERO
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
@@ -2369,6 +2402,13 @@ func setup_headquarters():
 	headquarters_tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	headquarters_tag.reset_size()
 
+func close_routes(line):
+	# Neue Mauer im Gefecht: nur wer dort entlang wollte, sucht einen neuen Weg.
+	var cells=roads.add(line)
+	for s in squads:
+		for route in s.routes:
+			if route.get("path",[]).any(func(id): return cells.has(id)): route.clear()
+
 func rebuild_routes():
 	if front.building: return
 	roads.rebuild(lines)
@@ -2406,10 +2446,10 @@ func deposit_supply(amount: int):
 	# Sektoren und spätere Orbitlieferungen zahlen hier auf dasselbe Konto ein.
 	battle.deposit(amount)
 
-func finish_round(title):
+func finish_round(title,won=true):
 	tell(title)
 	enemy_deployed=false
-	cockpit.show_victory(title)
+	cockpit.show_victory(title,won)
 
 const PLATOON_COST=184
 func call_platoon():

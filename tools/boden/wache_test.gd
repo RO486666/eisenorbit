@@ -20,8 +20,9 @@ func run():
 	f.orbit(.1)
 	assert(f.docked())
 	f.ship.cancel()
+	f.stockroom.stock(f.headquarters).ammo=0
 	f.orbit(.1)
-	assert(not f.docked() and f.supplies==0)
+	assert(not f.docked())
 	var ai=f.front.defense
 	var town=f.front.towns[0]
 	var teams=f.squads.filter(func(s): return s.get("station",null)==town)

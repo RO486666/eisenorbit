@@ -217,8 +217,35 @@ func build_requests():
 			label.add_theme_color_override("font_color",row[3])
 			label.mouse_filter=MOUSE_FILTER_IGNORE
 		request_cards.append([card,entry])
+	var bottom=HBoxContainer.new()
+	content.add_child(bottom)
+	var away=f.action(bottom,"Rückzug",func(): pass)
+	away.custom_minimum_size=Vector2(300,34)
+	away.add_theme_font_size_override("font_size",13)
+	away.tooltip_text="Beendet das Gefecht. Alle in der Nähe der Fregatte kommen nach Hause."
+	away.pressed.connect(func():
+		if away.text=="Rückzug":
+			away.text="Wirklich abziehen? Nochmal klicken"
+			get_tree().create_timer(4).timeout.connect(func(): away.text="Rückzug")
+		else: f.front.withdraw(f))
+
+var rescue_button
+
+func refresh_ship_call():
+	if rescue_button==null:
+		rescue_button=f.action(self,"",func(): f.ship.replace())
+		rescue_button.set_anchors_preset(PRESET_CENTER_TOP)
+		rescue_button.position=Vector2(size.x*.5-170,70)
+		rescue_button.custom_minimum_size=Vector2(340,40)
+	rescue_button.visible=f.ship.dead and not f.front.finished
+	if not rescue_button.visible: return
+	rescue_button.position.x=size.x*.5-170
+	var left=f.ship.flak()
+	rescue_button.text="Neue Fregatte rufen" if left==0 else "Keine Luftüberlegenheit · noch %d Flugabwehr"%left
+	rescue_button.disabled=left>0
 
 func refresh_requests():
+	if f.front.enabled: refresh_ship_call()
 	if inspect_ship and not f.docked(): inspect_ship=false
 	request_panel.visible=inspect_ship
 	if not inspect_ship: return
@@ -476,6 +503,7 @@ func build_commands():
 	add_command("grenade","Granate",f.command.bind("Granate"),"G")
 	add_command("nest","MG-Nest",f.abilities.begin.bind("MG-Nest"))
 	add_command("trench","Graben",f.dig,"E")
+	add_command("sacks","Sandsäcke",func(): f.works.begin("Sandsäcke"),"B" if f.front.enabled else "")
 	add_command("mine","Schützenmine",f.abilities.begin.bind("Schützenmine"))
 	add_command("tank_mine","Panzermine",f.abilities.begin.bind("Panzermine"))
 	add_command("depot","Lager bauen",f.depot_mode,"L")
@@ -542,7 +570,7 @@ func chosen_group_count():
 
 func arrange_front():
 	# Ein Block rechts unten, die Mitte bleibt frei für das Gefecht.
-	var order=["HE","AT","ATX","Koax","cannon","crouch","prone","fire","cover","trench","nest","grenade","smoke","incendiary","mine","tank_mine","depot","artillery","bandage","auto","group","tank_mg","screen","reverse","hatch","service","cargo","ride"]
+	var order=["HE","AT","ATX","Koax","cannon","crouch","prone","fire","cover","trench","sacks","nest","grenade","smoke","incendiary","mine","tank_mine","depot","artillery","bandage","auto","group","tank_mg","screen","reverse","hatch","service","cargo","ride"]
 	var shown=order.filter(func(key): return command_buttons[key].visible)
 	var rows=1 if shown.size()<=6 else 2
 	var columns=ceili(float(shown.size())/rows)
@@ -657,6 +685,7 @@ func update_commands():
 		if selection_roles.has("Schützen") or selection_roles.has("Aufklärer") or stock.get("grenades",0)>0:
 			visible_commands.append("grenade")
 			command_buttons.grenade.disabled=stock.get("grenades",0)==0
+		if f.front.enabled: visible_commands.append("sacks")
 		visible_commands.append_array(["smoke","incendiary"])
 		for kind in ["smoke","incendiary"]:
 			command_buttons[kind].disabled=stock.get(kind,0)<=0
@@ -751,7 +780,7 @@ func refresh_inventory():
 	inventory_text.text="\n".join(lines) if has_selection or inspect_ship else "Einheit wählen"
 
 var victory=null
-func show_victory(title):
+func show_victory(title,won=true):
 	var lost=0
 	for body in f.rescue.fallen:
 		if not body.person.enemy: lost+=1
@@ -762,7 +791,7 @@ func show_victory(title):
 	var content=VBoxContainer.new()
 	content.add_theme_constant_override("separation",12)
 	victory.add_child(content)
-	for line in [["SIEG",44,green],[title,22,Color.WHITE],["Zeit %d:%02d   ·   Ausgeschaltet %d   ·   Eigene Verluste %d"%[int(f.battle.time)/60,int(f.battle.time)%60,beaten,lost],16,blue]]:
+	for line in [["SIEG" if won else "GEFECHT VERLOREN" if not title.begins_with("Rückzug") else "ABZUG",44,green if won else f.RED],[title,22,Color.WHITE],["Zeit %d:%02d   ·   Ausgeschaltet %d   ·   Eigene Verluste %d"%[int(f.battle.time)/60,int(f.battle.time)%60,beaten,lost],16,blue]]:
 		var label=Label.new()
 		label.text=line[0]
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -1219,7 +1248,8 @@ func _draw():
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,f.held,f.held,f.sectors.size()]
+	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,f.held,f.sectors.size()]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,2+f.held*2,f.held,f.sectors.size()]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="Fabrik halten   %d / 15 s"%f.front.hold
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
@@ -1292,6 +1322,7 @@ const GLYPHS={
 	"HE":"M12 2L15 9L22 7L17 14L21 21L12 17L4 21L7 14L2 7L9 9Z",
 	"AT":"M2 9H15L22 12L15 15H2Z M6 9V15 M17 3V7 M17 17V21",
 	"ATX":"M3 19L16 6 M6 22L19 9 M17 2V6H22 M13 4L20 11 M2 13L11 22",
+	"sacks":"M2 15H11V20H2Z M13 15H22V20H13Z M7 9H17V14H7Z M4 4H8 M16 4H20",
 	"smoke":"M5 22V12H15V22Z M7 9Q1 3 10 5Q15 -1 18 5Q24 6 19 10H15",
 	"incendiary":"M12 2Q14 8 18 10L19 7Q25 20 12 22Q1 21 5 10L8 13Z M11 20L13 14L15 20",
 	"rescue":"M3 16H21M5 16V21M19 16V21M9 5H15M12 2V8M7 12H19M3 11H4",
