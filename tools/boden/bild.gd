@@ -14,6 +14,7 @@ func run():
 	set_meta("fraktion",arg.get("fraktion","union"))
 	set_meta("karte",int(arg.get("karte","0")))
 	set_meta("wurf",int(arg.get("wurf","0")))
+	if arg.has("groesse"): set_meta("groesse",int(arg.groesse))
 	set_meta("welt",int(arg.get("welt","0")))
 	if arg.has("planet"): set_meta("planet",arg.planet)
 	var f=load("res://gefecht.tscn").instantiate()
@@ -45,9 +46,9 @@ func run():
 		f.yaw=v.hull.rotation.y
 	for i in int(float(arg.zeit)*20): f.fight(.05)
 	if f.pilot.active():
-		f.focus=f.pilot.place()+f.pilot.forward()*9+Vector3.UP
-		f.pilot.cross.position=f.pilot.aim+Vector3.UP*.15
-		f.pilot.show()
+		f.pilot.aim=f.pilot.place()+f.pilot.forward()*30
+		f.pilot.look(arg.get("visier","0")=="1")
+		f.pilot.follow()
 	if arg.has("sprengen"):
 		# Die Fabrik fällt, das Bild entsteht so viele Sekunden danach.
 		f.front.shell.queue_free()

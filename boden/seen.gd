@@ -17,10 +17,10 @@ func plan(f,dice):
 	kind=f.planet.now.get("see","")
 	if kind=="" or not f.front.plan.has("wurf"): return
 	for attempt in 260:
-		if pools.size()>=f.planet.now.get("seen",3): return
-		var p=Vector3(dice.randf_range(-96,112),0,dice.randf_range(-108,108))
+		if pools.size()>=f.planet.now.get("seen",3)+int(f.front.more/30): return
+		var p=Vector3(dice.randf_range(-96,112),0,dice.randf_range(-108,108))*f.front.stretch()
 		var r=dice.randf_range(7.5,13.5)
-		if p.length()+r*1.35>126 or p.distance_to(f.headquarters.position)<52+r: continue
+		if p.length()+r*1.35>126+f.front.more or p.distance_to(f.headquarters.position)<52+r: continue
 		if f.front.towns.any(func(t): return t.distance_to(p)<35+r*1.3) or f.front.factory.distance_to(p)<42+r: continue
 		var shape=[]
 		var phase=dice.randf()*TAU

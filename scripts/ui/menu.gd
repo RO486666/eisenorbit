@@ -20,8 +20,9 @@ const ROLE_TEXT := ["Du kommst mit Mutterschiff und Flotte an, ohne Planeten. Ba
 	"Du hältst die meisten Planeten, der Feind kommt mit großer Flotte."]
 ## Anteil der Planeten am Anfang, du und der Gegner, je Lage
 const HELD := [[0.0, 0.5], [0.6, 0.25]]
-## Ausgleich für die Seite mit weniger Planeten, je Lage: Startflotte, Startkapital, Einkommen. Gemessen mit test/boden_balance.gd.
-const BOOST := [[1.1, 1.2, 1.1], [0.9, 1.0, 1.0]]
+## Ausgleich für die Seite mit weniger Planeten, je Lage: Startflotte, Startkapital, Einkommen,
+## dazu die Startflotte der anderen Seite. Wer ankommt, hat schon das Mutterschiff. Gemessen mit test/boden_balance.gd.
+const BOOST := [[0.65, 1.0, 1.0, 2.0], [1.15, 1.1, 1.1, 1.0]]
 const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", "ice", "moon"]
 const DROP_JOBS := [["Angriff", "angriff", "Nimm alle Flaggen und stürm am Ende die Fabrik."], ["Halten", "halten", "Halte deine Stellung, bis die Flotte dich abholt."],
 	["Sabotage", "sabotage", "Schleich dich zu den Anlagen und spreng sie."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
@@ -340,10 +341,11 @@ static func make_config() -> Dictionary:
 		# Wer weniger Planeten hat, bekommt dafür die größere Flotte und mehr Erz.
 		var weak := role()
 		var boost: Array = BOOST[weak]
-		var more := PackedInt32Array()
-		for n in f:
-			more.append(roundi(n * boost[0]))
-		out.fleets[weak] = more
+		for t in 2:
+			var more := PackedInt32Array()
+			for n in f:
+				more.append(roundi(n * boost[0 if t == weak else 3]))
+			out.fleets[t] = more
 		if role() == 0:   # Wer ankommt, hat noch keine Werft und braucht erst einmal Vorräte.
 			out.arrive = 0
 		out.mods[weak] = {"ore": ore * boost[1], "supply": ROOM[size] + [12, 24, 50, 110][size], "income": boost[2]}

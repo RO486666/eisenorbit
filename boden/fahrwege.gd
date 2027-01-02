@@ -10,6 +10,11 @@ func _init():
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 
+func widen(more):
+	var half=143+int(more)
+	grid.region=Rect2i(-half,-half,half*2+1,half*2+1)
+	grid.update()
+
 func cell(point):
 	return Vector2i(roundi(point.x),roundi(point.z))
 

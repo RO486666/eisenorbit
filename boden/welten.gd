@@ -131,6 +131,7 @@ func paint(mat):
 	if now.land==2: mat.set_shader_parameter("linie",Color("d8a84a"))
 
 func ground(mat):
+	mat.set_shader_parameter("weit",more)
 	paint(mat)
 	mat.set_shader_parameter("decke1",Color(now.decke[0]))
 	mat.set_shader_parameter("decke2",Color(now.decke[1]))
@@ -139,9 +140,10 @@ func ground(mat):
 	for key in ["kahl","wellen","risse","hitze","glitzern"]: mat.set_shader_parameter(key,now.get(key,0.0))
 
 ## Die Berge ringsum. Innen ist alles eben, erst hinter dem Spielfeld steigt das Land.
+var more=0.0
 var hill=FastNoiseLite.new()
 func height(x,z):
-	var r=sqrt(x*x+z*z)
+	var r=sqrt(x*x+z*z)-more
 	if r<137: return 0.0
 	var k=smoothstep(137,196,r)
 	var n=hill.get_noise_2d(x,z)*.5+.5
@@ -170,11 +172,11 @@ func height(x,z):
 func terrain(f,mat):
 	# Ringe statt Gitter: nah dicht, fern weit, und der Rand verschwindet im Dunst statt an einer Kante.
 	var rings=[0.0]
-	for i in 9: rings.append(15.0*(i+1))
-	var r=139.0
-	while r<350:
+	for i in int((135+more)/15): rings.append(15.0*(i+1))
+	var r=139.0+more
+	while r<350+more:
 		rings.append(r)
-		r+=lerpf(2.4,6.5,(r-139)/211.0)
+		r+=lerpf(2.4,6.5,(r-139-more)/211.0)
 	var around=432
 	var grid=[]
 	for ring in rings:
@@ -193,7 +195,7 @@ func terrain(f,mat):
 			for i in wide+1:
 				var p=grid[j][part*wide+i]
 				var e=1.2
-				tool.set_normal(Vector3(height(p.x-e,p.z)-height(p.x+e,p.z),2*e,height(p.x,p.z-e)-height(p.x,p.z+e)).normalized() if rings[j]>130 else Vector3.UP)
+				tool.set_normal(Vector3(height(p.x-e,p.z)-height(p.x+e,p.z),2*e,height(p.x,p.z-e)-height(p.x,p.z+e)).normalized() if rings[j]>130+more else Vector3.UP)
 				tool.add_vertex(p)
 		for j in rings.size()-1:
 			for i in wide:
@@ -226,19 +228,19 @@ func border(f):
 	rng.seed=hill.seed
 	var shapes=preload("res://boden/pflanzen.gd").new().on(self)
 	var kinds=[[],[],[]]
-	for i in 560:
-		var r=135+pow(rng.randf(),1.5)*125
+	for i in int(560*(1+more/136)):
+		var r=135+pow(rng.randf(),1.5)*125+more
 		var a=rng.randf()*TAU
 		var p=Vector3(cos(a)*r,0,sin(a)*r)
 		if hill.get_noise_2d(p.x*2.6,p.z*2.6)<-.12: continue
 		p.y=height(p.x,p.z)-.15
-		var big=rng.randf_range(.75,1.5)*(1+.5*smoothstep(150,250,r))
+		var big=rng.randf_range(.75,1.5)*(1+.5*smoothstep(150,250,r-more))
 		kinds[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(big,big*rng.randf_range(.85,1.25),big)),p))
 	for k in 3: if not kinds[k].is_empty(): scatter(f,shapes.tree(k),kinds[k],1)
 	var pebbles=[]
-	for i in 1500:
-		var p=Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1))*134
-		if p.length()>134 or f.front.links.size()>0 and f.front.ways.road(p)<3.2: continue
+	for i in int(1500*pow(1+more/136,2)):
+		var p=Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1))*(134+more)
+		if p.length()>134+more or f.front.links.size()>0 and f.front.ways.road(p)<3.2: continue
 		var size=pow(rng.randf(),3)*.22+.045
 		p.y=height(p.x,p.z)-size*.1
 		pebbles.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),p))

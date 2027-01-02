@@ -4,6 +4,20 @@ var defense=preload('res://boden/abwehr.gd').new()
 var enabled=false
 var building=false
 var factory=Vector3(115,0,0)
+## So viel größer als das kleinste Feld ist diese Welt, in Metern je Seite, siehe ortsplan.gd
+var more=0.0
+func stretch(): return (112+more)/112
+## Alles rund um die Landezone rückt mit dem Rand nach außen.
+func home(): return Vector3(-more,0,0)
+
+func measure(f):
+	more=preload("res://boden/ortsplan.gd").SIZES[preload("res://boden/ortsplan.gd").size(f.get_tree())][1]
+	factory.x=115+more
+	f.PLAY_RADIUS=136+more
+	f.roads.widen(more)
+	f.drive_grid.widen(more)
+	f.planet.more=more
+
 var towns=[Vector3(-48,0,-66),Vector3(5,0,0),Vector3(66,0,-40),Vector3(68,0,48)]
 var links=[]
 ## Ortsplan dieser Runde, siehe ortsplan.gd
@@ -55,7 +69,7 @@ var warned=-99.0
 const KEYS=3
 
 func shift():
-	return Vector3(-108,0,-28) if enabled else Vector3.ZERO
+	return Vector3(-108,0,-28)+home() if enabled else Vector3.ZERO
 
 ## Der Verlauf der Straßen und die Gewässer dieser Karte
 var ways=preload("res://boden/strassen.gd").new()
@@ -73,12 +87,12 @@ func district(f,center,plots):
 		var axis=Vector3.RIGHT.rotated(Vector3.UP,i*PI/8)
 		var side=axis.cross(Vector3.UP)
 		var end=center+axis*30
-		if end.length()>128 or on_road(end,8): continue
+		if end.length()>128+more or on_road(end,8): continue
 		if plots.any(func(q): return Geometry3D.get_closest_point_to_segment(q,center,end).distance_to(q)<8): continue
 		var added=false
 		for signum in [-1,1]:
 			var p=center+axis*26+side*signum*9
-			if p.length()>129 or on_road(p,9) or plots.any(func(q): return q.distance_to(p)<13): continue
+			if p.length()>129+more or on_road(p,9) or plots.any(func(q): return q.distance_to(p)<13): continue
 			if f.buildings.any(func(h): return h.center.distance_to(p)<13): continue
 			if on_lane(p,8): continue
 			plots.append(p)
@@ -105,14 +119,14 @@ func build(f):
 	dice.seed=int(plan.get("wurf",0))*53+9
 	lakes.plan(f,dice)
 	# Brückenkopf vor der Rampe: Stellungen nach Osten, Lichter am Rand der Landezone.
-	for z in [-26,-18,8,16]: f.wall(Vector3(-88,0,z),false,PI/2)
-	for p in [Vector3(-106,0,24),Vector3(-102,0,24)]: f.sandbox.make_prop("container",p)
-	for p in [Vector3(-104,0,-8),Vector3(-124,0,6),Vector3(-113,0,26)]: f.sandbox.make_prop("floodlight",p)
+	for z in [-26,-18,8,16]: f.wall(Vector3(-88,0,z)+home(),false,PI/2)
+	for p in [Vector3(-106,0,24),Vector3(-102,0,24)]: f.sandbox.make_prop("container",p+home())
+	for p in [Vector3(-104,0,-8),Vector3(-124,0,6),Vector3(-113,0,26)]: f.sandbox.make_prop("floodlight",p+home())
 	for center in towns+[factory]:
 		var plots=[]
 		for j in 24:
 			var spot=center+Vector3.RIGHT.rotated(Vector3.UP,(j*7+3)*PI/12)*19
-			if spot.length()>130 or on_road(spot,10.5) or plots.any(func(q): return q.distance_to(spot)<14): continue
+			if spot.length()>130+more or on_road(spot,10.5) or plots.any(func(q): return q.distance_to(spot)<14): continue
 			plots.append(spot)
 			f.place_house(spot,.08*(j%4))
 			if plots.size()==4: break
@@ -129,7 +143,7 @@ func build(f):
 			for j in 18:
 				var pos=center+Vector3.RIGHT.rotated(Vector3.UP,j*.35)*side*26
 				if on_lane(pos,4): continue
-				if pos.length()>133 or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
+				if pos.length()>133+more or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
 				if j%3==0: f.abilities.plant_bush(pos)
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
@@ -156,9 +170,9 @@ func build(f):
 	rng.seed=486+int(plan.get("wurf",0))*31
 	var used=[]
 	var rolled=plan.has("wurf")
-	for i in int(plan.get("trees",430)*(f.planet.now.get("dichte",1.0) if rolled else 1.0)):
-		var p=Vector3(rng.randf_range(-129,129),0,rng.randf_range(-100,100))
-		if p.length()>131 or p.distance_to(base)<36 or (p.x<-66 and p.z>=-58 and p.z<=0) or p.distance_to(factory)<24: continue
+	for i in int(plan.get("trees",430)*(f.planet.now.get("dichte",1.0) if rolled else 1.0)*pow(stretch(),1.5)):
+		var p=Vector3(rng.randf_range(-129-more,129+more),0,rng.randf_range(-100-more,100+more))
+		if p.length()>131+more or p.distance_to(base)<36 or (p.x<-66-more and p.z>=-58 and p.z<=0) or p.distance_to(factory)<24: continue
 		if towns.any(func(t): return t.distance_to(p)<(25 if rolled and f.planet.now.get("dichte",1.0)>1 else 35)): continue
 		if on_road(p,6.5) or on_lane(p,4) or lakes.blocked(p,2.5): continue
 		if used.any(func(q): return q.distance_to(p)<5): continue
@@ -547,10 +561,10 @@ func armor_wave(f,dest,aside=Vector3.ZERO,most=3):
 func allies(f):
 	# Eigene Startstärke: ein verstärkter Zug mit drei Panzern.
 	for entry in [["Schützen",Vector3(-106,0,-16),8],["Schützen",Vector3(-99,0,-16),8],["MG",Vector3(-92,0,-12),4]]:
-		f.spawn(entry[0],entry[1],entry[2],false,entry[0]=="MG")
+		f.spawn(entry[0],entry[1]+home(),entry[2],false,entry[0]=="MG")
 		f.squads.back().origin=0
 		f.squads.back().yaw=-PI/2
-	for p in [Vector3(-98,0,10),Vector3(-98,0,19)]:
+	for p in [Vector3(-98,0,10)+home(),Vector3(-98,0,19)+home()]:
 		f.abilities.destroy_bushes(p,5)
 		var tank=f.spawn_vehicle(p,1,Color.WHITE)
 		tank.hull.rotation.y=-PI/2
@@ -560,7 +574,7 @@ func recruit(f,kind,count):
 		return f.tell("Eigene Einheit auswählen")
 	var placed=0
 	for i in 30:
-		var p=Vector3(-108+(i%5)*8,0,-12-(i/5)*8)
+		var p=Vector3(-108+(i%5)*8,0,-12-(i/5)*8)+home()
 		if not f.sandbox.can_place(kind,p) or f.squads.any(func(s): return s.hp>0 and s.pos.distance_to(p)<6): continue
 		if f.vehicles.any(func(v): return v.hull.position.distance_to(p)<7): continue
 		if not f.guns.near(p).is_empty(): continue

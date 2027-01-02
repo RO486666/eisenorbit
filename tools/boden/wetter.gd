@@ -84,8 +84,8 @@ func setup(field):
 
 func heaven():
 	var ball=SphereMesh.new()
-	ball.radius=352
-	ball.height=704
+	ball.radius=352+f.front.more
+	ball.height=ball.radius*2
 	ball.radial_segments=32
 	ball.rings=20
 	dome=f.body(ball)

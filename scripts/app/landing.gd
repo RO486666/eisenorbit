@@ -48,6 +48,7 @@ func hold(on: bool) -> void:
 	field.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 	field.set("visible", not on)
 	if on:
+		field.get("pilot").leave()
 		_seen.clear()
 		for l: CanvasLayer in field.find_children("*", "CanvasLayer", true, false):
 			if l.visible:

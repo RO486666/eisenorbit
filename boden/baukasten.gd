@@ -190,8 +190,8 @@ static func dress(f):
 			put.call(["blast","hedge","blast","log"][i%4],t+out*rng.randf_range(20,31),-a+PI/2)
 		for i in 3: put.call(["dome_house","mast","turbine"][i],t+Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*33,rng.randf()*TAU)
 	# Deckungsinseln: Sprung für Sprung von einer zur nächsten vorrücken
-	var lanes_=front.links.map(func(e): return [Vector3(-88,0,e[0].z*.5),e[1]] if e[0].x<-84 else e)
-	for lane in lanes_ if front.plan.has("wurf") else [[Vector3(-88,0,-6),front.towns[1]],[Vector3(-84,0,-30),front.towns[0]],[front.towns[0],front.towns[2]],[front.towns[1],front.towns[2]],[front.towns[1],front.towns[3]],[front.towns[2],front.factory],[front.towns[3],front.factory]]:
+	var lanes_=front.links.map(func(e): return [Vector3(-88,0,e[0].z*.5)+front.home(),e[1]] if e[0].x<-84-front.more else e)
+	for lane in lanes_ if front.plan.has("wurf") else [[Vector3(-88,0,-6)+front.home(),front.towns[1]],[Vector3(-84,0,-30)+front.home(),front.towns[0]],[front.towns[0],front.towns[2]],[front.towns[1],front.towns[2]],[front.towns[1],front.towns[3]],[front.towns[2],front.factory],[front.towns[3],front.factory]]:
 		var axis=lane[0].direction_to(lane[1])
 		var side=axis.cross(Vector3.UP)
 		var n=int(lane[0].distance_to(lane[1])/15)
@@ -201,7 +201,7 @@ static func dress(f):
 				var turn=atan2(-axis.z,axis.x)+PI/2+rng.randf_range(-.3,.3)
 				put.call(["blast","log","hedge","crystal"][rng.randi()%4],p,turn)
 				if rng.randf()<.5: put.call(["crate","barrier","sandbags"][rng.randi()%3],p+side*3.4+axis*rng.randf_range(-1.5,1.5),turn,.1)
-	for i in 10: put.call("crystal",Vector3(rng.randf_range(-110,110),0,rng.randf_range(-85,85)),0.0,3.0)
+	for i in 10: put.call("crystal",Vector3(rng.randf_range(-110,110),0,rng.randf_range(-85,85))*front.stretch(),0.0,3.0)
 	var base=front.factory
 	for entry in [["silo",Vector3(6,0,-20)],["silo",Vector3(1.5,0,-20.5)],["silo",Vector3(6,0,20)],["bunker",Vector3(-20,0,-14),PI/2],["bunker",Vector3(-20,0,15),PI/2],["mast",Vector3(-4,0,21)],["pipes",Vector3(-7,0,-20)],["pipes",Vector3(-10,0,20)],["blast",Vector3(-25,0,-7),PI/2],["blast",Vector3(-25,0,8),PI/2],["turbine",Vector3(4,0,-28)]]:
 		put.call(entry[0],base+entry[1],entry[2] if entry.size()>2 else 0.0,.2)
@@ -209,7 +209,10 @@ static func dress(f):
 ## Jedes Schlachtfeld hat seine eigene Sicherung, sonst lägen die Teile beim nächsten mitten auf der Straße.
 static func store(k): return "user://meine_karte%s.json"%("" if k==0 else "_%d"%k)
 
-static func here(f): return "user://meine_karte_w%d.json"%f.front.plan.wurf if f.front.plan.has("wurf") else store(maxi(0,preload("res://boden/ortsplan.gd").PLANS.find(f.front.plan)))
+static func here(f):
+	var path="user://meine_karte_w%d.json"%f.front.plan.wurf if f.front.plan.has("wurf") else store(maxi(0,preload("res://boden/ortsplan.gd").PLANS.find(f.front.plan)))
+	# Auf einer anderen Größe liegen die Straßen woanders.
+	return path if f.front.more==0 else path.replace(".json","_g%d.json"%int(f.front.more))
 
 static func own(k):
 	if not FileAccess.file_exists(store(k)): return 0

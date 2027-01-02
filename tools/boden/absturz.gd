@@ -18,7 +18,7 @@ func setup(field):
 func spot():
 	# Freies Feld: keine Leute, keine Häuser, keine Straße, nicht an Flaggen, Schiff oder Fabrik.
 	for i in 60:
-		var p=Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*sqrt(rng.randf())*100
+		var p=Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*sqrt(rng.randf())*(100+f.front.more)
 		if f.front.on_road(p,7) or p.distance_to(f.headquarters.position)<48 or p.distance_to(f.front.factory)<30: continue
 		if f.front.towns.any(func(t): return t.distance_to(p)<24): continue
 		if f.buildings.any(func(b): return b.center.distance_to(p)<11): continue

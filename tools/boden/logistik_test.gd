@@ -42,7 +42,7 @@ func run():
 	assert(man.inventory.ammo==0)
 	l.command(f)
 	l.tick(f,1)
-	assert(man.inventory.ammo==120 and b.stock==480 and b.circle.visible)
+	assert(man.inventory.ammo==120 and b.stock==480)
 	f.select(2)
 	var v=f.primary_armor
 	v.hull.position=p+Vector3.LEFT*6

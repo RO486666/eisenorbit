@@ -4,8 +4,35 @@ extends RefCounted
 
 const COST={"Graben":8,"Sandsäcke":5}
 const WORK={"Graben":13.0,"Sandsäcke":8.0}
+## So viele Säcke trägt jeder bei sich, ein Abschnitt Wall braucht zwei. Nachschub gibt es an Munitionskisten und Flaggen.
+const BAGS=2
+const ENGINEER_BAGS=5
+const PER_PART=2
 var f
 var sites=[]
+
+func full(man): return ENGINEER_BAGS if man.role=="Pioniere" else BAGS
+func bags(man): return man.get("bags",full(man))
+
+func limit():
+	# Mehr Abschnitte kann die Auswahl gerade nicht bauen.
+	var parts=mini(24,f.supplies/cost())
+	if f.mode!="Sandsäcke": return parts
+	var carried=0
+	for team in crew(f.mode): for id in team.ids: carried+=bags(f.groups.people[id])
+	return mini(parts,carried/PER_PART)
+
+func take(teams,count):
+	# Reihum, damit keiner allein alles schleppt.
+	while count>0:
+		var left=count
+		for team in teams:
+			for id in team.ids:
+				var man=f.groups.people[id]
+				if count>0 and bags(man)>0:
+					man.bags=bags(man)-1
+					count-=1
+		if left==count: return
 
 func crew(kind):
 	# Graben können nur Pioniere, Sandsäcke schichtet jeder Infanterist.
@@ -25,6 +52,9 @@ func begin(kind):
 	if f.selected==2 or crew(kind).is_empty(): return f.tell("Pioniere auswählen" if kind=="Graben" else "Infanterie auswählen")
 	f.clear_draft()
 	f.mode=kind
+	if limit()<1:
+		f.mode=""
+		return f.tell("Keine Sandsäcke mehr · Nachschub an Munitionskisten und Flaggen")
 	f.tell("Linie mit gedrückter linker Maustaste ziehen")
 
 func cost():
@@ -38,6 +68,7 @@ func confirm():
 		f.clear_draft()
 		f.tell("Linie weiter ziehen")
 		return
+	if kind=="Sandsäcke": take(teams,f.plans.size()*PER_PART)
 	var path=f.draft.duplicate()
 	var parts=[]
 	for i in path.size()-1:

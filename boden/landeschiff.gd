@@ -158,7 +158,7 @@ func build(field):
 	slope.add_child(f.body(grow(ramp_lights(f.kit))))
 	slope.name="Rampe"
 	ship.add_child(slope)
-	ship.position=Vector3(-120.6,0,-21)
+	ship.position=Vector3(-120.6,0,-21)+f.front.home()
 	var out=Vector3(.35,0,.94).normalized()
 	ship.rotation.y=atan2(out.x,out.z)
 	return ship

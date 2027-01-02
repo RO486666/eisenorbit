@@ -57,8 +57,8 @@ func open(w: WorldInfo, sun: Vector2, kind: String) -> void:
 	_go.visible = w.held()
 	_go.disabled = why != ""
 	_go.caption = "Zu den Truppen" if fighting else "Landen"
-	# Bis zu den Gefahren 297, je Gefahr eine Zeile, dann die Garnison mit Taste.
-	size = Vector2(WIDE, 325.0 + maxf(1.0, w.dangers.size()) * 42.0 + (202.0 if w.held() else 36.0))
+	# Bis zu den Gefahren 324, je Gefahr eine Zeile, dann die Garnison mit Taste.
+	size = Vector2(WIDE, 352.0 + maxf(1.0, w.dangers.size()) * 42.0 + (202.0 if w.held() else 36.0))
 	_shut.position = Vector2(8, 8)
 	_shut.size = Vector2(34, 34)
 	_go.position = Vector2(16, size.y - 70)
@@ -84,7 +84,7 @@ func _draw() -> void:
 	Kit.text(self, bonus, Vector2(18, 118), 15, Kit.DIM, 0, Kit.FONT, WIDE - 150)
 	Kit.paragraph(self, info.about(), Rect2(18, 138, w, 44), 16, Kit.TEXT)
 	var y := 186.0
-	for row: Array in [["Temperatur", "%d °C" % info.heat], ["Schwerkraft", ("%.1f g" % info.gravity).replace(".", ",")], ["Luft", info.air()]]:
+	for row: Array in [["Größe", ["Kleine Welt", "Mittlere Welt", "Große Welt"][info.extent() - 1]], ["Temperatur", "%d °C" % info.heat], ["Schwerkraft", ("%.1f g" % info.gravity).replace(".", ",")], ["Luft", info.air()]]:
 		draw_rect(Rect2(16, y, w, 24), Color(1, 1, 1, 0.045))
 		Kit.text(self, row[0], Vector2(26, y + 18), 16, Kit.DIM)
 		Kit.text(self, row[1], Vector2(WIDE - 26, y + 18), 16, Kit.TEXT, 2, Kit.BOLD)

@@ -541,14 +541,16 @@ func _command() -> void:
 		State.GATHER:
 			var need := maxf(600.0 + first_power * 1.25 + sim.time * 4.0 * (1.2 - p.aggression), known_foe * (1.45 - p.aggression * 0.6))
 			var full := ts.supply_used > ts.supply_plan * 0.86
-			if sim.time > LEVELS[level].start + 45.0 and (own > need or full or state_t > 170.0 - p.aggression * 70.0):
+			# Wer gerade erst ankommt, soll seine Werft bauen können, bevor die ganze Flotte vor der Tür steht.
+			var calm := sim.camp != null and sim.camp.team != team and sim.camp.base == null and sim.time < 270.0
+			if not calm and sim.time > LEVELS[level].start + 45.0 and (own > need or full or state_t > 170.0 - p.aggression * 70.0):
 				if own > 700.0 and (own > known_foe * 0.75 or sim.time > 900.0):
 					_enter(State.ATTACK)
 					_pick_objective(c)
 					_go(main, objective, 6.0)
 					return
 			var stage := _front()
-			if own > 350.0 and own > known_foe * 0.6 and sim.time > LEVELS[level].start:
+			if not calm and own > 350.0 and own > known_foe * 0.6 and sim.time > LEVELS[level].start:
 				stage = _next_free(c, stage)
 			if c.distance_to(stage) > 300.0 and order_t <= 0.0:
 				_go(main, stage, 9.0)

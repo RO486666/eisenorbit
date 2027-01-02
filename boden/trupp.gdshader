@@ -1,5 +1,7 @@
 shader_type spatial;
 uniform bool enemy = false;
+// Roter Saum um sichtbare Gegner
+uniform float saum=0.0;
 uniform float phase;
 uniform float run;
 uniform int moving_mask=-1;
@@ -23,4 +25,7 @@ void fragment(){
 	// Visiere, Kristalle und Säure leuchten von selbst.
 	EMISSION=ALBEDO*smoothstep(.90,.99,max(COLOR.r,max(COLOR.g,COLOR.b)))*(enemy ? .5 : 1.3);
 	ROUGHNESS=.72;
+	float rand=smoothstep(.45,.85,1.0-abs(dot(normalize(NORMAL),normalize(VIEW))))*saum;
+	ALBEDO=mix(ALBEDO,vec3(.9,.03,.02),rand);
+	EMISSION=mix(EMISSION,vec3(.85,.04,.02),rand);
 }

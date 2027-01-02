@@ -149,6 +149,11 @@ func land() -> int:
 	return TYPES[look][1]
 
 
+## Kleine, mittlere und große Welten, siehe tools/boden/ortsplan.gd.
+func extent() -> int:
+	return 1 + number % 3
+
+
 func air() -> String:
 	return TYPES[look][4]
 
@@ -202,7 +207,7 @@ func grade() -> String:
 
 ## Der Auftrag für den Boden, siehe tools/boden/kompanie.gd.
 func order(supply: int) -> Dictionary:
-	return {"volk": folk, "haerte": clampi(level, 0, 2), "welt": land(), "wurf": number, "auftrag": "angriff", "nachschub": supply, "fraktion": crew,
+	return {"volk": folk, "haerte": clampi(level, 0, 2), "welt": land(), "wurf": number, "groesse": extent(), "auftrag": "angriff", "nachschub": supply, "fraktion": crew,
 		"name": name, "aussehen": look, "gefahren": dangers.duplicate(), "staerke": power()}
 
 

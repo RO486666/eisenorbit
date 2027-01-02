@@ -17,7 +17,7 @@ var check_at=2.0
 
 func setup(f):
 	for spot in [Vector3(-105,0,7),Vector3(-105,0,11),Vector3(-105,0,15)]:
-		var p=f.roads.world(f.roads.free_cell(spot))
+		var p=f.roads.world(f.roads.free_cell(spot+f.front.home()))
 		create(f,p,false)
 
 func create(f,p,enemy):
@@ -30,7 +30,7 @@ func create(f,p,enemy):
 	label.font_size=42
 	label.outline_size=10
 	label.position.y=1.55
-	label.pixel_size=.012
+	label.pixel_size=.008
 	label.modulate=f.CYAN
 	node.add_child(label)
 	var box={"node":node,"label":label,"circle":circle,"stock":CAPACITY,"hp":70,"ids":[],"tank":null,"moving":false}
@@ -49,6 +49,7 @@ func drop(box,p):
 	box.node.rotation.y=0
 	box.circle.position=box.node.position+Vector3.UP*.1
 	box.circle.show()
+	box.fresh=clock+4
 	box.label.text="MUN · %d" % box.stock
 
 func carrying(id):
@@ -159,6 +160,7 @@ func serve(f,b):
 			if team.members[i].distance_to(p)>RADIUS: continue
 			var man=f.groups.people[team.ids[i]]
 			fill(b,man.inventory,"ammo",400 if team.mg else 120 if man.role=="Schützen" else 60,1)
+			man.erase("bags")
 	for v in f.vehicles:
 		if v.owner==(-1 if b.enemy else 1) and v.hp>0 and v.hull.position.distance_to(p)<=RADIUS:
 			if v.kind in ["panzer","art"]: fill(b,v.inventory,"cannon",20,20)
@@ -199,7 +201,9 @@ func flag_supply(f):
 		for s in f.squads:
 			if s.enemy!=enemy or s.hp<=0 or f.is_vehicle_rider(s) or not close.call(s.pos): continue
 			for id in s.ids:
-				var bag=f.groups.people[id].inventory
+				var man=f.groups.people[id]
+				var bag=man.inventory
+				if flag_turn%4==0 and man.has("bags"): man.bags=mini(f.works.full(man),man.bags+1)
 				var full=400 if s.mg else 60
 				if bag.ammo<full: bag.ammo=mini(full,bag.ammo+(40 if s.mg else 8))
 
@@ -207,13 +211,19 @@ func damage(p,amount,radius):
 	for b in boxes:
 		if b.node.position.distance_to(p)<=radius: b.hp-=amount
 
+var clock=0.0
 func tick(f,dt):
+	clock=f.battle.time
 	pulse-=dt
 	for b in boxes.duplicate():
 		transport(f,b)
 		if b.enemy:
 			b.node.visible=f.enemy_deployed and (f.reveal_map or f.vision.sees_ground(b.node.position,false))
 			b.circle.visible=b.node.visible and not b.moving
+		if f.front.enabled:
+			# Der Kreis zeigt nur, wie weit die Kiste reicht: mit Alt oder kurz nach dem Absetzen.
+			b.circle.visible=b.node.visible and not b.moving and (Input.is_key_pressed(KEY_ALT) or f.battle.time<b.get("fresh",0))
+			b.label.visible=b.stock<CAPACITY or f.distance<45 or Input.is_key_pressed(KEY_ALT)
 		if b.hp>0 and not b.moving and pulse<=0: serve(f,b)
 		if b.stock<=0 or b.hp<=0:
 			boxes.erase(b)
@@ -304,5 +314,5 @@ func courier(f,enemy):
 		team.goal=source.node.position+Vector3.RIGHT*(1.2 if teams.size()==1 else i*1.6-.8)
 		goals.append(team.goal)
 	source.ids=ids.duplicate()
-	deliveries[enemy]={"teams":teams,"box":source,"home":home,"dest":f.roads.world(f.roads.free_cell(dest)),"goals":goals,"loaded":false,"timeout":f.battle.time+150}
+	deliveries[enemy]={"teams":teams,"box":source,"home":home,"dest":f.roads.world(f.roads.free_cell(dest)),"goals":goals,"loaded":false,"timeout":f.battle.time+150+f.front.more}
 	if not enemy: f.tell("Munitionsboten unterwegs")

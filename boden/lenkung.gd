@@ -2,7 +2,8 @@ extends RefCounted
 ## Selbst steuern: ein eigenes Fahrzeug oder besetztes Geschütz direkt lenken, zielen und feuern.
 ## Taste Y schaltet ein und aus. Soldaten werden bewusst nicht direkt gesteuert.
 
-const LOOK=27.0
+const LOW=.035
+const LOAD=3.4
 var f
 var vehicle=null
 var gun=null
@@ -14,8 +15,14 @@ var steer=0.0
 var shell="HE"
 var before=[]
 var panel
-var info
-var cross
+## Panzeransicht dicht hinter dem Turm, sonst Blick von oben
+var sight=false
+var turn=0.0
+var pitch=.12
+var near=10.0
+var wide=36.0
+## Unter dem Fadenkreuz steht ein Gegner
+var spotted=false
 
 func active(): return vehicle!=null or gun!=null
 
@@ -32,10 +39,11 @@ func toggle():
 		if gun==null: return f.tell("Fahrzeug oder besetztes Geschütz auswählen, dann Y")
 	before=[f.distance,f.elevation,f.yaw]
 	f.mode=""
-	f.distance=LOOK
-	f.elevation=.5
 	aim=place()+forward()*20
 	shell="HE"
+	wide=clampf(f.distance,22,48)
+	look(false)
+	follow()
 	if vehicle!=null:
 		vehicle.fire_order=null
 		vehicle.hunt=null
@@ -54,11 +62,13 @@ func leave():
 	rattle=false
 	throttle=0
 	steer=0
+	sight=false
+	f.cam.fov=43
 	if not before.is_empty():
 		f.distance=before[0]
 		f.elevation=before[1]
 	if panel!=null: panel.hide()
-	if cross!=null: cross.hide()
+	mouse(Input.MOUSE_MODE_VISIBLE)
 
 func place(): return vehicle.hull.position if vehicle!=null else gun.position
 func forward():
@@ -67,18 +77,27 @@ func forward():
 
 func overlay():
 	if panel==null:
-		panel=PanelContainer.new()
+		panel=preload("res://boden/panzeranzeige.gd").new()
+		panel.pilot=self
 		f.hud.add_child(panel)
-		panel.add_theme_stylebox_override("panel",f.panel(Color("08131de0"),Color("62e3a7")))
-		panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		info=Label.new()
-		info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		info.add_theme_font_size_override("font_size",14)
-		panel.add_child(info)
-		cross=f.ring(.9,Color("ffdc6a"))
-		cross.material_override.no_depth_test=true
+		# Verschwindet die Anzeige mit dem Spielfeld, gehört die Maus wieder dem Spieler.
+		panel.tree_exiting.connect(func(): mouse(Input.MOUSE_MODE_VISIBLE))
 	panel.show()
-	cross.show()
+
+func mouse(mode):
+	if DisplayServer.get_name()!="headless" and Input.mouse_mode!=mode: Input.mouse_mode=mode
+
+func look(close):
+	# Zwei Ansichten: von oben mit freiem Mauszeiger, oder dicht hinter dem Turm mit dem Visier in der Bildmitte.
+	sight=close
+	if close:
+		turn=atan2(-(aim-place()).x,-(aim-place()).z)
+		pitch=clampf(3.0/maxf(6,aim.distance_to(place())),LOW,.6)
+		f.cam.fov=52
+	else:
+		f.distance=wide
+		f.elevation=.72
+		f.cam.fov=43
 
 func input(e):
 	# Gibt true zurück, wenn die Eingabe verbraucht ist.
@@ -87,6 +106,7 @@ func input(e):
 		if not e.pressed or e.echo: return e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D]
 		match e.keycode:
 			KEY_Y,KEY_ESCAPE: leave()
+			KEY_V: look(not sight)
 			KEY_1: shell="HE"
 			KEY_2: shell="AT"
 			KEY_3: shell="ATX"
@@ -98,43 +118,67 @@ func input(e):
 		if e.button_index==MOUSE_BUTTON_LEFT: fire=e.pressed
 		elif e.button_index==MOUSE_BUTTON_RIGHT: rattle=e.pressed
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			f.distance=clampf(f.distance*(.9 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.11),13,52)
+			var by=.9 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.11
+			if sight: near=clampf(near*by,7,17)
+			else: wide=clampf(wide*by,13,85)
 		return true
-	return e is InputEventMouseMotion
+	if e is InputEventMouseMotion:
+		if sight:
+			turn-=e.relative.x*.0028
+			pitch=clampf(pitch+e.relative.y*.0014,LOW,.6)
+		elif e.button_mask&MOUSE_BUTTON_MASK_MIDDLE:
+			f.yaw-=e.relative.x*.006
+			f.elevation=clampf(f.elevation+e.relative.y*.005,.2,1.45)
+		return true
+	return false
 
 func step(dt):
-	# Jedes Bild: Tasten lesen, zielen, Kamera hinter dem Fahrzeug führen.
+	# Jedes Bild: Tasten lesen und zielen.
 	if not active(): return
 	if vehicle!=null and (vehicle.hp<=0 or vehicle.owner!=1 or vehicle.aboard.is_empty()) or gun!=null and (gun.hp<=0 or gun.side!=1) or f.front.finished: return leave()
-	if f.paused: return
+	if f.paused: return mouse(Input.MOUSE_MODE_VISIBLE)
+	mouse(Input.MOUSE_MODE_CAPTURED if sight else Input.MOUSE_MODE_HIDDEN)
 	throttle=float(int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S)))
 	steer=float(int(Input.is_key_pressed(KEY_A))-int(Input.is_key_pressed(KEY_D)))
-	var pixel=f.get_viewport().get_mouse_position()
+	var pixel=f.get_viewport().get_visible_rect().size*.5 if sight else f.get_viewport().get_mouse_position()
 	var car=f.vehicle_at(pixel)
 	var man=f.enemy_at(pixel)
-	var p=man if man!=null else car.hull.position if car!=null and car.owner<0 and car.hp>0 else f.ground(pixel)
-	if p!=null: aim=place()+(Vector3(p.x,0,p.z)-place()).limit_length(reach())
-	var hinter=vehicle.hull.rotation.y if vehicle!=null else atan2(-(aim-place()).x,-(aim-place()).z)
-	f.yaw=lerp_angle(f.yaw,hinter,1-exp(-dt*(1.7 if vehicle!=null else .8)))
-	f.focus=f.focus.lerp(place()+(aim-place()).limit_length(26)*.34+Vector3.UP,1-exp(-dt*7))
-	cross.position=aim+Vector3.UP*.15
-	show()
+	spotted=man!=null or car!=null and car.owner<0 and car.hp>0
+	var p=man if man!=null else car.hull.position if spotted else f.ground(pixel)
+	# Über dem Horizont liegt kein Boden, dann geht der Schuss so weit wie möglich.
+	if p==null: p=place()+Vector3(-sin(f.yaw),0,-cos(f.yaw))*reach()
+	aim=place()+(Vector3(p.x,0,p.z)-place()).limit_length(reach())
+	follow()
+
+func follow():
+	# Die Kamera hängt fest am Fahrzeug: Sie dreht und schwenkt nie von allein.
+	if sight:
+		f.yaw=turn
+		f.elevation=pitch
+		f.distance=near
+		f.focus=place()+Vector3.UP*3.8
+	else:
+		f.distance=wide
+		f.focus=place()+Vector3.UP
 
 func reach():
 	if gun!=null: return f.FIELD_GUN_RANGE
 	return 55.0 if vehicle.kind=="panzer" else float(vehicle.spec.reach)
 
-func show():
-	var state
-	if gun!=null: state="Granaten %d   ·   %s"%[gun.ammo,"bereit" if gun.reload<=0 else "lädt %.1f s"%gun.reload]
-	elif vehicle.kind=="panzer": state="%s   ·   Granaten %d   ·   Bunkerbrecher %d   ·   MG %d"%[vehicle.load_status().replace("HE","Spreng").replace("ATX","Bunkerbrecher").replace("AT ","Panzergranate "),vehicle.inventory.cannon,vehicle.atx,vehicle.inventory.mg]
-	else: state="%s   ·   Munition %d"%[vehicle.load_status(),maxi(vehicle.inventory.mg,vehicle.inventory.cannon)]
-	var keys="Maus zielen   ·   Links feuern   ·   Y beenden"
-	if vehicle!=null: keys="W S fahren   ·   A D drehen   ·   "+("Links Kanone   ·   Rechts MG   ·   1 Spreng 2 Panzer 3 Bunker   ·   Q Nebel   ·   Y beenden" if vehicle.kind=="panzer" else "Maus zielen   ·   Links feuern   ·   Y beenden")
-	info.text=("Geschütz" if gun!=null else "%s   ·   Zustand %d %%"%[vehicle.spec.name,ceili(vehicle.hp)])+"   ·   "+state+"\n"+keys
-	panel.reset_size()
-	var room=f.get_viewport().get_visible_rect().size
-	panel.position=Vector2(maxf((room.x-panel.size.x)*.5,minf(430.0,room.x-panel.size.x-96)),room.y-panel.size.y-14)
+func title(): return "Geschütz" if gun!=null else vehicle.spec.name
+
+func loading():
+	# Anteil der Ladezeit, der noch fehlt: null heißt feuerbereit.
+	if gun!=null: return clampf(gun.reload/3.0,0,1)
+	return clampf(vehicle.duel_time/LOAD,0,1) if vehicle.kind in ["panzer","art"] else 0.0
+
+func muzzle():
+	# Dorthin zeigt das Rohr gerade, in der Entfernung des Ziels.
+	var way=aim.distance_to(place())
+	if gun!=null: return place()+Vector3(-sin(gun.pivot.rotation.y),0,-cos(gun.pivot.rotation.y))*way
+	var ahead=-vehicle.gun_node.global_basis.z
+	ahead.y=0
+	return place()+ahead.normalized()*way
 
 func gunner(v,dt):
 	# Ersetzt das selbstständige Zielen der Besatzung.

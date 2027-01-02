@@ -26,6 +26,16 @@
 
 **Karte:** Drei Schlachtfelder, im Menü oder nach der Runde wählbar: Kreuzung, Zwei Wege und Serpentine. Sie stehen in `ortsplan.gd`, ein neues braucht nur vier Orte und die Straßen dazwischen. Das Hauptspiel wählt mit `karte` im Einsatz (0, 1, 2). Dazu gibt es „Zufall“: `wuerfel.gd` macht aus einer Zahl (`wurf` im Einsatz) immer dieselbe Karte mit eigenen Flaggen, Straßen, Häusern und eigenem Bewuchs. `gefahren.gd` bringt Stürme, Nebel, Dämmerung, Trümmerregen und Minen dazu (`gefahren`) und regelt die Stärke der Besatzung (`staerke`).
 
+**Größe:** Kompakt, Klein, Mittel oder Groß (`groesse` im Einsatz, Tabelle `SIZES` in `ortsplan.gd`). Auf großen Welten rücken Landezone, Werk und Flaggen weiter auseinander, Orte und Häuser bleiben gleich groß. Alles, was am Rand hängt, rechnet mit `front.more`. Gewürfelte Karten haben ohne Angabe ihre eigene Größe, zwischen zwei Flaggen liegen dort mindestens 68 Meter.
+
+**Dauerfeuer:** Taste R oder der Knopf, dann eine Stelle anklicken. Trupps und Panzer schießen dort ohne Pause hin (`dauerfeuer.gd`), halten Gegner nieder und zerlegen Deckung. Bei einem Viertel der Munition ist Schluss. Noch einmal R heißt normales Feuer.
+
+**Selbst steuern:** Taste Y. Die Kamera hängt fest am Panzer, das Mausrad zoomt, die mittlere Maustaste dreht. V wechselt in die Panzeransicht dicht hinter dem Turm (`lenkung.gd`, Anzeige in `panzeranzeige.gd`). Ohne Selbststeuern fährt ein Panzer rückwärts, wenn das Ziel nah hinter ihm liegt.
+
+**Sandsäcke:** Jeder Soldat trägt zwei, ein Pionier fünf, ein Abschnitt Wall braucht zwei. Neue gibt es an Munitionskisten und langsam an eigenen Flaggen.
+
+**Gegner erkennen:** Sichtbare Gegner haben einen roten Umriss, aus der Ferne dazu einen Punkt (`taktik.gd`, `rim`).
+
 **Im Hauptspiel:** Nach jeder Änderung hier `python tools/boden_einbauen.py` starten, sonst merkt das Hauptspiel nichts davon.
 
 **Landschaft:** Grasland, Wüste oder Eis, im Menü oder nach der Runde wählbar, gilt ab der nächsten Runde. Karte und Deckung bleiben gleich, aber Häuser, Pflanzen, Licht und Wetter ändern sich (Lehmbau und Wüstenstation, Polarstation und Blockhütte, Tabelle `LOOKS` in `ruine.gd`): In der Wüste kommen vor allem Staubstürme, im Eis Nebel und Schneestürme, die Fahrzeuge bremsen. Das Hauptspiel setzt sie mit `welt` im Einsatz (0, 1, 2). Alle Oberflächen lesen sie aus dem globalen Shaderwert `welt` in `project.godot`.

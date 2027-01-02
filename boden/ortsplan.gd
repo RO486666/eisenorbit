@@ -17,19 +17,32 @@ const PLANS=[
 		"roads":[["S",0],[0,1],[1,2],[2,3],[3,"F"]]},
 ]
 
+## Wie groß die Welt ist: so viele Meter kommen auf jeder Seite zum kleinsten Feld dazu.
+## Das Hauptspiel nennt "groesse" im Einsatz, sonst hat jede gewürfelte Karte ihre eigene.
+const SIZES=[["Kompakt",0.0],["Klein",30.0],["Mittel",54.0],["Groß",78.0]]
+
+static func size(tree):
+	var order=tree.get_meta("einsatz",{})
+	var number=int(order.get("wurf",tree.get_meta("wurf",0)))
+	var size=int(order.get("groesse",tree.get_meta("groesse",-1)))
+	if size<0: size=1+number%3 if number>0 else 0
+	return clampi(size,0,SIZES.size()-1)
+
 static func pick(f):
 	var tree=f.get_tree()
 	var number=int(tree.get_meta("einsatz",{}).get("wurf",tree.get_meta("wurf",0)))
 	if number>0:
-		var rolled=preload("res://boden/wuerfel.gd").roll(number,f.headquarters.to_global(Vector3(0,0,20)))
+		var rolled=preload("res://boden/wuerfel.gd").roll(number,f.headquarters.to_global(Vector3(0,0,20)),f.front.more)
 		if not rolled.is_empty(): return rolled
 	return PLANS[clampi(int(tree.get_meta("einsatz",{}).get("karte",tree.get_meta("karte",0))),0,PLANS.size()-1)]
 
 static func apply(f,plan):
 	var front=f.front
-	front.towns=plan.towns.duplicate()
+	# Gewürfelte Orte passen schon zur Größe, die festen Pläne werden auseinandergezogen.
+	var wide=1.0 if plan.has("wurf") else front.stretch()
+	front.towns=plan.towns.map(func(p): return p*wide)
 	var spot=func(key):
-		if key is Vector3: return key
+		if key is Vector3: return key*wide
 		if key is String: return front.factory if key=="F" else f.headquarters.to_global(Vector3(0,0,20))
 		return front.towns[key]
 	front.links=plan.roads.map(func(e): return [spot.call(e[0]),spot.call(e[1])])

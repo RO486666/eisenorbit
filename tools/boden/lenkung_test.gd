@@ -40,7 +40,30 @@ func run():
 	f.pilot.rattle=false
 	# Kamera und Anzeige laufen mit.
 	f.pilot.step(.1)
-	assert(f.pilot.panel.visible and f.pilot.info.text.contains("Kampfpanzer"))
+	assert(f.pilot.panel.visible and f.pilot.title()=="Kampfpanzer")
+	# Die Kamera bleibt am Panzer, auch beim Zoomen, und dreht sich nicht von allein.
+	var facing=f.yaw
+	for i in 30:
+		f.pilot.steer=1
+		f.fight(.05)
+		f.pilot.step(.05)
+		f.pilot.follow()
+		assert(Vector2(f.focus.x-v.hull.position.x,f.focus.z-v.hull.position.z).length()<.01)
+	assert(is_equal_approx(f.yaw,facing))
+	var wheel=InputEventMouseButton.new()
+	wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed=true
+	var far=f.distance
+	f.pilot.input(wheel)
+	f.pilot.follow()
+	assert(f.distance>far and absf(f.focus.x-v.hull.position.x)<.01)
+	# Panzeransicht und zurück
+	f.pilot.look(true)
+	f.pilot.follow()
+	assert(f.distance<18 and f.pilot.sight)
+	f.pilot.step(.05)
+	assert(f.pilot.aim.distance_to(v.hull.position)<=f.pilot.reach()+.1)
+	f.pilot.look(false)
 	f.refresh()
 	f.pilot.toggle()
 	assert(not f.pilot.active() and not f.pilot.panel.visible)

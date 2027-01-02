@@ -37,6 +37,11 @@ func _init():
 	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	grid.update()
 
+func widen(more):
+	var half=284+int(more*2)
+	grid.region=Rect2i(-half,-half,half*2+1,half*2+1)
+	grid.update()
+
 func cell(p):
 	return Vector2i(roundi(p.x*2),roundi(p.z*2))
 

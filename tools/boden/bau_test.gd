@@ -38,6 +38,29 @@ func run():
 		for i in 100: f.fight(.05)
 		assert(team.posts.values().any(func(p): return p.idx>=before))
 		print(entry[1]," ",steps.map(func(s): return snappedf(s[1],.1)))
+	# Jeder Soldat trägt zwei Säcke, zwei ergeben einen Abschnitt. Pioniere tragen fünf.
+	f.spawn("Schützen",Vector3(-60,0,-80),4,false,false)
+	var few=f.squads.back()
+	f.groups.choose(few.ids)
+	f.works.begin("Sandsäcke")
+	assert(f.works.limit()==4)
+	# Auf freiem Feld wäre Platz für fünfzehn Abschnitte.
+	for z in range(-100,100,8):
+		if range(16).any(func(i): return f.snap(Vector3(-56+i*2.4,0,z))>=0): continue
+		f.draft.append(Vector3(-56,0,z))
+		f.extend_line(Vector3(-20,0,z))
+		break
+	assert(f.plans.size()<=4 and f.plans.size()>0)
+	f.works.take([few],8)
+	f.clear_draft()
+	f.mode=""
+	f.works.begin("Sandsäcke")
+	assert(f.mode=="")
+	f.spawn("Pioniere",Vector3(-60,0,-90),4,false,false)
+	f.groups.choose(f.squads.back().ids)
+	f.works.begin("Sandsäcke")
+	assert(f.works.limit()==10)
+	f.mode=""
 	var t=Time.get_ticks_usec()
 	f.build(PackedVector3Array([Vector3(-64,0,-60),Vector3(-61.6,0,-60)]),false)
 	print("Neuer Abschnitt %.1f ms"%((Time.get_ticks_usec()-t)/1000.0))
@@ -46,6 +69,7 @@ func run():
 	assert(cells==f.roads.occupancy)
 	# Ein neuer Befehl bricht den Bau ab.
 	var team=f.squads.back()
+	for id in team.ids: f.groups.people[id].erase("bags")
 	f.groups.choose(team.ids)
 	f.works.begin("Sandsäcke")
 	f.draft.append(Vector3(-60,0,-52))

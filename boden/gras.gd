@@ -36,15 +36,16 @@ static func grow(f,noise,offset):
 	var look=func(u,v): return noise.get_pixel(posmod(int(u*w),w),posmod(int(v*w),w)).r
 	var tiles={}
 	# In Wüste und Eis stehen nur einzelne dürre Büschel.
-	for i in int(CLUMPS*thick):
-		var p=Vector3(rng.randf_range(-142,142),0,rng.randf_range(-142,142))
-		if p.length()>142: continue
+	var far=142+f.front.more
+	for i in int(CLUMPS*thick*pow(far/142,2)):
+		var p=Vector3(rng.randf_range(-far,far),0,rng.randf_range(-far,far))
+		if p.length()>far: continue
 		var a=look.call(p.x*.014+offset,p.z*.014+offset)
 		var b=look.call(p.x*.054,p.z*.054)
 		var dry=.67*a+.32*b
 		if dry>.58 or dry>.51 and rng.randf()<.6: continue
 		if f.front.on_road(p,4.4) or f.front.on_lane(p,3.0) or f.front.lakes.blocked(p,1.5): continue
-		if p.length()<132 and f.roads.grid.is_point_solid(f.roads.cell(p)): continue
+		if p.length()<far-10 and f.roads.grid.is_point_solid(f.roads.cell(p)): continue
 		p.y=f.height(p.x,p.z)
 		var key=[floori(p.x/TILE),floori(p.z/TILE),0 if rng.randf()<.72 else 1]
 		if not tiles.has(key): tiles[key]=[]

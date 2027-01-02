@@ -11,11 +11,15 @@ const KINDS=[
 ]
 const NAMES=["Senke","Kreuzfeld","Nadelpass","Graue Furt","Ostwacht","Trichterfeld","Alte Trasse","Brandmark","Kaltenweg","Dreistein","Sturmeck","Rostgrund","Splitterfeld","Hohe Wacht","Lange Gasse","Eisenfurt"]
 const BASE=Vector3(-108,0,2)
-const FACTORY=Vector3(115,0,0)
+## Halbe Strecke zwischen Landezone und Werk auf dem kleinsten Feld
+const HALF=112.0
 
 static func flat(p,a,b): return Geometry3D.get_closest_point_to_segment(p,a,b).distance_to(p)
 
-static func roll(number,start=BASE):
+static func roll(number,start=BASE,more=0.0):
+	# Auf großen Welten liegt alles weiter auseinander, die Orte selbst bleiben gleich groß.
+	var wide=(HALF+more)/HALF
+	var factory=Vector3(115+more,0,0)
 	var dice=RandomNumberGenerator.new()
 	dice.seed=number*7919+486
 	var kind=KINDS[dice.randi()%KINDS.size()]
@@ -25,9 +29,9 @@ static func roll(number,start=BASE):
 		towns=[]
 		for i in 4:
 			# Von West nach Ost gestaffelt, damit es immer eine Front gibt.
-			towns.append(Vector3(lerpf(-46,70,(i+dice.randf())*.25),0,dice.randf_range(-76,76)))
-		if not fits(towns,start): continue
-		roads=connect_all(towns,start)
+			towns.append(Vector3(lerpf(-46,70,(i+dice.randf())*.25),0,dice.randf_range(-76,76))*wide)
+		if not fits(towns,start,factory,wide,more): continue
+		roads=connect_all(towns,start,factory)
 		if not roads.is_empty(): break
 	if roads.is_empty(): return {}
 	var plan={"name":NAMES[dice.randi()%NAMES.size()],"towns":towns,"roads":roads,"wurf":number}
@@ -37,18 +41,18 @@ static func roll(number,start=BASE):
 	plan.merge(kind)
 	return plan
 
-static func fits(towns,start):
+static func fits(towns,start,factory,wide,more):
 	for i in 4:
 		var t=towns[i]
-		if t.length()>98 or t.distance_to(start)<58 or t.distance_to(FACTORY)<50: return false
+		if t.length()>98*wide or t.distance_to(start)<58*wide or t.distance_to(factory)<50*wide: return false
 		# Landezone und ihr Aufmarschplatz bleiben frei.
-		if t.x<-38 and t.z>-36 and t.z<36: return false
-		for j in i: if t.distance_to(towns[j])<50: return false
+		if t.x<-38-more and t.z>-36 and t.z<36: return false
+		for j in i: if t.distance_to(towns[j])<54*wide: return false
 	return true
 
-static func connect_all(towns,start):
+static func connect_all(towns,start,factory):
 	# Nachbarn verbinden, wenn nichts dazwischenliegt. Danach müssen alle Wege zusammenhängen.
-	var spots=[start]+towns+[FACTORY]
+	var spots=[start]+towns+[factory]
 	var keys=["S",0,1,2,3,"F"]
 	var pairs=[]
 	for i in 6:

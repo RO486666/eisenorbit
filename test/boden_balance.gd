@@ -1,6 +1,6 @@
 extends Node
 ## Gefecht mit Boden, KI gegen KI: Gewinnt der Angreifer trotz weniger Planeten etwa jedes zweite Mal?
-##   godot --headless --path . res://test/boden_balance.tscn -- <Lage 0 oder 1> <System 0 bis 5> [Stufe] [Startflotte] [Startwert]
+##   godot --headless --path . res://test/boden_balance.tscn -- <Lage 0 oder 1> <System 0 bis 5> [Stufe] [Startflotte] [Startwert] [Flotte du %] [Flotte Gegner %]
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -13,6 +13,12 @@ func _ready() -> void:
 		var cfg := Menu.make_config()
 		cfg.seed = 5 + n
 		cfg.warp_in = false
+		for t in 2:   # Andere Stärken ausprobieren, ohne das Menü zu ändern
+			if a.size() > 5 + t:
+				var ships := PackedInt32Array()
+				for k: int in Menu.FLEETS[s.fleet][1]:
+					ships.append(roundi(k * int(a[5 + t]) / 100.0))
+				cfg.fleets[t] = ships
 		var sim := BattleSim.new()
 		sim.setup(cfg)
 		var ai := [AiCommander.new(sim, 0, n % 3, 1, n), AiCommander.new(sim, 1, (n + 1) % 3, cfg.level, n + 40)]

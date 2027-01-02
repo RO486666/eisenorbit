@@ -25,7 +25,8 @@ func weapon_reach(team):
 	if team.title=="Scharfschütze": return SNIPER_RANGE
 	return MG_RANGE if team.mg else RIFLE_RANGE
 
-const PLAY_RADIUS=136.0
+## Auf großen Welten weiter, siehe front.measure
+var PLAY_RADIUS=136.0
 var front=preload("res://boden/front.gd").new()
 var sandbox=preload("res://boden/testgelaende.gd").new()
 var drive_grid=preload("res://boden/fahrwege.gd").new()
@@ -76,6 +77,7 @@ var fx=preload("res://boden/feldwirkung.gd").new()
 var wucht=preload("res://boden/wucht.gd").new()
 var ship=preload("res://boden/landeschiff.gd").new()
 var mouse=preload("res://boden/maus.gd").new()
+var barrage=preload("res://boden/dauerfeuer.gd").new()
 const Units=preload("res://boden/einheiten.gd")
 const Specials=preload("res://boden/spezialisten.gd")
 const SNIPER_RANGE=45.0
@@ -263,12 +265,14 @@ func _ready():
 		land=planet.now.land
 		get_tree().set_meta("welt",land)
 		planet.globals()
+		front.measure(self)
 	else: RenderingServer.global_shader_parameter_set("welt",0.0)
 	if id!=0: terrain_plan=preload("res://boden/karte.gd").new(id,land if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	company.setup(self)
 	front.gefahren.read(self)
 	front.volk.begin(self)
 	pilot.f=self
+	barrage.f=self
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
@@ -278,7 +282,9 @@ func _ready():
 	if front.enabled and get_viewport().msaa_3d==Viewport.MSAA_4X:
 		get_viewport().msaa_3d=Viewport.MSAA_2X
 	# Mehr Tiefengenauigkeit, sonst flimmern die Straßen von weit oben.
-	if front.enabled: cam.near=.3
+	if front.enabled:
+		cam.near=.3
+		cam.far=370+front.more*1.6
 	auto_shot = 0
 	player.hide()
 	barriers.hide()
@@ -896,7 +902,7 @@ func trench_joint(point):
 
 func extend_line(p):
 	if draft.is_empty(): return
-	while draft[-1].distance_to(p)>=STEP-.25 and plans.size()<mini(24,supplies/(works.cost() if front.enabled else 8)):
+	while draft[-1].distance_to(p)>=STEP-.25 and plans.size()<(works.limit() if front.enabled else mini(24,supplies/8)):
 		var origin=draft[-1]
 		var direction=(p-origin).normalized()
 		if draft.size()>1 and direction.dot((origin-draft[-2]).normalized())<.78: break
@@ -1126,7 +1132,7 @@ func _unhandled_input(e):
 			if tank_ghost!=null: tank_ghost.hide()
 			if paused or selected!=2 or armor!=drag.vehicle or not armor.can_drive(): return
 			if not front.enabled: armor.fire_order=null
-			armor.set_goal(drag.point)
+			armor.drive_to(drag.point)
 			if end!=null and drag.point.distance_to(end)>=.55:
 				var dir=end-drag.point
 				armor.final_yaw=atan2(-dir.x,-dir.z)
@@ -1186,6 +1192,9 @@ func _unhandled_input(e):
 					cockpit.toggle()
 					command("Testtreffer")
 			KEY_Y: if front.enabled: pilot.toggle()
+			KEY_R:
+				if front.enabled: barrage.begin()
+				else: reset_camera()
 			KEY_G: command("Granate")
 			KEY_F,KEY_SPACE: command("Kanone")
 			KEY_E: dig()
@@ -1225,7 +1234,9 @@ func _unhandled_input(e):
 			if front.enabled:
 				helper.ordered=true
 				if mouse.click(e.position,true): return
-				if selected==2: armor.hunt=null
+				if selected==2:
+					armor.hunt=null
+					if vehicle_at(e.position)!=null or enemy_at(e.position)!=null: barrage.stop(armor)
 				else: mouse.drop(groups.chosen)
 			var store=stockroom.store_at(p,e.position)
 			if store!=null:
@@ -1243,7 +1254,7 @@ func _unhandled_input(e):
 						facing_drag={"point":p,"vehicle":armor}
 					else:
 						if not front.enabled: armor.fire_order=null
-						armor.set_goal(p)
+						armor.drive_to(p)
 				else: tell(armor.stop_reason())
 			else:
 				clear_draft()
@@ -1283,6 +1294,7 @@ func _unhandled_input(e):
 					return
 				move_selected(p)
 				if e.double_click: tell("Sprint · Feuer erst im Stand")
+		elif mode==barrage.MODE: barrage.order(p)
 		elif mode in abilities.ORDERS: abilities.target(p,e.position)
 		elif mode in ["Geben","Einlagern","Entnehmen"]: stockroom.interact(p,e.position)
 		elif mode=="Deckung":
@@ -1813,6 +1825,7 @@ func fight(dt):
 		Specials.tick(self,dt)
 		front.volk.tick(dt)
 		mouse.tick(dt)
+		barrage.tick()
 	fx.advance(self,dt)
 	if front.enabled:
 		wucht.advance(dt)
@@ -1939,7 +1952,12 @@ func fight(dt):
 				targets=reachable
 		s.aiming=victim!=null
 		s.aim_point=target_position
-		if victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
+		if s.has("barrage") and (victim==null or nearest>barrage.CLOSE) and s.pos.distance_to(s.barrage)<=reach*1.15:
+			s.aiming=true
+			s.aim_point=s.barrage
+			heading=s.barrage-s.pos
+			if s.delay<=0: barrage.shoot(s)
+		elif victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
 			heading=target_position-s.pos
 			if s.delay<=0: volley(s,victim,targets)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
@@ -1979,13 +1997,15 @@ func refresh():
 	orders.text=["Schützen","MG","Panzer","Pioniere","Besatzung","Soldat"][selected]+"   •   G ×%d   F %ds   Vorrat %d" % [stockroom.total("grenades"),ceili(cooldown),supplies]
 	if individual>=0 and selected!=2:
 		orders.text=active().title+"   /   Soldat "+str(individual+1)+"   •   Rechtsklick bewegt nur ihn"
-	if mode in ["Graben","Sandsäcke"]: orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*(works.cost() if front.enabled else 8),supplies]
+	if front.enabled and mode=="Sandsäcke": orders.text="Linke Taste ziehen   •   %d von %d Abschnitten   ·   Säcke für %d"%[plans.size(),works.limit(),works.limit()]
+	elif mode in ["Graben","Sandsäcke"]: orders.text="Linke Taste ziehen   •   %.1f m   /   %d von %d Nachschub" % [plans.size()*STEP,plans.size()*(works.cost() if front.enabled else 8),supplies]
 	elif mode in ["Geben","Einlagern","Entnehmen"]:
 		orders.text=mode+"   •   Ziel mit Linksklick wählen"
 	elif mode=="Deckung": orders.text="Deckung anklicken · Esc zum Abbrechen"
 	elif mode=="Reparieren": orders.text="Beschädigten Panzer anklicken   •   Esc abbrechen"
 	elif mode=="Test platzieren":
 		orders.text="Linksklick setzt den Standort" if sandbox.pinned==null else "Maus oder Rad dreht · Linksklick platziert · Rechtsklick bricht ab"
+	elif mode==barrage.MODE: orders.text="Dauerfeuer   •   Stelle anklicken   •   Esc abbrechen"
 	elif mode=="Lager": orders.text="Lager   •   60 Nachschub   /   Eigener Sektor"
 	elif mode=="Testtreffer": orders.text="H   •   Herkunft des Schusses anklicken"
 	elif mode=="Bergen": orders.text="Rotes Kreuz wählen"
@@ -2000,7 +2020,7 @@ func refresh():
 	sandbox.preview(p if get_viewport().gui_get_hovered_control()==null else null)
 	cockpit.refresh_frame()
 	preview_at(p)
-	highlights[0].visible=selected==2
+	highlights[0].visible=selected==2 and not pilot.sight
 	highlights[0].position=armor.hull.position+Vector3.UP*.07
 	highlights[0].scale=Vector3.ONE*1.55
 	highlights[1].visible=mode in ["Granate","Rauch","Brand","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
@@ -2045,8 +2065,13 @@ func _process(dt):
 	pilot.step(dt)
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
-	if front.enabled: wucht.shake_camera(dt)
+	if front.enabled and not pilot.active(): wucht.shake_camera(dt)
 	fight(battle.frame_delta(dt))
+	if pilot.active():
+		# Erst nach der Fahrt ansetzen, sonst zittert das Bild hinter dem Panzer her.
+		pilot.follow()
+		update_camera()
+		wucht.shake_camera(dt)
 	for s in squads:
 		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
 		if s.has("rig") and s.hp>0 and not due(s): continue

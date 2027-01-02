@@ -482,6 +482,7 @@ func build_menu():
 		menu.add_child(versus)
 		order_button(menu,Vector2(0,34),12)
 		map_button(menu,Vector2(0,34),12)
+		size_button(menu,Vector2(0,34),12)
 		land_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
 	for entry in [["Noch einmal landen",f.restart],["Zurück in den Orbit",f.go_home.emit]] if f.embedded() else [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
@@ -604,7 +605,7 @@ func build_commands():
 	command_row.offset_left=390
 	command_row.offset_right=-10
 	command_row.offset_top=-68
-	add_command("auto","Dauerfeuer",f.rapid_fire)
+	add_command("auto","Dauerfeuer",func(): f.barrage.begin() if f.front.enabled else f.rapid_fire(),"R")
 	add_command("service","Reparatur",func():
 		if f.armor.repairing or f.armor.inventory.kits==0: f.armor.repair()
 		else: f.armor.toggle_crew()
@@ -712,7 +713,7 @@ func arrange_front():
 func arrange_old():
 	var tank=f.selected==2
 	var middle=["HE","AT","ATX","Koax"] if tank else ["crouch","prone","fire","cover","trench","auto","group","split","ride","artillery","nest","depot"]
-	var right=["screen","hatch","reverse","service","tank_mg","pilot","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair","pilot"]
+	var right=["auto","screen","hatch","reverse","service","tank_mg","pilot","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair","pilot"]
 	var start=421 if tank else 245
 	var divider=roundf(size.x*.685)
 	arrange_buttons(middle,4 if tank else 6,start,divider-start-10)
@@ -753,7 +754,7 @@ func press(id,callback):
 	if f.klang!=null: f.klang.ui("click",-16)
 	if f.notice_time<=before and ANSWERS.has(id) and (f.mode!="" or id=="screen"): f.tell(ANSWERS[id])
 	if id=="reverse": f.tell("Rückwärtsgang drin · Ziel mit Rechtsklick" if f.armor.reverse else "Vorwärtsgang drin")
-	if id=="auto": f.tell("Dauerfeuer" if f.groups.chosen.all(func(who): return f.groups.people[who].get("rapid",false)) else "Normalfeuer")
+	if id=="auto" and not f.front.enabled: f.tell("Dauerfeuer" if f.groups.chosen.all(func(who): return f.groups.people[who].get("rapid",false)) else "Normalfeuer")
 	update_commands()
 
 func light(id,on,fill=-1.0):
@@ -782,7 +783,7 @@ func paint_button(id):
 	var key=KEYS.get(id,"")
 	if key!="": b.draw_string(ThemeDB.fallback_font,Vector2(b.size.x-15,14),key,HORIZONTAL_ALIGNMENT_CENTER,12,10,Color(.7,.8,.87,.8))
 
-const KEYS={"crouch":"C","prone":"Z","fire":"V","tank_mg":"V","grenade":"G","trench":"E","sacks":"B","depot":"L","artillery":"T","pilot":"Y"}
+const KEYS={"crouch":"C","prone":"Z","fire":"V","tank_mg":"V","grenade":"G","trench":"E","sacks":"B","depot":"L","artillery":"T","pilot":"Y","auto":"R"}
 
 func style_command(button):
 	button.custom_minimum_size=Vector2(69,54)
@@ -800,7 +801,7 @@ func style_command(button):
 func orbit_button():
 	# Hinauf in den Weltraum und zurück. Der Balken zeigt, wem der Himmel über dem Schlachtfeld gehört.
 	orbit_key=f.action(self,"",func():
-		if f.cinema==null and not f.front.finished: f.go_up.emit())
+		if f.cinema==null and not f.front.finished: f.pilot.leave(); f.go_up.emit())
 	style_command(orbit_key)
 	orbit_key.set_anchors_preset(PRESET_CENTER_TOP)
 	orbit_key.offset_left=318
@@ -832,11 +833,13 @@ func update_commands():
 		if vehicle.owner==1 and vehicle.hp>0:
 			visible_commands=["cannon","tank_mg","hatch","artillery","service"]
 			if f.front.enabled:
-				visible_commands.append_array(["screen","reverse","pilot"])
+				visible_commands.append_array(["screen","pilot"])
 				if vehicle.kind=="panzer":
 					visible_commands.erase("cannon")
 					visible_commands.append_array(["HE","AT","ATX","Koax"])
 				else: visible_commands.erase("artillery")
+				if vehicle.kind!="flame": visible_commands.append("auto")
+				command_buttons.auto.text="Normalfeuer" if vehicle.barrage!=null else "Dauerfeuer"
 				for kind in ["HE","AT","ATX","Koax"]:
 					var btn=command_buttons[kind]
 					btn.disabled=not vehicle.ready_weapon(kind)
@@ -869,6 +872,7 @@ func update_commands():
 		visible_commands=["crouch","prone","fire","bandage","auto"]
 		if f.front.enabled: visible_commands.append("cover")
 		command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.people[id].get("rapid",false)) else "Dauerfeuer"
+		if f.front.enabled: command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.find_unit(id).has("barrage")) else "Dauerfeuer"
 		command_buttons.crouch.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].crouched) else "Ducken"
 		command_buttons.prone.text="Aufstehen vom Boden" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
 		command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer einstellen"
@@ -922,10 +926,10 @@ func update_commands():
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
 	if f.front.enabled: refresh_symbols(vehicle,ids)
-	unit_area.visible=f.front.enabled and (f.selected==2 or not ids.is_empty())
+	unit_area.visible=f.front.enabled and not f.pilot.active() and (f.selected==2 or not ids.is_empty())
 	command_area.visible=unit_area.visible and not visible_commands.is_empty()
 	if f.front.enabled:
-		command_plate.visible=f.selected==2 or not ids.is_empty()
+		command_plate.visible=not f.pilot.active() and (f.selected==2 or not ids.is_empty())
 		if command_plate.visible:
 			if f.selected!=2:
 				command_buttons.prone.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
@@ -962,6 +966,7 @@ func refresh_symbols(vehicle,ids):
 	light("artillery",f.mode=="Artillerie")
 	light("pilot",f.pilot.active())
 	light("service",tank and vehicle.repairing)
+	if tank: light("auto",f.mode=="Dauerfeuer" or vehicle.barrage!=null)
 	for pair in [["cover","Deckung"],["grenade","Granate"],["smoke","Rauch"],["incendiary","Brand"],["nest","MG-Nest"],["mine","Schützenmine"],["tank_mine","Panzermine"],["depot","Lager"],["trench","Graben"],["sacks","Sandsäcke"]]: light(pair[0],f.mode==pair[1])
 	if tank or ids.is_empty(): return
 	var all=func(key): return ids.all(func(id): return f.groups.people[id].get(key,false))
@@ -971,7 +976,7 @@ func refresh_symbols(vehicle,ids):
 	light("crouch",all.call("crouched"))
 	light("prone",all.call("prone"))
 	light("fire",all.call("hold_fire"))
-	light("auto",all.call("rapid"))
+	light("auto",all.call("rapid") or f.mode=="Dauerfeuer" or f.front.enabled and ids.all(func(id): return f.groups.find_unit(id).has("barrage")))
 
 func refresh_inventory():
 	if f.front.enabled:
@@ -1104,6 +1109,19 @@ func map_button(parent,space,letters):
 	b.custom_minimum_size=space
 	b.add_theme_font_size_override("font_size",letters)
 
+func size_button(parent,space,letters):
+	# Kleine Welten sind schnell erobert, auf großen liegen die Flaggen weit auseinander.
+	var sizes=preload("res://boden/ortsplan.gd").SIZES
+	var now=func(): return preload("res://boden/ortsplan.gd").size(f.get_tree())
+	var b=f.action(parent,"Größe: "+sizes[now.call()][0],func(): pass)
+	b.pressed.connect(func():
+		var next=(now.call()+1)%sizes.size()
+		f.get_tree().set_meta("groesse",next)
+		b.text="Größe: "+sizes[next][0])
+	b.tooltip_text="Wie weit die Flaggen auseinanderliegen, ab der nächsten Runde"
+	b.custom_minimum_size=space
+	b.add_theme_font_size_override("font_size",letters)
+
 func land_button(parent,space,letters):
 	# Auch die Landschaft gilt ab der nächsten Runde.
 	var worlds=f.planet.WORLDS
@@ -1184,6 +1202,7 @@ func show_victory(title,won=true):
 		content.move_child(choice,row.get_index())
 		order_button(choice,Vector2(230,40),14)
 		map_button(choice,Vector2(170,40),14)
+		size_button(choice,Vector2(150,40),14)
 		land_button(choice,Vector2(180,40),14)
 		level_button(choice,Vector2(190,40),14)
 		folk_buttons(row,Vector2(140,48),15)
@@ -1254,6 +1273,7 @@ var next_overlay=0
 var map_due=false
 
 func refresh_frame():
+	if f.front.enabled: mark_vehicles()
 	var now=Time.get_ticks_msec()
 	var state=[f.selected,f.groups.chosen,f.mode,f.paused,f.reveal_map,show_ranges,inspect_ship,size,f.armor.hull.get_instance_id()]
 	var moving=f.groups.drag or f.facing_drag!=null or f.cam.global_transform!=last_camera
@@ -1342,8 +1362,10 @@ func update_cards(redraw=true):
 		mini.queue_redraw()
 		queue_redraw()
 
+func map_scale(): return 92/(143.75+f.front.more) if f.front.enabled else 1.25
+
 func uv(p):
-	return Vector2(92,92)+Vector2(p.x,p.z)*(.64 if f.front.enabled else 1.25)
+	return Vector2(92,92)+Vector2(p.x,p.z)*map_scale()
 
 const FIRE_COLOR=Color("ffad54")
 const MG_COLOR=Color("ffe590")
@@ -1522,7 +1544,7 @@ func draw_map():
 
 func map_input(e):
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		var p=(e.position-Vector2(92,92))/(.64 if f.front.enabled else 1.25)
+		var p=(e.position-Vector2(92,92))/map_scale()
 		f.focus=Vector3(p.x,1,p.y)
 
 func draw_hits():
@@ -1615,6 +1637,17 @@ func draw_help():
 	draw_string(font,box.position+Vector2(14,box.size.y*.5+6),"?",HORIZONTAL_ALIGNMENT_CENTER,22,17,Color(green,fade))
 	draw_multiline_string(font,box.position+Vector2(46,10+font.get_ascent(15)),text,HORIZONTAL_ALIGNMENT_LEFT,inner,15,-1,Color(.93,.97,1,fade))
 
+func draw_barrages():
+	# Auf welche Stellen gerade dauernd geschossen wird.
+	for e in f.barrage.marks():
+		var p=e[1]+Vector3.UP*.3
+		if f.cam.is_position_behind(p): continue
+		var at=f.cam.unproject_position(p)
+		var beat=14+2*sin(f.battle.time*9)
+		draw_arc(at,beat,0,TAU,32,Color(0,0,0,.45),4,true)
+		draw_arc(at,beat,0,TAU,32,f.GOLD,2,true)
+		for way in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]: draw_line(at+way*(beat-5),at+way*(beat+5),f.GOLD,2,true)
+
 func draw_logistics():
 	for team in f.squads:
 		if team.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
@@ -1638,6 +1671,7 @@ func _draw():
 	draw_ranges(false)
 	if f.front.enabled:
 		draw_logistics()
+		draw_barrages()
 		draw_life()
 		draw_help()
 	if f.selected==2 and f.front.enabled: draw_drive()
@@ -1827,32 +1861,48 @@ func ammo_symbol(at,count,belt):
 		draw_colored_polygon(PackedVector2Array([pos+Vector2(0,-h),pos+Vector2(14,-h),pos+Vector2(20,0),pos+Vector2(14,h),pos+Vector2(0,h)]),f.GOLD)
 	draw_string(ThemeDB.fallback_font,at+Vector2(24,5),str(count),HORIZONTAL_ALIGNMENT_LEFT,44,13,blue)
 
-const FOE_ICONS={"MG":"tank_mg","Feind-MG":"tank_mg","Panzerjäger":"rockets","Scharfschütze":"cannon","Schildträger":"cover"}
+
+var rims={}
+func rim(skinned):
+	# Roter Umriss: dieselbe Form noch einmal, etwas aufgeblasen und von innen gesehen. Immer gleich dünn auf dem Bildschirm.
+	if rims.has(skinned): return rims[skinned]
+	var code="shader_type spatial;\nrender_mode cull_front,unshaded,shadows_disabled,fog_disabled;\nvoid vertex(){\n}\n"
+	if skinned: code=preload("res://boden/soldat.gdshader").code.replace("shader_type spatial;","shader_type spatial;\nrender_mode cull_front,unshaded,shadows_disabled,fog_disabled;")
+	var head=code.substr(0,code.find("void fragment(){")) if skinned else code
+	var end=head.rfind("}")
+	head=head.substr(0,end)+"	VERTEX+=NORMAL*clamp(length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)*%s,%s,.16);\n}\n"
+	head=head%(["0.0016","0.018"] if skinned else ["0.0010","0.012"])
+	var mat=ShaderMaterial.new()
+	mat.shader=Shader.new()
+	mat.shader.code=head+"void fragment(){\n	ALBEDO=vec3(1.0,.06,.04);\n}\n"
+	if skinned: mat.set_shader_parameter("poses",preload("res://boden/soldat.gd").prepare())
+	rims[skinned]=mat
+	return mat
 
 func foe_badge(s):
-	# Kleines rundes Zeichen über einem Gegnertrupp: Es zeigt, womit man es zu tun hat.
+	# Gegner haben einen roten Umriss. Aus der Ferne kommt ein kleiner Punkt dazu, sonst gehen sie im Gelände unter.
 	var label=s.label
 	if not label.has_meta("badge"):
 		label.set_meta("badge",true)
 		label.text=""
-		var disc=f.panel(Color("240d0eE6"),f.RED)
-		disc.set_border_width_all(2)
-		disc.set_corner_radius_all(14)
-		disc.set_content_margin_all(0)
-		label.add_theme_stylebox_override("normal",disc)
-		label.custom_minimum_size=Vector2(28,28)
-		var art=TextureRect.new()
-		label.add_child(art)
-		art.texture=command_icon(FOE_ICONS.get(s.title,"fire_free"))
-		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		art.position=Vector2(4,4)
-		art.size=Vector2(20,20)
-		art.mouse_filter=MOUSE_FILTER_IGNORE
-		label.draw.connect(func(): label.draw_colored_polygon(PackedVector2Array([Vector2(9,27),Vector2(19,27),Vector2(14,34)]),f.RED))
-	label.size=Vector2(28,28)
-	# Aus der Ferne kleiner, damit die Zeichen das Gefecht nicht verdecken.
-	label.scale=Vector2.ONE*clampf(46.0/maxf(1,f.distance),.62,1.0)
-	label.modulate.a=.92
+		label.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+		label.custom_minimum_size=Vector2(12,12)
+		label.draw.connect(func():
+			label.draw_circle(Vector2(6,6),5.5,Color(0,0,0,.55))
+			label.draw_circle(Vector2(6,6),4.0,f.RED))
+		var mat=s.node.material_override
+		if s.has("rig") and mat is ShaderMaterial and mat.shader==preload("res://boden/soldat.gdshader"): mat.next_pass=rim(true)
+		elif mat is ShaderMaterial: mat.set_shader_parameter("saum",1.0)
+	label.size=Vector2(12,12)
+	label.self_modulate.a=smoothstep(34,52,f.distance)
+
+func mark_vehicles():
+	for v in f.vehicles:
+		if v.has_meta("rim")==(v.owner<0 and v.hp>0): continue
+		if v.owner<0 and v.hp>0: v.set_meta("rim",true)
+		else: v.remove_meta("rim")
+		for part in v.hull.find_children("*","MeshInstance3D",true,false)+[v.hull]:
+			if part is MeshInstance3D: part.material_overlay=rim(false) if v.has_meta("rim") else null
 
 func flag_badge(label,point,color):
 	# Runde Flaggenmarke: Der Ring füllt sich, während die Flagge die Seite wechselt.

@@ -9,6 +9,8 @@ uniform vec3 karg2:source_color;
 uniform vec3 fels:source_color;
 uniform vec3 glut:source_color;
 uniform vec3 dunst:source_color;
+// So viel größer als das kleinste Feld
+uniform float weit=0.0;
 uniform float kahl=0.0;     // 0 bewachsen, 1 überall nackter Boden
 uniform float wellen=0.0;   // Windwellen im Sand oder Schnee
 uniform float risse=0.0;    // aufgeplatzter Boden
@@ -53,7 +55,7 @@ void fragment(){
 	vec3 stone=fels*(.30+.35*kies+.35*texture(flecken,vec2(ort.y*.09,p.x*.006+p.y*.006)).r);
 	c=mix(c,stone,steep);
 	gap*=1.0-steep;
-	float fern=max(smoothstep(190.0,325.0,away),smoothstep(225.0,330.0,length(p)));
+	float fern=max(smoothstep(190.0+weit,325.0+weit,away),smoothstep(225.0+weit,330.0+weit,length(p)));
 	// Kleine Buckel, damit das Licht etwas zu greifen hat.
 	vec2 e=vec2(.5,0.0);
 	float h=flach(p);

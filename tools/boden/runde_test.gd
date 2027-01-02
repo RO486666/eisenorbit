@@ -24,7 +24,7 @@ func plan_attack(target):
 	for s in f.squads:
 		if s.enemy or s.hp<=0 or s.has("unload") or s.get("runner",false) or f.busy(s) or f.is_vehicle_rider(s) or s.title=="Nachschub" or s.title=="Besatzung": continue
 		if s.stress<1: ready.append(s)
-	var rally=Vector3(-84,0,2)
+	var rally=Vector3(-84,0,2)+f.front.home()
 	for k in f.sectors:
 		if k.owner==1 and k.pos.distance_to(target)<rally.distance_to(target): rally=k.pos
 	var near=0
@@ -41,8 +41,12 @@ func plan_attack(target):
 		i+=1
 		if s.get("aiming",false) and s.pos.distance_to(target)>10: continue
 		var d=s.pos.distance_to(goal)
-		var q=goal+slot if d<32 else s.pos.lerp(goal,20/d)+slot*.5
-		if s.pos.distance_to(s.goal)<2 and s.pos.distance_to(q)>4: f.send(s,q)
+		var q=goal+slot if d<32 else s.pos.lerp(goal,26/d)+slot*.5
+		# Wer nicht vorankommt (See, Haus), bekommt gleich das ganze Ziel, die Wegsuche führt ihn herum.
+		if d>32 and s.get("bot_at",Vector3.INF).distance_to(s.pos)<3: q=goal+slot
+		s.bot_at=s.pos
+		q=f.roads.world(f.roads.free_cell(q))
+		if s.pos.distance_to(s.goal)<2 and s.pos.distance_to(q)>4 or q.distance_to(goal)<12 and s.goal.distance_to(goal)>30: f.send(s,q)
 	i=0
 	for v in f.vehicles:
 		if v.owner!=1 or v.hp<=0 or v.unload!=null: continue
@@ -89,7 +93,7 @@ func run():
 		if f.battle.time>next:
 			next=f.battle.time+3
 			var entry=f.Units.LIST[wish[wi%wish.size()]]
-			if f.docked() and f.supplies>=entry.cost+30 and f.ship.waiting.size()<3 and men(false)<90:
+			if f.docked() and f.supplies>=entry.cost+30 and f.ship.waiting.size()<3 and men(false)<(110 if f.front.more>0 else 90):
 				f.ship.request(entry)
 				wi+=1
 			var target=f.front.factory

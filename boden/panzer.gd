@@ -7,6 +7,8 @@ var drive_route={}
 var tracks=preload("res://boden/laufwerk.gd").new()
 var goal=Vector3.ZERO
 var fire_order=null
+## Dauerfeuer auf diese Stelle, siehe dauerfeuer.gd
+var barrage=null
 var duel_time=0.0
 var deployed_enemy=false
 var personnel={}
@@ -136,6 +138,14 @@ func bind_vehicle(scene,body_node,turret_node,side):
 		aboard=crew.ids
 
 var final_yaw=null
+
+func drive_to(position):
+	# Befehl des Spielers: Liegt das Ziel nah hinter dem Heck, setzt der Fahrer zurück, statt zu wenden.
+	if field.front.enabled:
+		var way=position-hull.position
+		way.y=0
+		reverse=way.length()<24 and (-hull.basis.z).dot(way.normalized())<-.5
+	set_goal(position)
 
 func set_goal(position):
 	final_yaw=null
@@ -768,6 +778,7 @@ func roll(dt):
 			wanted=minf(wanted,sqrt(2*BRAKE*.55*delta.length())+exit_speed)
 			wanted*=sign_dir
 	elif moving and final_yaw!=null and absf(velocity)<.3: turn=front_turn(final_yaw)
+	if reverse and owner==1 and remaining<=.1 and final_yaw==null: reverse=false
 	if field.pilot.vehicle==self:
 		# Von Hand gelenkt: Gas und Lenkung kommen vom Spieler.
 		moving=false

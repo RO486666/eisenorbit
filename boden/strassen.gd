@@ -4,13 +4,14 @@ extends RefCounted
 
 const HALF=3.0
 const LANE=1.9
-const GRID=300
+var grid=300
 const FAR=24.0
 var ways=[]
 var near=PackedFloat32Array()
 var side_near=PackedFloat32Array()
 
 func plan(front):
+	grid=300+int(front.more)*2
 	ways=front.links.map(func(e): return bend(e[0],e[1],front.plan.has("wurf")))
 	near=field(ways)
 
@@ -32,7 +33,7 @@ func bend(a,b,wild):
 func field(paths):
 	# Abstand zum nächsten Weg für jeden Meter der Karte, damit niemand lange rechnen muss.
 	var out=PackedFloat32Array()
-	out.resize(GRID*GRID)
+	out.resize(grid*grid)
 	out.fill(FAR)
 	for path in paths:
 		var i=0
@@ -42,23 +43,23 @@ func field(paths):
 			var b=Vector2(path[j].x,path[j].z)
 			var way=b-a
 			var l=maxf(.0001,way.length_squared())
-			for z in range(maxi(0,floori(minf(a.y,b.y)-12)+GRID/2),mini(GRID,ceili(maxf(a.y,b.y)+13)+GRID/2)):
-				for x in range(maxi(0,floori(minf(a.x,b.x)-12)+GRID/2),mini(GRID,ceili(maxf(a.x,b.x)+13)+GRID/2)):
-					var p=Vector2(x-GRID/2,z-GRID/2)
+			for z in range(maxi(0,floori(minf(a.y,b.y)-12)+grid/2),mini(grid,ceili(maxf(a.y,b.y)+13)+grid/2)):
+				for x in range(maxi(0,floori(minf(a.x,b.x)-12)+grid/2),mini(grid,ceili(maxf(a.x,b.x)+13)+grid/2)):
+					var p=Vector2(x-grid/2,z-grid/2)
 					var d=p.distance_to(a+way*clampf((p-a).dot(way)/l,0,1))
-					var k=z*GRID+x
+					var k=z*grid+x
 					if d<out[k]: out[k]=d
 			i=j
 	return out
 
 func look(table,p):
-	var x=p.x+GRID/2
-	var z=p.z+GRID/2
-	if x<0 or z<0 or x>=GRID-1 or z>=GRID-1: return FAR
+	var x=p.x+grid/2
+	var z=p.z+grid/2
+	if x<0 or z<0 or x>=grid-1 or z>=grid-1: return FAR
 	var i=int(x)
 	var j=int(z)
-	var k=j*GRID+i
-	return lerpf(lerpf(table[k],table[k+1],x-i),lerpf(table[k+GRID],table[k+GRID+1],x-i),z-j)
+	var k=j*grid+i
+	return lerpf(lerpf(table[k],table[k+1],x-i),lerpf(table[k+grid],table[k+grid+1],x-i),z-j)
 
 func road(p): return look(near,p)
 func lane(p): return look(side_near,p) if not side_near.is_empty() else FAR

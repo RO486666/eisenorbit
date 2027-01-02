@@ -47,8 +47,12 @@ func run():
 	await reach(f,"Panzer",commands)
 	await click(ui.command_buttons.HE.get_global_rect().get_center())
 	assert(f.armor.chamber=="HE" and f.mode=="Kanone")
-	await click(ui.command_buttons.reverse.get_global_rect().get_center())
+	# Ohne Knopf: Ein Ziel dicht hinter dem Heck fährt er rückwärts an, eines vorn vorwärts.
+	assert(not ui.command_buttons.reverse.visible)
+	f.armor.drive_to(f.armor.hull.to_global(Vector3(0,0,10)))
 	assert(f.armor.reverse)
+	f.armor.drive_to(f.armor.hull.to_global(Vector3(0,0,-10)))
+	assert(not f.armor.reverse)
 	for i in [0,1,3]:
 		f.select(i)
 		ui.update_cards()

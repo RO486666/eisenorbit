@@ -128,6 +128,7 @@ func attack(hit):
 	for team in chosen_teams():
 		if f.busy(team) or hit.has("vehicle") and team.title!="Panzerjäger": continue
 		team.attack=hit
+		team.erase("barrage")
 		team.rocket_target=hit.get("vehicle")
 		for id in team.ids: f.groups.people[id].hold_fire=false
 		sent=true
@@ -141,6 +142,7 @@ func drop(ids):
 		if not team.is_empty():
 			team.erase("attack")
 			team.erase("rocket_target")
+			team.erase("barrage")
 
 func alive(hit):
 	if hit.get("team")!=null: return hit.team.hp>0
