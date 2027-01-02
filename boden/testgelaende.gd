@@ -406,6 +406,7 @@ func wreck(object,point):
 	var away=object.position-point
 	away.y=0
 	away=away.normalized() if away.length()>.2 else Vector3.RIGHT.rotated(Vector3.UP,field.rng.randf()*TAU)
+	if field.front.hive!=null and field.front.hive.lost(object): return
 	if object.has("stacks"): return preload("res://boden/fabrik.gd").fall(field,object)
 	var tint={"tree":Color("5d4838"),"crate":Color("736848"),"pallet":Color("a28b64"),"crystal":Color("6a74d8"),"hedge":Color("45693f"),"log":Color("5d4838")}.get(object.kind,Color("75828a"))
 	if object.kind in ["tree","mast","lamp","silo","turbine","floodlight"]:

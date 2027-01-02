@@ -7,6 +7,8 @@ const LANE=1.9
 var grid=300
 const FAR=24.0
 var ways=[]
+## Die Oberflächen der Straßen, der Befall färbt sie mit ein
+var skins=[]
 var near=PackedFloat32Array()
 var side_near=PackedFloat32Array()
 
@@ -167,6 +169,7 @@ func build(f):
 		mat.render_priority=shape[2]
 		mat.set_shader_parameter("noise",noise)
 		f.planet.paint(mat)
+		skins.append(mat)
 		var parts=[]
 		var more=shape[0]
 		var reach=shape[1]

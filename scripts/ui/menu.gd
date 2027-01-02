@@ -28,7 +28,7 @@ const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", 
 const DROP_JOBS := [["Angriff", "angriff", "Nimm drei Flaggen, dann fällt der Schild. Danach stürm die Fabrik."],
 	["Sabotage", "sabotage", "Spreng drei Orbitalgeschütze. Vorsicht, sie feuern auch auf dich."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
 	["Bergung", "bergung", "Hol die Fracht aus dem Wrack und bring sie zum Schiff."]]
-const HIVE_JOB := ["Ausrotten", "angriff", "Vernichte die Brutmutter. Jede zerstörte Sporenblüte schwächt ihre Brut."]
+const HIVE_JOB := ["Ausrotten", "angriff", "Vernichte die Brutmutter. Sie legt Eier, und jede lebende Spore heilt sie."]
 const DROP_SIDES := ["union", "dominat", "vael", "schwarm"]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
 const MODES := ["Zerstörung", "Vorherrschaft"]

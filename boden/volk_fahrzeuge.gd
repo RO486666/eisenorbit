@@ -274,3 +274,95 @@ func wurm():
 		var out=Vector3(cos(a),sin(a),0)
 		curve([Vector3(0,7.0,-2.3)+out*.8,Vector3(0,7.0,-3.4)+out*1.5,Vector3(0,7.0,-4.6)+out*1.2,Vector3(0,7.0,-5.2)+out*.3],.46,NIGHT if k%2 else HORN,true)
 	return finish()
+
+# ---- Die Brut: Mutter, Sporen und Gewächse ----
+
+func brutmutter():
+	# Ein haushoher Leib voller Eier, auf sechs Beinen festgewachsen.
+	begin()
+	for i in 3:
+		for s in [-1,1]:
+			var z=-3.6+i*3.4
+			bone(Vector3(s*2.2,3.2,z),Vector3(s*6.4,6.4-.5*i,z*1.15-.6),1.5,FLESH,9)
+			spike(Vector3(s*6.3,6.2-.5*i,z*1.15-.6),Vector3(s*7.2,8.6-.5*i,z*1.15+.4),.8,HORN)
+			bone(Vector3(s*6.4,6.3-.5*i,z*1.15-.6),Vector3(s*8.6,.3,z*1.35-1.1),1.0,PLUM,9)
+			for a in 3: spike(Vector3(s*8.5,.8,z*1.35-1.1),Vector3(s*8.5+sin(a*1.4-1.4)*1.5,0,z*1.35-2.7+absf(a-1)*.6),.5,HORN)
+	ball(Vector3(0,4.0,4.6),Vector3(9.4,8.2,12.5),FLESH,Vector3(-.10,0,0),24)
+	ball(Vector3(0,3.9,-2.6),Vector3(5.6,5.0,7.0),PLUM,Vector3(.12,0,0),18)
+	# Ringe wie bei einer Raupe
+	for i in 5: ring(Vector3(0,4.0+.06*i,.9+i*1.9),[3.9,4.6,4.9,4.6,3.8][i],.46,NIGHT,Vector3(PI/2-.1,0,0))
+	# Eierkammern leuchten durch die Haut
+	for i in 22:
+		var a=i*2.4
+		var z=.4+i*.42
+		var wide=sqrt(maxf(.05,1-pow((z-4.6)/6.2,2)))
+		ball(Vector3(cos(a)*4.3*wide,4.2+absf(sin(a))*3.6*wide,z),Vector3.ONE*(1.15+.35*sin(i*1.7)),SLIME if i%3 else PLUM,Vector3.ZERO,10)
+	for i in 9: spike(Vector3(0,6.0+1.9*sin(i*.36),-3.2+i*1.25),Vector3(0,8.5+1.9*sin(i*.36),-2.4+i*1.32),.75,HORN)
+	# Der Legeschlauch hinten
+	curve([Vector3(0,3.0,9.5),Vector3(.4,2.0,11.6),Vector3(1.6,1.0,13.0),Vector3(3.2,.7,13.6)],2.2,FLESH)
+	ball(Vector3(3.5,.8,13.7),Vector3(1.4,1.3,1.4),SLIME,Vector3.ZERO,10)
+	for i in 14:
+		var a=i*TAU/14
+		bone(Vector3(cos(a)*4.2,.5,sin(a)*6+3.5),Vector3(cos(a)*(7.5+i%3),-.1,sin(a)*(9.5+i%4)+3.5),.8,PLUM,6)
+	return finish()
+
+func brutkopf():
+	begin()
+	bone(Vector3(0,-.6,2.4),Vector3(0,1.3,-.6),3.0,PLUM,12)
+	ball(Vector3(0,1.7,-1.6),Vector3(3.3,2.5,4.2),FLESH,Vector3(.14,0,0),16)
+	ball(Vector3(0,2.5,-.9),Vector3(3.8,1.5,3.6),NIGHT,Vector3(.28,0,0),14)
+	ball(Vector3(0,.9,-3.2),Vector3(1.7,1.4,1.3),SLIME,Vector3.ZERO,12)
+	for s in [-1,1]:
+		curve([Vector3(s*1.3,1.0,-2.6),Vector3(s*2.5,.7,-4.2),Vector3(s*2.1,.2,-5.9),Vector3(s*.6,-.2,-6.9)],.85,HORN,true)
+		curve([Vector3(s*.7,.3,-3.0),Vector3(s*1.2,-.5,-4.1),Vector3(s*.4,-.9,-5.0)],.5,NIGHT,true)
+		curve([Vector3(s*1.3,3.0,-.6),Vector3(s*2.8,4.5,.2),Vector3(s*3.0,6.0,-.6)],.9,HORN,true)
+		for i in 3: ball(Vector3(s*(.6+.4*i),2.35-.28*i,-3.25+.38*i),Vector3.ONE*(.52-.08*i),SLIME,Vector3.ZERO,8)
+	return finish()
+
+func spore():
+	# Ein fleischiger Schlot mit offenem Maul, aus dem die Sporen ziehen.
+	begin()
+	ball(Vector3(0,1.2,0),Vector3(4.6,3.4,4.6),PLUM,Vector3.ZERO,16)
+	tube(Vector3(0,3.5,0),1.75,3.6,FLESH,Vector3.ZERO,.62,14)
+	ball(Vector3(0,5.3,0),Vector3(3.3,1.6,3.3),FLESH,Vector3.ZERO,14)
+	ring(Vector3(0,6.0,0),1.45,.42,NIGHT)
+	ball(Vector3(0,5.95,0),Vector3(2.1,.5,2.1),SLIME,Vector3.ZERO,12)
+	for i in 8:
+		var a=i*TAU/8
+		var out=Vector3(cos(a),0,sin(a))
+		curve([out*1.3+Vector3.UP*5.9,out*2.2+Vector3.UP*6.9,out*1.7+Vector3.UP*8.0],.42,HORN,true)
+		curve([out*1.6+Vector3.UP*1.2,out*3.1+Vector3.UP*.9,out*(4.4+i%3*.7)+Vector3.UP*-.1],.95,PLUM)
+		ball(out.rotated(Vector3.UP,.4)*1.75+Vector3.UP*(2.2+.9*(i%3)),Vector3.ONE*(.7+.14*(i%2)),SLIME if i%2 else FLESH,Vector3.ZERO,8)
+	return finish()
+
+func ranke():
+	# Ein Fangarm, der aus dem Boden wächst.
+	begin()
+	ball(Vector3(0,.1,0),Vector3(1.9,.9,1.9),PLUM,Vector3.ZERO,10)
+	curve([Vector3(0,0,0),Vector3(.3,1.7,.1),Vector3(-.1,3.3,.4),Vector3(.5,4.7,.2),Vector3(1.6,5.3,-.2),Vector3(2.2,4.6,-.4)],1.0,FLESH,true)
+	curve([Vector3(-.4,0,-.3),Vector3(-1.0,1.1,-.6),Vector3(-.8,2.2,-1.0),Vector3(-1.5,2.8,-1.2)],.55,PLUM,true)
+	for i in 5: ball(Vector3(.30-.1*i,.8+i*.75,.45),Vector3.ONE*(.34-.03*i),SLIME,Vector3.ZERO,6)
+	return finish()
+
+func beulen():
+	begin()
+	for i in 7:
+		var a=i*2.4
+		var d=.0 if i==0 else .55+.11*i
+		ball(Vector3(cos(a)*d,.35,sin(a)*d),Vector3.ONE*(1.5-.11*i),SLIME if i in [1,4] else FLESH if i%2 else PLUM,Vector3.ZERO,10)
+	return finish()
+
+func tropfen():
+	begin()
+	ball(Vector3.ZERO,Vector3(1.3,1.3,1.3),SLIME,Vector3.ZERO,10)
+	for i in 4: ball(Vector3(cos(i*1.6)*.6,sin(i*2.1)*.5,sin(i*1.6)*.6),Vector3.ONE*.5,SLIME,Vector3.ZERO,6)
+	return finish()
+
+func ei():
+	begin()
+	ball(Vector3(0,.85,0),Vector3(1.25,1.75,1.25),PLUM,Vector3.ZERO,12)
+	ball(Vector3(0,1.0,-.10),Vector3(1.0,1.45,1.2),SLIME,Vector3.ZERO,12)
+	for i in 4:
+		var a=i*TAU/4+.4
+		curve([Vector3(cos(a)*.95,-.05,sin(a)*.95),Vector3(cos(a)*.72,.9,sin(a)*.72),Vector3(cos(a)*.22,1.8,sin(a)*.22)],.26,NIGHT,true)
+	return finish()

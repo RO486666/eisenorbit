@@ -20,6 +20,9 @@ uniform float risse=0.0;    // aufgeplatzter Boden
 uniform float hitze=0.0;    // die Risse glühen
 uniform float glitzern=0.0; // Schnee, Salz, Metall
 uniform float offset=0.0;
+// Befall der Mutanten: überall Flecken, dicht um jede Spore (Ort x, z und Reichweite), siehe brut.gd
+global uniform float befall;
+uniform vec4 herde[5];
 varying vec3 ort;
 varying vec3 norm;
 void vertex(){
@@ -54,6 +57,22 @@ void fragment(){
 	gap*=smoothstep(.44,.62,huge*.6+b*.4)*min(1.0,risse*1.5);
 	float rim=1.0-smoothstep(.0,.05,net);
 	c*=1.0-.75*gap-.30*rim*risse;
+	float brut=0.0;
+	float glimm=0.0;
+	if(befall>0.0){
+		for(int i=0;i<5;i++){
+			float weg=length(p-herde[i].xy)/max(herde[i].z,.1);
+			brut=max(brut,(1.0-smoothstep(.72,1.0,weg+(b-.5)*.8+(a-.5)*.5))*step(1.0,herde[i].z));
+		}
+		brut=max(brut,smoothstep(.0,.07,huge*.5+a*.3+b*.2-.72+befall*.34));
+		float ader=min(abs(texture(flecken,p*.021+.13).r-.5),abs(texture(flecken,turn*p*.037+.6).r-.5));
+		float strang=1.0-smoothstep(.006,.030,ader);
+		vec3 fleisch=mix(vec3(.060,.018,.036),vec3(.170,.048,.075),kies*.7+b*.4)*(.65+.7*fein);
+		fleisch=mix(fleisch,vec3(.30,.085,.13),strang*.8);
+		c=mix(c,fleisch,brut*.94);
+		gap*=1.0-brut;
+		glimm=brut*(1.0-smoothstep(.0,.007+fwidth(ader),ader))*(.5+.5*sin(TIME*1.3+a*30.0))*(1.0-smoothstep(60.0,150.0,away));
+	}
 	// Steile Hänge zeigen nackten Fels in Schichten.
 	float steep=1.0-smoothstep(.72,.93,normalize(norm).y+.12*(b-.5));
 	vec3 stone=fels*(.30+.35*kies+.35*texture(flecken,vec2(ort.y*.09,p.x*.006+p.y*.006)).r);
@@ -69,6 +88,6 @@ void fragment(){
 	float spark=step(.80,texture(flecken,p*7.3).r)*step(.62,texture(flecken,p*5.1+VIEW.xy*.6).r)*glitzern*dicht;
 	ALBEDO=mix(c,vec3(0.0),fern)+spark*.35;
 	float puls=.75+.25*sin(TIME*.7+a*20.0);
-	EMISSION=glut*hitze*(gap*2.6*puls+rim*rim*.20*smoothstep(.45,.6,huge))*(1.0-fern)+dunst*fern;
+	EMISSION=vec3(.34,.55,.07)*glimm*.55*(1.0-fern)+glut*hitze*(gap*2.6*puls+rim*rim*.20*smoothstep(.45,.6,huge))*(1.0-fern)+dunst*fern;
 	ROUGHNESS=.96;
 }

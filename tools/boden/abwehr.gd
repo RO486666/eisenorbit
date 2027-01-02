@@ -31,7 +31,7 @@ func alarm(f,p):
 			team.delay=minf(team.delay,.12)
 	for gun in f.guns.emplacements:
 		if gun.side<0 and gun.position.distance_to(site)<29 and fresh: gun.reload=minf(gun.reload,1.0)
-	if not fresh or now<next_counter: return
+	if not fresh or now<next_counter or f.front.hive!=null: return
 	var source=f.front.towns[3] if site!=f.front.towns[3] else f.front.towns[0]
 	if f.sectors[f.front.towns.find(source)].owner==1 or alarms.get(source,-1)>now: return
 	for team in f.squads:
@@ -580,6 +580,7 @@ func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
 	if v.hp>0: mend(f,v)
+	if v.beast and f.front.hive!=null and not (v.stalled>6 and p.distance_to(v.goal)>3): return f.front.hive.beast(v)
 	if f.front.enabled and v.can_drive() and v.stalled>6 and p.distance_to(v.goal)>3:
 		# Festgefahren: zur Seite rangieren, danach geht es neu zum Ziel.
 		f.drive_grid.sync()

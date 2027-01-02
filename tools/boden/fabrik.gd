@@ -82,7 +82,8 @@ static func boom(f,plant,p,size):
 	f.wucht.shake(plant.position,.9)
 
 static func crack(f,plant,step):
-	# Schwer getroffen: ein Schlot kippt, das Nest sackt ein.
+	# Schwer getroffen: ein Schlot kippt, die Brutmutter wirft Eier aus.
+	if f.front.hive!=null: return f.front.hive.crack(step)
 	if plant.has("stacks"): return topple(f,plant,[0,2][step],.1)
 	boom(f,plant,Vector3(1.5-3*step,1.5,1),1.7)
 	var tween=plant.node.create_tween()
@@ -96,6 +97,7 @@ static func burn(f,plant):
 		if i%2: f.wucht.puff(p+Vector3.UP*2,Vector3(1.2*f.weather.goal.wind,3,0),Color(.09,.085,.08,.6),f.rng.randf_range(3,5),1,5,.15)
 
 static func smoke(f,plant):
+	if f.front.hive!=null: return
 	if plant.position.distance_to(f.focus)<=130: burn(f,plant)
 	# Solange das Werk steht, arbeitet es: dunkle Fahnen ziehen mit dem Wind.
 	if not plant.has("stacks") or plant.position.distance_to(f.focus)>130: return

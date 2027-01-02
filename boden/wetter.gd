@@ -103,7 +103,7 @@ func heaven():
 var motes
 func float_dust():
 	# Sporen, Funken, Asche, Schnee oder Leuchtkäfer schweben immer ein wenig in der Luft.
-	var look_=f.planet.PARTICLES.get(f.planet.now.get("teilchen",""))
+	var look_=f.planet.PARTICLES.get("sporen" if f.front.hive!=null else f.planet.now.get("teilchen",""))
 	if look_==null or DisplayServer.get_name()=="headless": return
 	motes=CPUParticles3D.new()
 	var quad=QuadMesh.new()
@@ -138,6 +138,14 @@ func float_dust():
 	motes.position=f.focus+Vector3.UP*look_[3]*.5
 
 func look(title):
+	var out=plain(title)
+	if f.front.hive==null: return out
+	# Über einer befallenen Welt hängt giftiger Dunst.
+	out=out.duplicate()
+	for pair in [["haze",Color("7f8a52"),.34],["low",Color("8a7a4c"),.30],["top",Color("4a3a56"),.34],["shade",Color("5c4a68"),.35]]: out[pair[0]]=out[pair[0]].lerp(pair[1],pair[2])
+	return out
+
+func plain(title):
 	var own=f.planet.light()
 	if title=="Klar": return KINDS[title].merged(LIGHT[land],true).merged(own,true)
 	var out=KINDS[title].duplicate()
@@ -219,7 +227,8 @@ func tick(dt):
 			if v.hp>0 or not v.hull.visible or v.hull.position.distance_to(f.focus)>75: continue
 			smoke(v.hull.position+Vector3(0,1.9,0))
 		if f.front.plant!=null:
-			if f.front.plant.solid: preload("res://boden/fabrik.gd").smoke(f,f.front.plant)
+			if f.front.hive!=null: pass
+			elif f.front.plant.solid: preload("res://boden/fabrik.gd").smoke(f,f.front.plant)
 			else: smoke(f.front.factory+Vector3(2,2,-6))
 	ember-=dt
 	if ember<=0:

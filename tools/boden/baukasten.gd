@@ -27,10 +27,14 @@ const PARTS={
 	"turbine":["Windturbine",Vector3(.55,3.0,.55),1.0,160],
 	"luftwerk":["Luftwerk",Vector3(1.5,2.2,1.5),1.8,260],
 	"orbital":["Orbitalgeschütz",Vector3(2.1,2.4,2.1),2.7,620],
+	"spore":["Sporenschlot",Vector3(1.9,3.0,1.9),2.4,1100],
+	"ranke":["Fangarm",Vector3(.55,2.0,.55),.9,90],
+	"beulen":["Eiterbeulen",Vector3(1.0,.9,1.0),1.3,80],
 }
-const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","luftwerk","orbital"]
+const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","luftwerk","orbital","spore"]
 
 static func shape(f,kind,turn=0):
+	if kind in ["spore","ranke","beulen"]: return {"mesh":f.front.volk.mesh(kind),"radius":PARTS[kind][2],"hp":PARTS[kind][3]}
 	var kit=f.kit
 	kit.begin()
 	match kind:
@@ -184,6 +188,7 @@ static func dress(f):
 			put.call("lamp",at+side*4.3*s,atan2(-side.x*s,-side.z*s)-PI/2,.2)
 			if i%3==1: put.call("car",curve.sample_baked(i*21+8)+side*6.0*s,atan2(axis.x,axis.z)+rng.randf_range(-.5,.5))
 	for t in front.towns:
+		if front.hive!=null: continue
 		for i in 7:
 			var a=i*TAU/7+rng.randf()*.5
 			var out=Vector3(cos(a),0,sin(a))
@@ -203,6 +208,7 @@ static func dress(f):
 				if rng.randf()<.5: put.call(["crate","barrier","sandbags"][rng.randi()%3],p+side*3.4+axis*rng.randf_range(-1.5,1.5),turn,.1)
 	for i in 10: put.call("crystal",Vector3(rng.randf_range(-110,110),0,rng.randf_range(-85,85))*front.stretch(),0.0,3.0)
 	var base=front.factory
+	if front.hive!=null: return
 	for entry in [["silo",Vector3(6,0,-20)],["silo",Vector3(1.5,0,-20.5)],["silo",Vector3(6,0,20)],["bunker",Vector3(-20,0,-14),PI/2],["bunker",Vector3(-20,0,15),PI/2],["mast",Vector3(-4,0,21)],["pipes",Vector3(-7,0,-20)],["pipes",Vector3(-10,0,20)],["blast",Vector3(-25,0,-7),PI/2],["blast",Vector3(-25,0,8),PI/2],["turbine",Vector3(4,0,-28)]]:
 		put.call(entry[0],base+entry[1],entry[2] if entry.size()>2 else 0.0,.2)
 

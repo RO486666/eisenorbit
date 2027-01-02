@@ -879,7 +879,7 @@ func update_commands():
 		visible_commands=["crouch","prone","fire","bandage","auto"]
 		if f.front.enabled: visible_commands.append("cover")
 		command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.people[id].get("rapid",false)) else "Dauerfeuer"
-		if f.front.enabled: command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.groups.find_unit(id).has("barrage")) else "Dauerfeuer"
+		if f.front.enabled: command_buttons.auto.text="Normalfeuer" if ids.all(func(id): return f.barrage.firing(f.groups.find_unit(id))) else "Dauerfeuer"
 		command_buttons.crouch.text="Aufstehen" if ids.all(func(id): return f.groups.people[id].crouched) else "Ducken"
 		command_buttons.prone.text="Aufstehen vom Boden" if ids.all(func(id): return f.groups.people[id].prone) else "Hinlegen"
 		command_buttons.fire.text="Feuer frei" if ids.all(func(id): return f.groups.people[id].hold_fire) else "Feuer einstellen"
@@ -983,7 +983,7 @@ func refresh_symbols(vehicle,ids):
 	light("crouch",all.call("crouched"))
 	light("prone",all.call("prone"))
 	light("fire",all.call("hold_fire"))
-	light("auto",all.call("rapid") or f.mode=="Dauerfeuer" or f.front.enabled and ids.all(func(id): return f.groups.find_unit(id).has("barrage")))
+	light("auto",all.call("rapid") or f.mode=="Dauerfeuer" or f.front.enabled and ids.all(func(id): return f.barrage.firing(f.groups.find_unit(id))))
 
 func refresh_inventory():
 	if f.front.enabled:
@@ -1697,14 +1697,15 @@ func _draw():
 	var font=ThemeDB.fallback_font
 	var x=size.x*.5
 	var y=size.y
+	var word="Flaggen" if f.front.hive==null else "Sporen"
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
-	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,roundi(f.front.supply_rate(f)),f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     %s  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,word,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     %s  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,roundi(f.front.supply_rate(f)),word,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.stand!=null and f.docked(): text="Nachschub  %d    +%d/s     •     %s     •     %s"%[f.supplies,roundi(f.front.supply_rate(f)),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
-	var half=310 if f.front.enabled else 254
+	var half=(310 if f.front.hive==null else 345) if f.front.enabled else 254
 	draw_rect(Rect2(x-half,17,half*2,45),dark)
 	draw_rect(Rect2(x-half,17,half*2,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-half,45),text,HORIZONTAL_ALIGNMENT_CENTER,half*2,17,green)

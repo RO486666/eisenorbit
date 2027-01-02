@@ -61,6 +61,17 @@ func run():
 			team.members[i]=team.posts[i].goal
 		team.pos=c
 		team.goal=c
+	if arg.has("brut"):
+		# Eier um die Brutmutter: 1 Eier und Säure, 2 sie ist tot, 3 eine Spore ist zerstört
+		var hive=f.front.hive
+		for i in 6: hive.lay(f.front.plant.position+Vector3.RIGHT.rotated(Vector3.UP,1.9+i*.5)*(11+i%2*3))
+		if arg.brut=="2": f.sandbox.damage(f.front.plant.position,99999,1)
+		if arg.brut=="3": f.sandbox.damage(hive.spores[1].p,99999,1)
+		for i in int(float(arg.get("warten","1"))*30):
+			hive.tick(1/30.0)
+			f.wucht.advance(1/30.0)
+			f.debris.tick(1/30.0)
+			if i%6==0: await process_frame
 	if arg.has("salve"):
 		# Ein Orbitalgeschütz feuert: 1 kurz nach dem Abschuss, 2 kurz vor dem Einschlag, 3 kurz danach
 		var job=f.front.job

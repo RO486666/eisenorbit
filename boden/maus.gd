@@ -60,7 +60,10 @@ func under(pixel):
 		if p!=null:
 			for gun in f.guns.emplacements:
 				if gun.hp>0 and gun.side<0 and gun.node.visible and gun.position.distance_to(p)<2.4: return aim({"gun":gun,"point":gun.position},tank)
-			if tank:
+			if f.front.hive!=null:
+				var part=f.front.hive.at(p,.6)
+				if part!=null: return aim({"point":part.p+part.p.direction_to(f.armor.hull.position if tank else f.groups.people[f.groups.chosen[0]].pos)*(part.r+.8),"text":"Brutmutter angreifen" if part.prop==f.front.plant else "Spore ausbrennen","brood":part.prop},tank)
+			elif tank:
 				for prop in f.sandbox.props:
 					if prop==f.front.plant and prop.solid and prop.position.distance_to(p)<prop.radius+1: return aim({"point":prop.position,"text":f.front.volk.goal_name()+" beschießen"},tank)
 	if not man.is_empty():
@@ -148,6 +151,7 @@ func alive(hit):
 	if hit.get("team")!=null: return hit.team.hp>0
 	if hit.has("vehicle"): return hit.vehicle.hp>0
 	if hit.has("gun"): return hit.gun.hp>0
+	if hit.has("brood"): return hit.brood.solid
 	return true
 
 func place(hit):

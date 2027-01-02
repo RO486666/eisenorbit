@@ -5,7 +5,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
-	for kind in ["dominat","vael","schwarm"]:
+	for kind in ["dominat","vael"]:
 		set_meta("volk",kind)
 		var f=load("res://gefecht.tscn").instantiate()
 		root.add_child(f)

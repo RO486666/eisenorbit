@@ -1969,7 +1969,7 @@ func fight(dt):
 				targets=reachable
 		s.aiming=victim!=null
 		s.aim_point=target_position
-		if s.has("barrage") and (victim==null or nearest>barrage.CLOSE) and s.pos.distance_to(s.barrage)<=reach*1.15:
+		if s.has("barrage") and (victim==null or nearest>barrage.CLOSE and not s.has("brut")) and s.pos.distance_to(s.barrage)<=reach*1.15:
 			s.aiming=true
 			s.aim_point=s.barrage
 			heading=s.barrage-s.pos
@@ -2153,6 +2153,10 @@ func add_sector(title,pos,radius):
 func capture(dt):
 	held=0
 	for point in sectors:
+		if front.hive!=null:
+			# Sporen wechseln nicht die Seite, sie sterben. Danach gehört der Ort dem Spieler.
+			held+=int(point.owner==1)
+			continue
 		var blue=false
 		var red=false
 		for team in squads:

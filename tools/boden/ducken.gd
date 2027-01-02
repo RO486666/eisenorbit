@@ -72,7 +72,7 @@ func ghost(clip,t):
 	return ghosts[key]
 
 func show_ghost(mark,spot):
-	# Farbe sagt, was der Platz taugt: Grün sicher, Blau ordentlich, Orange offenes Feld.
+	# Nur zwei Farben: Grün heißt Deckung, Orange heißt offenes Feld. Wie hoch sie ist, zeigt die Haltung.
 	var tall=0.0 if spot.get("down",false) or spot.get("bush",false) else height(spot,spot.goal)
 	var model=mark.get_child(0)
 	var rise=stance(tall,true)
@@ -80,7 +80,7 @@ func show_ghost(mark,spot):
 	elif tall<=0: model.mesh=ghost("zielen",.3)
 	elif rise<0: model.mesh=ghost("knien",.3)
 	else: model.mesh=ghost("hocke",rise)
-	var color=Color("58e08a") if tall>=1.0 or spot.get("bush",false) else Color("46c8ff") if tall>0 else Color("ffb04a")
+	var color=Color("58e08a") if tall>0 or spot.get("bush",false) else Color("ffb04a")
 	if not model.has_meta("glass"):
 		model.set_meta("glass",true)
 		var coat=ShaderMaterial.new()

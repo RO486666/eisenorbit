@@ -13,7 +13,8 @@ func units():
 	if f.selected==2: return [f.armor] if f.armor.owner==1 and f.armor.hp>0 else []
 	return f.mouse.chosen_teams().filter(func(t): return not t.enemy and t.hp>0)
 
-func firing(u): return u.get("barrage")!=null if u is Dictionary else u.barrage!=null
+## Selbst gewähltes Feuer auf die Brut zählt nicht als Befehl, siehe brut.gd.
+func firing(u): return u.get("barrage")!=null and not u.has("brut") if u is Dictionary else u.barrage!=null
 
 func begin():
 	if f.paused: return
@@ -28,7 +29,9 @@ func begin():
 	if f.mode!="": f.tell("Dauerfeuer · Stelle anklicken")
 
 func stop(u):
-	if u is Dictionary: u.erase("barrage")
+	if u is Dictionary:
+		u.erase("barrage")
+		u.erase("brut")
 	else:
 		u.barrage=null
 		u.fire_order=null
@@ -42,6 +45,7 @@ func order(p):
 			if f.busy(u): continue
 			u.erase("attack")
 			u.erase("rocket_target")
+			u.erase("brut")
 			u.barrage=p
 			u.barrage_idle=0.0
 			for id in u.ids: f.groups.people[id].hold_fire=false
@@ -91,9 +95,11 @@ func shoot(s):
 		if shooters==1: f.wucht.muzzle(start,start.direction_to(end),s.mg,false)
 		if f.rng.randf()<.5: f.wucht.impact(end,wall!=null)
 		if wall!=null: f.damage_walls(end,.4 if s.mg else .8)
+		if f.front.hive!=null: f.front.hive.bullet(end,s.mg)
 		graze(s,i,end)
 	if shooters==0:
-		if empty==s.ids.size():
+		if s.has("brut"): stop(s)
+		elif empty==s.ids.size():
 			stop(s)
 			f.tell("%s: Munition knapp · Dauerfeuer endet"%s.title)
 		elif s.pos.distance_to(s.goal)<.3:
@@ -153,6 +159,6 @@ func tick():
 
 func marks():
 	var out=[]
-	for s in f.squads: if s.hp>0 and s.has("barrage"): out.append([s.pos,s.barrage])
+	for s in f.squads: if s.hp>0 and firing(s): out.append([s.pos,s.barrage])
 	for v in f.vehicles: if v.hp>0 and v.barrage!=null: out.append([v.hull.position,v.barrage])
 	return out

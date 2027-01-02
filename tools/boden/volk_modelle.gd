@@ -174,16 +174,3 @@ func brecher_maul():
 	for s in [-1,1]: ball(Vector3(s*.72,-.1,-2.5),Vector3(.34,.42,2.3),CLAW,Vector3(0,-s*.28,0),8)
 	ball(Vector3(0,.05,-2.1),Vector3(.6,.5,.7),ACID,Vector3.ZERO,8)
 	return finish()
-
-func nest():
-	begin()
-	ball(Vector3(0,1.5,0),Vector3(13,6,11),HIDE,Vector3.ZERO,16)
-	for i in 9:
-		var a=i*TAU/9
-		var r=5.2+(i%3)*.9
-		ball(Vector3(cos(a)*r,1.0,sin(a)*r*.85),Vector3(2.6,2.8,2.4),MEAT,Vector3.ZERO,10)
-		ball(Vector3(cos(a)*r*1.05,1.9,sin(a)*r*.9),Vector3(1.1,1.3,1.1),ACID,Vector3.ZERO,8)
-	for i in 5:
-		var a=i*TAU/5+.3
-		tube(Vector3(cos(a)*2.6,5.0,sin(a)*2.2),.95,5.5,MEAT,Vector3(sin(a)*.35,0,-cos(a)*.35),.35,8)
-	return finish()

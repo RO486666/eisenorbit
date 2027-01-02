@@ -6,7 +6,7 @@ signal land(info: WorldInfo)
 signal closed
 
 const WIDE := 384.0
-const TEMPLES := {"dominat": Atlas.IC_EM_DOMINAT, "vael": Atlas.IC_EM_VAEL, "schwarm": Atlas.IC_MINE}
+const TEMPLES := {"union": Atlas.IC_EM_UNION, "dominat": Atlas.IC_EM_DOMINAT, "vael": Atlas.IC_EM_VAEL, "schwarm": Atlas.IC_MINE}
 
 var info: WorldInfo
 var owner_name := ""

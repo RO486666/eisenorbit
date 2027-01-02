@@ -11,10 +11,10 @@ const ABOUT={
 	"union":"Gut gepanzert und geordnet: Deckung, Umgehen, Panzer.",
 	"dominat":"Soldaten mit Taktik: Deckung, Umgehen, Panzer.",
 	"vael":"Heilen sich im Kampf und springen nah heran. Schnell nachsetzen!",
-	"schwarm":"Keine Deckung, keine Angst, nur Masse. Haltet Abstand!"}
+	"schwarm":"Keine Deckung, keine Angst, nur Masse. Verbrennt Eier und Sporen!"}
 # Mesh, Lebenspunkte, Tempo, Faktor für die Truppgröße
 const VAEL={"Feindschützen":["waechter",90,1.2,1.0],"Feind-MG":["strahler",90,1.1,1.0],"Panzerjäger":["lanze",90,1.2,1.0],"Scharfschütze":["fernauge",80,1.15,1.0],"Schildträger":["weber",110,1.2,1.0]}
-const BROOD={"Feindschützen":["beisser",35,1.55,2.75],"Feind-MG":["speier",70,.95,1.0],"Panzerjäger":["sprenger",55,1.35,1.5],"Scharfschütze":["speier",70,.95,1.0],"Schildträger":["beisser",32,1.55,5.0]}
+const BROOD={"Feindschützen":["beisser",35,1.55,2.75],"Ei":["ei",80,0.0,1.0],"Feind-MG":["speier",70,.95,1.0],"Panzerjäger":["sprenger",55,1.35,1.5],"Scharfschütze":["speier",70,.95,1.0],"Schildträger":["beisser",32,1.55,5.0]}
 const SHOTS={"union":Color("8fc4ff"),"dominat":Color("ff8a5c"),"vael":Color("c58cff"),"schwarm":Color("b6ff4a")}
 var f
 var kind="dominat"
@@ -83,7 +83,8 @@ func dress(team):
 	team.hp=float(entry[1])*team.ids.size()
 	if kind=="schwarm":
 		team.wild=true
-		team.bite=entry[0]!="speier"
+		team.bite=entry[0] not in ["speier","ei"]
+		if entry[0]=="ei": team.egg=true
 
 func figure(role,enemy):
 	# Die Rüstung gehört zur Seite, die Ausrüstung zur Aufgabe.
@@ -226,10 +227,6 @@ func rust(source,spikes):
 	meshes[key]=steel
 	return steel
 
-func dress_factory(plant):
-	if kind!="schwarm": return
-	plant.node.add_child(f.body(mesh("nest")))
-
 # ---- Ankunft ----
 
 func arrival(dest):
@@ -341,14 +338,13 @@ func mind(s):
 	# Denkt für eine Meute. Sie sammelt sich nicht und weicht nie.
 	s.stress=0.0
 	s.morale=1.0
-	var alert=s.get("alert_until",0)>f.battle.time or s.has("wave")
+	if s.has("egg"): return
+	var alert=s.get("alert_until",0)>f.battle.time or s.has("wave") or s.has("hunting")
 	var goal=prey(s.pos,62.0 if alert else 36.0)
 	if goal==null:
 		s.erase("prey")
 		if s.has("mission") and s.pos.distance_to(s.mission)>5:
 			if s.goal.distance_to(s.mission)>3: f.front.defense.move(f,s,s.mission)
-		elif s.has("station") and s.pos.distance_to(s.goal)<1 and f.rng.randf()<.12:
-			f.front.defense.move(f,s,s.station+Vector3(f.rng.randf_range(-13,13),0,f.rng.randf_range(-13,13)))
 		return
 	if not s.bite and goal.d<19:
 		if s.pos.distance_to(s.goal)>1: f.front.defense.move(f,s,s.pos)
@@ -370,6 +366,8 @@ func gnaw():
 	for s in f.squads.duplicate():
 		if not s.enemy or s.hp<=0 or not s.get("bite",false) or not s.has("prey"): continue
 		s.stress=0.0
+		# Was im Weg steht, wird zerrissen: Sandsäcke halten die Meute nur kurz auf.
+		if f.rng.randf()<.25: f.damage_walls(s.pos+s.pos.direction_to(s.prey.point)*.8,16)
 		var goal=s.prey
 		if goal.point.distance_squared_to(s.pos)>500: continue
 		for i in range(s.ids.size()-1,-1,-1):

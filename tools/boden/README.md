@@ -12,9 +12,11 @@
 
 **Rückzug:** Ein Klick ruft alle Soldaten und Fahrzeuge zum Schiff, sie steigen wirklich ein. Eine Uhr läuft. Man kann sofort abfliegen, 30 Sekunden länger warten oder abbrechen. Wer noch draußen ist, wenn die Fregatte abhebt, bleibt zurück.
 
-**Ducken:** Die Haltung richtet sich nach der Höhe der Deckung. Hinter flachen Dingen kniet man, hinter Sandsäcken taucht man nur zum Schießen so weit auf, wie nötig, an hohen Wänden tritt man an der Ecke heraus. Nach jedem Feuerstoß verschwindet der Mann zum Nachladen und ist dann kaum zu treffen. Die Vorschau zeigt jede Haltung und färbt den Platz: grün gut, blau ordentlich, orange offenes Feld.
+**Ducken:** Die Haltung richtet sich nach der Höhe der Deckung. Hinter flachen Dingen kniet man, hinter Sandsäcken taucht man nur zum Schießen so weit auf, wie nötig, an hohen Wänden tritt man an der Ecke heraus. Nach jedem Feuerstoß verschwindet der Mann zum Nachladen und ist dann kaum zu treffen. Die Vorschau zeigt jede Haltung und färbt den Platz: grün ist Deckung, orange ist offenes Feld.
 
 **Panzer:** Sie halten Abstand, suchen sich selbst Stellungen und drehen die Front zur Gefahr. Wird ein eigener Panzer ohne Befehl getroffen, rangiert er in der Nähe in Deckung.
+
+**Seiten:** Eigene Fraktion (`fraktion`: Union, Dominat, Vael) und Gegner (`volk`) sind frei wählbar, jede bringt ihre eigenen Soldaten, Fahrzeuge, Flaggen und ihr Schiff mit. Was sie besonders kann, steht in `TRAITS` in `volk.gd`. Tragen beide Seiten dieselbe Fraktion, bekommt der Gegner andere Farben.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
 
@@ -22,7 +24,12 @@
 | --- | --- |
 | Dominat | Soldaten mit Taktik: Deckung, Umgehen, Panzer |
 | Vael | heilen sich im Kampf, springen nah heran, schweben |
-| Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
+| Union | wie das Dominat, etwas besser geordnet |
+| Mutanten (`schwarm`) | keine Deckung, keine Angst, keine Patrouille, nur Masse und Angriff |
+
+**Mutanten:** Sie haben keine Flaggen, keine Fabrik, keinen Schild und keine Geschütze (`brut.gd`). Statt Flaggen stehen vier Sporenschlote, statt der Fabrik sitzt dort die Brutmutter. Gewonnen ist, wenn sie tot ist. Jede lebende Spore heilt sie und brütet Meuten aus, die Brutmutter legt Eier (schlüpfen nach 24 Sekunden) und spuckt Säure, ein roter Kreis warnt. Die Meuten lauern still. Riecht eine Beute, greift die ganze Umgebung an und sucht sich danach immer die nächste. Trupps und Panzer feuern von selbst auf Sporen und Brutmutter, wenn sonst nichts zu tun ist. Der Befall auf Boden, Straßen und Häusern kommt aus dem globalen Shaderwert `befall` und den Herden in `boden.gdshader`. Stirbt eine Spore, weicht er dort zurück.
+
+**Sabotage:** Die drei Orbitalgeschütze feuern auch selbst (`missionen.gd`, `cannon`). Erst laden sie auf, dann zeigt ein roter Kreis sechs Sekunden lang, wo das Geschoss einschlägt. Gezielt wird auf die dichteste Ansammlung. Nah an einem Geschütz ist man sicher, jedes zerstörte lässt die übrigen länger warten.
 
 **Karte:** Drei Schlachtfelder, im Menü oder nach der Runde wählbar: Kreuzung, Zwei Wege und Serpentine. Sie stehen in `ortsplan.gd`, ein neues braucht nur vier Orte und die Straßen dazwischen. Das Hauptspiel wählt mit `karte` im Einsatz (0, 1, 2). Dazu gibt es „Zufall“: `wuerfel.gd` macht aus einer Zahl (`wurf` im Einsatz) immer dieselbe Karte mit eigenen Flaggen, Straßen, Häusern und eigenem Bewuchs. `gefahren.gd` bringt Stürme, Nebel, Dämmerung, Trümmerregen und Minen dazu (`gefahren`) und regelt die Stärke der Besatzung (`staerke`).
 
@@ -80,7 +87,8 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `volk.gd`, `volk_modelle.gd` | die drei Gegner |
 | `soldat.gd`, `soldat.gdshader`, `soldat_haltung.*` | Soldaten und ihre Bewegungen |
 | `fahrzeuge.gd`, `stahl.gdshader` | Kampffahrzeuge von Union und Dominat |
-| `volk_fahrzeuge.gd`, `wesen.gdshader` | Großeinheiten der Vael und des Schwarms |
+| `volk_fahrzeuge.gd`, `wesen.gdshader` | Großeinheiten der Vael und der Mutanten, Brutmutter, Sporen, Eier |
+| `brut.gd` | Sporen, Eier, Brutmutter, Wellen und Verhalten der Mutanten |
 | `gras.gd`, `erde.gdshader`, `pflanzen.gd`, `laub.gdshader` | Gras, Boden, Bäume, Büsche, Felsen |
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
 | `schiff.gdshader` | Außenhaut der Fregatte |

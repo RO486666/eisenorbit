@@ -3,6 +3,7 @@ shader_type spatial;
 // Lampen (Alpha unter 0.5 oder helles Türkis) leuchten selbst.
 global uniform vec3 staub;
 global uniform vec3 erde;
+global uniform float befall; // Mutanten: Schleim und Fleisch überziehen alles Gebaute
 global uniform float welt; // 0 Grasland, 1 Wüste, 2 Eis
 varying vec3 place;
 varying vec3 side;
@@ -52,8 +53,18 @@ void fragment() {
 	}
 	vec3 soil=erde;
 	tone=mix(tone,soil,smoothstep(.5,.0,ground+.3*(big-.5))*.6*wall);
+	float glimm=0.0;
+	if(befall>0.0){
+		float wuchs=soft(place*.55+31.0)*.65+soft(place*1.7)*.35;
+		// Von unten kriecht es die Wände hoch, auf Flächen liegt es in Fladen.
+		float haut=smoothstep(.0,.10,wuchs-.98+befall*.62+.34*smoothstep(3.5,.0,ground)+.06*flat_)*smoothstep(.12,.3,ground+.12);
+		float strang=1.0-smoothstep(.0,.05,abs(soft(place*1.4+9.0)-.5));
+		tone=mix(tone,mix(vec3(.085,.026,.050),vec3(.27,.075,.115),strang)*(.6+.8*fine),haut*.95);
+		glimm=haut*(1.0-smoothstep(.0,.014,abs(soft(place*1.4+9.0)-.5)))*(.5+.5*sin(TIME*1.3+place.x));
+		lamp*=1.0-.75*befall;
+	}
 	ALBEDO=mix(tone,c,lamp);
-	EMISSION=c*lamp*1.5;
+	EMISSION=c*lamp*1.5+vec3(.34,.55,.07)*glimm*.5;
 	ROUGHNESS=.93;
 	SPECULAR=.25;
 }

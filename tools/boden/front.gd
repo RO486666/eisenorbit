@@ -37,6 +37,8 @@ const FOE_AIM=[.68,1.0,1.22]
 const FOE_PAUSE=[1.4,1.0,.72]
 const OWN_SUPPLY=[1.35,1.0,.85]
 var hard=1
+## Die Brut der Mutanten, sonst null, siehe brut.gd
+var hive=null
 ## Auftrag „Verteidigen“, sonst null.
 var stand=null
 ## Sabotage, Rettung oder Bergung, sonst null, siehe missionen.gd.
@@ -58,7 +60,10 @@ func plant_hit(f):
 	while wounds<2 and plant.hp<WORKS*[.67,.34][wounds]:
 		wounds+=1
 		preload("res://fabrik.gd").crack(f,plant,wounds-1)
-		if wounds==1: f.life.news("Das Brutnest blutet! Weiter so" if volk.kind=="schwarm" else "Der erste Schlot fällt! Weiter so",Color("62e3a7"))
+		if hive!=null and wounds==2:
+			f.life.news("Die Brutmutter wird rasend!",Color("ffb54a"))
+			hive.next_wave=0.0
+		elif wounds==1: f.life.news("Die Brutmutter blutet! Weiter so" if volk.kind=="schwarm" else "Der erste Schlot fällt! Weiter so",Color("62e3a7"))
 		else:
 			f.life.news("%s wankt · Sie werfen sich euch entgegen!"%volk.goal_name(),Color("ffb54a"))
 			assault(f,factory+Vector3(-16,0,0),false,[1,2,3][hard],hard>0)
@@ -138,6 +143,10 @@ func build(f):
 	f.deposit_supply(800)
 	if f.company.supplies()!=null: f.supplies=int(f.company.supplies())
 	var base=f.headquarters.position
+	if volk.kind=="schwarm":
+		hive=preload("res://brut.gd").new()
+		hive.setup(f)
+	else: RenderingServer.global_shader_parameter_set("befall",0.0)
 	plan=preload("res://ortsplan.gd").pick(f)
 	preload("res://ortsplan.gd").apply(f,plan)
 	ways.plan(self)
@@ -158,8 +167,8 @@ func build(f):
 			if plots.size()==4: break
 		if center!=factory:
 			district(f,center,plots)
-			flags.nests(f,center)
-		for side in [-1,1]:
+			if hive==null: flags.nests(f,center)
+		for side in [-1,1] if hive==null else []:
 			var store=center+Vector3(-side*9,0,side*8)
 			if not on_road(store,5.5) and not plots.any(func(q): return q.distance_to(store)<8):
 				f.sandbox.make_prop("container",store,side*.4)
@@ -173,6 +182,7 @@ func build(f):
 				if pos.length()>133+more or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
 				if j%3==0: f.abilities.plant_bush(pos)
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
+		if hive!=null: continue
 		if center!=factory: trench(f,center)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
 	ways.build(f)
@@ -183,18 +193,18 @@ func build(f):
 	# Ein ganzes Werk: kein Panzer fährt es um, und niemand läuft hindurch.
 	plant.kind="werk"
 	plant.radius=3.0
-	for i in 3:
+	for i in 3 if hive==null else 0:
 		f.sandbox.make_prop("fuel",factory+Vector3(7,0,-6+i*4),PI/2)
 	preload("res://fabrik.gd").build(f,plant)
 	var label=Label3D.new()
-	volk.dress_factory(plant)
+	if hive!=null: hive.build()
 	label.text=volk.goal_name().to_upper()
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y=9 if volk.kind=="schwarm" else 20
+	label.position.y=15 if volk.kind=="schwarm" else 20
 	label.pixel_size=.035
 	label.modulate=f.RED
 	plant.node.add_child(label)
-	raise_shield(f)
+	if hive==null: raise_shield(f)
 	rng.seed=486+int(plan.get("wurf",0))*31
 	var used=[]
 	var rolled=plan.has("wurf")
@@ -224,12 +234,15 @@ func deploy(f):
 		f.add_sector("ABCD"[i],towns[i],9)
 		f.sectors.back().progress=-10
 		f.sectors.back().owner=-1
-		flags.raise(f,f.sectors.back())
+		if hive==null: flags.raise(f,f.sectors.back())
+		else: f.sectors.back().marker.hide()
 	if f.get_tree().get_meta("auftrag","angriff")=="halten":
 		stand=preload("res://halten.gd").new()
 		stand.begin(f)
 	guards(f)
 	var order=str(f.get_tree().get_meta("auftrag","angriff"))
+	# Mutanten haben keine Geschütze, die man sprengen könnte.
+	if hive!=null and order=="sabotage": order="angriff"
 	if job==null and order in ["sabotage","rettung","bergung"]:
 		job=preload("res://missionen.gd").new()
 		job.begin(f,order)
@@ -318,6 +331,7 @@ func supply_rate(f):
 func goal_text(f):
 	if stand!=null: return stand.goal()
 	if job!=null: return job.goal()
+	if hive!=null: return hive.goal()
 	return "%d Flaggen"%KEYS if sealed() else "%s %d %%"%[volk.goal_name(),ceili(100*maxf(0,plant.hp)/WORKS)]
 
 func clock_text(f):
@@ -456,7 +470,7 @@ func goal_tick(f,dt):
 		if s.hp<=0 or s.pos.distance_to(factory)>14: continue
 		if s.enemy: foes+=s.ids.size()
 		elif not f.is_vehicle_rider(s): own+=s.ids.size()
-	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 and not sealed() else -.7),0,15)
+	hold=clampf(hold+dt*(1.0 if own>0 and hive==null and foes==0 and not sealed() else -.7),0,15)
 	if plant.solid and hold<15: return
 	finished=true
 	var text=volk.goal_name()+(" zerstört" if not plant.solid else " erobert")
@@ -483,6 +497,9 @@ func tick(f,dt):
 	defense.tick(f,dt)
 	luft.tick(dt)
 	goal_tick(f,dt)
+	if hive!=null:
+		if stand==null: hive.tick(dt)
+		return
 	if not f.enemy_deployed or not plant.solid or finished or stand!=null: return
 	counterattacks(f)
 	last_stand(f)

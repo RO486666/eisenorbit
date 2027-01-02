@@ -8,6 +8,8 @@ uniform vec3 linie:source_color=vec3(.74,.68,.52);
 // Gräben schneiden hier ein Loch, siehe graben.gd
 uniform sampler2D graben:filter_linear,repeat_disable,hint_default_white;
 uniform float graben_weit=1.0;
+global uniform float befall;
+uniform vec4 herde[5];
 varying vec2 ort;
 varying float half_;
 varying float lines;
@@ -36,6 +38,12 @@ void fragment(){
 	c=mix(c,linie*.62,max(edge*.75,dash)*lines*worn*.85);
 	float veil=(.38+.62*smoothstep(.25,.90,big*.60+mid*.26+.14*fine+.30*smoothstep(half_*.3,half_,side)))*decke+(grit-.5)*.25*decke;
 	c=mix(c,staub*(.5+.45*fine),clamp(veil,0.0,.92));
+	if(befall>0.0){
+		float brut=0.0;
+		for(int i=0;i<5;i++) brut=max(brut,(1.0-smoothstep(.62,.92,length(ort-herde[i].xy)/max(herde[i].z,.1)+(mid-.5)*.9+(big-.5)*.6))*step(1.0,herde[i].z));
+		float strang=1.0-smoothstep(.006,.035,abs(texture(noise,ort*.03+.13).r-.5));
+		c=mix(c,mix(vec3(.10,.03,.055),vec3(.28,.08,.12),strang)*(.6+.8*fine),brut*.9);
+	}
 	ALBEDO=c;
 	ROUGHNESS=.95;
 	float show=smoothstep(.0,.75,COLOR.r+(mid-.5)*.8);
