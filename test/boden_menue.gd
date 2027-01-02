@@ -146,6 +146,14 @@ func _run() -> void:
 	await tap(v.to_screen(cp.pos))
 	ok("Auch mit Schiffen drumherum und Auswahl", v.hud.card.visible and v.hud.card.info.cell == cp.cell)
 	await picture("8_klick")
+	if shoot:
+		v.hud.card.visible = false
+		v.glide(v.sim.teams[1].station.pos, 0.5)
+		await wait(1.2)
+		await picture("8_station_im_nebel")
+		v.sim.fog.off = true
+		await wait(0.6)
+		await picture("8_station")
 	main.show_menu()
 	await wait(0.3)
 	await press("Singleplayer")
