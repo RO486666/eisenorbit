@@ -260,6 +260,7 @@ func _ready():
 	RenderingServer.global_shader_parameter_set("welt",float(land))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,land if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	company.setup(self)
+	front.gefahren.read(self)
 	front.volk.begin(self)
 	pilot.f=self
 	groups.f=self
@@ -347,6 +348,7 @@ func _ready():
 	work.hide()
 	if front.enabled:
 		front.deploy(self)
+		front.gefahren.begin()
 		front.allies(self)
 		logistics.setup(self)
 	elif terrain_plan:

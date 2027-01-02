@@ -131,7 +131,7 @@ static func dress(f):
 	# Die Karte einrichten: Lampen an den Straßen, Deckungsinseln im Feld, ein Industriegelände um die Fabrik.
 	var front=f.front
 	var rng=RandomNumberGenerator.new()
-	rng.seed=4861
+	rng.seed=4861+int(front.plan.get("wurf",0))*17
 	var put=func(kind,p,turn=0.0,gap=1.2):
 		if p.length()>131 or p.distance_to(f.headquarters.position)<33: return false
 		var r=PARTS[kind][2] if PARTS.has(kind) else 1.2
@@ -158,7 +158,8 @@ static func dress(f):
 			put.call(["blast","hedge","blast","log"][i%4],t+out*rng.randf_range(20,31),-a+PI/2)
 		for i in 3: put.call(["dome_house","mast","turbine"][i],t+Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*33,rng.randf()*TAU)
 	# Deckungsinseln: Sprung für Sprung von einer zur nächsten vorrücken
-	for lane in [[Vector3(-88,0,-6),front.towns[1]],[Vector3(-84,0,-30),front.towns[0]],[front.towns[0],front.towns[2]],[front.towns[1],front.towns[2]],[front.towns[1],front.towns[3]],[front.towns[2],front.factory],[front.towns[3],front.factory]]:
+	var lanes_=front.links.map(func(e): return [Vector3(-88,0,e[0].z*.5),e[1]] if e[0].x<-84 else e)
+	for lane in lanes_ if front.plan.has("wurf") else [[Vector3(-88,0,-6),front.towns[1]],[Vector3(-84,0,-30),front.towns[0]],[front.towns[0],front.towns[2]],[front.towns[1],front.towns[2]],[front.towns[1],front.towns[3]],[front.towns[2],front.factory],[front.towns[3],front.factory]]:
 		var axis=lane[0].direction_to(lane[1])
 		var side=axis.cross(Vector3.UP)
 		var n=int(lane[0].distance_to(lane[1])/15)
@@ -176,7 +177,7 @@ static func dress(f):
 ## Jedes Schlachtfeld hat seine eigene Sicherung, sonst lägen die Teile beim nächsten mitten auf der Straße.
 static func store(k): return "user://meine_karte%s.json"%("" if k==0 else "_%d"%k)
 
-static func here(f): return store(maxi(0,preload("res://ortsplan.gd").PLANS.find(f.front.plan)))
+static func here(f): return "user://meine_karte_w%d.json"%f.front.plan.wurf if f.front.plan.has("wurf") else store(maxi(0,preload("res://ortsplan.gd").PLANS.find(f.front.plan)))
 
 static func own(k):
 	if not FileAccess.file_exists(store(k)): return 0

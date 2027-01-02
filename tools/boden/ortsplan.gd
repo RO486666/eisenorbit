@@ -3,6 +3,7 @@ extends RefCounted
 ## "first" nennt die Flagge, die man zuerst angreift.
 ## "S" ist die Rampe der Fregatte, "F" die Fabrik, Zahlen sind Flaggen (0 = A), Punkte sind Kreuzungen.
 ## Das Hauptspiel wählt mit set_meta("karte",0 bis 2), sonst der Knopf im Menü.
+## Steht set_meta("wurf",Zahl) auf mehr als 0, würfelt wuerfel.gd die Karte aus dieser Zahl.
 
 const PLANS=[
 	{"name":"Kreuzung","first":"B","hint":"Flagge B in der Mitte ist der Schlüssel",
@@ -18,6 +19,10 @@ const PLANS=[
 
 static func pick(f):
 	var tree=f.get_tree()
+	var number=int(tree.get_meta("einsatz",{}).get("wurf",tree.get_meta("wurf",0)))
+	if number>0:
+		var rolled=preload("res://wuerfel.gd").roll(number,f.headquarters.to_global(Vector3(0,0,20)))
+		if not rolled.is_empty(): return rolled
 	return PLANS[clampi(int(tree.get_meta("einsatz",{}).get("karte",tree.get_meta("karte",0))),0,PLANS.size()-1)]
 
 static func apply(f,plan):

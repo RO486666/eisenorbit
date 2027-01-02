@@ -12,6 +12,7 @@ var lanes=[]
 var timer=45.0
 var volk=preload('res://volk.gd').new()
 var flags=preload('res://flaggen.gd').new()
+var gefahren=preload('res://gefahren.gd').new()
 var owners=[]
 var counters=[]
 var rng=RandomNumberGenerator.new()
@@ -89,7 +90,7 @@ func district(f,center,plots):
 			for j in 5:
 				kit.box(center+axis*(8+j*4)+side*edge*1.72+Vector3.UP*.018,Vector3(.24,.02,.72),Color("b8e3eb"),rot)
 		f.add_child(f.body(kit.finish()))
-		if count>=3: break
+		if count>=plan.get("homes",3): break
 
 func build(f):
 	building=true
@@ -157,22 +158,28 @@ func build(f):
 	label.modulate=f.RED
 	plant.node.add_child(label)
 	raise_shield(f)
-	rng.seed=486
+	rng.seed=486+int(plan.get("wurf",0))*31
 	var used=[]
-	for i in 430:
+	var rolled=plan.has("wurf")
+	for i in plan.get("trees",430):
 		var p=Vector3(rng.randf_range(-129,129),0,rng.randf_range(-100,100))
 		if p.length()>131 or p.distance_to(base)<36 or (p.x<-66 and p.z>=-58 and p.z<=0) or p.distance_to(factory)<24: continue
 		if towns.any(func(t): return t.distance_to(p)<35): continue
 		if links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<6): continue
 		if used.any(func(q): return q.distance_to(p)<5): continue
 		used.append(p)
-		if i%4==0: f.abilities.plant_bush(p)
+		if rolled:
+			var pick=rng.randf()
+			if pick<plan.bush: f.abilities.plant_bush(p)
+			else: f.sandbox.make_prop("rock" if rng.randf()<plan.rock else "tree",p,rng.randf_range(0,TAU))
+		elif i%4==0: f.abilities.plant_bush(p)
 		else: f.sandbox.make_prop("rock" if i%3==0 else "tree",p,rng.randf_range(0,TAU))
 	f.sandbox.Kit.dress(f)
 	f.sandbox.Kit.load_own(f)
 	building=false
 	f.rebuild_routes()
 	rng.randomize()
+	gefahren.prepare(f)
 
 func deploy(f):
 	for i in towns.size():
@@ -240,7 +247,7 @@ func guards(f):
 		for i in 5:
 			var team=fireteam(f,p+Vector3(-7+i%2*6,0,-6+i*3),i>=3,i,3 if i>=3 else 4)
 			team.station=p
-		for i in (2 if p in [towns[1],towns[3],factory] else 1):
+		for i in (2 if p in [towns[1],towns[3],factory] or gefahren.strength>=1.25 else 1):
 			f.sandbox.place_one("dominat_tank",p+Vector3(4+8*i,0,1+i),PI/2)
 			Posten.garrison(f,f.vehicles.back(),p,watch(f,p))
 		if volk.kind!="schwarm": f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)

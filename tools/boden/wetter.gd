@@ -141,7 +141,7 @@ func paint():
 func tick(dt):
 	if f.battle.time>next:
 		# Meist klar, damit das Wetter etwas Besonderes bleibt.
-		var names=SKIES[land] if kind=="Klar" else ["Klar"]
+		var names=f.front.gefahren.skies(SKIES[land],kind)
 		change(names[rng.randi()%names.size()])
 	if rain.visible: rain_mat.set_shader_parameter("center",Vector3(f.focus.x,0,f.focus.z))
 	var moving=false

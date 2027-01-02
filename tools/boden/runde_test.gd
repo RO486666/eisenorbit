@@ -67,6 +67,7 @@ func run():
 	set_meta("volk",["dominat","vael","schwarm"][arg("volk",0)])
 	set_meta("haerte",arg("haerte",1))
 	set_meta("karte",arg("karte",0))
+	set_meta("wurf",arg("wurf",0))
 	set_meta("welt",arg("welt",0))
 	if arg("halten",0)==1: set_meta("auftrag","halten")
 	f=load("res://gefecht.tscn").instantiate()

@@ -1056,15 +1056,18 @@ func order_button(parent,space,letters):
 	b.add_theme_font_size_override("font_size",letters)
 
 func map_button(parent,space,letters):
-	var plans=preload("res://ortsplan.gd").PLANS
+	var plans=preload("res://ortsplan.gd").PLANS+[{"name":"Zufall","hint":"Flaggen, Straßen, Häuser und Wald werden gewürfelt"}]
 	var hint=func(k):
+		if k==3: return plans[3].hint
 		var own=f.sandbox.Kit.own(k)
 		return plans[k].hint+("\nMit deinen %d eigenen Teilen"%own if own>0 else "")
-	var b=f.action(parent,"Karte: "+plans[int(f.get_tree().get_meta("karte",0))].name,func(): pass)
-	b.tooltip_text=hint.call(int(f.get_tree().get_meta("karte",0)))
+	var now=func(): return 3 if int(f.get_tree().get_meta("wurf",0))>0 else int(f.get_tree().get_meta("karte",0))
+	var b=f.action(parent,"Karte: "+plans[now.call()].name,func(): pass)
+	b.tooltip_text=hint.call(now.call())
 	b.pressed.connect(func():
-		var next=(int(f.get_tree().get_meta("karte",0))+1)%plans.size()
-		f.get_tree().set_meta("karte",next)
+		var next=(now.call()+1)%plans.size()
+		f.get_tree().set_meta("wurf",randi_range(1,999999) if next==3 else 0)
+		if next<3: f.get_tree().set_meta("karte",next)
 		b.text="Karte: "+plans[next].name
 		b.tooltip_text=hint.call(next))
 	b.custom_minimum_size=space

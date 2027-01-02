@@ -13,7 +13,7 @@ var puffs=0.0
 func setup(field):
 	f=field
 	rng.randomize()
-	next=rng.randf_range(95,160)
+	next=rng.randf_range(95,160)*f.front.gefahren.pause()
 
 func spot():
 	# Freies Feld: keine Leute, keine Häuser, keine Straße, nicht an Flaggen, Schiff oder Fabrik.
@@ -32,8 +32,8 @@ func spot():
 func tick(dt):
 	if f.front.finished: return
 	if fall==null:
-		if f.battle.time>next and down.size()<MOST:
-			next=f.battle.time+rng.randf_range(190,320)
+		if f.battle.time>next and down.size()<(MOST if f.front.gefahren.pause()==1.0 else 12):
+			next=f.battle.time+rng.randf_range(190,320)*f.front.gefahren.pause()
 			var p=spot()
 			if p!=null: begin(p)
 	else: drop(dt)

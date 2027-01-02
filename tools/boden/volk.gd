@@ -43,6 +43,8 @@ func shot(): return SHOTS[kind]
 func goal_name(): return GOAL[kind]
 
 func size(title,n):
+	# Wie stark die Besatzung ist, sagt das Hauptspiel je Planet.
+	if n>1: n=maxi(1,roundi(n*f.front.gefahren.strength))
 	return roundi(n*table()[title][3]) if table().has(title) else n
 
 func mesh(name):
