@@ -194,7 +194,8 @@ func arrival(dest):
 	if kind=="dominat": return home
 	for i in 14:
 		var way=dest.direction_to(home).rotated(Vector3.UP,f.rng.randf_range(-1.1,1.1))
-		var p=f.roads.world(f.roads.free_cell(dest+way*f.rng.randf_range(34,46)))
+		var p=(dest+way*f.rng.randf_range(34,46)).limit_length(f.PLAY_RADIUS-9)
+		p=f.roads.world(f.roads.free_cell(p))
 		if p.length()>f.PLAY_RADIUS-8 or f.buildings.any(func(h): return h.center.distance_to(p)<9): continue
 		if f.squads.any(func(s): return not s.enemy and s.hp>0 and s.pos.distance_to(p)<24): continue
 		return p

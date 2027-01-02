@@ -337,11 +337,27 @@ func goal_tick(f,dt):
 	# Erst den Einsturz ansehen, dann die Abrechnung.
 	f.get_tree().create_timer(4.5,false).timeout.connect(f.finish_round.bind(text))
 
+var levy=false
+func last_stand(f):
+	# Das letzte Aufgebot: Wer der offenen Fabrik nahe kommt, trifft auf alles, was noch da ist.
+	if levy or sealed(): return
+	var close=func(p): return p.distance_squared_to(factory)<2300
+	if not f.squads.any(func(s): return not s.enemy and s.hp>0 and close.call(s.pos)) and not f.vehicles.any(func(v): return v.owner==1 and v.hp>0 and close.call(v.hull.position)): return
+	levy=true
+	timer=maxf(timer,40)
+	var gate=factory+Vector3(-16,0,0)
+	assault(f,gate,false,[3,4,5][hard],false)
+	for k in [1,2,3][hard]: armor_wave(f,gate+Vector3(-4,0,k*9-9),Vector3(-8*k,0,(k%2)*7),5)
+	f.life.news({"schwarm":"Der Boden bebt · Das Nest wehrt sich!","vael":"Die letzte Garde der Vael erscheint!"}.get(volk.kind,"Das letzte Aufgebot kommt aus der Fabrik!"),Color("ff7a6b"))
+	f.wucht.play("alarm",gate,0)
+	f.wucht.shake(gate,.5)
+
 func tick(f,dt):
 	defense.tick(f,dt)
 	goal_tick(f,dt)
 	if not f.enemy_deployed or not plant.solid or finished or stand!=null: return
 	counterattacks(f)
+	last_stand(f)
 	timer-=dt
 	if timer>0: return
 	# Jede verlorene Flagge kostet den Gegner Nachschub.
@@ -350,8 +366,8 @@ func tick(f,dt):
 	if teams.size()>=8: return
 	var attack=rng.randi_range(1,4)==1
 	var sites=f.sectors.filter(func(s): return s.owner!=1)
-	if not attack and sites.is_empty(): return
-	var dest=f.headquarters_ramp() if attack else sites[rng.randi_range(0,sites.size()-1)].pos
+	# Ohne Flaggen verteidigt der Nachschub die Fabrik selbst.
+	var dest=f.headquarters_ramp() if attack else factory+Vector3(-16,0,0) if sites.is_empty() else sites[rng.randi_range(0,sites.size()-1)].pos
 	var origin=factory+Vector3(-11,0,0)
 	if teams.any(func(s): return s.pos.distance_to(origin)<5): return
 	if defense.lage.heat(f,origin)>1: return

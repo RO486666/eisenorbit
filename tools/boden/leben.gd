@@ -102,7 +102,8 @@ func mourn(person):
 	mate.grief=f.battle.time+75
 	mate.erase("mate")
 	var words=["%s! Nein! Bleib bei mir!","%s! Steh auf! Bitte!","%s... Das zahlen sie mir heim!"][rng.randi()%3]%person.name.get_slice(" ",0)
-	calls.append({"p":mate.pos,"text":words,"until":f.battle.time+3.4,"enemy":false})
+	# Bei vielen Toten auf einmal reichen wenige Rufe.
+	if calls.size()<4: calls.append({"p":mate.pos,"text":words,"until":f.battle.time+3.4,"enemy":false})
 	news("%s hat %s verloren"%[mate.name,person.name.get_slice(" ",0)],Color("ffb54a"))
 	return true
 
