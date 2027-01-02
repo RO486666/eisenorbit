@@ -125,10 +125,12 @@ func tick(dt):
 	wave+=1
 	var late=clampf((f.battle.time-READY)/LENGTH,0,1)
 	next=f.battle.time+lerpf(82,50,late)*front.FOE_PAUSE[front.hard]
-	var size=mini(3+int(late*4.5),16-busy)
+	# Auf hart wächst die Welle am schnellsten.
+	var size=mini(3+int(late*[2.5,3.5,4.5][front.hard]),16-busy)
 	front.assault(f,post.pos,false,size,false)
 	# Erst ein Panzer, am Ende drei nebeneinander.
-	for k in 1+int(late*2.5): front.armor_wave(f,post.pos,Vector3(-9*k,0,(k%2)*6),6)
+	for k in 1+int(late*[1.5,2.0,2.5][front.hard]): front.armor_wave(f,post.pos,Vector3(-9*k,0,(k%2)*6),6)
+	if wave>=2 and wave%2==0: front.hunter_wave(f,post.pos)
 	var side=""
 	if wave%3==0 and busy+size<14:
 		# Die Zange: ein zweiter Zug kommt über einen der Nachbarorte.

@@ -264,13 +264,63 @@ func facing_tank(f,s):
 	move(f,s,q)
 	return true
 
+func stragglers(f):
+	# Aufgeriebene Trupps laufen nach Hause und kommen mit der nächsten Welle als frische Leute wieder.
+	for s in f.squads.duplicate():
+		if not s.enemy or s.hp<=0 or not s.has("wave") or s.get("wild",false): continue
+		var home=f.logistics.nearest_source(f,s.pos,true)
+		if home==null: continue
+		if s.get("homing",false):
+			if s.pos.distance_to(home)<10:
+				if f.vision.sees_ground(s.pos,false): continue
+				f.front.reserve+=s.ids.size()
+				f.squads.erase(s)
+				s.node.queue_free()
+				s.label.queue_free()
+				for mark in s.marks: mark.queue_free()
+			elif s.pos.distance_to(s.goal)<3: move(f,s,home)
+			continue
+		if s.ids.size()*2>s.n and s.ids.size()>1: s.erase("thin_since")
+		elif not s.has("thin_since"): s.thin_since=f.battle.time
+		elif f.battle.time-s.thin_since>12:
+			s.homing=true
+			s.raid=false
+			s.erase("mission")
+			s.erase("station")
+			for id in s.ids: f.groups.people[id].hold_fire=false
+			move(f,s,home)
+
+func storm(f,s):
+	# Im Sturm zählt der nächste Sprung: rennen, hinlegen, schießen, weiter. Die Trupps wechseln sich ab.
+	var now=f.battle.time
+	if not s.get("storm",false) or not s.has("mission") or s.ids.size()*2<s.n: return false
+	if s.pos.distance_to(s.mission)<6: return false
+	if s.stress>=1.2:
+		if s.get("smoke_after",0)<now: smoke(f,s,s.mission)
+		return true
+	if s.pos.distance_to(s.goal)>1.5 or s.get("leap_at",0)>now: return true
+	s.leap_at=now+5+s.get("duty",0)*1.5
+	var q=lage.step(f,s,s.mission,13)
+	if q==null:
+		if s.get("smoke_after",0)<now: smoke(f,s,s.mission)
+		return true
+	if s.pos.distance_to(s.mission)<45 and s.get("duty",0)==0: smoke(f,s,s.mission)
+	s.shelter=false
+	move(f,s,q)
+	for id in s.ids:
+		f.groups.people[id].crouched=false
+		f.groups.people[id].hold_fire=false
+	return true
+
 func infantry(f,s):
+	if s.get("homing",false): return
 	if s.get("wild",false): return f.front.volk.mind(s)
 	var now=f.battle.time
 	if s.ids.any(func(id): return f.rescue.jobs.has(id)): return
 	if s.title=="Panzerjäger" and hunters(f,s): return
 	if s.get("withdraw",0)>now: return
 	if s.title=="Schildträger": return escort(f,s)
+	if storm(f,s): return
 	if s.title!="Panzerjäger" and facing_tank(f,s): return
 	if under_fire(f,s) or s.get("pause_until",0)>now: return
 	if s.get("hidden_guard",false):
@@ -507,13 +557,39 @@ func advance_tank(f,v):
 	elif v.mission!=null and not v.get_meta("retired",false) and v.goal.distance_to(v.mission)>9 and p.distance_to(v.mission)>10:
 		v.set_goal(v.mission)
 
+func mend(f,v):
+	# Liegt ein Gegnerpanzer fest und niemand ist in der Nähe, flickt ihn die Besatzung in einer halben Minute.
+	if v.can_drive() or contact(f,v.hull.position,42)!=null:
+		v.remove_meta("mending")
+		return
+	if not v.has_meta("mending"): v.set_meta("mending",f.battle.time+30)
+	elif v.get_meta("mending")<f.battle.time:
+		v.remove_meta("mending")
+		v.track=false
+		v.engine=false
+		v.gun=false
+
 func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
-	if v.dry() and v.can_drive():
+	if v.hp>0: mend(f,v)
+	if f.front.enabled and v.can_drive() and v.stalled>6 and p.distance_to(v.goal)>3:
+		# Festgefahren: zur Seite rangieren, danach geht es neu zum Ziel.
+		f.drive_grid.sync()
+		for i in 12:
+			var q=p+Vector3.RIGHT.rotated(Vector3.UP,f.rng.randf()*TAU)*f.rng.randf_range(7,15)
+			if q.length()>f.PLAY_RADIUS-5 or f.drive_grid.grid.is_point_solid(f.drive_grid.cell(q)): continue
+			if f.vehicles.any(func(o): return o!=v and o.hull.position.distance_to(q)<7): continue
+			v.reverse=(-v.hull.basis.z).dot(p.direction_to(q))<-.3
+			v.set_goal(q)
+			tank_moves[v.hull.get_instance_id()]=now+7
+			break
+		return
+	if (v.dry() or v.get_meta("retired",false) and tank_moves.get(v.hull.get_instance_id(),0)<f.battle.time) and v.can_drive():
 		# Leergeschossen: zurück zur nächsten eigenen Flagge oder zur Fabrik.
 		var spot=f.logistics.nearest_source(f,p,true)
 		if spot!=null and spot.distance_to(p)>f.logistics.FLAG_REACH-3:
+			v.reverse=false
 			if p.distance_to(v.goal)<2: v.set_goal(f.drive_grid.world(f.drive_grid.closest_free(spot+spot.direction_to(p)*11)))
 			return
 	if v.kind=="art": return
@@ -563,6 +639,7 @@ func tick(f,dt):
 	if next_think>now: return
 	next_think=now+.85
 	lage.look(f)
+	stragglers(f)
 	fall_back(f)
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)

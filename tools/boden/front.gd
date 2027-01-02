@@ -418,6 +418,9 @@ func counterattacks(f):
 		f.life.news("Gegenangriff auf Flagge %s!"%c.site.title,Color("ffb54a"))
 		f.wucht.play("alarm",c.site.pos,-3)
 
+## Heimgekehrte aus alten Wellen, sie verstärken die nächste.
+var reserve=0
+
 func assault(f,dest,attack,count,armored,from=null):
 	# Ein Zug greift gemeinsam an: Schützentrupps, ein MG und oft ein Panzer.
 	var origin=volk.arrival(dest) if from==null else from
@@ -432,10 +435,42 @@ func assault(f,dest,attack,count,armored,from=null):
 		f.spread_team(group)
 		if not attack: group.station=dest
 		group.duty=i%3
+		if stand!=null and volk.kind!="schwarm": group.storm=true
+	while reserve>=4 and count<9:
+		reserve-=4
+		count+=1
+		var fresh=fireteam(f,origin+Vector3(-3,0,3.5*count-4),false,count,4)
+		fresh.wave=true
+		fresh.goal=f.roads.world(f.roads.free_cell(dest+Vector3(-4,0,(count-3)*5)))
+		fresh.mission=fresh.goal
+		fresh.station=dest
+		f.spread_team(fresh)
+		if stand!=null and volk.kind!="schwarm": fresh.storm=true
+
+func hunter_wave(f,dest):
+	# Raketen gegen eingegrabene Panzer.
+	if volk.kind=="schwarm": return
+	var origin=factory+Vector3(-14,0,9)
+	f.spawn("Panzerjäger",f.roads.world(f.roads.free_cell(origin)),volk.size("Panzerjäger",2),true,false)
+	var team=f.squads.back()
+	team.sandbox_guard=true
+	team.wave=true
+	team.duty=1
+	team.station=dest
+	team.goal=f.roads.world(f.roads.free_cell(dest+Vector3(6,0,8)))
+	team.mission=team.goal
 
 func armor_wave(f,dest,aside=Vector3.ZERO,most=3):
-	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null).size()>=most: return
+	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null and v.can_drive() and not v.get_meta("retired",false)).size()>=most: return
 	var p=factory+Vector3(-20,0,2)+aside
+	# Ein freier Platz, sonst stehen die Panzer einander schon beim Start im Weg.
+	f.drive_grid.sync()
+	for i in 16:
+		var q=p+Vector3.LEFT.rotated(Vector3.UP,(i%5-2)*.6)*i*1.3
+		q=f.drive_grid.world(f.drive_grid.closest_free(q))
+		if f.vehicles.any(func(v): return v.hull.position.distance_to(q)<8.5): continue
+		p=q
+		break
 	if not f.sandbox.can_place("dominat_tank",p): return
 	f.sandbox.place_one("dominat_tank",p,PI/2)
 	f.vehicles.back().mission=dest

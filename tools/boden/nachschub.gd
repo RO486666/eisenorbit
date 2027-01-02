@@ -189,6 +189,10 @@ func flag_supply(f):
 		for v in f.vehicles:
 			if v.owner!=(-1 if enemy else 1) or v.hp<=0 or not close.call(v.hull.position): continue
 			if v.kind in ["panzer","art"] and v.inventory.cannon<20 and (v.kind=="panzer" or flag_turn%2==0): v.inventory.cannon+=1
+			if enemy and v.get_meta("retired",false) and v.hp>0:
+				# Angeschlagene Gegnerpanzer werden an ihrer Flagge geflickt und kommen wieder.
+				v.hp=mini(100,v.hp+5)
+				if v.hp>=90: v.set_meta("retired",false)
 			if v.kind!="art" and v.inventory.mg<600: v.inventory.mg=mini(600,v.inventory.mg+30)
 		for gun in f.guns.emplacements:
 			if gun.side==(-1 if enemy else 1) and gun.hp>0 and gun.ammo<10 and flag_turn%2==0 and close.call(gun.position): gun.ammo+=1

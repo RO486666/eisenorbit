@@ -43,6 +43,24 @@ func run():
 	f.held=4
 	f.front.tick(f,.1)
 	assert(f.front.sealed() and not f.front.finished)
+	# Aufgeriebene laufen heim, verschwinden ungesehen und verstärken die nächste Welle.
+	var weak=f.squads.filter(func(s): return s.hp>0 and s.has("wave") and s.ids.size()>2)[0]
+	while weak.ids.size()>1: f.groups.hurt(weak,weak.ids.size()-1,500)
+	weak.thin_since=f.battle.time-20
+	f.reveal_map=false
+	f.front.defense.stragglers(f)
+	assert(weak.homing and not weak.has("mission"))
+	weak.members[0]=f.front.factory
+	weak.pos=f.front.factory
+	f.front.defense.stragglers(f)
+	assert(not f.squads.has(weak) and f.front.reserve==1)
+	# Ein angeschlagener Panzer wird an der Fabrik geflickt.
+	var hurt=f.vehicles.filter(func(v): return v.owner<0 and v.kind=="panzer")[0]
+	hurt.hp=60
+	hurt.set_meta("retired",true)
+	hurt.hull.position=f.front.factory+Vector3(-12,0,0)
+	for i in 7: f.logistics.flag_supply(f)
+	assert(hurt.hp>=90 and not hurt.get_meta("retired"))
 	# Gehören uns beide Nachbarorte, kommt niemand mehr von der Seite.
 	for s in f.squads: s.erase("wave")
 	for k in [2,3]: f.sectors[k].owner=1
