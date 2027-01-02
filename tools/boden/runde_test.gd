@@ -29,7 +29,9 @@ func plan_attack(target):
 		if k.owner==1 and k.pos.distance_to(target)<rally.distance_to(target): rally=k.pos
 	var near=0
 	for s in ready: if s.pos.distance_to(rally)<26 or s.pos.distance_to(target)<30: near+=s.ids.size()
-	if near>=26: going=true
+	# Genug Männer oder genug Panzer: los.
+	var armor=f.vehicles.filter(func(v): return v.owner==1 and v.hp>50 and not v.dry() and (v.hull.position.distance_to(rally)<30 or v.hull.position.distance_to(target)<40)).size()
+	if near>=26 or near>=14 and armor>=6: going=true
 	elif near<11: going=false
 	var i=0
 	for s in ready:

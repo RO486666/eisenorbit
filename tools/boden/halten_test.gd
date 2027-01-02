@@ -19,6 +19,13 @@ func run():
 	var stand=f.front.stand
 	assert(stand!=null and f.sectors[1].owner==1 and f.sectors[2].owner==-1)
 	assert(not f.squads.any(func(s): return s.enemy and s.pos.distance_to(f.sectors[1].pos)<25))
+	# B ist eine Festung, aber die Straßen bleiben für Panzer offen.
+	var b=f.sectors[1].pos
+	assert(f.lines.filter(func(l): return l.get("nest",false) and l.curve.get_closest_point(b).distance_to(b)<32).size()==2)
+	assert(f.sandbox.props.filter(func(o): return o.kind=="barrier" and o.position.distance_to(b)<40).size()>=4)
+	var way=f.drive_grid
+	way.sync()
+	assert(not way.grid.get_id_path(way.closest_free(f.front.factory+Vector3(-14,0,0)),way.closest_free(b+Vector3(6,0,0))).is_empty())
 	var waves=func(): return f.squads.filter(func(s): return s.hp>0 and s.has("wave")).size()
 	for i in 20: f.front.tick(f,.1)
 	assert(waves.call()==0 and "befestigen" in f.front.goal_text(f))

@@ -285,11 +285,29 @@ func step_vehicle(v,dt):
 		v.hull.rotation=Vector3(0,f.headquarters.rotation.y+PI,0)
 		if v==f.primary_armor: f.tank_goal=v.goal
 
+## Mehr führt ein Kommandant nicht: Wer seine Panzer verheizt, bekommt neue, aber keine Lawine.
+const MOST_VEHICLES=12
+const MOST_MEN=96
+
+func strength():
+	var cars=f.vehicles.filter(func(v): return v.owner==1 and v.hp>0).size()
+	var men=0
+	for s in f.squads: if not s.enemy and s.hp>0 and not s.title in ["Besatzung","Nachschub"]: men+=s.ids.size()
+	for e in waiting:
+		if e.has("vehicle"): cars+=1
+		else: men+=e.count
+	return [cars,men]
+
+func room(entry):
+	var now=strength()
+	return now[0]<MOST_VEHICLES if entry.has("vehicle") else now[1]+entry.count<=MOST_MEN
+
 func request(entry):
 	# Auftrag annehmen und bezahlen, dann der Reihe nach ausladen.
 	if f.paused: return
 	if not f.docked(): return f.tell("Keine Fregatte am Boden")
 	if waiting.size()>=6: return f.tell("Laderampe ist ausgelastet")
+	if not room(entry): return f.tell("Mehr als %d Fahrzeuge führt ihr nicht zugleich"%MOST_VEHICLES if entry.has("vehicle") else "Mehr als %d Soldaten führt ihr nicht zugleich"%MOST_MEN)
 	if not f.battle.spend(entry.cost): return f.tell("Zu wenig Nachschub")
 	waiting.append(entry)
 	f.tell(entry.name+" angefordert")

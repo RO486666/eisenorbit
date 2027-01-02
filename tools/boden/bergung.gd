@@ -21,7 +21,9 @@ func casualty(f,person,p,amount):
 	if wounded: f.life.wounded(person,p)
 	else:
 		f.life.dead(person,p)
-		if amount>=150: scatter(f,record)
+		if amount>=150:
+			if record.has("lift"): hurl(f,record)
+			else: scatter(f,record)
 		f.stockroom.drop(person,p)
 		return
 	var mark=f.ring(.72,f.RED)
@@ -58,6 +60,25 @@ func fall(f,record):
 	skin.set_shader_parameter("fixed_row",Figure.row("sterben",begin))
 	var drop=node.create_tween()
 	drop.tween_method(func(t): skin.set_shader_parameter("fixed_row",Figure.row("sterben",t)),begin,1.0,1.0 if low else 1.7)
+
+func hurl(f,record):
+	# Ein Volltreffer schleudert den Mann als Ganzes fort, Erde und Splitter fliegen mit.
+	var node=record.node
+	var from=record.point
+	var dir=Vector3.RIGHT.rotated(Vector3.UP,f.rng.randf()*TAU)
+	var way=f.rng.randf_range(2.2,4.6)
+	# Nicht durch Mauern und Häuser: dort bleibt er kurz davor liegen.
+	while way>.5 and f.roads.grid.is_point_solid(f.roads.cell(from+dir*way)): way-=.7
+	var land=from+dir*maxf(0,way)
+	record.point=land
+	var turn=atan2(-dir.x,-dir.z)
+	var high=f.rng.randf_range(1.6,3.1)
+	var tween=node.create_tween()
+	tween.tween_method(func(t):
+		node.position=from.lerp(land,t)+Vector3.UP*(.02+high*4*t*(1-t))
+		node.rotation=Vector3(-TAU*t,turn,sin(t*PI)*.5),0.0,1.0,.62+high*.14)
+	f.debris.throw(from+Vector3.UP*.3,dir,Color("5a4a3a"),4,.09,3.5)
+	f.wucht.puff(from+Vector3.UP*.4,Vector3.UP*2,f.wucht.DUST,1.2,.5,2.2,1.0)
 
 func scatter(f,record):
 	record.node.queue_free()

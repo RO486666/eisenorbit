@@ -172,6 +172,8 @@ func same_soldier(pixel):
 	var hit=f.soldier_at(pixel)
 	return f.groups.chosen.size()==1 and not hit.is_empty() and hit[0].ids[hit[1]]==f.groups.chosen[0]
 
+var request_title
+
 func build_requests():
 	add_child(request_panel)
 	request_panel.hide()
@@ -187,6 +189,7 @@ func build_requests():
 	title.add_theme_color_override("font_color",blue)
 	title.add_theme_font_size_override("font_size",16)
 	head.add_child(title)
+	request_title=title
 	var leave=f.action(head,"Schließen",func(): inspect_ship=false)
 	leave.custom_minimum_size=Vector2(96,32)
 	leave.add_theme_font_size_override("font_size",13)
@@ -249,8 +252,10 @@ func refresh_requests():
 	if inspect_ship and not f.docked(): inspect_ship=false
 	request_panel.visible=inspect_ship
 	if not inspect_ship: return
+	var now=f.ship.strength()
+	request_title.text="TRUPPEN ANFORDERN   ·   Fahrzeuge %d / %d   ·   Soldaten %d / %d"%[now[0],f.ship.MOST_VEHICLES,now[1],f.ship.MOST_MEN]
 	for card in request_cards:
-		card[0].disabled=f.supplies<card[1].cost
+		card[0].disabled=f.supplies<card[1].cost or not f.ship.room(card[1])
 		card[0].modulate=Color(1,1,1,.45) if card[0].disabled else Color.WHITE
 	request_panel.reset_size()
 	request_panel.position=Vector2((size.x-request_panel.size.x)*.5,74)

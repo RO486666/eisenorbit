@@ -47,5 +47,12 @@ func run():
 	f.defense.reposition(f,foe) if f.get("defense")!=null else f.front.defense.reposition(f,foe)
 	var home=supply.nearest_source(f,foe.hull.position,true)
 	assert(foe.goal.distance_to(home)<supply.FLAG_REACH)
+	# Obergrenze: Beim zwölften Fahrzeug ist Schluss, Soldaten gehen weiter.
+	var car=f.Units.LIST[9]
+	f.supplies=99999
+	while f.ship.strength()[0]<f.ship.MOST_VEHICLES: f.ship.waiting.append(car)
+	assert(not f.ship.room(car) and f.ship.room(f.Units.LIST[0]))
+	f.ship.waiting.clear()
+	assert(f.ship.room(car))
 	print("MUNITION OK")
 	quit()

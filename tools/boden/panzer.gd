@@ -518,6 +518,7 @@ func hit(source,power,weapon="Panzerkanone"):
 	if friendly: report_hit(source,weapon,part+"  ·  "+str(hp)+" %")
 
 func crater(p):
+	if field.front.enabled: return pit(p)
 	var rim=field.ring(1.65,Color("58402c"))
 	rim.position=p+Vector3.UP*.08
 	rim.scale=Vector3(1,2.4,1)
@@ -532,6 +533,47 @@ func crater(p):
 	soot.position.y=-.022
 	holes.append(rim)
 	if holes.size()>16: holes.pop_front().queue_free()
+
+func pit(p):
+	# Aufgeworfene Erde rings um ein dunkles Loch, jeder Krater etwas anders.
+	var land=int(field.get_tree().get_meta("welt",0))
+	var soil=[Color("4b3a28"),Color("8a5c36"),Color("8d979f")][land]
+	var deep=[Color("15100b"),Color("2e1c0f"),Color("2b3036")][land]
+	var tool=SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var rng=field.rng
+	var n=14
+	# Radius, Höhe und Farbe von innen nach außen.
+	var rows=[[0.0,.02,deep],[.95,.03,deep],[1.5,.30,soil.darkened(.25)],[1.85,.27,soil],[2.7,.012,soil.darkened(.1)]]
+	var points=[]
+	for row in rows:
+		var line=[]
+		for i in n:
+			var a=i*TAU/n+rng.randf_range(-.09,.09)
+			var r=row[0]*rng.randf_range(.88,1.12)
+			line.append([Vector3(cos(a)*r,row[1]*(rng.randf_range(.55,1.25) if row[1]>.05 else 1.0),sin(a)*r),row[2].lightened(rng.randf_range(0,.07))])
+		points.append(line)
+	for k in rows.size()-1:
+		for i in n:
+			var j=(i+1)%n
+			for corner in [points[k][i],points[k][j],points[k+1][i],points[k][j],points[k+1][j],points[k+1][i]]:
+				tool.set_color(corner[1])
+				tool.add_vertex(corner[0])
+	tool.generate_normals()
+	var paint=StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo=true
+	paint.vertex_color_is_srgb=true
+	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+	paint.roughness=1
+	tool.set_material(paint)
+	var hole=field.body(tool.commit())
+	field.add_child(hole)
+	# Knapp über der Fahrbahn, damit auch Krater auf der Straße zu sehen sind.
+	hole.position=Vector3(p.x,.045,p.z)
+	hole.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holes.append(hole)
+	if holes.size()>28: holes.pop_front().queue_free()
 
 func sheltered(p):
 	for hole in holes:
