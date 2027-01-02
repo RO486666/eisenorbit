@@ -4,7 +4,7 @@ name: Engine
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/engine.yml", "android/engine.txt", "tools/engine_options.py", "tools/engine.patch"]
+    paths: [".github/workflows/engine.yml", "android/engine.txt", "tools/engine_options.py", "tools/engine.patch", "tools/build_engine*.sh"]
   workflow_dispatch:
 permissions:
   contents: write
