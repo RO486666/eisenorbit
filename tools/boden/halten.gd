@@ -43,7 +43,8 @@ func tick(dt):
 	if rest<=0:
 		front.finished=true
 		return f.finish_round("Flagge B ist gefallen",false)
-	if left()<=0:
+	# Gewonnen ist erst, wenn B am Ende wirklich uns gehört.
+	if left()<=0 and post.owner==1:
 		front.finished=true
 		f.life.news("Die Flotte ist zurück! Der Gegner zieht ab",Color("62e3a7"))
 		return f.finish_round("Flagge B gehalten · %d Wellen abgewehrt"%wave)
@@ -62,9 +63,13 @@ func tick(dt):
 	var side=""
 	if wave%3==0 and busy+size<14:
 		# Die Zange: ein zweiter Zug kommt über einen der Nachbarorte.
-		var town=front.towns[2 if wave%2 else 3]
-		front.assault(f,post.pos,false,2+int(late*2),false,town+Vector3(-9,0,0))
-		side=" und aus dem "+("Norden" if town.z<0 else "Süden")
+		# Aus einem Ort, den wir selbst genommen haben, kommt niemand mehr.
+		for k in [2,3] if wave%2 else [3,2]:
+			if f.sectors[k].owner==1: continue
+			var town=front.towns[k]
+			front.assault(f,post.pos,false,2+int(late*2),false,town+Vector3(-9,0,0))
+			side=" und aus dem "+("Norden" if town.z<0 else "Süden")
+			break
 	if not last and left()<150:
 		last=true
 		f.life.news("Der letzte Ansturm! Haltet durch",Color("ffb54a"))

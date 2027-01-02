@@ -36,7 +36,20 @@ func run():
 	f.held=4
 	f.front.tick(f,.1)
 	assert(f.front.sealed() and not f.front.finished)
+	# Gehören uns beide Nachbarorte, kommt niemand mehr von der Seite.
+	for s in f.squads: s.erase("wave")
+	for k in [2,3]: f.sectors[k].owner=1
+	stand.wave=5
+	stand.next=0
+	f.battle.time=401
+	f.front.tick(f,.1)
+	assert(stand.wave==6 and f.squads.filter(func(s): return s.has("wave")).all(func(s): return s.pos.distance_to(f.front.factory)<40))
+	# Zeit um, aber B ist gerade verloren: erst zurückholen, dann ist es ein Sieg.
 	f.battle.time=871
+	f.sectors[1].owner=-1
+	f.front.tick(f,.1)
+	assert(not f.front.finished)
+	f.sectors[1].owner=1
 	f.front.tick(f,.1)
 	assert(f.front.finished and f.company.report.sieg)
 	f.queue_free()
