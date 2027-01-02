@@ -1241,7 +1241,13 @@ func draw_ranges(on_map):
 	# Im Spiel stören die Kreise: Sie erscheinen nur, solange Alt gedrückt ist.
 	if f.front.enabled and not Input.is_key_pressed(KEY_ALT):
 		if not on_map and f.selected>=0 and not f.pilot.active():
-			draw_string(ThemeDB.fallback_font,mini.position+Vector2(2,mini.size.y*mini.scale.y+17),"Alt halten: Reichweiten",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(blue,.7))
+			var rows=[["Alt halten: Reichweiten",Color(blue,.85)]]
+			var air=f.weather
+			if f.front.enabled and air.kind!="Klar": rows.push_front(["%s · Sicht %d%%"%[air.kind,roundi(air.sight*100)],Color("ffd68a")])
+			for i in rows.size():
+				var at=mini.position+Vector2(0,mini.size.y*mini.scale.y+4+i*20)
+				draw_rect(Rect2(at,Vector2(mini.size.x*mini.scale.x,18)),Color(.03,.07,.12,.72))
+				draw_string(ThemeDB.fallback_font,at+Vector2(6,13),rows[i][0],HORIZONTAL_ALIGNMENT_LEFT,mini.size.x*mini.scale.x-8,12,rows[i][1])
 		return
 	var profiles=range_profiles()
 	if profiles.is_empty(): return
