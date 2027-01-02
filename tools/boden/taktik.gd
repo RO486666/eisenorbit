@@ -1289,8 +1289,8 @@ func _draw():
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
-	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.volk.goal_name(),f.front.clock_text(f)]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,2+f.held*2,f.held,f.sectors.size(),f.front.volk.goal_name(),f.front.clock_text(f)]
+	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,2+f.held*2,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
 	var half=310 if f.front.enabled else 254
 	draw_rect(Rect2(x-half,17,half*2,45),dark)

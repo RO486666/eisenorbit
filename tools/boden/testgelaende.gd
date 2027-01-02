@@ -431,7 +431,11 @@ func damage(point,amount,radius,only_object=null):
 		if object.kind=="rock": continue
 		if only_object!=null and object!=only_object: continue
 		if not object.solid or object.position.distance_to(point)>radius: continue
-		if field.front.enabled and object==field.front.plant: field.front.defense.alarm(field,point)
+		if field.front.enabled and object==field.front.plant:
+			field.front.defense.alarm(field,point)
+			if field.front.sealed():
+				field.front.ricochet(field)
+				continue
 		object.hp-=amount
 		if object.hp>0: continue
 		object.solid=false

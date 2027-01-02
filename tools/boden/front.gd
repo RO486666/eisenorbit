@@ -14,6 +14,10 @@ var owners=[]
 var counters=[]
 var rng=RandomNumberGenerator.new()
 var plant
+var shell=null
+var flare=0.0
+var warned=-99.0
+const KEYS=3
 
 func shift():
 	return Vector3(-108,0,-28) if enabled else Vector3.ZERO
@@ -105,16 +109,9 @@ func build(f):
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
 	plant=f.sandbox.make_prop("generator",factory+Vector3(2,0,-6))
+	plant.hp=240
 	for i in 3:
 		f.sandbox.make_prop("fuel",factory+Vector3(7,0,-6+i*4),PI/2)
-	if volk.kind=="schwarm":
-		kit.begin()
-		for x in [-2,2]:
-			kit.tube(Vector3(x,4,0),.7,8,Color("414954"))
-			kit.tube(Vector3(x,7,0),.72,.6,Color("d55536"))
-		kit.box(Vector3(0,2,0),Vector3(6,4,4),Color("515b61"))
-		for i in 6: kit.box(Vector3(-2.5+i,3,2),Vector3(.76,.38,.1),Color("ff9933"))
-		plant.node.add_child(f.body(kit.finish()))
 	preload("res://fabrik.gd").build(f,plant)
 	var label=Label3D.new()
 	volk.dress_factory(plant)
@@ -124,6 +121,7 @@ func build(f):
 	label.pixel_size=.035
 	label.modulate=f.RED
 	plant.node.add_child(label)
+	raise_shield(f)
 	rng.seed=486
 	var used=[]
 	for i in 430:
@@ -199,6 +197,9 @@ const LIMIT=3600.0
 const CALLS=[600,300,60]
 var called=0
 
+func goal_text(f):
+	return "%d Flaggen"%KEYS if sealed() else volk.goal_name()
+
 func clock_text(f):
 	var rest=maxi(0,ceili(LIMIT-f.battle.time))
 	return "%d:%02d"%[rest/60,rest%60]
@@ -237,19 +238,64 @@ func withdraw(f):
 	f.headquarters.hide()
 	f.finish_round("Rückzug · %d Soldaten nach Hause gebracht"%home,false)
 
+func raise_shield(f):
+	# Solange der Gegner die Flaggen hat, speisen sie den Schild über seinem Werk.
+	var ball=SphereMesh.new()
+	ball.radius=15
+	ball.height=30
+	ball.radial_segments=40
+	ball.rings=20
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://kuppel.gdshader")
+	mat.set_shader_parameter("tint",{"dominat":Color("ff6a3a"),"vael":Color("58ffd0"),"schwarm":Color("b8f03c")}[volk.kind])
+	shell=f.body(ball)
+	shell.material_override=mat
+	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(shell)
+	shell.position=plant.position
+
+func sealed(): return shell!=null
+
+func ricochet(f):
+	# Treffer auf den Schild: er flackert auf und sagt, was fehlt.
+	flare=1.0
+	if f.battle.time<warned+12: return
+	warned=f.battle.time
+	f.life.news("%s ist geschützt · Erst %d Flaggen nehmen"%[volk.goal_name(),KEYS],Color("ffb54a"))
+
+func shield_tick(f,dt):
+	if shell==null: return
+	flare=maxf(0,flare-dt*2)
+	shell.material_override.set_shader_parameter("flare",flare)
+	shell.material_override.set_shader_parameter("power",1-f.held/float(KEYS+1))
+	if f.held<KEYS: return
+	var last=shell
+	shell=null
+	f.life.news("Der Schild fällt · Jetzt auf %s!"%("das Brutnest" if volk.kind=="schwarm" else "die Fabrik"),Color("62e3a7"))
+	f.wucht.flash(plant.position+Vector3.UP*6,14,Color("ffffff"))
+	f.wucht.play("alarm",plant.position,0)
+	f.wucht.shake(plant.position,.8)
+	# Der Gegner merkt es auch und wirft alles nach vorn.
+	timer=minf(timer,12)
+	var tween=last.create_tween()
+	tween.tween_method(func(k): last.material_override.set_shader_parameter("flare",k),1.6,0.0,.9)
+	tween.parallel().tween_method(func(k): last.material_override.set_shader_parameter("power",k),1.0,-.5,.9)
+	tween.tween_callback(last.queue_free)
+
 func goal_tick(f,dt):
 	# Die Fabrik ist das Ziel der Runde: zerstören oder 15 Sekunden halten.
 	if finished: return
 	lost(f,dt)
 	time_up(f)
 	if finished: return
+	shield_tick(f,dt)
 	var own=0
 	var foes=0
 	for s in f.squads:
 		if s.hp<=0 or s.pos.distance_to(factory)>14: continue
 		if s.enemy: foes+=s.ids.size()
 		elif not f.is_vehicle_rider(s): own+=s.ids.size()
-	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 else -.7),0,15)
+	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 and not sealed() else -.7),0,15)
 	if plant.solid and hold<15: return
 	finished=true
 	var text=volk.goal_name()+(" zerstört" if not plant.solid else " erobert")

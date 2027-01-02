@@ -45,6 +45,8 @@ func run():
 		f.pilot.show()
 	if arg.has("sprengen"):
 		# Die Fabrik fällt, das Bild entsteht so viele Sekunden danach.
+		f.front.shell.queue_free()
+		f.front.shell=null
 		f.sandbox.damage(f.front.plant.position,500,1)
 		for i in int(float(arg.sprengen)*30):
 			f.wucht.advance(1/30.0)

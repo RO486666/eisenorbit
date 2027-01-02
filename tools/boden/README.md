@@ -4,7 +4,7 @@
 
 `Bodengefecht.bat` im Stammordner doppelklicken. Die Fregatte kommt aus dem Weltall herunter, die Rampe geht auf und die Runde läuft.
 
-**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Auf dem Weg liegen vier Flaggen. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
+**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
 
@@ -40,7 +40,11 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `front.gd` | Karte, Flaggen, Gegenangriffe, Sieg, Niederlage, Zeitlimit |
 | `volk.gd`, `volk_modelle.gd` | die drei Gegner |
 | `soldat.gd`, `soldat.gdshader`, `soldat_haltung.*` | Soldaten und ihre Bewegungen |
-| `gras.gd`, `erde.gdshader` | Gras und Boden |
+| `fahrzeuge.gd`, `stahl.gdshader` | Kampffahrzeuge von Union und Dominat |
+| `volk_fahrzeuge.gd`, `wesen.gdshader` | Großeinheiten der Vael und des Schwarms |
+| `gras.gd`, `erde.gdshader`, `pflanzen.gd`, `laub.gdshader` | Gras, Boden, Bäume, Büsche, Felsen |
+| `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
+| `himmel.gdshader` | Himmel, Ringplanet, Berge |
 | `landeschiff.gd`, `anflug.gd` | Fregatte, Landung, Ersatzschiff |
 | `bauwerk.gd` | Gräben und Sandsäcke ziehen |
 | `truemmer.gd`, `wucht.gd` | örtliche Zerstörung, Einschläge, Ton |
