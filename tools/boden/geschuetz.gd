@@ -108,6 +108,9 @@ func tick(dt):
 		gun.impact=aim
 		gun.time=2.0
 		gun.warning=field.ring(4.0,field.RED)
+		if field.front.enabled:
+			var mouth=gun.pivot.to_global(Vector3(0,.9,-2.3))
+			field.wucht.cannon(mouth,-gun.pivot.global_basis.z)
 		gun.warning.position=aim+Vector3.UP*.1
 		for id in crew: field.vision.reveal(id,field.groups.people[id].pos)
 		field.primary_armor.streak(gun.pivot.to_global(Vector3(0,.9,-2.3)),gun.position+Vector3.UP*5,field.GOLD)
@@ -141,6 +144,9 @@ func explode(gun):
 	gun.impact=null
 	gun.warning.queue_free()
 	field.primary_armor.crater(point)
+	if field.front.enabled:
+		field.wucht.explosion(point,1.1)
+		field.shock(point,10,1.5)
 	field.damage_walls(point,95)
 	field.abilities.destroy_bushes(point,4.0)
 	field.sandbox.damage(point,115,3.8)

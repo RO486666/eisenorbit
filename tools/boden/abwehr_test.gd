@@ -9,7 +9,7 @@ func run():
 	f.set_process(false)
 	await process_frame
 	var ui=f.cockpit
-	var distant=f.vehicles.back()
+	var distant=f.vehicles.filter(func(v): return v.owner<0).back()
 	f.fight(.1)
 	assert(not distant.hull.visible)
 	f.paused=true

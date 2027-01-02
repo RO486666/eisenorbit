@@ -26,6 +26,7 @@ const TURN=.62
 const TURN_PUSH=.85
 const TURRET_TURN=.78
 var velocity=0.0
+var mission=null
 var spin=0.0
 var barrel
 var barrel_back=0.0

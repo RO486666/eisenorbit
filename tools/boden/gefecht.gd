@@ -116,6 +116,7 @@ var notice = ""
 var notice_time = 0.0
 const STEP = 2.4
 
+const Beschuss=preload("res://beschuss.gd")
 const Search=preload("res://stellungssuche.gd")
 var preview = []
 var tracers = []
@@ -290,6 +291,7 @@ func _ready():
 	work.hide()
 	if front.enabled:
 		front.deploy(self)
+		front.allies(self)
 		logistics.setup(self)
 	elif terrain_plan:
 		for i in 5: add_sector("ABCDE"[i],terrain_plan.sites[i],4.3)
@@ -1410,6 +1412,7 @@ func volley(s,v,targets=[]):
 		groups.people[id].next_round=battle.time+(.16 if mg else .64)*(.55 if groups.people[id].get("rapid",false) else 1.0)
 		vision.reveal(id,s.members[s.ids.find(id)])
 	s.delay=(.16 if mg else .64)*(.55 if shooters.any(func(id): return groups.people[id].get("rapid",false)) else 1.0)
+	if front.enabled: return Beschuss.fire(self,s,v,victim,shooters,origins,target_muzzle)
 	var spot=member_plan(v,victim)
 	var protected_hit=false
 	if spot.idx>=0 and not lines[spot.idx].broken and hit_point.distance_to(spot.goal)<.3:
@@ -1698,7 +1701,8 @@ func fight(dt):
 	for s in squads:
 		if s.hp<=0: continue
 		s.cool=maxf(0,s.cool-dt)
-		s.stress=maxf(0,s.stress-dt*.42)
+		if front.enabled: Beschuss.reactions(self,s,dt)
+		else: s.stress=maxf(0,s.stress-dt*.42)
 		s.delay-=dt
 		var carrier=riding_vehicle(s)
 		var passenger=carrier!=null
@@ -2077,6 +2081,10 @@ func supply(dt):
 
 func infantry_speed(stress,crouched,prone=false):
 	var speed=1.15 if stress>=1 else 3.3
+	if front.enabled:
+		# Unter Druck langsamer, liegend wird gerobbt.
+		speed=3.5*(1-.38*clampf(stress,0,1))
+		if prone: return speed*.3
 	if prone: return speed*.28
 	return speed*.5 if crouched else speed
 
@@ -2094,6 +2102,7 @@ func infantry_order(setting):
 		var person=groups.people[id]
 		if setting!="hold_fire":
 			person.erase("auto_pose")
+			person.erase("ducked")
 			var squad=groups.find_unit(id)
 			if squad.posts.has(squad.ids.find(id)): squad.posts[squad.ids.find(id)].erase("auto_pose")
 		person[setting]=enabled

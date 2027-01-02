@@ -137,6 +137,8 @@ func grenades(f,dt):
 		shot.node.queue_free()
 		throws.erase(shot)
 		f.primary_armor.crater(p-Vector3.UP*1.18)
+		f.wucht.explosion(p-Vector3.UP,.7)
+		f.shock(p,7,1.2)
 		f.damage_walls(p,45)
 		f.sandbox.damage(p,50,3)
 		for s in f.squads:
@@ -227,9 +229,9 @@ func infantry(f,s):
 			if other.enemy: allies+=other.ids.size()
 			else: foes+=f.vision.visible_members(other,true).size()
 		outmatched=foes>allies*2
-	if outmatched or s.stress>=1 or s.hp<s.ids.size()*42 and s.stress>.1:
+	if outmatched or s.stress>=1.5 or s.ids.size()*2<s.n and s.stress>.6 or s.hp<s.ids.size()*42 and s.stress>.1:
 		var danger=s.get("last_contact",f.headquarters.position)
-		if s.stress>=1: smoke(f,s,danger)
+		if s.stress>=1.5 or s.ids.size()*2<s.n: smoke(f,s,danger)
 		if outmatched:
 			disengage(f,s,danger)
 			return
@@ -238,9 +240,9 @@ func infantry(f,s):
 		return
 	if enemy!=null:
 		if f.buildings.any(func(h): return h.floor.visible and h.center.distance_to(enemy)<6.5): grenade(f,s,enemy)
-		if not s.mg and s.get("duty",1)!=0 and now>=s.get("flank_after",0) and s.pos.distance_to(enemy)<29:
+		if not s.mg and s.get("duty",1)!=0 and s.stress<.6 and now>=s.get("flank_after",0) and s.pos.distance_to(enemy)<29 and (s.n<4 or base_of_fire(f,s,enemy)):
 			var side=s.pos.direction_to(enemy).cross(Vector3.UP)
-			var q=enemy+side*(11 if s.get("duty",1)==1 else -11)
+			var q=flank_spot(f,s,enemy,side*(1 if s.get("duty",1)==1 else -1))
 			if q.length()<f.PLAY_RADIUS:
 				move(f,s,q)
 				s.flank_after=now+17
@@ -274,9 +276,87 @@ func infantry(f,s):
 	if s.pos.distance_to(s.goal)<2:
 		for id in s.ids: f.groups.people[id].crouched=true
 
+func base_of_fire(f,s,enemy):
+	# Erst niederhalten, dann umgehen.
+	for other in f.squads:
+		if other==s or not other.enemy or other.hp<=0 or not other.get("aiming",false): continue
+		if other.pos.distance_to(s.pos)<30 and other.aim_point.distance_to(enemy)<12: return true
+	return f.vehicles.any(func(v): return v.owner<0 and v.hp>0 and v.hull.position.distance_to(enemy)<40)
+
+func flank_spot(f,s,enemy,side):
+	# In der Flanke zählt ein Platz mit Deckung mehr als der genaue Winkel.
+	var wanted=enemy+side*13
+	var best=9.0
+	var result=wanted
+	for line in f.lines:
+		if line.broken: continue
+		var center=line.curve.sample_baked(line.curve.get_baked_length()*.5)
+		var d=center.distance_to(wanted)
+		if d>=best or center.distance_to(enemy)<7: continue
+		best=d
+		result=center+enemy.direction_to(center)*1.25
+	for obj in f.sandbox.props:
+		if not obj.solid or obj.kind not in ["rock","container","crate","sandbags"]: continue
+		var d=obj.position.distance_to(wanted)
+		if d>=best or obj.position.distance_to(enemy)<7: continue
+		best=d
+		result=obj.position+enemy.direction_to(obj.position)*(obj.radius+.7)
+	return result
+
+func fall_back(f):
+	# Ist eine Stellung fast aufgerieben, sammelt sich der Rest in der nächsten.
+	for site in f.front.towns:
+		if alarms.get(site,-1)<f.battle.time: continue
+		var left=f.squads.filter(func(s): return s.enemy and s.hp>0 and s.get("station")==site and s.pos.distance_to(site)<32)
+		var men=0
+		for s in left: men+=s.ids.size()
+		if men==0 or men>5: continue
+		var next=null
+		for sector in f.sectors:
+			if sector.pos==site or sector.owner==1: continue
+			if next==null or sector.pos.distance_to(site)<next.distance_to(site): next=sector.pos
+		if next==null: next=f.front.factory
+		for s in left:
+			s.station=next
+			s.mission=next+next.direction_to(site)*6
+			s.raid=false
+			s.shelter=false
+			s.hidden_guard=false
+			s.withdraw=f.battle.time+45
+			s.alert_until=0
+			for id in s.ids:
+				f.groups.people[id].hold_fire=false
+				f.groups.people[id].crouched=false
+			smoke(f,s,s.get("last_contact",f.headquarters.position))
+			move(f,s,s.mission)
+		f.tell("Gegner zieht sich zurück")
+
+func advance_tank(f,v):
+	# Angriffspanzer: fahren, zum Schießen halten, angeschlagen zurücksetzen.
+	var p=v.hull.position
+	var now=f.battle.time
+	if not v.can_drive(): return
+	var threat=contact(f,p,f.CANNON_RANGE-4)
+	if v.hp<=60 and threat!=null and not v.get_meta("retired",false):
+		v.set_meta("retired",true)
+		for x in [-4,4]: f.fx.deploy(f,"smoke",p+p.direction_to(threat)*6+Vector3(0,0,x))
+		v.reverse=true
+		v.set_goal(f.drive_grid.world(f.drive_grid.closest_free(p-p.direction_to(threat)*22)))
+		tank_moves[v.hull.get_instance_id()]=now+14
+		return
+	if tank_moves.get(v.hull.get_instance_id(),0)>now: return
+	if v.reverse and p.distance_to(v.goal)<1: v.reverse=false
+	if threat!=null and not v.get_meta("retired",false):
+		if v.goal!=p:
+			v.set_goal(p+(-v.hull.basis.z)*minf(1.5,absf(v.velocity)))
+			tank_moves[v.hull.get_instance_id()]=now+5
+	elif v.mission!=null and not v.get_meta("retired",false) and v.goal.distance_to(v.mission)>9 and p.distance_to(v.mission)>10:
+		v.set_goal(v.mission)
+
 func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
+	if v.mission!=null or v.hp<=60: return advance_tank(f,v)
 	if not v.can_drive() or p.distance_to(v.goal)>1 and v.stalled<1: return
 	var id=v.hull.get_instance_id()
 	if tank_moves.get(id,4)>now: return
@@ -320,5 +400,6 @@ func tick(f,dt):
 		infantry(f,s)
 	if next_think>now: return
 	next_think=now+.85
+	fall_back(f)
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)

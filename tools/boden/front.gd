@@ -138,8 +138,8 @@ func deploy(f):
 		f.sectors.back().owner=-1
 	guards(f)
 
-func fireteam(f,p,mg,index):
-	f.spawn("Feind-MG" if mg else "Feindschützen",p,2,true,mg)
+func fireteam(f,p,mg,index,size=4):
+	f.spawn("Feind-MG" if mg else "Feindschützen",p,size,true,mg)
 	var team=f.squads.back()
 	team.sandbox_guard=true
 	team.yaw=PI/2
@@ -152,9 +152,10 @@ func guards(f):
 	defense=preload('res://abwehr.gd').new()
 	for p in towns+[factory]:
 		for i in 5:
-			var team=fireteam(f,p+Vector3(-4+i%2*2,0,-4+i*2),i>=3,i)
+			var team=fireteam(f,p+Vector3(-7+i%2*6,0,-6+i*3),i>=3,i,3 if i>=3 else 4)
 			team.station=p
 		f.sandbox.place_one("dominat_tank",p+Vector3(4,0,1),PI/2)
+		if p in [towns[1],towns[3],factory]: f.sandbox.place_one("dominat_tank",p+Vector3(12,0,2),PI/2)
 		f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
 
 func tick(f,dt):
@@ -162,24 +163,44 @@ func tick(f,dt):
 	if not f.enemy_deployed or not plant.solid: return
 	timer-=dt
 	if timer>0: return
-	timer=rng.randf_range(40,78)
+	timer=rng.randf_range(55,90)
 	var teams=f.squads.filter(func(s): return s.hp>0 and s.has("wave"))
-	if teams.size()>=10: return
-	var attack=rng.randi_range(1,10)==1
+	if teams.size()>=12: return
+	var attack=rng.randi_range(1,4)==1
 	var sites=f.sectors.filter(func(s): return s.owner!=1)
 	if not attack and sites.is_empty(): return
 	var dest=f.headquarters_ramp() if attack else sites[rng.randi_range(0,sites.size()-1)].pos
 	var origin=factory+Vector3(-11,0,0)
 	if teams.any(func(s): return s.pos.distance_to(origin)<5): return
-	var mg=rng.randf()<.3
-	for i in mini(2 if mg else 3,10-teams.size()):
-		var group=fireteam(f,origin+Vector3(0,0,3*i),mg,i)
+	# Ein Zug greift gemeinsam an: drei Schützentrupps, ein MG und oft ein Panzer.
+	if rng.randf()<.55: armor_wave(f,dest)
+	for i in mini(4,12-teams.size()):
+		var group=fireteam(f,origin+Vector3(0,0,3.5*i-4),i==0,i,3 if i==0 else 4)
 		group.wave=true
 		group.raid=attack
 		group.goal=f.roads.world(f.roads.free_cell(dest+Vector3(0,0,(i-1)*5)))
 		group.mission=group.goal
 		f.spread_team(group)
 		if not attack: group.station=dest
+
+func armor_wave(f,dest):
+	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null).size()>=3: return
+	var p=factory+Vector3(-20,0,2)
+	if not f.sandbox.can_place("dominat_tank",p): return
+	f.sandbox.place_one("dominat_tank",p,PI/2)
+	f.vehicles.back().mission=dest
+	f.vehicles.back().set_goal(dest)
+
+func allies(f):
+	# Eigene Startstärke: ein verstärkter Zug mit drei Panzern.
+	var base=f.headquarters.position
+	for entry in [["Schützen",Vector3(13,0,-24),8],["Schützen",Vector3(20,0,-24),8],["MG",Vector3(27,0,-22),4]]:
+		f.spawn(entry[0],base+entry[1],entry[2],false,entry[0]=="MG")
+		f.squads.back().origin=0
+		f.squads.back().yaw=-PI/2
+	for offset in [Vector3(21,0,2),Vector3(21,0,13)]:
+		var tank=f.spawn_vehicle(base+offset,1,Color.WHITE)
+		tank.hull.rotation.y=-PI/2
 
 func recruit(f,kind,count):
 	if kind not in ["Schützen","MG","Pioniere","Sanitäter","Aufklärer","union_tank","gun"]:

@@ -35,7 +35,7 @@ func run():
 		ai.infantry(f,team)
 	assert(f.fx.clouds.size()==1)
 	var last=teams[2]
-	f.groups.remove_member(last,1)
+	while last.ids.size()>1: f.groups.remove_member(last,1)
 	last.raid=true
 	ai.infantry(f,last)
 	assert(last.hidden_guard and not last.raid and f.groups.people[last.ids[0]].hold_fire)
