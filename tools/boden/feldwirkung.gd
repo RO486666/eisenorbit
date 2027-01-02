@@ -12,6 +12,7 @@ func obscured(a,b):
 
 func deploy(f,kind,p):
 	var smoke=kind=="smoke"
+	if f.front.enabled: return billow(f,kind,p)
 	var root=Node3D.new()
 	f.add_child(root)
 	root.position=p
@@ -29,6 +30,60 @@ func deploy(f,kind,p):
 	clouds.append({"kind":kind,"root":root,"center":p,"left":15.0 if smoke else 8.0,"pulse":0.0})
 	if not smoke: f.abilities.destroy_bushes(p,3.2)
 
+const PUFFS=34
+
+func billow(f,kind,p):
+	# Weicher Rauch statt Kugeln: viele Wolkenbilder, die langsam quellen und sich drehen.
+	var smoke=kind=="smoke"
+	var root=Node3D.new()
+	f.add_child(root)
+	root.position=p
+	var zone={"kind":kind,"root":root,"center":p,"left":15.0 if smoke else 8.0,"pulse":0.0,"age":0.0,"puffs":[]}
+	if smoke:
+		var quad=QuadMesh.new()
+		quad.size=Vector2(2,2)
+		quad.material=ShaderMaterial.new()
+		quad.material.shader=preload("res://wolke.gdshader")
+		var multi=MultiMesh.new()
+		multi.transform_format=MultiMesh.TRANSFORM_3D
+		multi.use_colors=true
+		multi.mesh=quad
+		multi.instance_count=PUFFS
+		multi.custom_aabb=AABB(Vector3(-9,-1,-9),Vector3(18,12,18))
+		zone.mesh=MultiMeshInstance3D.new()
+		zone.mesh.multimesh=multi
+		zone.mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(zone.mesh)
+		for i in PUFFS:
+			var r=sqrt((i+.5)/PUFFS)*3.9
+			zone.puffs.append({"at":Vector3(cos(i*2.4)*r,.7+2.5*fposmod(i*.618,1.0)*(1-r/6),sin(i*2.4)*r),"size":1.5+.8*fposmod(i*.37,1.0),"turn":fposmod(i*.71,1.0)*2-1,"tone":.50+.20*fposmod(i*.53,1.0)})
+	else: f.abilities.destroy_bushes(p,3.2)
+	clouds.append(zone)
+
+func swirl(f,zone,dt):
+	zone.age+=dt
+	if zone.kind!="smoke":
+		# Brand: Flammen züngeln, dunkler Rauch zieht ab.
+		if f.rng.randf()<dt*34:
+			var a=f.rng.randf()*TAU
+			var at=zone.center+Vector3(cos(a),0,sin(a))*sqrt(f.rng.randf())*2.7+Vector3.UP*.3
+			f.wucht.puff(at,Vector3(0,f.rng.randf_range(1.6,3.4),0),Color(1,f.rng.randf_range(.42,.72),.14,.9),f.rng.randf_range(.35,.7),.75,.25,.6)
+			if f.rng.randf()<.35: f.wucht.puff(at+Vector3.UP*1.2,Vector3(.5,1.7,0),Color(.13,.12,.115,.55),f.rng.randf_range(1.6,2.6),.5,1.9,.5)
+		return
+	var light=clampf(.30+.42*f.weather.now.get("sun",1.5),.3,1.0)
+	var grow=minf(1,zone.age*1.1+.15)
+	var fade=minf(1,zone.left*.5)
+	var multi=zone.mesh.multimesh
+	for i in PUFFS:
+		var q=zone.puffs[i]
+		var phase=zone.age*.55+i*1.7
+		var at=q.at*Vector3(grow,grow,grow)+Vector3(sin(phase)*.28,sin(phase*1.3)*.18,cos(phase)*.28)
+		var size=q.size*(.55+.45*grow)*(1+.07*sin(phase*1.1))
+		var turn=q.turn+zone.age*.02*(1 if i%2 else -1)
+		multi.set_instance_transform(i,Transform3D(Basis(Vector3(size,0,0),Vector3(turn*size,size,0),Vector3(0,0,size)),at))
+		var tone=q.tone*light
+		multi.set_instance_color(i,Color(tone*1.02,tone*1.03,tone*1.05,.62*fade*grow))
+
 func advance(f,dt):
 	for zone in clouds.duplicate():
 		zone.left-=dt
@@ -37,7 +92,8 @@ func advance(f,dt):
 			clouds.erase(zone)
 			continue
 		var smoke=zone.kind=="smoke"
-		for puff in zone.root.get_children():
+		if zone.has("puffs"): swirl(f,zone,dt)
+		else: for puff in zone.root.get_children():
 			var phase=f.battle.time*(1.3 if smoke else 9.0)+puff.get_index()*1.7
 			var h=sin(phase)*.36
 			puff.position.y=(1.34 if smoke else .63)+h

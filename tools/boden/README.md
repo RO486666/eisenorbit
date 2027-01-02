@@ -35,7 +35,7 @@
 | B | Sandsäcke mit der Maus ziehen, beim Panzer: reparieren |
 | G | Granate |
 | C, Z | ducken, hinlegen |
-| Alt halten | Reichweiten und Sichtfelder zeigen |
+| Alt halten | Reichweiten, Sichtfelder und liegende Ausrüstung zeigen |
 | WASD, Mausrad | Kamera |
 | P | Pause |
 | M | Ton aus und an |

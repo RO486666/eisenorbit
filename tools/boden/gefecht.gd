@@ -1803,7 +1803,7 @@ func fight(dt):
 	var markers=stockroom.drops.keys()
 	for i in range(drop_turn if front.enabled else 0,markers.size(),6 if front.enabled else 1):
 		var marker=markers[i]
-		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.watched(marker.position)
+		marker.visible=loot_wanted(marker.position) and (reveal_map or not marker.get_meta("enemy") or vision.watched(marker.position))
 	clock_ai-=dt
 	if clock_ai<=0:
 		think()
@@ -1992,7 +1992,7 @@ func toggle_reveal():
 	for mine in abilities.mines:
 		mine.marker.visible=reveal_map or not mine.enemy or abilities.scout_near(mine.position,false,12)
 	for marker in stockroom.drops:
-		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
+		marker.visible=loot_wanted(marker.position) and (reveal_map or not marker.get_meta("enemy") or vision.sees_ground(marker.position,false))
 	for body in rescue.fallen:
 		if body.person.enemy:
 			body.node.visible=reveal_map or vision.sees_ground(body.point,false)
@@ -2048,6 +2048,11 @@ func load_number(input=number_field.text):
 
 func roll_map():
 	open_map(randi_range(1,999999),terrain_plan.climate if terrain_plan else 0)
+
+func loot_wanted(p):
+	# Beuteringe nur zeigen, wenn jemand Ausgewähltes in der Nähe ist, beim Entnehmen oder mit Alt.
+	if not front.enabled or mode=="Entnehmen" or Input.is_key_pressed(KEY_ALT): return true
+	return groups.chosen.any(func(id): return groups.people[id].pos.distance_squared_to(p)<64)
 
 func change_climate():
 	if terrain_plan:
