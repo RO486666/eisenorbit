@@ -1303,6 +1303,7 @@ var active_repairs=false
 
 func advance_members(s,dt):
 	if s.has("unload"): return ship.step_team(s,dt)
+	if s.has("board"): return ship.board_team(s,dt)
 	var carrier=riding_vehicle(s)
 	s.kick=maxf(0,s.kick-dt)
 	if front.enabled and s.get("rest",0)>0 and s.goal==s.rest_goal and s.posts.size()==s.rest_posts:
@@ -1383,7 +1384,7 @@ func formation(s):
 	var bits=0
 	var first_visible=-1
 	var seated=is_vehicle_rider(s)
-	if seated and riding_vehicle(s).deck.inside(s.ids[0]):
+	if s.get("inside",false) or seated and riding_vehicle(s).deck.inside(s.ids[0]):
 		s.node.hide()
 		s.label.hide()
 		for mark in s.marks: mark.hide()
@@ -1849,7 +1850,7 @@ func fight(dt):
 				contacts[int(side)].append(other)
 				break
 	for s in squads:
-		if s.hp<=0 or s.has("unload"): continue
+		if s.hp<=0 or s.has("unload") or s.has("board"): continue
 		s.cool=maxf(0,s.cool-dt)
 		if front.enabled: Beschuss.reactions(self,s,dt)
 		else: s.stress=maxf(0,s.stress-dt*.42)

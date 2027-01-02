@@ -27,6 +27,7 @@ const TURN_PUSH=.85
 const TURRET_TURN=.78
 var velocity=0.0
 var held=false
+var embark=null
 var mission=null
 var kind="panzer"
 var unload=null

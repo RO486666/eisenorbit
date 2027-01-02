@@ -199,7 +199,7 @@ func world(x,z): return f.headquarters.to_global(Vector3(x,height(z),z))
 func outward(): return f.headquarters.basis.z
 
 func active():
-	return not waiting.is_empty() or f.squads.any(func(s): return s.has("unload") and s.hp>0) or f.vehicles.any(func(v): return v.unload!=null)
+	return f.front.retreat!=null or not waiting.is_empty() or f.squads.any(func(s): return s.has("unload") and s.hp>0) or f.vehicles.any(func(v): return v.unload!=null)
 
 func put_team(s,row):
 	# Der Trupp steht im Laderaum und läuft in Reihen die Rampe hinunter.
@@ -238,6 +238,83 @@ func land_team(s):
 	s.route.clear()
 	if s.ids.size()>0: s.pos=s.members[0]
 
+func take_team(s):
+	# Der Trupp läuft die Rampe hinauf und verschwindet im Laderaum.
+	s.board=[]
+	for p in s.members.slice(0,s.ids.size()):
+		var q=f.headquarters.to_local(p)
+		s.board.append(Vector2(q.x,q.z))
+	s.posts.clear()
+	s.follow.clear()
+	s.aiming=false
+
+func board_team(s,dt):
+	s.motion.clear()
+	var busy=false
+	for i in s.ids.size():
+		var q=s.board[i]
+		var old=s.members[i]
+		var lane=(i%4-1.5)*1.1
+		if q.y>4.5:
+			busy=true
+			# Erst vor die Rampe, dann hinauf.
+			var next=Vector2(lane,CLEAR+.4) if q.y>CLEAR-.2 and absf(q.x-lane)>.5 else Vector2(lane,4.4)
+			if q.y<CLEAR-.2 and absf(q.x)>2.4: next=Vector2(signf(q.x)*3.2,CLEAR+.6) if q.y<CLEAR-.6 and absf(q.x)>3 else Vector2(lane,CLEAR+.6)
+			q=q.move_toward(next,WALK*1.7*dt*(1+.03*(i%5)))
+		s.board[i]=q
+		s.members[i]=world(q.x,q.y) if absf(q.x)<3 else f.headquarters.to_global(Vector3(q.x,0,q.y))
+		f.groups.people[s.ids[i]].pos=s.members[i]
+		s.motion.append(s.members[i]-old)
+	if not s.members.is_empty():
+		s.pos=s.members[0]
+		s.goal=s.pos
+	if not busy: s.inside=true
+
+func take_vehicle(v):
+	v.embark={"from":v.hull.global_transform,"t":0.0}
+	v.unload=CLEAR+2.6
+	v.velocity=0
+	v.spin=0
+
+func embark_vehicle(v,dt):
+	# Erst vor der Rampe einrichten, dann vorwärts hinein.
+	v.embark.t+=dt/1.8
+	if v.embark.t>=1: v.unload-=ROLL*1.35*dt
+	v.velocity=ROLL
+	var low=height(v.unload-2.4)
+	var high=height(v.unload+2.4)
+	var p=world(0,v.unload)
+	p.y=(low+high)*.5
+	var there=Transform3D(Basis.from_euler(Vector3(atan2(low-high,4.8),f.headquarters.rotation.y,0)),p)
+	v.hull.global_transform=v.embark.from.interpolate_with(there,smoothstep(0,1,v.embark.t))
+	if v.unload>2.0: return
+	v.held=true
+	v.hull.hide()
+	v.deck.sync_positions()
+
+func come_back():
+	# Abgeblasen: Trupps laufen wieder hinaus, Fahrzeuge rollen der Reihe nach heraus.
+	for s in f.squads:
+		if not s.has("board"): continue
+		if s.get("inside",false):
+			s.unload=s.board
+			s.goal=f.roads.world(f.roads.free_cell(f.headquarters_ramp()+outward()*4))
+		s.erase("inside")
+		s.erase("board")
+		if not s.has("unload"): land_team(s)
+	for v in f.vehicles:
+		if v.embark==null: continue
+		v.embark=null
+		if v.held:
+			parked.append([v,f.headquarters.to_global(Vector3(0,0,CLEAR+12))])
+			v.unload=-.5
+		else:
+			v.unload=null
+			v.hull.position=f.headquarters.to_global(Vector3(0,0,CLEAR+2.6))
+			v.hull.position.y=0
+			v.hull.rotation=Vector3(0,f.headquarters.rotation.y,0)
+			v.set_goal(v.hull.position+outward()*8)
+
 func put_vehicle(v):
 	v.unload=-.5
 	place_vehicle(v)
@@ -273,6 +350,7 @@ func clear_ramp(dt):
 
 func step_vehicle(v,dt):
 	if v.held: return
+	if v.embark!=null: return embark_vehicle(v,dt)
 	var blocked=f.vehicles.any(func(o): return o!=v and o.hp>0 and o.unload==null and o.hull.position.distance_to(f.headquarters.to_global(Vector3(0,0,CLEAR+2)))<6.2)
 	if blocked and v.unload>4: clear_ramp(dt)
 	v.velocity=move_toward(v.velocity,0.0 if blocked and v.unload>4 else ROLL,dt*1.4)

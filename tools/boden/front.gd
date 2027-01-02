@@ -262,29 +262,21 @@ func time_up(f):
 
 func lost(f,dt):
 	# Niemand mehr da und niemand kommt mehr: die Runde ist verloren.
-	if f.battle.time<5: return
+	if f.battle.time<5 or retreat!=null: return
 	var alive=f.squads.any(func(s): return not s.enemy and s.hp>0) or f.vehicles.any(func(v): return v.owner==1 and v.hp>0 and not v.aboard.is_empty())
 	despair=0.0 if alive or not f.ship.waiting.is_empty() or f.docked() and f.supplies>=25 else despair+dt
 	if despair<8: return
 	finished=true
 	f.finish_round("Niemand ist zurückgekommen",false)
 
+var retreat=null
+
 func withdraw(f):
-	# Rückzug mit der Fregatte rettet alle, die es bis zum Schiff schaffen.
-	if finished or not f.docked(): return
-	var home=0
-	var aboard=[]
-	for s in f.squads:
-		if s.enemy or s.hp<=0: continue
-		if s.pos.distance_to(f.headquarters.position)<42:
-			home+=s.ids.size()
-			aboard.append_array(s.ids)
-		else:
-			for id in s.ids: f.life.lost.append({"name":f.life.title(f.groups.people[id])+" (vermisst)","role":"","kills":0,"level":0})
-	finished=true
-	f.lift_off(f.FLIGHT_TIME)
-	f.headquarters.hide()
-	f.finish_round("Rückzug · %d Soldaten nach Hause gebracht"%home,false,aboard)
+	# Der Rückzug läuft auf Zeit: Alle gehen an Bord, dann hebt die Fregatte ab.
+	if finished or retreat!=null: return
+	if not f.docked(): return f.tell("Keine Fregatte am Boden · Rückzug unmöglich")
+	retreat=preload("res://rueckzug.gd").new()
+	retreat.begin(f)
 
 func raise_shield(f):
 	# Solange der Gegner die Flaggen hat, speisen sie den Schild über seinem Werk.
@@ -335,6 +327,7 @@ func goal_tick(f,dt):
 	# Die Fabrik ist das Ziel der Runde: zerstören oder 15 Sekunden halten.
 	if finished: return
 	lost(f,dt)
+	if retreat!=null: retreat.tick(dt)
 	if finished: return
 	if stand!=null: return stand.tick(dt)
 	time_up(f)

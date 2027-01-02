@@ -135,7 +135,9 @@ func build_front():
 	unit_area.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index==1: toggle_inventory())
 	move_child(unit_area,0)
-	move_child(command_area,0)
+	# Die Fläche fängt Klicks zwischen den Knöpfen ab und muss deshalb hinter ihnen liegen.
+	command_area.reparent(f.hud,false)
+	f.hud.move_child(command_area,command_plate.get_index())
 	build_slots()
 	build_requests()
 
@@ -226,12 +228,54 @@ func build_requests():
 	var away=f.action(bottom,"Rückzug",func(): pass)
 	away.custom_minimum_size=Vector2(300,34)
 	away.add_theme_font_size_override("font_size",13)
-	away.tooltip_text="Beendet das Gefecht. Alle in der Nähe der Fregatte kommen nach Hause."
+	away.tooltip_text="Alle laufen zur Fregatte und gehen an Bord. Du kannst warten, sofort abfliegen oder abbrechen."
 	away.pressed.connect(func():
-		if away.text=="Rückzug":
-			away.text="Wirklich abziehen? Nochmal klicken"
-			get_tree().create_timer(4).timeout.connect(func(): away.text="Rückzug")
-		else: f.front.withdraw(f))
+		inspect_ship=false
+		f.front.withdraw(f))
+	build_retreat()
+
+var retreat_panel=PanelContainer.new()
+var retreat_text=Label.new()
+var retreat_bar=ProgressBar.new()
+var retreat_go
+
+func build_retreat():
+	add_child(retreat_panel)
+	retreat_panel.add_theme_stylebox_override("panel",f.panel(dark,f.GOLD))
+	var content=VBoxContainer.new()
+	content.add_theme_constant_override("separation",8)
+	retreat_panel.add_child(content)
+	content.add_child(retreat_text)
+	retreat_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	retreat_text.add_theme_font_size_override("font_size",18)
+	retreat_text.add_theme_color_override("font_color",f.GOLD)
+	content.add_child(retreat_bar)
+	retreat_bar.show_percentage=false
+	retreat_bar.custom_minimum_size=Vector2(440,8)
+	retreat_bar.add_theme_stylebox_override("background",f.panel(Color("0d1a24"),Color("0d1a24")))
+	retreat_bar.add_theme_stylebox_override("fill",f.panel(green,green))
+	var row=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	content.add_child(row)
+	for entry in [["Jetzt abfliegen",func(): f.front.retreat.depart()],["+30 s warten",func(): f.front.retreat.wait()],["Abbrechen",func(): f.front.retreat.cancel()]]:
+		var b=f.action(row,entry[0],entry[1])
+		b.custom_minimum_size=Vector2(150,40)
+		b.add_theme_font_size_override("font_size",14)
+		if retreat_go==null: retreat_go=b
+	retreat_panel.hide()
+
+func refresh_retreat():
+	var r=f.front.retreat
+	retreat_panel.visible=r!=null and not r.gone
+	if not retreat_panel.visible: return
+	var safe=r.inside().size()
+	var out=r.count()
+	retreat_text.text="RÜCKZUG   ·   Abflug in %d:%02d   ·   An Bord %d / %d"%[int(r.left)/60,int(r.left)%60,safe,safe+out]
+	retreat_bar.max_value=maxi(1,safe+out)
+	retreat_bar.value=safe
+	retreat_go.tooltip_text="Alle sind an Bord" if out==0 else "%d Leute bleiben zurück"%out
+	retreat_panel.reset_size()
+	retreat_panel.position=Vector2((size.x-retreat_panel.size.x)*.5,74)
 
 var rescue_button
 
@@ -249,7 +293,9 @@ func refresh_ship_call():
 	rescue_button.disabled=left>0
 
 func refresh_requests():
-	if f.front.enabled: refresh_ship_call()
+	if f.front.enabled:
+		refresh_ship_call()
+		refresh_retreat()
 	if inspect_ship and not f.docked(): inspect_ship=false
 	request_panel.visible=inspect_ship
 	if not inspect_ship: return
