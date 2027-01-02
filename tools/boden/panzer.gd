@@ -788,6 +788,7 @@ func roll(dt):
 		var step=-hull.basis.z*velocity*dt
 		if close: step=(point-hull.position).limit_length(absf(velocity)*dt)
 		var candidate=hull.position+Vector3(step.x,0,step.z)
+		field.drive_grid.step=dt
 		if field.drive_grid.can_move(self,candidate):
 			stalled=0
 			hull.position=candidate

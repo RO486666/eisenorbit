@@ -110,6 +110,20 @@ func next_waypoint(vehicle):
 		return position
 	return goal if state.exact else world(state.end)
 
+var step=.016
+func give_way(vehicle,team,i):
+	# Eigene Leute treten zur Seite, bis der Panzer durch ist, und gehen dann auf ihren Platz zurück.
+	var p=team.members[i]
+	if p.y>.5: return
+	var side=vehicle.hull.basis.x*(1 if vehicle.hull.to_local(p).x>0 else -1)
+	for way in [side,-side]:
+		var q=p+Vector3(way.x,0,way.z)*7*step
+		if field.roads.grid.is_point_solid(field.roads.cell(q)): continue
+		team.members[i]=q
+		field.groups.people[team.ids[i]].pos=q
+		team.routes[i].clear()
+		return
+
 func run_over(vehicle,team,i):
 	# Vierzig Tonnen halten nicht an: Wer schnell genug ist, springt zur Seite, die anderen nicht.
 	var man=field.groups.people[team.ids[i]]
@@ -157,7 +171,9 @@ func can_move(vehicle, candidate):
 		for i in team.ids.size():
 			var point=team.members[i]
 			if candidate.distance_squared_to(point)<3.65 and candidate.distance_squared_to(point)<origin.distance_squared_to(point):
-				if not hostile: return false
+				if not hostile:
+					if field.front.enabled: give_way(vehicle,team,i)
+					return false
 				victim=[team,i]
 	# Erst nach Prüfung aller festen Hindernisse Kontakt auslösen.
 	if not victim.is_empty(): run_over(vehicle,victim[0],victim[1])
