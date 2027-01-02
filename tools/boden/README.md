@@ -24,6 +24,8 @@
 
 **Deine Kompanie:** Wer eine Schlacht überlebt, ist in der nächsten wieder dabei, mit Namen, Rang und Abschüssen. Nach einem Rückzug kommen nur die heim, die am Schiff standen. Nach einer Niederlage kommt niemand heim, nur wer gar nicht gelandet ist, bleibt der Kompanie.
 
+**Trümmer aus dem Orbit:** Alle paar Minuten stürzt ein brennendes Wrackteil der Raumschlacht auf freies Feld (`absturz.gd`), höchstens vier je Runde. Es sucht sich einen Platz ohne Leute, Straßen und Häuser, schlägt einen Krater und bleibt als harte Deckung für beide Seiten liegen.
+
 **Kameraden:** In jedem Trupp gehören immer zwei zusammen. Fällt einer, trauert der andere und kämpft danach gut eine Minute verbissener. In ruhigen Momenten reden die Leute über Wetter, Gegend und Verluste.
 
 **Anschluss ans Hauptspiel:** Eingang ist `set_meta("einsatz",{...})`, Ausgang das Signal `round_over(bericht)` und `get_meta("bericht")`. Alle Felder stehen oben in `kompanie.gd`.
@@ -71,6 +73,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `bauwerk.gd` | Gräben und Sandsäcke ziehen |
 | `truemmer.gd`, `wucht.gd` | örtliche Zerstörung, Einschläge, Ton |
 | `wetter.gd` | Wetter mit Wirkung auf Sicht, Zielen und Tempo |
+| `absturz.gd` | Wrackteile aus dem Orbit, Sturz, Einschlag und Deckung |
 | `lenkung.gd` | selbst steuern |
 | `leben.gd`, `bergung.gd` | Namen, Verluste, Verwundete, Sanitäter |
 | `abwehr.gd`, `lage.gd`, `beschuss.gd` | Verhalten der Gegner |

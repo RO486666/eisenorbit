@@ -17,7 +17,7 @@ const SIZE={
 	"turbine":Vector3(.55,3.0,.55),
 	"crate":Vector3(.68,.94,.59),"barrel":Vector3(.48,1.18,.48),
 	"rock":Vector3(1.2,1.2,1.12),"container":Vector3(1.82,1.9,1),
-	"fuel":Vector3(1.2,1.86,.82),"generator":Vector3(.84,1.22,.7),"werk":Vector3(3.2,4.2,2.3),
+	"fuel":Vector3(1.2,1.86,.82),"generator":Vector3(.84,1.22,.7),"werk":Vector3(3.2,4.2,2.3),"wrack":Vector3(2.8,2.0,1.3),
 	"sandbags":Vector3(1.06,.78,.35),"beam":Vector3(1.42,.76,.36),
 	"pallet":Vector3(.6,.65,.66),"rubble":Vector3(.93,.58,.93),
 	"tires":Vector3(.65,.97,.6),"tree":Vector3(.23,2.7,.23),

@@ -19,6 +19,7 @@ const LINES={
 	"rally":["Wir sind wieder da!","Weiter geht's!"],
 	"saved":["Ich dachte, das war's.","Danke, Mann.","Ich kann weiter."],
 	"grass":["Riecht ihr das? Echtes Gras.","Fast wie zu Hause.","Wenn das vorbei ist, schlaf ich eine Woche."],
+	"orbit":["Da oben sterben sie auch.","War das eins von unseren?","Mein Bruder fliegt da oben.","Der Himmel fällt uns auf den Kopf."],
 	"sand":["Überall Sand. Überall.","Wasser sparen, Leute.","Zu Hause glaubt mir das keiner."],
 	"snow":["Ich spür meine Finger nicht mehr.","Bewegt euch, sonst friert ihr fest.","Wer hat den Kaffee?"],
 	"dusk":["Haltet die Augen offen.","Bei Licht gefiel's mir besser.","Da hinten war was."],

@@ -32,12 +32,14 @@ var rain_mat
 var wrecks=0.0
 var thunder=6.0
 var ember=0.0
+var wreckage=preload("res://absturz.gd").new()
 var rng=RandomNumberGenerator.new()
 
 func setup(field):
 	f=field
 	rng.randomize()
 	next=rng.randf_range(210,330)
+	wreckage.setup(f)
 	land=f.terrain_plan.climate
 	if land==1: f.wucht.DUST=Color(.74,.50,.30,.46)
 	if land==2: f.wucht.DUST=Color(.84,.89,.95,.46)
@@ -154,6 +156,7 @@ func tick(dt):
 	if moving:
 		for key in ["haze","top","low","tint","shade"]: now[key]=now[key].lerp(goal[key],minf(1,dt*.5))
 		paint()
+	wreckage.tick(dt)
 	wrecks-=dt
 	if wrecks<=0:
 		wrecks=.3
