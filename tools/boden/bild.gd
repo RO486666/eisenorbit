@@ -131,6 +131,11 @@ func run():
 			f.debris.tick(1/30.0)
 			f.houses.tick(1/30.0,null)
 	for i in int(float(arg.zeit)*20): f.fight(.05)
+	if arg.has("echt"):
+		# So viele Bilder läuft das Spiel ganz normal, mit Umrissen und Marken.
+		f.set_process(true)
+		for i in int(arg.echt): await process_frame
+		f.set_process(false)
 	if f.pilot.active():
 		f.pilot.aim=f.pilot.place()+f.pilot.forward()*30
 		f.pilot.look(arg.get("visier","0")=="1")

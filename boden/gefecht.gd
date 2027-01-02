@@ -1502,6 +1502,8 @@ func formation(s):
 	s.node.material_override.set_shader_parameter("moving_mask",bits)
 	s.node.visible=first_visible>=0
 	s.label.visible=s.enemy and first_visible>=0 and cam.is_position_in_frustum(s.members[first_visible])
+	# Der Umriss gehört auch an Trupps, die nur halb im Bild stehen.
+	if s.enemy and first_visible>=0 and front.enabled and not s.label.has_meta("badge"): cockpit.foe_badge(s)
 	if s.label.visible:
 		if front.enabled: cockpit.foe_badge(s)
 		elif s.label.text!="▼":
