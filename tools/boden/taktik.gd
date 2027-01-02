@@ -430,6 +430,14 @@ func build_menu():
 	if f.front.enabled: sort_menu(menu,heading,hit)
 	test_panel.hide()
 
+func bond():
+	# Bei einem einzelnen Soldaten steht hier, zu wem er gehört.
+	if f.groups.chosen.size()==1:
+		var person=f.groups.people[f.groups.chosen[0]]
+		if person.get("grief",-1.0)>f.battle.time: return "Trauert, kämpft verbissen"
+		if f.groups.people.has(person.get("mate",-1)): return "Kamerad: "+f.groups.people[person.mate].get("name","")
+	return "TRUPP  ·  Klick: Inventar"
+
 func sort_menu(menu,heading,border):
 	# Oben steht nur, was zur Runde gehört. Die Testwerkzeuge liegen hinter einem Knopf.
 	var tools=VBoxContainer.new()
@@ -1466,7 +1474,7 @@ func _draw():
 			x=command_area.position.x+command_area.size.x*.5
 			status_y=command_area.position.y+34
 			if tank: draw_crew(font,top)
-			else: draw_string(font,Vector2(14,top+26),"TRUPP  ·  Klick: Inventar",HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
+			else: draw_string(font,Vector2(14,top+26),bond(),HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
