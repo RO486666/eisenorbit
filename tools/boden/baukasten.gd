@@ -74,14 +74,7 @@ static func shape(f,kind,turn=0):
 			kit.tube(Vector3(0,2.3,0),.065,4.6,PLATE)
 			kit.box(Vector3(.55,4.6,0),Vector3(1.3,.1,.22),STEEL)
 			kit.box(Vector3(.75,4.52,0),Vector3(.8,.06,.16),WARM)
-		"car":
-			kit.box(Vector3(0,.55,0),Vector3(1.9,.5,4.3),[Color("59707c"),Color("8a6a3c"),Color("6b3f3a")][turn%3],Vector3(.03,0,.07))
-			kit.box(Vector3(0,.98,.25),Vector3(1.6,.5,2.1),DARK,Vector3(.03,0,.07))
-			kit.box(Vector3(0,.72,-1.75),Vector3(1.7,.3,.9),PLATE,Vector3(.14,0,.07))
-			for x in [-.95,.95]:
-				for z in [-1.4,1.45]: kit.tube(Vector3(x,.3,z),.46,.3,DARK,Vector3(0,0,.1*x),1,10)
-			kit.box(Vector3(.5,.62,-2.2),Vector3(.4,.1,.05),WARM)
-			kit.box(Vector3(-.3,1.27,.4),Vector3(.9,.05,.7),RUST,Vector3(.2,.4,.1))
+		"car": preload("res://wagen.gd").build(kit,turn)
 		"crystal":
 			for i in 7:
 				var a=i*2.4+turn

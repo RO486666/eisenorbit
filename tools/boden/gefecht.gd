@@ -2656,7 +2656,7 @@ func place_house(center,heading=0.0):
 		line.house=true
 		line.hp=135
 		edges.append(lines.size()-1)
-		Ruin.decorate(self,line)
+		Ruin.decorate(self,line,Ruin.look(self,center))
 	kit.begin()
 	kit.box(Vector3(0,-.015,0),Vector3(9.6,.03,7.2),Color("535951"))
 	for x in [-3.9,3.9]:
@@ -2671,7 +2671,7 @@ func place_house(center,heading=0.0):
 	add_child(floor_mesh)
 	floor_mesh.position=center
 	floor_mesh.rotation.y=heading
-	var gallery=body(Ruin.gallery(kit))
+	var gallery=body(Ruin.gallery(kit,Ruin.look(self,center),front.enabled))
 	floor_mesh.add_child(gallery)
 	buildings.append({"center":center,"heading":heading,"floor":floor_mesh,"upper":gallery,
 		"id":buildings.size(),"surfaces":Ruin.surfaces(),"edges":edges,"ladder":floor_mesh.to_global(Vector3(0,0,-.35))})

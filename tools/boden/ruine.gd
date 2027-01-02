@@ -9,6 +9,39 @@ const GOLD=Color("e5a450")
 const ROWS=[6,5,2,2,5,4,3,2,2,1,1,4,2,2,5,6]
 const SIDE=[5,4,2,1]
 
+## Vier Bauarten: Beton, Ziegel, Sandstein, helles Labor. Maße und Deckung sind immer gleich.
+const LOOKS=[
+	{"wall":STONE,"steel":STEEL,"light":LIGHT,"floor":Color("536371")},
+	{"wall":Color("8d6c5e"),"steel":Color("453b3a"),"light":Color(1,.72,.35,.3),"floor":Color("6a5348")},
+	{"wall":Color("b3a68c"),"steel":Color("5d5342"),"light":Color(.45,.92,1,.3),"floor":Color("77694f")},
+	{"wall":Color("bfc8c8"),"steel":Color("2c5361"),"light":Color(.45,1,.78,.3),"floor":Color("55696c")},
+]
+
+static func look(f,center):
+	return posmod(int(center.x*7)+int(center.z*13),LOOKS.size()) if f.front.enabled else 0
+
+static func extras(kit,style):
+	# Anbauten außen an der Rückwand und auf den Ecken, ohne Platz zum Stehen wegzunehmen.
+	var c=LOOKS[style]
+	match style:
+		0:
+			for x in [-2.6,-2.3]: kit.tube(Vector3(x,1.9,-3.86),.08,3.4,GOLD,Vector3.ZERO,1.0,7)
+			kit.box(Vector3(2.4,1.5,-3.88),Vector3(1.1,.8,.22),c.steel)
+		1:
+			kit.box(Vector3(0,2.2,-3.88),Vector3(3.4,.8,.1),c.steel)
+			for i in 4: kit.box(Vector3(-1.2+i*.8,2.2,-3.95),Vector3(.44,.42,.05),c.light)
+			kit.box(Vector3(4.56,H+1.95,-3.06),Vector3(.62,.5,.62),c.wall.darkened(.25))
+			kit.tube(Vector3(4.56,H+2.5,-3.06),.17,.7,c.steel,Vector3.ZERO,.9,8)
+		2:
+			kit.tube(Vector3(-4.56,H+2.0,-3.06),.06,.6,c.steel,Vector3.ZERO,1.0,6)
+			kit.tube(Vector3(-4.5,H+2.4,-3.15),.16,.24,c.wall.lightened(.25),Vector3(-.8,.4,0),4.2,12)
+			for x in [-3,0,3]: kit.box(Vector3(x,2.5,-4.05),Vector3(1.7,.06,.62),Color("a34a35"),Vector3(-.32,0,0))
+		3:
+			for x in [-3,-1,1,3]: kit.box(Vector3(x,1.35,-3.85),Vector3(.12,2.7,.16),c.steel)
+			kit.box(Vector3(0,2.45,-3.86),Vector3(8.6,.1,.08),c.light)
+			kit.tube(Vector3(-4.56,H+2.5,-3.06),.05,1.6,c.steel,Vector3.ZERO,.5,6)
+			kit.tube(Vector3(-4.56,H+3.3,-3.06),.11,.14,Color(1,.25,.16,.3),Vector3.ZERO,1.0,7)
+
 static func surfaces():
 	var boxes=[AABB(Vector3(-4.56,H-.2,-3.39),Vector3(9.12,.2,2.8))]
 	for i in ROWS.size():
@@ -19,8 +52,9 @@ static func surfaces():
 			boxes.append(AABB(Vector3(sign_side*4.56-.225,H,-3.4+i*.69),Vector3(.45,SIDE[i]*.34,.69)))
 	return boxes
 
-static func decorate(f,line):
+static func decorate(f,line,style=0):
 	var kit=f.kit
+	var c=LOOKS[style]
 	line.height=2.55
 	for i in line.pieces.size():
 		var piece=line.pieces[i]
@@ -29,39 +63,41 @@ static func decorate(f,line):
 		for row in 8:
 			for col in 4:
 				if row>=3 and row<=5 and col in [1,2]: continue
-				var shade=STONE.darkened(.055*((row*7+col+i)%4))
-				if row in [0,7]: shade=STEEL
+				var shade=c.wall.darkened(.055*((row*7+col+i)%4))
+				if row in [0,7]: shade=c.steel
 				kit.box(Vector3((col-1.5)*.6,.16+row*.32,0),Vector3(.59,.309,.46),shade)
-		kit.box(Vector3(-1.12,1.3,0),Vector3(.16,2.6,.58),STEEL)
-		kit.box(Vector3(0,.94,0),Vector3(1.38,.1,.63),STEEL)
-		kit.box(Vector3(0,1.92,0),Vector3(1.38,.09,.57),STEEL)
+		kit.box(Vector3(-1.12,1.3,0),Vector3(.16,2.6,.58),c.steel)
+		kit.box(Vector3(0,.94,0),Vector3(1.38,.1,.63),c.steel)
+		kit.box(Vector3(0,1.92,0),Vector3(1.38,.09,.57),c.steel)
 		for side in [-1,1]:
-			kit.box(Vector3(0,2.13,side*.244),Vector3(.86,.06,.04),LIGHT)
+			kit.box(Vector3(0,2.13,side*.244),Vector3(.86,.06,.04),c.light)
 			kit.box(Vector3(-1.12,.62,side*.3),Vector3(.17,.24,.03),GOLD)
 		piece.add_child(f.body(kit.finish()))
 
-static func gallery(kit):
+static func gallery(kit,style=0,outside=false):
+	var c=LOOKS[style]
 	kit.begin()
+	if outside: extras(kit,style)
 	for x in 12:
 		for z in 4:
-			kit.box(Vector3((x-5.5)*.76,H-.1,-3.04+z*.70),Vector3(.752,.20,.69),Color("536371").lightened(.04*((x+z)%3)))
-	kit.box(Vector3(0,H-.18,-.56),Vector3(9.3,.28,.16),STEEL)
+			kit.box(Vector3((x-5.5)*.76,H-.1,-3.04+z*.70),Vector3(.752,.20,.69),c.floor.lightened(.04*((x+z)%3)))
+	kit.box(Vector3(0,H-.18,-.56),Vector3(9.3,.28,.16),c.steel)
 	for side in [-1,1]:
 		kit.box(Vector3(side*.48,H*.5,-.35),Vector3(.09,H+.55,.09),GOLD)
-		kit.box(Vector3(side*2.7,H-.18,-.46),Vector3(3.2,.056,.055),LIGHT)
+		kit.box(Vector3(side*2.7,H-.18,-.46),Vector3(3.2,.056,.055),c.light)
 		for j in 4:
 			var rows=SIDE[j]
 			for r in rows:
-				kit.box(Vector3(side*4.56,H+.17+r*.34,-3.06+j*.69),Vector3(.45,.33,.68),STONE.darkened(.08*r))
+				kit.box(Vector3(side*4.56,H+.17+r*.34,-3.06+j*.69),Vector3(.45,.33,.68),c.wall.darkened(.08*r))
 	for i in 9: kit.box(Vector3(0,.22+i*.29,-.35),Vector3(.95,.075,.09),STEEL)
 	for col in 16:
 		var rows=ROWS[col]
 		for row in rows:
-			var shade=STONE.darkened(.06*((row+col)%4)) if row!=0 else STEEL
+			var shade=c.wall.darkened(.06*((row+col)%4)) if row!=0 else c.steel
 			kit.box(Vector3((col-7.5)*.59,H+.17+row*.34,-3.54),Vector3(.58,.33,.42),shade)
 	for x in [-3.54,3.54]:
-		kit.box(Vector3(x,H+1.6,-3.54),Vector3(1.5,.15,.46),STEEL)
-		kit.box(Vector3(x,H+1.61,-3.29),Vector3(.86,.05,.05),LIGHT)
+		kit.box(Vector3(x,H+1.6,-3.54),Vector3(1.5,.15,.46),c.steel)
+		kit.box(Vector3(x,H+1.61,-3.29),Vector3(.86,.05,.05),c.light)
 	return kit.finish()
 
 static func pick(f,screen):
