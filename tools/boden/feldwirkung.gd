@@ -57,17 +57,24 @@ func billow(f,kind,p):
 		for i in PUFFS:
 			var r=sqrt((i+.5)/PUFFS)*3.9
 			zone.puffs.append({"at":Vector3(cos(i*2.4)*r,.7+2.5*fposmod(i*.618,1.0)*(1-r/6),sin(i*2.4)*r),"size":1.5+.8*fposmod(i*.37,1.0),"turn":fposmod(i*.71,1.0)*2-1,"tone":.50+.20*fposmod(i*.53,1.0)})
-	else: f.abilities.destroy_bushes(p,3.2)
+	else:
+		f.abilities.destroy_bushes(p,3.2)
+		zone.light=OmniLight3D.new()
+		zone.light.light_color=Color("ff8a35")
+		zone.light.omni_range=11
+		zone.light.position.y=1.6
+		root.add_child(zone.light)
 	clouds.append(zone)
 
 func swirl(f,zone,dt):
 	zone.age+=dt
 	if zone.kind!="smoke":
 		# Brand: Flammen züngeln, dunkler Rauch zieht ab.
-		if f.rng.randf()<dt*34:
+		zone.light.light_energy=minf(1,zone.left)*(1.5+.5*sin(zone.age*13)+.4*sin(zone.age*29))
+		if f.rng.randf()<dt*46:
 			var a=f.rng.randf()*TAU
 			var at=zone.center+Vector3(cos(a),0,sin(a))*sqrt(f.rng.randf())*2.7+Vector3.UP*.3
-			f.wucht.puff(at,Vector3(0,f.rng.randf_range(1.6,3.4),0),Color(1,f.rng.randf_range(.42,.72),.14,.9),f.rng.randf_range(.35,.7),.75,.25,.6)
+			f.wucht.puff(at,Vector3(0,f.rng.randf_range(1.6,3.4),0),Color(1,f.rng.randf_range(.42,.72),.14,.9),f.rng.randf_range(.4,.75),1.05,.4,.6)
 			if f.rng.randf()<.35: f.wucht.puff(at+Vector3.UP*1.2,Vector3(.5,1.7,0),Color(.13,.12,.115,.55),f.rng.randf_range(1.6,2.6),.5,1.9,.5)
 		return
 	var light=clampf(.30+.42*f.weather.now.get("sun",1.5),.3,1.0)
