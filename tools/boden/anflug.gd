@@ -102,6 +102,7 @@ func orbit_stage():
 	stage.position=SPACE
 	fog=f.scene_env.fog_density
 	f.scene_env.fog_enabled=false
+	f.weather.dome.hide()
 	# Himmel aus dem Hauptspiel
 	var dome=SphereMesh.new()
 	dome.radius=2600
@@ -223,6 +224,7 @@ func close_space():
 	for node in flames: node.queue_free()
 	flames.clear()
 	f.scene_env.fog_enabled=true
+	f.weather.dome.show()
 
 func ground(dt,home):
 	var k=clampf((t-CLOUDS)/(TOUCH-CLOUDS),0,1)

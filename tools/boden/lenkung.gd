@@ -131,7 +131,7 @@ func show():
 	else: state="%s   ·   Munition %d"%[vehicle.load_status(),maxi(vehicle.inventory.mg,vehicle.inventory.cannon)]
 	var keys="Maus zielen   ·   Links feuern   ·   Y beenden"
 	if vehicle!=null: keys="W S fahren   ·   A D drehen   ·   "+("Links Kanone   ·   Rechts MG   ·   1 Spreng 2 Panzer 3 Bunker   ·   Q Nebel   ·   Y beenden" if vehicle.kind=="panzer" else "Maus zielen   ·   Links feuern   ·   Y beenden")
-	info.text=("Geschütz" if gun!=null else "%s   ·   Zustand %d %%"%[vehicle.spec.name,vehicle.hp])+"   ·   "+state+"\n"+keys
+	info.text=("Geschütz" if gun!=null else "%s   ·   Zustand %d %%"%[vehicle.spec.name,ceili(vehicle.hp)])+"   ·   "+state+"\n"+keys
 	panel.reset_size()
 	var room=f.get_viewport().get_visible_rect().size
 	panel.position=Vector2((room.x-panel.size.x)*.5,room.y-panel.size.y-14)

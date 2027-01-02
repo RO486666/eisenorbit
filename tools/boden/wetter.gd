@@ -18,6 +18,9 @@ var now={}
 var goal={}
 var next=0.0
 var rain
+var dome
+var air={"cover":.42,"dark":0.0}
+const COVER={"Klar":.42,"Regen":.95,"Nebel":.9,"Staubsturm":1.0,"Dämmerung":.38}
 var rain_mat
 var wrecks=0.0
 var thunder=6.0
@@ -54,7 +57,25 @@ func setup(field):
 	env.glow_bloom=.02
 	env.glow_hdr_threshold=.95
 	f.scene_sun.rotation_degrees=Vector3(-32,53,0)
+	heaven()
 	paint()
+
+func heaven():
+	var ball=SphereMesh.new()
+	ball.radius=352
+	ball.height=704
+	ball.radial_segments=32
+	ball.rings=20
+	dome=f.body(ball)
+	dome.custom_aabb=AABB(Vector3.ONE*-4000,Vector3.ONE*8000)
+	dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://himmel.gdshader")
+	var image=f.soil.duplicate()
+	mat.set_shader_parameter("noise",ImageTexture.create_from_image(image))
+	mat.set_shader_parameter("sun",f.scene_sun.global_basis.z)
+	dome.material_override=mat
+	f.add_child(dome)
 
 func change(title,silent=false):
 	if kind==title: return
@@ -80,6 +101,12 @@ func cycle():
 	change(names[(names.find(kind)+1)%names.size()])
 
 func paint():
+	var sky=dome.material_override
+	for key in ["top","low","haze"]: sky.set_shader_parameter(key,now[key])
+	sky.set_shader_parameter("glow",now.tint*now.sun)
+	sky.set_shader_parameter("cover",air.cover)
+	sky.set_shader_parameter("dark",air.dark)
+	sky.set_shader_parameter("wind",goal.wind)
 	var env=f.scene_env
 	env.fog_density=now.fog
 	env.fog_light_color=now.haze
@@ -101,6 +128,10 @@ func tick(dt):
 	for key in ["fog","sun","ambient"]:
 		if not is_equal_approx(now[key],goal[key]):
 			now[key]=move_toward(now[key],goal[key],dt*(.001 if key=="fog" else .09))
+			moving=true
+	for entry in [["cover",COVER[kind]],["dark",1.0 if kind=="Dämmerung" else 0.0]]:
+		if not is_equal_approx(air[entry[0]],entry[1]):
+			air[entry[0]]=move_toward(air[entry[0]],entry[1],dt*.06)
 			moving=true
 	if moving:
 		for key in ["haze","top","low","tint","shade"]: now[key]=now[key].lerp(goal[key],minf(1,dt*.5))
