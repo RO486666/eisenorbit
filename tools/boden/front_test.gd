@@ -17,7 +17,7 @@ func run():
 	var pos=wave.pos
 	for i in 30: f.fight(.05)
 	assert(pos.distance_to(wave.pos)>1)
-	assert(f.vehicles[1].hull.position.distance_to(f.front.towns[0])<6)
+	assert(f.vehicles[1].hull.position.distance_to(f.front.towns[0])<24)
 	var team=f.squads[0]
 	var point=team.members[0]
 	f.vehicles[1].resolve_ground(point)

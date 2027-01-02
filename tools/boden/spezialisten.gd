@@ -100,6 +100,9 @@ static func dome(f,s,dt):
 	s.dome.material_override.set_shader_parameter("flare",clampf(1-(f.battle.time-s.shield_hit)*2.5,0,1))
 
 static func absorb(f,target,source,amount,attacker_enemy):
+	if f.front.walled(target,source):
+		f.front.bounce(f,source,target,amount)
+		return true
 	for s in f.squads:
 		if s.title!="Schildträger" or s.hp<=0 or s.enemy==attacker_enemy or s.get("shield",0)<=0 or f.is_vehicle_rider(s): continue
 		if s.pos.distance_to(target)>DOME or s.pos.distance_to(source)<DOME: continue
@@ -118,14 +121,14 @@ static func nearest_foe(f,v,reach,vehicles_too):
 		if s.hp<=0 or s.enemy==(v.owner<0) or f.is_vehicle_rider(s) or s.pos.distance_to(v.hull.position)>reach+6: continue
 		for i in f.vision.visible_members(s,v.owner<0):
 			var d=s.members[i].distance_to(v.hull.position)
-			if d<best and f.vision.clear(start,s.members[i]+Vector3.UP*.8):
+			if d<best and not f.front.walled(v.hull.position,s.members[i]) and f.vision.clear(start,s.members[i]+Vector3.UP*.8):
 				best=d
 				found={"point":s.members[i],"team":s,"id":s.ids[i]}
 	if vehicles_too:
 		for other in f.vehicles:
 			if other.hp<=0 or other.owner*v.owner>=0: continue
 			var d=other.hull.position.distance_to(v.hull.position)*.8
-			if d<best and f.vision.sees_vehicle(other,v.owner<0) and f.vision.clear(start,other.hull.position+Vector3.UP*1.5):
+			if d<best and not f.front.walled(v.hull.position,other.hull.position) and f.vision.sees_vehicle(other,v.owner<0) and f.vision.clear(start,other.hull.position+Vector3.UP*1.5):
 				best=d
 				found={"point":other.hull.position,"vehicle":other}
 	return found
@@ -191,7 +194,7 @@ static func howitzer_target(f,v):
 	for s in f.squads:
 		if s.hp<=0 or s.enemy==(v.owner<0) or f.is_vehicle_rider(s): continue
 		var d=s.pos.distance_to(v.hull.position)
-		if d<28 or d>110: continue
+		if d<28 or d>110 or f.front.walled(v.hull.position,s.pos): continue
 		var seen=f.vision.visible_members(s,v.owner<0)
 		if seen.is_empty(): continue
 		if f.squads.any(func(o): return o.hp>0 and o.enemy!=s.enemy and o.pos.distance_to(s.pos)<11): continue
@@ -234,6 +237,7 @@ static func lob(f,start,end,seconds,height,v):
 	shot.ring.position=end+Vector3.UP*.1
 
 static func shell(f,p,v):
+	if f.front.walled(v.hull.position,p): return f.front.bounce(f,v.hull.position+Vector3.UP*30,p,150)
 	f.wucht.explosion(p,1.25)
 	f.shock(p,11,1.6)
 	f.primary_armor.crater(p)

@@ -554,6 +554,8 @@ func advance_tank(f,v):
 			var dir=p.direction_to(tanks[0].p if not tanks.is_empty() else threat)
 			v.final_yaw=atan2(-dir.x,-dir.z)
 			tank_moves[v.hull.get_instance_id()]=now+5
+			# Klebt er am Nachbarn, sucht er sich gleich einen eigenen Platz.
+			if Posten.friends(f,v).any(func(o): return o.hull.position.distance_to(p)<10): Posten.shift(f,v,threat,20)
 	elif v.mission!=null and not v.get_meta("retired",false) and v.goal.distance_to(v.mission)>9 and p.distance_to(v.mission)>10:
 		v.set_goal(v.mission)
 
@@ -600,27 +602,11 @@ func reposition(f,v):
 	if tank_moves.get(id,4)>now: return
 	var alert=alarms.get(closest_site(f,p),-1)>now
 	if not alert and contact(f,p,55)==null: return
-	tank_moves[id]=now+8
-	var best=INF
-	var dest=null
-	f.drive_grid.sync()
-	for house in f.buildings:
-		if not house.floor.visible or p.distance_to(house.center)>32: continue
-		for x in [-8,8]:
-			for z in [-6,6]:
-				var q=house.floor.to_global(Vector3(x,0,z))
-				var d=q.distance_to(p)
-				if d<5 or d>=best or q.length()>f.PLAY_RADIUS or f.front.on_road(q,5): continue
-				if f.front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(q,e[0],e[1]).distance_to(q)<3): continue
-				if f.drive_grid.grid.is_point_solid(f.drive_grid.cell(q)): continue
-				if f.vehicles.any(func(other): return other!=v and other.hull.position.distance_to(q)<7): continue
-				dest=q
-				best=d
-	if dest!=null:
-		v.set_goal(dest)
-		var threat=contact(f,p,55)
-		var direction=dest.direction_to(threat if threat!=null else f.headquarters.position)
-		v.final_yaw=atan2(-direction.x,-direction.z)
+	# Wer gut steht, bleibt länger. Wer getroffen wird, wechselt bald.
+	tank_moves[id]=now+(7 if now-v.hit_at<6 else 13+v.hull.get_instance_id()%5)
+	Posten.shift(f,v,contact(f,p,62))
+
+const Posten=preload("res://panzerposten.gd")
 
 func tick(f,dt):
 	grenades(f,dt)
@@ -643,3 +629,4 @@ func tick(f,dt):
 	fall_back(f)
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)
+	if f.front.enabled: Posten.own(f,now)

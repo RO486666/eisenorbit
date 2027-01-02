@@ -28,6 +28,7 @@ const TURRET_TURN=.78
 var velocity=0.0
 var held=false
 var embark=null
+var idle_since=0.0
 var mission=null
 var kind="panzer"
 var unload=null
@@ -1111,7 +1112,7 @@ func engage(dt):
 	var nearest=field.CANNON_RANGE+.001
 	var start=gun_node.global_position+Vector3.UP*.62
 	for other in field.vehicles:
-		if other.owner*owner>=0 or other.hp<=0: continue
+		if other.owner*owner>=0 or other.hp<=0 or field.front.walled(hull.position,other.hull.position): continue
 		var distance=hull.position.distance_to(other.hull.position)
 		if distance>=nearest or not field.vision.sees_vehicle(other,owner<0): continue
 		if not field.vision.clear(start,other.hull.position+Vector3.UP*1.55): continue
@@ -1125,7 +1126,7 @@ func engage(dt):
 			if i>=team.ids.size(): continue
 			var p=team.members[i]
 			var distance=hull.position.distance_to(p)
-			if distance>=nearest or not field.vision.clear(start,p+Vector3.UP*.85): continue
+			if distance>=nearest or field.front.walled(hull.position,p) or not field.vision.clear(start,p+Vector3.UP*.85): continue
 			nearest=distance
 			infantry=p
 	var target=armor_target if armor_target!=null else infantry

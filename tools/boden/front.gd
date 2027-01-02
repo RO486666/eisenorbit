@@ -201,7 +201,10 @@ func extras(f):
 		var site=(towns+[factory])[entry[0]]
 		for offset in [Vector3(-13,0,1),Vector3(14,0,-4),Vector3(-14,0,8),Vector3(1,0,13),Vector3(-22,0,-2)]:
 			if not f.sandbox.can_place("dominat_tank",site+offset): continue
-			f.spawn_vehicle(site+offset,-1,Color("df8569"),entry[1]).hull.rotation.y=PI/2
+			var car=f.spawn_vehicle(site+offset,-1,Color("df8569"),entry[1])
+			car.hull.rotation.y=PI/2
+			# Die Haubitze steht hinten, alle anderen zur Angriffsseite hin.
+			Posten.garrison(f,car,site,watch(f,site)*(-1 if entry[1]=="art" else 1))
 			break
 
 func fireteam(f,p,mg,index,size=4):
@@ -213,6 +216,19 @@ func fireteam(f,p,mg,index,size=4):
 	team.duty=index
 	return team
 
+const Posten=preload("res://panzerposten.gd")
+
+func watch(f,site):
+	# Aus welcher Richtung ist der Angriff zu erwarten? Entlang der Straße, die zur Landezone führt.
+	var home=f.headquarters.position
+	var best=null
+	for e in links:
+		for k in 2:
+			if e[k].distance_to(site)<6 and (best==null or e[1-k].distance_to(home)<best.distance_to(home)): best=e[1-k]
+	var dir=site.direction_to(home if best==null else best)
+	dir.y=0
+	return dir.normalized()
+
 func guards(f):
 	timer=45
 	for shot in defense.throws: shot.node.queue_free()
@@ -222,8 +238,9 @@ func guards(f):
 		for i in 5:
 			var team=fireteam(f,p+Vector3(-7+i%2*6,0,-6+i*3),i>=3,i,3 if i>=3 else 4)
 			team.station=p
-		f.sandbox.place_one("dominat_tank",p+Vector3(4,0,1),PI/2)
-		if p in [towns[1],towns[3],factory]: f.sandbox.place_one("dominat_tank",p+Vector3(12,0,2),PI/2)
+		for i in (2 if p in [towns[1],towns[3],factory] else 1):
+			f.sandbox.place_one("dominat_tank",p+Vector3(4+8*i,0,1+i),PI/2)
+			Posten.garrison(f,f.vehicles.back(),p,watch(f,p))
 		if volk.kind!="schwarm": f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
 	extras(f)
 
@@ -281,20 +298,59 @@ func withdraw(f):
 func raise_shield(f):
 	# Solange der Gegner die Flaggen hat, speisen sie den Schild über seinem Werk.
 	var ball=SphereMesh.new()
-	ball.radius=15
-	ball.height=30
-	ball.radial_segments=40
-	ball.rings=20
+	ball.radius=1
+	ball.height=2
+	ball.radial_segments=64
+	ball.rings=32
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://kuppel.gdshader")
+	mat.set_shader_parameter("grand",1.0)
 	mat.set_shader_parameter("tint",{"dominat":Color("ff6a3a"),"vael":Color("58ffd0"),"schwarm":Color("b8f03c")}[volk.kind])
 	shell=f.body(ball)
 	shell.material_override=mat
 	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.add_child(shell)
-	shell.position=plant.position
+	shell.position=factory
+	shell.scale=DOME
+
+## Der Schild spannt sich über das ganze Werksgelände. Zu Fuß kommt man hindurch, Geschosse nicht.
+const DOME=Vector3(34,23,34)
 
 func sealed(): return shell!=null
+
+func under_dome(p):
+	return Vector2(p.x-factory.x,p.z-factory.z).length_squared()<DOME.x*DOME.x
+
+func walled(a,b):
+	# Steht der Schild zwischen diesen beiden Punkten?
+	return shell!=null and under_dome(a)!=under_dome(b)
+
+func bounce(f,source,target,amount):
+	# Das Geschoss zerplatzt an der Hülle, und dort laufen Wellen über den Schild.
+	var a=(source-factory)/DOME
+	var b=(target-factory)/DOME
+	a.y=maxf(a.y,.04)
+	b.y=maxf(b.y,.04)
+	if a.length_squared()<b.length_squared():
+		var swap=a
+		a=b
+		b=swap
+	for i in 12:
+		var mid=(a+b)*.5
+		if mid.length_squared()>1: a=mid
+		else: b=mid
+	var spot=factory+b*DOME
+	var big=amount>=40
+	if big or flare<=.05:
+		shell.material_override.set_shader_parameter("hit",b.normalized())
+		flare=1.0 if big else maxf(flare,.45)
+	if spot.distance_to(f.focus)>120: return
+	f.wucht.flash(spot,5 if big else 2,shell.material_override.get_shader_parameter("tint"))
+	if big:
+		var tone=shell.material_override.get_shader_parameter("tint")
+		for i in 9: f.wucht.puff(spot,b.normalized()*3+f.wucht.spray(4.5),tone,f.rng.randf_range(.2,.5),.5,1.7,2)
+		f.wucht.play("blast",spot,-5)
+		ricochet(f)
 
 func ricochet(f):
 	# Treffer auf den Schild: er flackert auf und sagt, was fehlt.
@@ -305,7 +361,7 @@ func ricochet(f):
 
 func shield_tick(f,dt):
 	if shell==null: return
-	flare=maxf(0,flare-dt*2)
+	flare=maxf(0,flare-dt*1.4)
 	shell.material_override.set_shader_parameter("flare",flare)
 	shell.material_override.set_shader_parameter("power",1-f.held/float(KEYS+1))
 	if f.held<KEYS: return
@@ -466,8 +522,12 @@ func armor_wave(f,dest,aside=Vector3.ZERO,most=3):
 		break
 	if not f.sandbox.can_place("dominat_tank",p): return
 	f.sandbox.place_one("dominat_tank",p,PI/2)
-	f.vehicles.back().mission=dest
-	f.vehicles.back().set_goal(dest)
+	# Nebeneinander statt hintereinander: jeder Panzer bekommt seinen eigenen Streifen.
+	var side=p.direction_to(dest).cross(Vector3.UP)
+	var lane=[0,1,-1,2,-2][f.vehicles.filter(func(v): return v.owner<0 and v.hp>0 and v.mission!=null).size()%5]
+	var goal=f.drive_grid.world(f.drive_grid.closest_free((dest+side*lane*14).limit_length(f.PLAY_RADIUS-8)))
+	f.vehicles.back().mission=goal
+	f.vehicles.back().set_goal(goal)
 
 func allies(f):
 	# Eigene Startstärke: ein verstärkter Zug mit drei Panzern.

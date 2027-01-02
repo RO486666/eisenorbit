@@ -1460,6 +1460,7 @@ func protected_by_wall(s,attacker):
 	return d.length()>2 and normal.dot(d.normalized())>.49
 
 func firing_origin(s,i,aim):
+	if front.walled(s.members[i],aim): return null
 	var mounted=member_plan(s,i)
 	if fx.obscured(s.members[i],aim): return null
 	if mounted.get("gunner",false) and mounted.idx>=0 and s.members[i].distance_to(mounted.goal)<.3:
@@ -1718,6 +1719,10 @@ func shock(p,radius,force):
 		if d<radius: s.stress=minf(2,s.stress+force*(1.1-d/radius))
 
 func impact():
+	var from=launch if bomb.visible else (shot_vehicle if shot_vehicle!=null else primary_armor).hull.position
+	if from!=null and front.walled(from,shot_end):
+		front.bounce(self,from,shot_end,120)
+		return
 	super.impact()
 	if front.enabled:
 		wucht.explosion(shot_end,.75 if bomb.visible else 1.5)
