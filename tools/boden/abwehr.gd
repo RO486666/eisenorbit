@@ -427,6 +427,58 @@ func fall_back(f):
 		f.front.timer=minf(f.front.timer,22)
 		f.tell("Gegner zieht sich zurück und ruft Verstärkung")
 
+var pincers={}
+func pincer(f,v):
+	# Zange: ein Panzer bindet von vorn, ein zweiter fährt unter Rauch in die Flanke.
+	var now=f.battle.time
+	var id=v.hull.get_instance_id()
+	var p=v.hull.position
+	if pincers.get(id,0)>now: return p.distance_to(v.goal)>2
+	if not f.front.enabled or v.kind!="panzer" or v.hp<=70 or v.get_meta("retired",false) or pincers.get(id,-99)>now-25: return false
+	var tanks=lage.near(p,62,true)
+	if tanks.is_empty(): return false
+	var foe=tanks[0]
+	var front=-foe.unit.hull.global_basis.z
+	front.y=0
+	front=front.normalized()
+	if front.dot(foe.p.direction_to(p))<.45: return false
+	var holding=null
+	for o in f.vehicles:
+		if is_same(o,v) or o.owner>=0 or o.hp<=40 or o.kind=="art": continue
+		if pincers.get(o.hull.get_instance_id(),0)>now: return false
+		if o.hull.position.distance_to(foe.p)<58 and front.dot(foe.p.direction_to(o.hull.position))>.45 and (holding==null or o.hull.position.distance_to(foe.p)<holding.hull.position.distance_to(foe.p)): holding=o
+	# Wer näher dran ist, hält dagegen. Der andere fährt.
+	if holding==null or holding.hull.position.distance_to(foe.p)>p.distance_to(foe.p)+4: return false
+	f.drive_grid.sync()
+	var best=INF
+	var dest=null
+	for side in [-1,1]:
+		for turn in [1.35,1.75,2.1]:
+			for d in [23.0,29.0]:
+				var q=foe.p+front.rotated(Vector3.UP,turn*side)*d
+				if q.length()>f.PLAY_RADIUS-5 or f.drive_grid.grid.is_point_solid(f.drive_grid.cell(q)): continue
+				if not f.vision.clear(q+Vector3.UP*2.2,foe.p+Vector3.UP*1.5): continue
+				var others=lage.near(q,26,true).size()
+				var score=q.distance_to(p)+lage.heat(f,q)*12+others*9
+				if score<best:
+					best=score
+					dest=q
+	if dest==null or best>75: return false
+	pincers[id]=now+18
+	# Der Rauch deckt den Weg des Fahrenden und darf dem Partner nicht die Sicht nehmen.
+	var veil=p+p.direction_to(dest)*12+p.direction_to(foe.p)*5
+	if Geometry3D.get_closest_point_to_segment(veil,holding.hull.position,foe.p).distance_to(veil)>9: f.fx.deploy(f,"smoke",veil)
+	tank_moves[holding.hull.get_instance_id()]=now+16
+	holding.set_goal(holding.hull.position)
+	var look=holding.hull.position.direction_to(foe.p)
+	holding.final_yaw=atan2(-look.x,-look.z)
+	v.reverse=false
+	v.set_goal(dest)
+	var dir=dest.direction_to(foe.p)
+	v.final_yaw=atan2(-dir.x,-dir.z)
+	tank_moves[id]=now+18
+	return true
+
 func advance_tank(f,v):
 	# Angriffspanzer: fahren, zum Schießen halten, angeschlagen zurücksetzen.
 	var p=v.hull.position
@@ -459,6 +511,7 @@ func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
 	if v.kind=="art": return
+	if v.can_drive() and pincer(f,v): return
 	if v.mission!=null or v.hp<=60: return advance_tank(f,v)
 	if not v.can_drive() or p.distance_to(v.goal)>1 and v.stalled<1: return
 	var id=v.hull.get_instance_id()
