@@ -148,13 +148,15 @@ func landscape():
 	sun.light_color = Color("ffe7bf")
 	sun.light_energy = .95
 	sun.shadow_enabled = true
+	var flat_map=terrain_plan!=null and terrain_plan.number==486
+	if flat_map: sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 35 if mobile else 72
 	sun.shadow_bias = .04
 	add_child(sun)
 	var plane = PlaneMesh.new()
 	plane.size = Vector2(320,320)
-	plane.subdivide_depth = 220
-	plane.subdivide_width = 220
+	plane.subdivide_depth = 90 if flat_map else 220
+	plane.subdivide_width = plane.subdivide_depth
 	var arr = plane.get_mesh_arrays()
 	var verts = arr[Mesh.ARRAY_VERTEX]
 	var normals = arr[Mesh.ARRAY_NORMAL]
@@ -189,6 +191,7 @@ func landscape():
 			env.fog_density=.003
 			sun.light_color=Color("e0edff")
 	terrain.material_override = mat
+	if flat_map: terrain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terrain)
 	add_child(barriers)
 	var wall = kit.barricade()
@@ -226,6 +229,21 @@ func landscape():
 			if k == 2 and abs(p.x-3.8+1.6*sin(p.z*.13))<3: scale_factor *= .09
 			p.y = height(p.x,p.z)
 			group.multimesh.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor),p))
+		if flat_map:
+			# Keep every instance, but cull vegetation by tile instead of drawing the entire map.
+			var tiles={}
+			for i in group.multimesh.instance_count:
+				var transform3=group.multimesh.get_instance_transform(i)
+				var tile=Vector2i(floori(transform3.origin.x/40),floori(transform3.origin.z/40))
+				if not tiles.has(tile): tiles[tile]=[]
+				tiles[tile].append(transform3)
+			for instances in tiles.values():
+				var chunk=MultiMeshInstance3D.new()
+				chunk.cast_shadow=group.cast_shadow
+				chunk.multimesh=batch(group.multimesh.mesh,instances.size())
+				for i in instances.size(): chunk.multimesh.set_instance_transform(i,instances[i])
+				add_child(chunk)
+			group.queue_free()
 
 func populate(n: int):
 	var changed = count!=n

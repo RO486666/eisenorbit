@@ -599,7 +599,37 @@ func choose(b):
 		f.groups.choose(result)
 	else: f.groups.choose(ids)
 
-func update_cards():
+var last_ui=[]
+var next_ui=0
+var next_overlay=0
+var map_due=false
+
+func refresh_frame():
+	var now=Time.get_ticks_msec()
+	var state=[f.selected,f.groups.chosen,f.mode,f.paused,f.reveal_map,show_ranges,inspect_ship,size,f.armor.hull.get_instance_id()]
+	var moving=f.groups.drag or f.facing_drag!=null or f.cam.global_transform!=last_camera
+	last_camera=f.cam.global_transform
+	if state!=last_ui:
+		last_ui=state.duplicate()
+		last_ui[1]=f.groups.chosen.duplicate()
+		next_ui=now+100
+		update_cards()
+	elif now>=next_ui:
+		next_ui=now+125
+		map_due=true
+		update_cards(false)
+		if moving: queue_redraw()
+	elif map_due:
+		map_due=false
+		mini.queue_redraw()
+		if moving: queue_redraw()
+	elif moving or now>=next_overlay:
+		next_overlay=now+50
+		queue_redraw()
+
+var last_camera=Transform3D.IDENTITY
+
+func update_cards(redraw=true):
 	pause_button.text="Fortsetzen" if f.paused else "Pause"
 	refresh_inventory()
 	var cursor=get_viewport().get_mouse_position()
@@ -650,8 +680,9 @@ func update_cards():
 		b.get_child(2).color=green if hp>.4 else f.RED
 		b.get_theme_stylebox("normal").border_color=blue if picked else Color("415561")
 		b.modulate=Color.WHITE if hp>0 else Color(.5,.5,.5)
-	mini.queue_redraw()
-	queue_redraw()
+	if redraw:
+		mini.queue_redraw()
+		queue_redraw()
 
 func uv(p):
 	return Vector2(92,92)+Vector2(p.x,p.z)*(.64 if f.front.enabled else 1.25)
@@ -700,6 +731,7 @@ func range_profiles():
 func range_arc(on_map,origin,axis,radius,half,color,dashed=false):
 	if radius<=0: return
 	var previous=null
+	var vertices=PackedVector2Array()
 	var steps=96 if half==PI else 42
 	for i in steps+1:
 		var point=origin+axis.rotated(Vector3.UP,lerpf(-half,half,float(i)/steps))*radius
@@ -708,9 +740,12 @@ func range_arc(on_map,origin,axis,radius,half,color,dashed=false):
 			continue
 		var pixel=uv(point) if on_map else f.cam.unproject_position(point)
 		if previous!=null and (not dashed or i%2==0):
-			var canvas=mini if on_map else self
-			canvas.draw_line(previous,pixel,color,1.35 if on_map else 2.0,true)
+			vertices.append(previous)
+			vertices.append(pixel)
 		previous=pixel
+	if vertices.size()>0:
+		var canvas=mini if on_map else self
+		canvas.draw_multiline(vertices,color,1.35 if on_map else 2.0,true)
 
 func draw_ranges(on_map):
 	if on_map and not show_ranges: return
@@ -751,6 +786,9 @@ func draw_ranges(on_map):
 		draw_string(ThemeDB.fallback_font,p,"%d m" % item[1],HORIZONTAL_ALIGNMENT_RIGHT,width-18,14,item[2])
 		at.y+=20
 
+var map_revision=-1
+var map_walls=PackedVector2Array()
+
 func draw_map():
 	mini.draw_rect(Rect2(0,0,185,185),dark)
 	if f.front.enabled:
@@ -762,11 +800,15 @@ func draw_map():
 	mini.draw_circle(uv(f.headquarters.position),4.6,green)
 	mini.draw_circle(uv(f.headquarters.position),2.0,dark)
 	mini.draw_rect(Rect2(0,0,185,185),Color("668094"),false,2)
-	for line in f.lines:
-		if not line.broken:
-			var pts=PackedVector2Array()
-			for p in line.curve.get_baked_points(): pts.append(uv(p))
-			mini.draw_polyline(pts,Color("957e60"),2)
+	if map_revision!=f.roads.revision:
+		map_revision=f.roads.revision
+		map_walls.clear()
+		for line in f.lines:
+			if line.broken: continue
+			for i in range(1,line.curve.point_count):
+				map_walls.append(uv(line.curve.get_point_position(i-1)))
+				map_walls.append(uv(line.curve.get_point_position(i)))
+	if not map_walls.is_empty(): mini.draw_multiline(map_walls,Color("957e60"),2)
 	for point in f.sectors:
 		mini.draw_circle(uv(point.pos),7,blue if point.owner==1 else Color("ffdc39") if f.front.enabled else (f.RED if point.owner==-1 else f.GOLD),false,1.7)
 	for bush in f.abilities.bushes:

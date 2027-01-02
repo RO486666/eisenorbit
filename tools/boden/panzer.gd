@@ -824,6 +824,9 @@ func burst(muzzle,end,p):
 	for i in 3:
 		field.fx.launch(field,muzzle,end,false,.06*i,impact_round.bind("Koax",hull.position,p) if i==0 else Callable())
 
+var track_delay=0.0
+var tracking=null
+
 func engage(dt):
 	if repairing or boarding: return
 	if fire_order!=null:
@@ -833,6 +836,12 @@ func engage(dt):
 			discharge(pending,fire_order)
 			fire_order=null
 		return
+	# Slew continuously between scans. Never fire using a stored point.
+	track_delay-=dt
+	if track_delay>0:
+		if tracking!=null: point_turret(tracking,dt*2.4)
+		return
+	track_delay=.085
 	var armor_target=null
 	var nearest=field.CANNON_RANGE+.001
 	var start=gun_node.global_position+Vector3.UP*.62
@@ -855,6 +864,7 @@ func engage(dt):
 			nearest=distance
 			infantry=p
 	var target=armor_target if armor_target!=null else infantry
+	tracking=target
 	if target==null: return
 	var aligned=point_turret(target,dt*2.4)
 	var kind="HE" if armor_target==null else "AT"

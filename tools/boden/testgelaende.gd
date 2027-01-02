@@ -390,12 +390,13 @@ func damage(point,amount,radius,only_object=null):
 		object.hp-=amount
 		if object.hp>0: continue
 		object.solid=false
+		if field.front.enabled: field.roads.unblock(object)
 		obstacle_revision+=1
 		object.node.scale.y=.12
 		object.node.rotation.z=.12
 		if field.depots.has(object.node): field.depots.erase(object.node)
 		if object.kind in ["barrel","fuel"]: barrels.append(object.position)
-	if previous!=obstacle_revision: field.rebuild_routes()
+	if not field.front.enabled and previous!=obstacle_revision: field.rebuild_routes()
 	for location in barrels:
 		field.primary_armor.crater(location)
 		field.abilities.destroy_bushes(location,2.7)

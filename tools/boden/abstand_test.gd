@@ -32,5 +32,21 @@ func run():
 		var full=f.wall_intercept(a,b)
 		f.front.enabled=true
 		assert(fast==full or (fast!=null and full!=null and fast.is_equal_approx(full)))
+	# Removing one of two overlapping objects must leave the other solid.
+	var pos=Vector3(-19,0,85)
+	var first=f.sandbox.make_prop("crate",pos)
+	var second=f.sandbox.make_prop("crate",pos)
+	var cell=f.roads.cell(pos)
+	var before=f.roads.path_revision
+	f.sandbox.damage(pos,1000,1,first)
+	assert(f.roads.grid.is_point_solid(cell))
+	f.sandbox.damage(pos,1000,1,second)
+	assert(not f.roads.grid.is_point_solid(cell) and before==f.roads.path_revision)
+	var wall=f.lines.filter(func(line): return not line.broken and not line.get("house",false))[0]
+	f.damage_walls(wall.curve.get_point_position(0),1000,wall)
+	assert(wall.broken and before==f.roads.path_revision)
+	var incremental=f.roads.occupancy.duplicate()
+	f.rebuild_routes()
+	assert(incremental==f.roads.occupancy)
 	print("ABSTAND OK")
 	quit()

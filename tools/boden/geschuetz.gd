@@ -91,7 +91,11 @@ func tick(dt):
 		if not crew.any(func(id): return not field.groups.people[id].hold_fire): continue
 		if gun.ammo<=0 or gun.impact!=null: continue
 		gun.reload=maxf(0,gun.reload-dt)
-		var aim=target(gun)
+		# Track at 8 Hz while reloading, recheck visibility before firing.
+		if gun.reload<=0 or field.battle.time>=gun.get("track_next",0):
+			gun.tracked=target(gun)
+			gun.track_next=field.battle.time+.125
+		var aim=gun.tracked
 		if aim==null: continue
 		var offset=aim-gun.position
 		var bearing=atan2(-offset.x,-offset.z)-gun.node.rotation.y
@@ -119,16 +123,15 @@ func target(gun):
 			var distance=gun.position.distance_to(position)
 			if distance<10 or distance>=nearest: continue
 			if not field.vision.clear(gun.position+Vector3.UP*1.35,position+Vector3.UP*1.18): continue
-			if distance>=10 and distance<nearest:
-				nearest=distance
-				point=position
+			nearest=distance
+			point=position
 	for vehicle in field.vehicles:
 		if vehicle.owner==0 or vehicle.owner==gun.side or vehicle.hp<=0: continue
 		var position=vehicle.hull.position
 		var distance=gun.position.distance_to(position)
 		if distance<10 or distance>=nearest: continue
 		if not field.vision.clear(gun.position+Vector3.UP*1.35,position+Vector3.UP*1.18): continue
-		if distance>=10 and distance<nearest and field.vision.sees_vehicle(vehicle,gun.side<0):
+		if field.vision.sees_vehicle(vehicle,gun.side<0):
 			nearest=distance
 			point=position
 	return point

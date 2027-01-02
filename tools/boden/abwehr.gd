@@ -306,15 +306,19 @@ func reposition(f,v):
 
 func tick(f,dt):
 	grenades(f,dt)
-	if not f.enemy_deployed or next_think>f.battle.time: return
-	next_think=f.battle.time+.85
+	if not f.enemy_deployed: return
+	var now=f.battle.time
 	for s in f.squads:
 		if not s.enemy or s.hp<=0 or not s.get("sandbox_guard",false): continue
+		if s.get("think_at",0)>now: continue
+		s.think_at=now+(.85 if s.has("think_at") else .2+.03*(s.ids[0]%23))
 		if s.get("last_fire",-10)>f.battle.time-1: alarm(f,s.pos)
 		if not s.get("aiming",false) and s.pos.distance_to(s.goal)<.3:
 			var watch=s.get("last_contact",f.headquarters.position)-s.pos
 			s.yaw=atan2(-watch.x,-watch.z)
 			for id in s.ids: f.groups.people[id].crouched=true
 		infantry(f,s)
+	if next_think>now: return
+	next_think=now+.85
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)

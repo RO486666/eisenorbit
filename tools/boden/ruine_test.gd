@@ -11,6 +11,10 @@ func order(point):
 	event.pressed=true
 	event.position=f.cam.unproject_position(point)
 	f._unhandled_input(event)
+	# Ground orders are issued on release since the drag can set a facing.
+	event=event.duplicate()
+	event.pressed=false
+	f._unhandled_input(event)
 
 func run():
 	f=load("res://gefecht.tscn").instantiate()

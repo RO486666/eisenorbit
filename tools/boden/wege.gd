@@ -2,13 +2,34 @@ extends RefCounted
 
 var grid = AStarGrid2D.new()
 var revision = 0
+var path_revision=0
+var occupancy={}
+
+func block(obstacle,id):
+	if obstacle!=null:
+		if obstacle.route_cells.has(id): return
+		obstacle.route_cells[id]=true
+	occupancy[id]=occupancy.get(id,0)+1
+	grid.set_point_solid(id,true)
+
+func unblock(obstacle):
+	# A missing wall only opens paths. Existing valid paths remain traversable.
+	for id in obstacle.get("route_cells",{}):
+		if not occupancy.has(id): continue
+		occupancy[id]-=1
+		if occupancy[id]==0:
+			occupancy.erase(id)
+			grid.set_point_solid(id,false)
+	obstacle.erase("route_cells")
+	revision+=1
 
 func _init():
 	grid.region = Rect2i(-284,-284,569,569)
 	grid.cell_size = Vector2(.5,.5)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	# Favor progress toward the goal on long open approaches. Diagonal cost stays octile.
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	grid.update()
 
 func cell(p):
@@ -19,9 +40,12 @@ func world(id):
 
 func rebuild(lines):
 	revision+=1
+	path_revision+=1
+	occupancy.clear()
 	grid.fill_solid_region(grid.region,false)
 	for line in lines:
 		if line.broken: continue
+		line.route_cells={}
 		var c=line.curve
 		for i in ceili(c.get_baked_length()*8)+1:
 			var p=c.sample_baked(minf(i*.125,c.get_baked_length()))
@@ -29,7 +53,7 @@ func rebuild(lines):
 			for x in range(-1,2):
 				for y in range(-1,2):
 					var near=id+Vector2i(x,y)
-					if world(near).distance_to(p)<.63: grid.set_point_solid(near)
+					if world(near).distance_to(p)<.63: block(line,near)
 
 func free_cell(p):
 	var origin=cell(p)
@@ -47,12 +71,13 @@ func free_cell(p):
 
 func advance(state,p,goal,step,moving_goal=false):
 	if step<=0 or p.is_equal_approx(goal): return p
-	if moving_goal and state.get("rev",-1)==revision and cell(state.goal)==cell(goal):
+	if moving_goal and state.get("rev",-1)==path_revision and cell(state.goal)==cell(goal):
 		# Keep the current route as a moving destination shifts within its cell.
 		state.goal=goal
 		if not grid.is_point_solid(cell(goal)): state.end=goal
-	if state.get("rev",-1)!=revision or state.goal!=goal:
-		state.rev=revision
+	if state.get("rev",-1)!=path_revision or state.goal!=goal or (state.get("opened",-1)!=revision and (state.path.is_empty() or state.end!=goal)):
+		state.rev=path_revision
+		state.opened=revision
 		state.goal=goal
 		var end=free_cell(goal)
 		state.path=grid.get_id_path(free_cell(p),end)

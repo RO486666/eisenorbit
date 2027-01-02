@@ -63,6 +63,11 @@ func snapshot(field):
 	for mine in field.abilities.mines: mines.append(pick(mine,["position","enemy","tank_mine","arming"]))
 	var found=[]
 	for marker in field.stockroom.drops: found.append({"position":marker.position,"inventory":field.stockroom.drops[marker],"enemy":marker.get_meta("enemy")})
+	# Wounds are an object at runtime and plain data in the snapshot.
+	var soldiers={}
+	for id in field.groups.people:
+		soldiers[id]=field.groups.people[id].duplicate()
+		soldiers[id].body=pick(field.groups.people[id].body,["wounds","last","disabled","fatal"])
 	var job=pick(field.job,["path","cost","progress","depot"])
 	if field.job.has("depot"): job.position=field.job.pieces[0].position
 	return {
@@ -70,7 +75,7 @@ func snapshot(field):
 		"climate":field.terrain_plan.climate if field.terrain_plan else 0,
 		"time":time,"encounter_start":encounter_start,"paused":field.paused,"rate":rate,
 		"supplies":supplies,"income":income,"rng":field.rng.state,
-		"soldiers":field.groups.people,"next_soldier":field.groups.next_id,"next_group":field.groups.next_group,
+		"soldiers":soldiers,"next_soldier":field.groups.next_id,"next_group":field.groups.next_group,
 		"teams":teams,"vehicles":vehicles,"sectors":sectors,"stores":stores,"walls":walls,"houses":field.buildings.map(func(building): return pick(building,["center","heading"])),
 		"props":field.sandbox.props.map(func(prop): return pick(prop,["kind","position","radius","heading","solid","hp"])),
 		"guns":guns,"mines":mines,"bushes":field.abilities.bushes,"drops":found,

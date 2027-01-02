@@ -124,11 +124,17 @@ var abilities=preload("res://faehigkeiten.gd").new()
 var vision=preload("res://sicht.gd").new()
 var clock_ai = 0.0
 
+var ring_meshes={}
+
 func ring(radius,color):
-	var mesh = TorusMesh.new()
-	mesh.outer_radius = radius+.055
-	mesh.inner_radius = radius-.055
-	var node = body(mesh)
+	if not ring_meshes.has(radius):
+		var mesh=TorusMesh.new()
+		mesh.rings=32 if radius<1 else 80
+		mesh.ring_segments=6
+		mesh.outer_radius=radius+.055
+		mesh.inner_radius=radius-.055
+		ring_meshes[radius]=mesh
+	var node=body(ring_meshes[radius])
 	node.material_override = color_mat(color)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
@@ -223,6 +229,8 @@ func _ready():
 	vision.field=self
 	guns.field=self
 	super._ready()
+	if front.enabled and get_viewport().msaa_3d==Viewport.MSAA_4X:
+		get_viewport().msaa_3d=Viewport.MSAA_2X
 	auto_shot = 0
 	player.hide()
 	barriers.hide()
@@ -293,7 +301,9 @@ func _ready():
 	reset_camera()
 	update_camera()
 	vision.update()
-	for s in squads: formation(s)
+	for s in squads:
+		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
+		formation(s)
 	refresh()
 
 func ensure_markers(count):
@@ -702,7 +712,9 @@ func spread_points(center,ids,enemy):
 	for team in squads:
 		if team.hp<=0 or team.enemy!=enemy or team.goal.distance_squared_to(center)>900: continue
 		for i in team.ids.size():
-			if not ids.has(team.ids[i]): reserved.append(member_plan(team,i).goal)
+			if ids.has(team.ids[i]): continue
+			var goal=team.posts[i].goal if team.posts.has(i) else member_plan(team,i).goal
+			if goal.distance_squared_to(center)<400: reserved.append(goal)
 	var points=[]
 	var cols=ceili(sqrt(ids.size()*1.5))
 	var rows=ceili(float(ids.size())/cols)
@@ -713,7 +725,12 @@ func spread_points(center,ids,enemy):
 		for j in 49:
 			var q=base+Vector3.RIGHT.rotated(Vector3.UP,j*2.39996)*sqrt(float(j))*1.25
 			if not Search.available(self,q,[]): continue
-			if reserved.any(func(other): return other.distance_squared_to(q)<2.89): continue
+			var occupied=false
+			for other in reserved:
+				if other.distance_squared_to(q)<2.89:
+					occupied=true
+					break
+			if occupied: continue
 			pick=q
 			break
 		if pick==null: pick=roads.world(roads.free_cell(base))
@@ -1197,13 +1214,15 @@ func slot(i,n,line):
 	if line: return Vector3.RIGHT*(i-(n-1)*.5)*1.12
 	return Vector3((i%4-1.5)*1.2,0,floori(i/4.0)*1.25)
 
+var active_repairs=false
+
 func advance_members(s,dt):
 	var carrier=riding_vehicle(s)
 	s.kick=maxf(0,s.kick-dt)
 	s.motion.clear()
 	for i in s.ids.size():
 		var person=groups.people[s.ids[i]]
-		var post_plan=member_plan(s,i)
+		var post_plan=s.posts[i] if s.posts.has(i) and not rescue.jobs.has(person.id) and not active_repairs else member_plan(s,i)
 		var dest=post_plan.goal
 		if person.has("auto_pose") and (not post_plan.get("auto_pose",false) or dest!=person.auto_pose):
 			person.prone=false
@@ -1216,6 +1235,8 @@ func advance_members(s,dt):
 		var point=s.members[i]
 		var moved=point
 		if carrier!=null: moved=carrier.deck.passenger_position(person.id)
+		elif point==dest and not person.has("level") and not post_plan.has("upper"):
+			person.sprint=false
 		else:
 			var speed=infantry_speed(s.stress,person.crouched,person.prone)
 			if person.get("sprint",false):
@@ -1228,8 +1249,11 @@ func advance_members(s,dt):
 			else: moved=roads.advance(s.routes[i],point,dest,dt*speed*(1+.012*i),s.follow.has(person.id))
 			if sandbox.enabled and point.y==0 and moved.y==0 and not post_plan.has("upper"):
 				var route=s.routes[i]
-				if moved!=point and vehicles.any(func(v): return v.hull.position.distance_squared_to(moved)<25 and hull_blocks(v.hull,point,moved)):
-					moved=roads.detour(route,point,dest,dt*speed,vehicles)
+				if moved!=point:
+					for v in vehicles:
+						if v.hull.position.distance_squared_to(moved)<25 and hull_blocks(v.hull,point,moved):
+							moved=roads.detour(route,point,dest,dt*speed,vehicles)
+							break
 				if point.distance_to(dest)>.3 and moved.distance_to(point)<.001 and point.distance_to(route.get("end",dest))>.1:
 					route.stuck=route.get("stuck",0.0)+dt
 					if route.stuck>.55:
@@ -1246,6 +1270,8 @@ func hull_blocks(hull,point,moved):
 	if q.x>=2.26 or q.z>=3.29: return false
 	var old=hull.to_local(point).abs()
 	return maxf(q.x-2.26,q.z-3.29)<=maxf(old.x-2.26,old.z-3.29)
+
+const EMPTY_POST={"idx":-1}
 
 func formation(s):
 	var n=s.ids.size()
@@ -1269,9 +1295,9 @@ func formation(s):
 		var delta_pos=s.motion[i] if i<s.motion.size() else Vector3.ZERO
 		var walking=not paused and delta_pos.length()>.001
 		if walking: bits|=1<<i
-		mark.position=point+Vector3.UP*.1
+		if mark.visible: mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
-		var plan=member_plan(s,i)
+		var plan=s.posts.get(i,EMPTY_POST) if s.line<0 else member_plan(s,i)
 		if not walking and not seated and plan.has("face") and not s.get("aiming",false):
 			basis=Basis(Vector3.UP,plan.face)
 		if not seated and person.prone:
@@ -1290,10 +1316,11 @@ func formation(s):
 		s.node.multimesh.set_instance_transform(i,Transform3D(draw_basis,point+basis.z*recoil))
 	s.node.material_override.set_shader_parameter("moving_mask",bits)
 	s.node.visible=first_visible>=0
-	s.label.visible=s.enemy and first_visible>=0 and not cam.is_position_behind(s.members[first_visible])
+	s.label.visible=s.enemy and first_visible>=0 and cam.is_position_in_frustum(s.members[first_visible])
 	if s.label.visible:
-		s.label.text="▼"
-		s.label.reset_size()
+		if s.label.text!="▼":
+			s.label.text="▼"
+			s.label.reset_size()
 		var marker=s.members[first_visible]+Vector3.UP*2.35
 		s.label.position=cam.unproject_position(marker)-Vector2(s.label.size.x*.5,s.label.size.y+9)
 
@@ -1424,29 +1451,46 @@ func rifle_point(team,index):
 const WALL_CELL=12.0
 var wall_cells={}
 var indexed_lines=-1
+var indexed_props=-1
+var indexed_houses=-1
+var prop_cells={}
+var roof_cells={}
+
+func register_obstacle(cells: Dictionary,index: int,item: Dictionary,p: Vector3,r: float):
+	for x in range(floori((p.x-r)/WALL_CELL),floori((p.x+r)/WALL_CELL)+1):
+		for z in range(floori((p.z-r)/WALL_CELL),floori((p.z+r)/WALL_CELL)+1):
+			var key=Vector2i(x,z)
+			if not cells.has(key): cells[key]={}
+			cells[key][index]=item
+
 var indexed_revision=-1
 
-func nearby_lines(a: Vector3,b: Vector3):
-	if not front.enabled: return lines
-	if indexed_lines!=lines.size() or indexed_revision!=roads.revision:
+func update_obstacles():
+	if indexed_lines!=lines.size() or indexed_revision!=roads.path_revision or indexed_props!=sandbox.props.size() or indexed_houses!=buildings.size():
+		indexed_props=sandbox.props.size()
+		indexed_houses=buildings.size()
+		prop_cells.clear()
+		roof_cells.clear()
+		for i in indexed_props:
+			var prop=sandbox.props[i]
+			if Search.SIZE.has(prop.kind):
+				register_obstacle(prop_cells,i,prop,prop.position,3.0)
+		for i in indexed_houses:
+			register_obstacle(roof_cells,i,buildings[i],buildings[i].center,7.0)
 		indexed_lines=lines.size()
-		indexed_revision=roads.revision
+		indexed_revision=roads.path_revision
 		wall_cells.clear()
 		for i in lines.size():
 			var line=lines[i]
 			for piece in line.pieces:
-				var p=piece.position
-				var r=1.215*piece.scale.x+.25
-				for x in range(floori((p.x-r)/WALL_CELL),floori((p.x+r)/WALL_CELL)+1):
-					for z in range(floori((p.z-r)/WALL_CELL),floori((p.z+r)/WALL_CELL)+1):
-						var key=Vector2i(x,z)
-						if not wall_cells.has(key): wall_cells[key]={}
-						wall_cells[key][i]=line
+				register_obstacle(wall_cells,i,line,piece.position,1.215*piece.scale.x+.25)
+
+func nearby_obstacles(cells: Dictionary,a: Vector3,b: Vector3):
 	var candidates={}
 	for x in range(floori(minf(a.x,b.x)/WALL_CELL),floori(maxf(a.x,b.x)/WALL_CELL)+1):
 		for z in range(floori(minf(a.z,b.z)/WALL_CELL),floori(maxf(a.z,b.z)/WALL_CELL)+1):
 			var key=Vector2i(x,z)
-			if wall_cells.has(key): candidates.merge(wall_cells[key])
+			if cells.has(key): candidates.merge(cells[key])
 	return candidates.values()
 
 func wall_intercept(start,finish):
@@ -1454,7 +1498,8 @@ func wall_intercept(start,finish):
 	var nearest=null
 	var midpoint=(start+finish)*.5
 	var length=midpoint.distance_to(start)
-	for line in nearby_lines(start,finish):
+	if front.enabled: update_obstacles()
+	for line in (nearby_obstacles(wall_cells,start,finish) if front.enabled else lines):
 		if line.broken: continue
 		var curve=line.curve
 		if curve.get_closest_point(midpoint).distance_to(midpoint)>length+2.6: continue
@@ -1471,7 +1516,7 @@ func wall_intercept(start,finish):
 			if distance<best:
 				best=distance
 				nearest=point
-	for house in buildings:
+	for house in (nearby_obstacles(roof_cells,start,finish) if front.enabled else buildings):
 		if not house.upper.visible or midpoint.distance_to(house.center)>length+7: continue
 		var from=house.floor.to_local(start)
 		var to=house.floor.to_local(finish)
@@ -1482,7 +1527,7 @@ func wall_intercept(start,finish):
 			if start.distance_squared_to(world)<best:
 				best=start.distance_squared_to(world)
 				nearest=world
-	for prop in sandbox.props:
+	for prop in (nearby_obstacles(prop_cells,start,finish) if front.enabled else sandbox.props):
 		if not prop.solid or prop.position.distance_to(midpoint)>length+2.6: continue
 		if not Search.SIZE.has(prop.kind): continue
 		var extent=Search.SIZE[prop.kind]
@@ -1509,6 +1554,7 @@ func damage_walls(hit,damage,only_line=null):
 		line.hp-=damage
 		if line.hp>0: continue
 		line.broken=true
+		if front.enabled and not front.building: roads.unblock(line)
 		if line.has("model"): line.model.hide()
 		changed=true
 		for piece in line.pieces:
@@ -1523,7 +1569,7 @@ func damage_walls(hit,damage,only_line=null):
 		if not front.building: tell("Deckung zerstört   /   Durchgang offen")
 	if changed:
 		Ruin.collapse(self)
-		rebuild_routes()
+		if not front.enabled: rebuild_routes()
 
 func impact():
 	super.impact()
@@ -1623,9 +1669,14 @@ func fight(dt):
 	var contacts=[[],[]]
 	for other in squads:
 		if other.hp<=0: continue
+		var span=0.0
+		for i in other.ids.size(): span=maxf(span,other.pos.distance_squared_to(other.members[i]))
+		other.extent=sqrt(span)
 		var side=not other.enemy
-		if other.ids.any(func(id): return vision.sees(id,side)):
-			contacts[int(side)].append(other)
+		for id in other.ids:
+			if vision.sees(id,side):
+				contacts[int(side)].append(other)
+				break
 	for s in squads:
 		if s.hp<=0: continue
 		s.cool=maxf(0,s.cool-dt)
@@ -1639,11 +1690,18 @@ func fight(dt):
 		update_tank_followers(s)
 		var heading=s.goal-s.pos
 		var old=s.pos
-		var crouched=s.ids.all(func(id): return groups.people[id].crouched)
-		var prone=s.ids.any(func(id): return groups.people[id].prone)
-		if not passenger: s.pos=roads.advance(s.route,s.pos,s.goal,dt*(infantry_speed(0,false,false)*1.85 if sprinting(s) else infantry_speed(s.stress,crouched,prone)),not s.follow.is_empty())
+		if not passenger and s.pos!=s.goal:
+			var crouched=s.ids.all(func(id): return groups.people[id].crouched)
+			var prone=s.ids.any(func(id): return groups.people[id].prone)
+			s.pos=roads.advance(s.route,s.pos,s.goal,dt*(infantry_speed(0,false,false)*1.85 if sprinting(s) else infantry_speed(s.stress,crouched,prone)),not s.follow.is_empty())
 		if s.pos!=old: heading=s.pos-old
 		if s.pos.distance_to(s.goal)<.1: s.cover=s.line
+		# Stagger target acquisition. Actual shots always use fresh range and obstruction checks.
+		if front.enabled and s.get("aim_until",0)>battle.time and (s.delay>0 or not s.get("aiming",false)):
+			if s.get("aiming",false): heading=s.aim_point-s.pos
+			if heading.length_squared()>.0025: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
+			continue
+		if front.enabled: s.aim_until=battle.time+.09+(s.ids[0]%7)*.009
 		var nest=s.mg and s.cover>=0 and lines[s.cover].get("nest",false)
 		var reach=weapon_reach(s)
 		var nearest=reach+.001
@@ -1653,6 +1711,7 @@ func fight(dt):
 		for other in contacts[int(s.enemy)]:
 			if other.hp<=0: continue
 			if not front.enabled and s.pos.distance_to(other.pos)>reach+8: continue
+			if front.enabled and s.pos.distance_squared_to(other.pos)>pow(reach+s.extent+other.extent,2): continue
 			var reachable=[]
 			var closest=nearest
 			var aim=Vector3.ZERO
@@ -1674,11 +1733,13 @@ func fight(dt):
 				target_position=aim
 				targets=reachable
 		s.aiming=victim!=null
+		s.aim_point=target_position
 		if victim!=null and (s!=builder or job.is_empty()) and s.ids.any(func(id): return not groups.people[id].hold_fire):
 			heading=target_position-s.pos
 			if s.delay<=0: volley(s,victim,targets)
 		if heading.length()>.05: s.yaw=rotate_toward(s.yaw,atan2(-heading.x,-heading.z),dt*6)
 		elif passenger: s.yaw=carrier.hull.rotation.y
+	active_repairs=vehicles.any(func(v): return v.repairing)
 	for team in squads:
 		if team.hp>0: advance_members(team,dt)
 	capture(dt)
@@ -1694,7 +1755,13 @@ func refresh():
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
 		for j in 6:
-			if not occupied.any(func(other): return other.intersects(rect.grow(3))): break
+			var padded=rect.grow(3)
+			var overlaps=false
+			for other in occupied:
+				if other.intersects(padded):
+					overlaps=true
+					break
+			if not overlaps: break
 			rect.position.y-=rect.size.y+4
 		s.label.position=rect.position
 		occupied.append(rect)
@@ -1726,7 +1793,7 @@ func refresh():
 	var p=ground(get_viewport().get_mouse_position())
 	abilities.show_nest(p)
 	sandbox.preview(p if get_viewport().gui_get_hovered_control()==null else null)
-	cockpit.update_cards()
+	cockpit.refresh_frame()
 	preview_at(p)
 	highlights[0].visible=selected==2
 	highlights[0].position=armor.hull.position+Vector3.UP*.07
@@ -1761,7 +1828,9 @@ func _process(dt):
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
 	fight(battle.frame_delta(dt))
-	for s in squads: formation(s)
+	for s in squads:
+		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
+		formation(s)
 	refresh()
 
 func step_effects(dt):
@@ -1839,9 +1908,10 @@ func show_sectors(occupied):
 		if point.battle: suffix=" • Kampf"
 		elif absf(point.progress)>0 and absf(point.progress)<10:
 			suffix=" %s %d%%" % ["+" if point.progress>0 else "−",absf(point.progress)*10]
-		label.text=point.title+suffix
+		if label.text!=point.title+suffix:
+			label.text=point.title+suffix
+			label.reset_size()
 		label.modulate=col
-		label.reset_size()
 		var rect=label.get_rect()
 		rect.position=cam.unproject_position(point.pos+Vector3.FORWARD*point.radius)-rect.size*.5
 		for j in 5:
@@ -1850,7 +1920,16 @@ func show_sectors(occupied):
 		label.position=rect.position
 		occupied.append(rect)
 
+var preview_state=[]
+var preview_next=0
+
 func preview_at(p):
+	var now=Time.get_ticks_msec()
+	var state=[p,mode,selected,groups.chosen,paused,groups.drag,get_viewport().gui_get_hovered_control()]
+	if front.enabled and facing_drag==null and not drawing and now<preview_next and state==preview_state: return
+	preview_state=state
+	preview_state[3]=groups.chosen.duplicate()
+	preview_next=now+60
 	show_tank_goal(p)
 	ensure_markers(groups.chosen.size())
 	for mark in preview:
@@ -2122,7 +2201,7 @@ func leave_vehicle_decks(ids):
 	for vehicle in vehicles: vehicle.deck.dismount(ids)
 
 func riding_vehicle(team):
-	if team.is_empty(): return null
+	if team.is_empty() or team.ids.size()!=1: return null
 	for vehicle in vehicles:
 		if vehicle.deck.rides(team): return vehicle
 	return null
@@ -2215,6 +2294,7 @@ func rebuild_routes():
 	roads.rebuild(lines)
 	for obj in sandbox.props:
 		if not obj.solid: continue
+		obj.route_cells={}
 		var size=Search.SIZE.get(obj.kind,Vector3(.68,.25,.68))
 		var origin=roads.cell(obj.position)
 		for x in range(-5,6):
@@ -2223,7 +2303,7 @@ func rebuild_routes():
 				if not roads.grid.is_in_boundsv(cell): continue
 				var local=obj.node.to_local(roads.world(cell)).abs()
 				if local.x<size.x+.18 and local.z<size.z+.18:
-					roads.grid.set_point_solid(cell,true)
+					roads.block(obj,cell)
 	if not is_instance_valid(headquarters): return
 	var center=roads.cell(headquarters.position)
 	for x in range(-13,14):
@@ -2231,7 +2311,7 @@ func rebuild_routes():
 			var cell=center+Vector2i(x,z)
 			var local=headquarters.to_local(roads.world(cell))
 			if absf(local.x)<2.2 and absf(local.z)<5.4:
-				roads.grid.set_point_solid(cell,true)
+				roads.block(null,cell)
 
 func headquarters_ramp():
 	return headquarters.to_global(Vector3(0,0,8.05))

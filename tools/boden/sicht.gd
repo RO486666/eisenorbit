@@ -6,7 +6,11 @@ var field
 var time: float:
 	get: return field.battle.time
 var contacts=[{},{}]
-var observers=[[],[]]
+var observers=[[],[]]:
+	set(value):
+		observers=value
+		observer_cells=[{},{}]
+		vehicle_sight.clear()
 var next_scan=0.0
 var rays={}
 var vehicle_sight={}
@@ -45,8 +49,11 @@ func detection_range(crouched,concealed,scout,disclosed,prone=false):
 
 func clear(a,b):
 	if field.fx.obscured(a,b): return false
+	var box=AABB(Vector3(-2,0,-3),Vector3(4,1.85,6))
+	var midpoint=(a+b)*.5
+	var radius=a.distance_to(midpoint)+4.2
 	for vehicle in field.vehicles:
-		var box=AABB(Vector3(-2,0,-3),Vector3(4,1.85,6))
+		if vehicle.hull.position.distance_squared_to(midpoint)>radius*radius: continue
 		var start=vehicle.hull.to_local(a)
 		var end=vehicle.hull.to_local(b)
 		if box.has_point(start) or box.has_point(end): continue
@@ -62,8 +69,11 @@ func peripheral(observer):
 	return 30.0 if observer.get("optics",false) else detection_range(false,false,observer.scout,false)
 
 func detected(position,side,crouched,concealed,disclosed,prone=false):
-	for observer in observers[int(side)]:
-		var offset=position-observer.pos
+	var candidates=observers[int(side)]
+	if field.front.enabled and not observer_cells[int(side)].is_empty():
+		candidates=observer_cells[int(side)].get(cell(position),[])
+	for observer in candidates:
+		var offset: Vector3=position-observer.pos
 		if offset.length_squared()>65*65: continue
 		var reach=detection_range(crouched,concealed,observer.scout,disclosed,prone)
 		if observer.get("optics",false) and not concealed and not prone and not crouched: reach=maxf(reach,30)
@@ -95,16 +105,39 @@ func vehicle_visible(vehicle,side,p):
 	var exposed=vehicle.disclosed_until>time
 	return detected(p+Vector3.UP*1.35,side,false,false,exposed) or detected(p,side,false,false,exposed)
 
-func scan():
-	if field.front.enabled and time<next_scan and revision==field.roads.revision: return
-	next_scan=time+.12
-	update()
+var pending_sight=[]
+var sight_cursor=0
+var scan_revision=-1
 
-func update():
+func scan():
+	if not field.front.enabled or scan_revision!=field.roads.path_revision:
+		update()
+		return
+	if time>=next_scan and sight_cursor>=pending_sight.size():
+		update(true)
+	var deadline=Time.get_ticks_usec()+950
+	while sight_cursor<pending_sight.size():
+		var id=pending_sight[sight_cursor]
+		sight_cursor+=1
+		var person=field.groups.people.get(id)
+		if person!=null and person.hp>0: update_person(id,person.pos)
+		if Time.get_ticks_usec()>=deadline: break
+
+var observer_cells=[{},{}]
+
+func cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/32),floori(p.z/32))
+
+func update(incremental=false):
+	scan_revision=field.roads.path_revision
+	next_scan=time+.15
+	pending_sight.clear()
+	sight_cursor=0
 	vehicle_sight.clear()
 	for side in 2:
-		contacts[side].clear()
+		if not incremental: contacts[side].clear()
 		observers[side].clear()
+		observer_cells[side].clear()
 	for squad in field.squads:
 		if squad.hp<=0: continue
 		var side=int(squad.enemy)
@@ -118,13 +151,28 @@ func update():
 		if vehicle.owner!=0 and vehicle.hp>0:
 			observers[int(vehicle.owner<0)].append({"tank_id":vehicle.hull.get_instance_id(),"pos":vehicle.hull.position,"scout":false,"forward":-vehicle.hull.basis.z,"optics":field.front.enabled and vehicle.staffed(3),"height":2.65 if field.front.enabled else 1.35})
 
+	if field.front.enabled:
+		for side in 2:
+			var cells=observer_cells[side]
+			for eye in observers[side]:
+				var radius=Vector3.ONE*horizon(eye)
+				var lo=cell(eye.pos-radius)
+				var hi=cell(eye.pos+radius)
+				for x in range(lo.x,hi.x+1):
+					for z in range(lo.y,hi.y+1):
+						var key=Vector2i(x,z)
+						if not cells.has(key): cells[key]=[]
+						cells[key].append(eye)
 	for squad in field.squads:
 		if squad.hp<=0: continue
-		for i in squad.ids.size(): update_person(squad.ids[i],squad.members[i])
+		for i in squad.ids.size():
+			if incremental: pending_sight.append(squad.ids[i])
+			else: update_person(squad.ids[i],squad.members[i])
 
 func update_person(id,position):
 	var person=field.groups.people[id]
 	var side=not person.enemy
+	contacts[int(side)].erase(id)
 	var disclosed=person.get("revealed_until",0.0)>time
 	if field.vehicles.any(func(v): return v.deck.inside(id)): return
 	var mounted=field.vehicles.any(func(vehicle): return vehicle.deck.riders.has(id))
@@ -132,8 +180,10 @@ func update_person(id,position):
 		contacts[int(side)][id]=true
 
 func reveal(id,position):
-	field.groups.people[id].revealed_until=time+REVEAL_SECONDS
-	update_person(id,position)
+	var person=field.groups.people[id]
+	person.revealed_until=time+REVEAL_SECONDS
+	if not contacts[int(not person.enemy)].has(id):
+		update_person(id,position)
 
 func sees(id,enemy):
 	return contacts[int(enemy)].has(id)

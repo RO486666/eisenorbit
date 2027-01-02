@@ -30,7 +30,9 @@ static func available(f,q,reserved):
 	for vehicle in f.vehicles:
 		var local=vehicle.hull.to_local(q).abs()
 		if local.x<2.34 and local.z<3.36: return false
-	for obj in f.sandbox.props:
+	if f.front.enabled: f.update_obstacles()
+	var nearby_props=f.prop_cells.get(Vector2i(floori(q.x/f.WALL_CELL),floori(q.z/f.WALL_CELL)),{}).values() if f.front.enabled else f.sandbox.props
+	for obj in nearby_props:
 		if not obj.solid or not SIZE.has(obj.kind): continue
 		var d=obj.node.to_local(q).abs()-SIZE[obj.kind]
 		if maxf(d.x,d.z)<.32: return false
