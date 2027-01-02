@@ -9,7 +9,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
-	root.size=Vector2i(int(arg.get("breit","1280")),720)
+	root.size=Vector2i(int(arg.get("breit","1280")),int(arg.get("hoch","720")))
 	set_meta("volk",arg.get("volk","dominat"))
 	set_meta("fraktion",arg.get("fraktion","union"))
 	set_meta("karte",int(arg.get("karte","0")))
@@ -210,6 +210,27 @@ func run():
 	f.refresh()
 	f.weather.rain_mat.set_shader_parameter("center",Vector3(f.focus.x,0,f.focus.z))
 	for i in 4: await process_frame
+	if arg.has("plakat"):
+		# Titelbild fürs Menü: eigener Panzer mit Trupp vor der Kamera, ohne Umrisse und Marken.
+		f.set_process(false)
+		f.hud.visible=false
+		f.groups.choose([])
+		var back=Vector3(f.cam.global_basis.z.x,0,f.cam.global_basis.z.z).normalized()
+		var right=f.cam.global_basis.x
+		var tank=f.vehicles.filter(func(o): return o.owner==1 and o.kind=="panzer")[0]
+		tank.hull.position=Vector3(f.focus.x,0,f.focus.z)+back*9-right*1.6
+		tank.hull.rotation.y=atan2(back.x,back.z)-.35
+		var team=f.squads.filter(func(s): return not s.enemy and s.ids.size()==8)[0]
+		for i in 8: team.members[i]=Vector3(f.focus.x,0,f.focus.z)+back*(12-(i%4)*2.6)+right*(2.6+floori(i/4.0)*1.5+(i%3)*.35)
+		team.pos=team.members[0]
+		team.yaw=atan2(back.x,back.z)
+		for s in f.squads: if s.hp>0: f.formation(s)
+		for node in f.find_children("*","GeometryInstance3D",true,false):
+			if node.material_overlay!=null: node.material_overlay=null
+			if node.material_override!=null and node.material_override.next_pass!=null: node.material_override.next_pass=null
+		f.cam.position.y=5.5
+		f.cam.look_at(f.focus+Vector3.UP*2.5)
+		for i in 3: await process_frame
 	if mark!=null:
 		f.set_process(false)
 		var Search=preload("res://stellungssuche.gd")
