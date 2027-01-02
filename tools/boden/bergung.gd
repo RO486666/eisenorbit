@@ -14,15 +14,21 @@ func casualty(f,person,p,amount):
 	f.add_child(node)
 	node.rotation=Vector3(-PI*.5 if f.front.volk.kind!="schwarm" or not person.enemy else PI,person.id*1.72,0)
 	node.position=p+Vector3.UP*.29
-	if person.enemy and skin==null: node.material_override=f.color_mat(Color("813d34"))
+	# In einem Schwarmtier sitzt niemand, also fällt auch niemand heraus.
+	var hollow=f.front.enabled and person.enemy and skin==null and f.front.volk.kind=="schwarm"
+	if hollow:
+		node.mesh=null
+		wounded=false
+	elif person.enemy and skin==null: node.material_override=f.color_mat(Color("813d34"))
 	var record={"node":node,"point":p,"person":person,"wounded":wounded,"remaining":100.0,"medic":-1}
 	if f.front.enabled and not (person.enemy and f.front.volk.kind=="schwarm"): fall(f,record)
 	fallen.append(record)
 	if wounded: f.life.wounded(person,p)
 	else:
 		f.life.dead(person,p)
+		if hollow: return
 		if amount>=150:
-			if record.has("lift"): hurl(f,record)
+			if f.front.enabled: hurl(f,record)
 			else: scatter(f,record)
 		f.stockroom.drop(person,p)
 		return
@@ -73,10 +79,13 @@ func hurl(f,record):
 	record.point=land
 	var turn=atan2(-dir.x,-dir.z)
 	var high=f.rng.randf_range(1.6,3.1)
+	# Beißer bleiben auf dem Rücken liegen.
+	var rest=node.rotation.x
+	var lift=node.position.y
 	var tween=node.create_tween()
 	tween.tween_method(func(t):
-		node.position=from.lerp(land,t)+Vector3.UP*(.02+high*4*t*(1-t))
-		node.rotation=Vector3(-TAU*t,turn,sin(t*PI)*.5),0.0,1.0,.62+high*.14)
+		node.position=from.lerp(land,t)+Vector3.UP*(lift+high*4*t*(1-t))
+		node.rotation=Vector3(rest-TAU*t,turn,sin(t*PI)*.5),0.0,1.0,.62+high*.14)
 	f.debris.throw(from+Vector3.UP*.3,dir,Color("5a4a3a"),4,.09,3.5)
 	f.wucht.puff(from+Vector3.UP*.4,Vector3.UP*2,f.wucht.DUST,1.2,.5,2.2,1.0)
 
