@@ -35,6 +35,7 @@ func enlist(person):
 	person.name=FIRST[rng.randi()%FIRST.size()]+" "+LAST[rng.randi()%LAST.size()]
 	person.xp=rng.randi_range(0,14)
 	person.kills=0
+	f.company.join(person)
 
 func level(person):
 	var xp=person.get("xp",0)
@@ -89,7 +90,9 @@ func dead(person,p):
 	if person.enemy or person.get("mourned",false): return
 	person.mourned=true
 	lost.append({"name":title(person),"role":person.role,"kills":person.get("kills",0),"level":level(person)})
-	var honor="" if person.get("kills",0)==0 else " · %d Abschüsse"%person.kills
+	var all=person.get("kills",0)+person.get("past",0)
+	var honor="" if all==0 else " · %d Abschüsse"%all
+	if person.get("battles",0)>0: honor+=" · %d. Schlacht"%(person.battles+1)
 	news("†  "+title(person)+honor,Color("ff7a6b"))
 	f.wucht.play("bell",p,-4 if level(person)<2 else 0)
 	var friend=null

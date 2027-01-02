@@ -16,6 +16,10 @@
 | Vael | heilen sich im Kampf, springen nah heran, schweben |
 | Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
 
+**Deine Kompanie:** Wer eine Schlacht überlebt, ist in der nächsten wieder dabei, mit Namen, Rang und Abschüssen. Nach einem Rückzug kommen nur die heim, die am Schiff standen. Nach einer Niederlage kommt niemand heim, nur wer gar nicht gelandet ist, bleibt der Kompanie.
+
+**Anschluss ans Hauptspiel:** Eingang ist `set_meta("einsatz",{...})`, Ausgang das Signal `round_over(bericht)` und `get_meta("bericht")`. Alle Felder stehen oben in `kompanie.gd`.
+
 ### Tasten im Gefecht
 
 | Taste | Wirkung |
@@ -49,6 +53,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
 | `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
+| `kompanie.gd` | Überlebende und Gefallene über mehrere Schlachten, Anschluss ans Hauptspiel |
 | `hilfe.gd` | kurze Hilfe für die ersten Runden, im Menü abschaltbar |
 | `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |
 | `himmel.gdshader` | Himmel, Ringplanet, Berge |

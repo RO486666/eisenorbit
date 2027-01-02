@@ -294,6 +294,7 @@ func finish():
 	eye.queue_free()
 	f.cinema=null
 	f.update_camera()
+	f.company.greet()
 	f.life.news("Brückenkopf steht · Nehmt Flagge B!",Color("a9d8ff"))
 	queue_free()
 

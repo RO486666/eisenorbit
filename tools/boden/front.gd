@@ -76,6 +76,7 @@ func district(f,center,plots):
 func build(f):
 	building=true
 	f.deposit_supply(800)
+	if f.company.supplies()!=null: f.supplies=int(f.company.supplies())
 	var base=f.headquarters.position
 	var junction=Vector3(66,0,0)
 	links=[[f.headquarters.to_global(Vector3(0,0,20)),towns[1]],[towns[0],towns[1]],[towns[1],towns[2]],[towns[1],towns[3]],[towns[2],junction],[junction,towns[3]],[towns[1],junction],[junction,factory]]
@@ -241,15 +242,18 @@ func withdraw(f):
 	# Rückzug mit der Fregatte rettet alle, die es bis zum Schiff schaffen.
 	if finished or not f.docked(): return
 	var home=0
+	var aboard=[]
 	for s in f.squads:
 		if s.enemy or s.hp<=0: continue
-		if s.pos.distance_to(f.headquarters.position)<42: home+=s.ids.size()
+		if s.pos.distance_to(f.headquarters.position)<42:
+			home+=s.ids.size()
+			aboard.append_array(s.ids)
 		else:
 			for id in s.ids: f.life.lost.append({"name":f.life.title(f.groups.people[id])+" (vermisst)","role":"","kills":0,"level":0})
 	finished=true
 	f.lift_off(f.FLIGHT_TIME)
 	f.headquarters.hide()
-	f.finish_round("Rückzug · %d Soldaten nach Hause gebracht"%home,false)
+	f.finish_round("Rückzug · %d Soldaten nach Hause gebracht"%home,false,aboard)
 
 func raise_shield(f):
 	# Solange der Gegner die Flaggen hat, speisen sie den Schild über seinem Werk.

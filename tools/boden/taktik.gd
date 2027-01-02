@@ -410,6 +410,15 @@ func build_menu():
 		aid.custom_minimum_size=Vector2(0,34)
 		aid.add_theme_font_size_override("font_size",12)
 		level_button(menu,Vector2(0,34),12)
+		var fresh=f.action(menu,"Neue Kompanie aufstellen",func(): pass)
+		fresh.pressed.connect(func():
+			# Erst nachfragen: die alten Namen sind danach weg.
+			if fresh.text.begins_with("Sicher"):
+				f.company.reset()
+				fresh.text="Neue Kompanie ab der nächsten Runde"
+			else: fresh.text="Sicher? Alle Namen sind dann weg")
+		fresh.custom_minimum_size=Vector2(0,34)
+		fresh.add_theme_font_size_override("font_size",12)
 		var versus=Label.new()
 		versus.text="Neue Runde gegen"
 		versus.add_theme_font_size_override("font_size",12)
@@ -837,6 +846,11 @@ func show_victory(title,won=true):
 		label.add_theme_color_override("font_color",line[2])
 		content.add_child(label)
 	if f.front.enabled:
+		var troop=Label.new()
+		troop.text=f.company.summary()
+		troop.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		troop.add_theme_color_override("font_color",f.GOLD)
+		content.add_child(troop)
 		# Die Runde endet mit den Menschen, nicht mit Zahlen.
 		for entry in [["Gerettete Verwundete: %d"%f.life.saved,green]]+f.life.heroes().map(func(p): return ["★  %s · %s · %d Abschüsse"%[f.life.title(p),p.role,p.kills],f.GOLD])+[["Wir vergessen euch nicht:" if not f.life.lost.is_empty() else "Alle kommen nach Hause.",Color.WHITE]]:
 			var text=Label.new()

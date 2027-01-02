@@ -257,6 +257,7 @@ func _ready():
 		kit.skin.shader=preload("res://leuchtend.gdshader")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
+	company.setup(self)
 	front.volk.begin(self)
 	pilot.f=self
 	groups.f=self
@@ -1733,6 +1734,9 @@ func impact():
 			s.stress=2
 
 var debris=preload("res://truemmer.gd").new()
+## Ende der Runde, für das Hauptspiel. Der Aufbau steht in kompanie.gd.
+signal round_over(report)
+var company=preload("res://kompanie.gd").new()
 var klang=null
 var helper=preload("res://hilfe.gd").new()
 var weather=preload("res://wetter.gd").new()
@@ -2581,8 +2585,9 @@ func deposit_supply(amount: int):
 	# Sektoren und spätere Orbitlieferungen zahlen hier auf dasselbe Konto ein.
 	battle.deposit(amount)
 
-func finish_round(title,won=true):
+func finish_round(title,won=true,home=null):
 	tell(title)
+	if front.enabled: company.close(title,won,home)
 	if klang!=null: klang.ui("win" if won else "lose",-5)
 	enemy_deployed=false
 	cockpit.show_victory(title,won)
