@@ -31,6 +31,7 @@ func run():
 	f.battle.time=400
 	f.front.tick(f,.1)
 	assert(stand.wave==3 and waves.call()>=5)
+	assert(f.helper.wanted("flag")==false)
 	# Der Schild über der Fabrik bleibt bei diesem Auftrag oben.
 	f.held=4
 	f.front.tick(f,.1)

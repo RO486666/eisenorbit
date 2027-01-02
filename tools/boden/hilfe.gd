@@ -11,6 +11,7 @@ const TEXT={
 	"supply":"Genug Nachschub für Verstärkung. Die Rakete oben rechts öffnet die Fregatte.",
 	"drive":"Y drücken, dann steuert ihr diesen Panzer selbst. Noch einmal Y gibt ihn zurück.",
 	"flag":"Flagge genommen, gleich kommt der Gegenangriff. E zieht einen Graben, B zieht Sandsäcke.",
+	"dig":"Baut B zur Festung aus: E zieht einen Graben, B zieht Sandsäcke. Danach die Leute mit Rechtsklick hineinschicken.",
 	"hurt":"Der Panzer ist schwer beschädigt. Zieht ihn zurück und drückt B, dann wird er repariert.",
 }
 var f
@@ -87,6 +88,7 @@ func wanted(k):
 		"wounded": return f.rescue.fallen.any(func(b): return b.wounded and not b.person.enemy and b.medic<0) and mine.any(func(s): return s.ids.any(func(id): return f.groups.people[id].role=="Sanitäter"))
 		"supply": return f.battle.time>50 and f.docked() and f.supplies>=250
 		"drive": return f.selected==2 and f.battle.time>15
-		"flag": return f.held>0
+		"flag": return f.held>0 and f.front.stand==null
+		"dig": return f.front.stand!=null and ordered
 		"hurt": return f.vehicles.any(func(v): return v.owner==1 and v.hp>0 and v.hp<55)
 	return false
