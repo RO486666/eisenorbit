@@ -31,6 +31,20 @@ func level_up(f):
 	f.get_tree().set_meta("haerte",hard)
 	return LEVELS[hard]
 
+## So viel hält die Fabrik aus: rund dreißig Treffer aus Panzerkanonen.
+const WORKS=3600.0
+var wounds=0
+
+func plant_hit(f):
+	# Bei zwei Dritteln und bei einem Drittel bricht sichtbar etwas weg, und der Gegner wird verzweifelt.
+	while wounds<2 and plant.hp<WORKS*[.67,.34][wounds]:
+		wounds+=1
+		preload("res://fabrik.gd").crack(f,plant,wounds-1)
+		if wounds==1: f.life.news("Das Brutnest blutet! Weiter so" if volk.kind=="schwarm" else "Der erste Schlot fällt! Weiter so",Color("62e3a7"))
+		else:
+			f.life.news("%s wankt · Sie werfen sich euch entgegen!"%volk.goal_name(),Color("ffb54a"))
+			assault(f,factory+Vector3(-16,0,0),false,[1,2,3][hard],hard>0)
+
 var shell=null
 var flare=0.0
 var warned=-99.0
@@ -127,7 +141,10 @@ func build(f):
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
 	plant=f.sandbox.make_prop("generator",factory+Vector3(2,0,-6))
-	plant.hp=240
+	plant.hp=WORKS
+	# Ein ganzes Werk: kein Panzer fährt es um, und niemand läuft hindurch.
+	plant.kind="werk"
+	plant.radius=3.0
 	for i in 3:
 		f.sandbox.make_prop("fuel",factory+Vector3(7,0,-6+i*4),PI/2)
 	preload("res://fabrik.gd").build(f,plant)
@@ -226,7 +243,7 @@ func supply_rate(f):
 
 func goal_text(f):
 	if stand!=null: return stand.goal()
-	return "%d Flaggen"%KEYS if sealed() else volk.goal_name()
+	return "%d Flaggen"%KEYS if sealed() else "%s %d %%"%[volk.goal_name(),ceili(100*maxf(0,plant.hp)/WORKS)]
 
 func clock_text(f):
 	var rest=ceili(stand.left()) if stand!=null else maxi(0,ceili(LIMIT-f.battle.time))

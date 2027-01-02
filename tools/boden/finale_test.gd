@@ -30,6 +30,22 @@ func run():
 		assert(n==4 and f.front.levy)
 		f.front.last_stand(f)
 		assert(waves.call()==n)
+		# Die Fabrik fällt nicht auf einen Schlag, sondern bricht in Stufen.
+		assert("100 %" in f.front.goal_text(f))
+		# Kein Panzer fährt sie um.
+		var tank=f.vehicles.filter(func(v): return v.owner==1)[0]
+		tank.hull.position=f.front.plant.position+Vector3(-5.6,0,0)
+		assert(not f.drive_grid.can_move(tank,f.front.plant.position+Vector3(-4.8,0,0)) and f.front.plant.solid)
+		f.sandbox.damage(f.front.plant.position,140,1)
+		assert(f.front.plant.solid and f.front.wounds==0)
+		f.sandbox.damage(f.front.plant.position,1300,1)
+		assert(f.front.wounds==1 and waves.call()==n)
+		f.sandbox.damage(f.front.plant.position,1200,1)
+		assert(f.front.wounds==2 and waves.call()>n and f.front.plant.solid)
+		f.front.wounds=2
+		for i in 30: f.fight(.05)
+		f.sandbox.damage(f.front.plant.position,2000,1)
+		assert(not f.front.plant.solid)
 		f.queue_free()
 		await process_frame
 	print("FINALE OK")

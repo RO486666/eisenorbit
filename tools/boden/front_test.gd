@@ -37,12 +37,12 @@ func run():
 	assert(f.squads.back().has("wave"))
 	var total=f.squads.size()
 	# Der Schild hält, bis drei Flaggen genommen sind.
-	f.sandbox.damage(f.front.plant.position,500,1)
+	f.sandbox.damage(f.front.plant.position,5000,1)
 	assert(f.front.plant.solid and f.front.sealed())
 	f.held=3
 	f.front.shield_tick(f,.1)
 	assert(not f.front.sealed())
-	f.sandbox.damage(f.front.plant.position,500,1)
+	f.sandbox.damage(f.front.plant.position,5000,1)
 	f.front.tick(f,90)
 	assert(not f.front.plant.solid and total==f.squads.size())
 	print("FRONT OK")

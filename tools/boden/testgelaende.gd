@@ -430,14 +430,16 @@ func damage(point,amount,radius,only_object=null):
 	for object in props:
 		if object.kind=="rock": continue
 		if only_object!=null and object!=only_object: continue
-		if not object.solid or object.position.distance_to(point)>radius: continue
+		if not object.solid or object.position.distance_to(point)>radius+(object.radius if object.kind=="werk" else 0.0): continue
 		if field.front.enabled and object==field.front.plant:
 			field.front.defense.alarm(field,point)
 			if field.front.sealed():
 				field.front.ricochet(field)
 				continue
 		object.hp-=amount
-		if object.hp>0: continue
+		if object.hp>0:
+			if field.front.enabled and object==field.front.plant: field.front.plant_hit(field)
+			continue
 		object.solid=false
 		if object.kind in field.drive_grid.HARD: hard_revision+=1
 		if field.front.enabled: field.roads.unblock(object)

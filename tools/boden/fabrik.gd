@@ -65,10 +65,41 @@ static func build(f,plant):
 	plant.hall=hall
 	plant.stacks=stacks
 
+static func topple(f,plant,i,wait):
+	var stack=plant.stacks[i]
+	plant.down=plant.get("down",[])+[i]
+	var axis=Vector3(1,0,[-.6,.2,.7][i]).normalized()
+	var tween=stack.create_tween()
+	tween.tween_interval(wait)
+	tween.tween_callback(boom.bind(f,plant,STACKS[i]+Vector3.UP*3,1.2))
+	tween.tween_method(func(t): stack.transform.basis=Basis(axis,t),0.0,-1.5,1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func(): f.debris.throw(plant.position+STACKS[i]+Vector3(0,.5,-7),Vector3(0,0,-1),Color("4a4543"),12,.5,5))
+
+static func boom(f,plant,p,size):
+	f.wucht.explosion(plant.position+p,size)
+	f.wucht.play("blast",plant.position+p,5)
+	f.wucht.shake(plant.position,.9)
+
+static func crack(f,plant,step):
+	# Schwer getroffen: ein Schlot kippt, das Nest sackt ein.
+	if plant.has("stacks"): return topple(f,plant,[0,2][step],.1)
+	boom(f,plant,Vector3(1.5-3*step,1.5,1),1.7)
+	var tween=plant.node.create_tween()
+	tween.tween_property(plant.node,"scale",Vector3(1.03,.88-.14*step,1.03),.6).set_trans(Tween.TRANS_BACK)
+
+static func burn(f,plant):
+	# Je schwerer der Schaden, desto mehr Feuer schlägt aus der Halle.
+	for i in f.front.wounds*2:
+		var p=plant.position+Vector3(f.rng.randf_range(-4,4),f.rng.randf_range(2,8),f.rng.randf_range(2.6,3.6))
+		f.wucht.puff(p,Vector3(.4,f.rng.randf_range(1.5,3),0),f.wucht.FLAME,f.rng.randf_range(.5,.9),1.3,.5,.6)
+		if i%2: f.wucht.puff(p+Vector3.UP*2,Vector3(1.2*f.weather.goal.wind,3,0),Color(.09,.085,.08,.6),f.rng.randf_range(3,5),1,5,.15)
+
 static func smoke(f,plant):
+	if plant.position.distance_to(f.focus)<=130: burn(f,plant)
 	# Solange das Werk steht, arbeitet es: dunkle Fahnen ziehen mit dem Wind.
 	if not plant.has("stacks") or plant.position.distance_to(f.focus)>130: return
 	var i=f.rng.randi_range(0,2)
+	if i in plant.get("down",[]): return
 	var top=plant.node.position+STACKS[i]+Vector3.UP*(TALL[i]+.5)
 	f.wucht.puff(top,Vector3(1.5*f.weather.goal.wind,2.4,.3),Color(.16,.145,.14,.5),f.rng.randf_range(4.5,7),.8,4.6,.12)
 	if f.rng.randf()<.3: f.wucht.puff(top,Vector3(.3,2.2,0),Color(1,.5,.16,.7),.5,.5,.9,1)
@@ -76,23 +107,12 @@ static func smoke(f,plant):
 static func fall(f,plant):
 	# Erst die Schlote, dann die Halle, dann der Reaktor.
 	var hall=plant.hall
-	var boom=func(p,size):
-		f.wucht.explosion(plant.position+p,size)
-		f.wucht.play("blast",plant.position+p,5)
-		f.wucht.shake(plant.position,.9)
-	boom.call(Vector3(2,1,1),1.5)
-	for i in 3:
-		var stack=plant.stacks[i]
-		var axis=Vector3(1,0,[-.6,.2,.7][i]).normalized()
-		var tween=stack.create_tween()
-		tween.tween_interval(.3+.45*i)
-		tween.tween_callback(boom.bind(STACKS[i]+Vector3.UP*3,1.2))
-		tween.tween_method(func(t): stack.transform.basis=Basis(axis,t),0.0,-1.5,1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tween.tween_callback(func(): f.debris.throw(plant.position+STACKS[i]+Vector3(0,.5,-7),Vector3(0,0,-1),Color("4a4543"),12,.5,5))
+	boom(f,plant,Vector3(2,1,1),1.5)
+	for i in 3: if not i in plant.get("down",[]): topple(f,plant,i,.3+.45*i)
 	var sink=hall.create_tween()
 	sink.tween_interval(1.5)
-	sink.tween_callback(boom.bind(Vector3(-5,4,0),2.2))
+	sink.tween_callback(boom.bind(f,plant,Vector3(-5,4,0),2.2))
 	sink.tween_property(hall,"transform",Transform3D(Basis(Vector3(0,0,1),.10)*Basis.from_scale(Vector3(1.03,.24,1.03)),Vector3.ZERO),.95).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	sink.tween_callback(func():
-		boom.call(Vector3(0,1,0),2.6)
+		boom(f,plant,Vector3(0,1,0),2.6)
 		f.debris.throw(plant.position+Vector3.UP,Vector3.RIGHT,Color("4a4543"),26,.7,8))

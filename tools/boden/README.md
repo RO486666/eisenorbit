@@ -4,7 +4,7 @@
 
 `Bodengefecht.bat` im Stammordner doppelklicken. Die Fregatte kommt aus dem Weltall herunter, die Rampe geht auf und die Runde läuft.
 
-**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten. Wer der offenen Fabrik zu nahe kommt, trifft auf das letzte Aufgebot: mehrere Trupps und Panzer auf einmal.
+**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten. Wer der offenen Fabrik zu nahe kommt, trifft auf das letzte Aufgebot: mehrere Trupps und Panzer auf einmal. Sie hält rund dreißig Panzertreffer aus und zerfällt sichtbar: Bei zwei Dritteln kippt der erste Schlot, bei einem Drittel der nächste, dann greift der Gegner noch einmal an. Oben steht, wie viel Prozent noch stehen.
 
 **Zweiter Auftrag, Verteidigen:** Im Menü oder nach der Runde auf „Flagge B halten“ stellen. Flagge A und B gehören dir, du hast zweieinhalb Minuten zum Eingraben, dann kommen zwölf Minuten lang Angriffswellen, auch von den Seiten. Fällt B, bleiben sechzig Sekunden für den Gegenstoß.
 

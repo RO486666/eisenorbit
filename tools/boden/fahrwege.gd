@@ -1,6 +1,6 @@
 extends RefCounted
 
-const HARD=["rock","container","barrier","depot","blast","bunker","dome_house","mast","crystal","pipes","silo","turbine"]
+const HARD=["rock","container","barrier","depot","blast","bunker","dome_house","mast","crystal","pipes","silo","turbine","werk"]
 var field
 var grid=AStarGrid2D.new()
 var revision=-1
