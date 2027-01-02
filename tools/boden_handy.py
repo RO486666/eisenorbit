@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FROM, BUILD = ROOT / "tools/boden", ROOT / "build"
 STAGE, HOME = BUILD / "boden-handy", BUILD / "godot-einstellungen"
 TEMPLATE = BUILD / "boden-android/android_debug.apk"
-GODOT = BUILD / "Godot_v4.7.2-stable_win64.exe"
+GODOT = os.environ.get("GODOT") or BUILD / "Godot_v4.7.2-stable_win64.exe"
 LINK = re.compile(rb"res://(?!assets/|\.\./)([A-Za-z0-9_]+\.[a-z]+)")
 PICTURES = ["nebula", "fire", "bodenkampf"]
 
@@ -55,10 +55,10 @@ def export(stage, preset, out):
     if not key.exists():
         subprocess.run([jdk / "bin/keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey",
                         "-keyalg", "RSA", "-keysize", "2048", "-validity", "9999", "-dname", "CN=Eisenorbit Test"], check=True)
-    put(HOME / "Godot/editor_settings-4.7.tres", (
+    put(HOME / ("Godot" if os.name == "nt" else "godot") / "editor_settings-4.7.tres", (
         '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
         f'export/android/android_sdk_path = "{sdk.as_posix()}"\nexport/android/java_sdk_path = "{jdk.as_posix()}"\n').encode())
-    env = dict(os.environ, APPDATA=str(HOME), LOCALAPPDATA=str(HOME), GODOT_ANDROID_KEYSTORE_DEBUG_PATH=str(key),
+    env = dict(os.environ, APPDATA=str(HOME), LOCALAPPDATA=str(HOME), XDG_CONFIG_HOME=str(HOME), GODOT_ANDROID_KEYSTORE_DEBUG_PATH=str(key),
                GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey", GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android")
     out.unlink(missing_ok=True)
     subprocess.run([GODOT, "--headless", "--path", stage, "--import"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

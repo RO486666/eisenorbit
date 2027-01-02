@@ -4,7 +4,8 @@
     python tools/spiel_handy.py             fürs Handy (arm64)
     python tools/spiel_handy.py --emulator  für das nachgemachte Handy am PC (x86_64)
 
-Sie heißt auf dem Handy "Eisenorbit Test", liegt neben dem normalen Spiel, holt keine Updates und wird nicht veröffentlicht.
+Sie heißt auf dem Handy "Eisenorbit Test", liegt neben dem normalen Spiel, holt keine Updates und wird nicht als Update veröffentlicht.
+GitHub baut sie bei jedem Stand des Arbeitszweigs und legt sie unter einen festen Link (.github/workflows/handy-test.yml).
 Sie läuft mit der normalen Godot-Vorlage, denn die kleine Engine (tools/engine_options.py) hat noch kein 3D. Der schnelle
 Rechenkern für große Raumschlachten (tools/kern) fehlt darin. Sonst gilt alles aus tools/boden_handy.py.
 """
