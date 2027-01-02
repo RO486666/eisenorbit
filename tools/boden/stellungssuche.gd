@@ -72,7 +72,7 @@ static func plan(f,p):
 	var away=(p-threat).normalized() if threat!=null else Vector3.BACK
 	var options=[]
 	for obj in f.sandbox.props:
-		if not obj.solid or not SIZE.has(obj.kind) or obj.position.distance_to(p)>7: continue
+		if not obj.solid or not SIZE.has(obj.kind) or obj.position.distance_to(p)>(11.0 if f.front.enabled else 7.0): continue
 		var size=SIZE[obj.kind]
 		var normal=away
 		if obj==primary and p.distance_to(obj.position)>.45: normal=(p-obj.position).normalized()
@@ -84,15 +84,22 @@ static func plan(f,p):
 		var depth=size.x if side else size.z
 		var count=clampi(roundi(width*2/.9),1,4)
 		if obj.kind=="crate": count=2
+		# Hinter hohen Dingen taugen nur die Ecken, von dort tritt man zum Schießen heraus.
+		var tall=f.front.enabled and size.y>=1.3 and width>.6
+		if tall: count=maxi(2,count)
 		for j in count:
-			var offset=axis*signf(local.dot(axis))*(depth+.55)+tangent*(j-(count-1)*.5)*.96
+			var along=(j-(count-1)*.5)*.96
+			if tall and j in [0,count-1]: along=signf(along)*(width-.12)
+			var offset=axis*signf(local.dot(axis))*(depth+.55)+tangent*along
 			var q=obj.node.to_global(offset)
 			var penalty=0.0 if obj==primary else 2.0
+			if tall and not j in [0,count-1]: penalty+=2.5
+			if f.front.enabled and size.y<.7: penalty+=.8
 			if threat!=null: penalty+=maxf(0,-away.dot((q-obj.position).normalized()))*3
 			options.append({"goal":q,"idx":-1,"anchor":.5,"prop":obj.position,"score":q.distance_to(p)+penalty})
 	for k in f.lines.size():
 		var line=f.lines[k]
-		if line.broken or line.curve.get_closest_point(p).distance_to(p)>6: continue
+		if line.broken or line.curve.get_closest_point(p).distance_to(p)>(9.0 if f.front.enabled else 6.0): continue
 		if line.get("nest",false):
 			if f.groups.chosen.any(func(id): return f.groups.people[id].role=="MG"):
 				options.append({"goal":line.seat,"idx":k,"anchor":.5,"gunner":true,"score":-1 if k==idx else 5})
@@ -141,7 +148,9 @@ static func plan(f,p):
 		if result.size()==f.groups.chosen.size(): return result
 	for row in 10:
 		for x in [0,1,-1,2,-2,3,-3,4,-4]:
-			var q=p+away*(2.6+row*1.95)+away.cross(Vector3.UP)*x*1.15
+			# Wer keinen Platz mehr findet, liegt versetzt dahinter, nicht in Reih und Glied.
+			var loose=Vector3(sin(row*5.1+x*2.3),0,cos(row*3.7+x*4.1))*.45 if f.front.enabled else Vector3.ZERO
+			var q=p+away*(2.6+row*1.95)+away.cross(Vector3.UP)*x*(1.15 if loose==Vector3.ZERO else 1.9)+loose
 			if not available(f,q,reserved): continue
 			reserved.append(q)
 			result.append({"goal":q,"idx":-1,"anchor":.5,"down":true})

@@ -23,7 +23,10 @@ func run():
 	print("Kontakt ",v.hull.position.distance_to(f.sectors[1].pos)," ",v.hit_text," ",v.stalled)
 	assert(v.hit_time>0 and v.hull.position.distance_to(f.sectors[1].pos)<=f.CANNON_RANGE)
 	# Die Gegner stehen verteilt, der erste Treffer kann auch die Seite erwischen.
-	assert((v.hit_text.contains("Front") or v.hit_text.contains("Seite")) and v.can_drive())
+	assert(["Front","Seite","Kette"].any(func(part): return v.hit_text.contains(part)))
+	# Reißt dabei die Kette, steht er zu Recht. Dann wird sie für den Rest der Probe geflickt.
+	assert(v.can_drive() or v.track)
+	v.track=false
 	var contact=v.hull.position
 	# Nach dem Treffer muss der Panzer weiterfahren, auch wenn ihn kurz etwas aufhält.
 	print("Grund ",v.stop_reason()," Tempo ",v.velocity)

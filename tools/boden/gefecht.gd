@@ -282,6 +282,7 @@ func _ready():
 	life.f=self
 	works.f=self
 	debris.f=self
+	ducken.setup(self)
 	if front.enabled:
 		wucht.setup(self)
 		roads.pockets=true
@@ -1417,10 +1418,11 @@ func formation(s):
 			person.turn=rotate_toward(person.get("turn",face),face,passed*9) if not seated else face
 			var covered=post.idx>=0 and point.distance_to(post.goal)<.2
 			s.node.multimesh.set_instance_custom_data(i,Figure.frame(self,s,i,person,point,passed,walking,seated,covered,aiming))
-			var stance=Basis(Vector3.UP,person.turn)
-			if s.kick>0 and not walking and not seated and not person.hold_fire:
-				var lean=person.get("peek",Vector3.ZERO)*(s.kick/.12)
-				point+=Vector3(lean.x,0,lean.z)+stance.z*s.kick*.35
+			# Jeder kniet ein wenig anders, sonst sieht eine Reihe aus wie gestempelt.
+			var stance=Basis(Vector3.UP,person.turn+(fposmod(person.id*.618,1.0)-.5)*.42*float(not walking and not aiming))
+			if not walking and not seated:
+				point+=person.get("lean",Vector3.ZERO)
+				if s.kick>0 and not person.hold_fire: point+=stance.z*s.kick*.35
 			s.node.multimesh.set_instance_transform(i,Transform3D(stance,point))
 			continue
 		if mark.visible: mark.position=point+Vector3.UP*.1
@@ -1532,6 +1534,7 @@ func volley(s,v,targets=[]):
 		groups.people[id].inventory.ammo-=1
 		groups.people[id].next_round=battle.time+(.16 if mg else 2.6 if s.title=="Scharfschütze" else .64)*(.55 if groups.people[id].get("rapid",false) else 1.0)
 		vision.reveal(id,s.members[s.ids.find(id)])
+		if front.enabled: ducken.shot(groups.people[id],groups.people[id].role,s.members[s.ids.find(id)],member_plan(s,s.ids.find(id)))
 	s.delay=(.16 if mg else .64)*(.55 if shooters.any(func(id): return groups.people[id].get("rapid",false)) else 1.0)
 	if front.enabled: return Beschuss.fire(self,s,v,victim,shooters,origins,target_muzzle)
 	var spot=member_plan(v,victim)
@@ -1745,6 +1748,7 @@ func impact():
 			s.stress=2
 
 var debris=preload("res://truemmer.gd").new()
+var ducken=preload("res://ducken.gd").new()
 ## Ende der Runde, für das Hauptspiel. Der Aufbau steht in kompanie.gd.
 signal round_over(report)
 var company=preload("res://kompanie.gd").new()
@@ -2155,6 +2159,7 @@ func preview_at(p):
 		for j in plans.size():
 			preview[j].position=plans[j].goal+Vector3.UP*.1
 			preview[j].rotation.y=plans[j].face
+			if front.enabled: ducken.show_ghost(preview[j],plans[j])
 			preview[j].show()
 		return
 	var upper=Ruin.pick(self,mouse)
@@ -2164,7 +2169,8 @@ func preview_at(p):
 		for i in places.size():
 			preview[i].position=places[i].goal+Vector3.UP*.1
 			preview[i].rotation.y=upper.house.heading
-			preview[i].get_child(0).scale.y=.65
+			if front.enabled: ducken.show_ghost(preview[i],places[i])
+			else: preview[i].get_child(0).scale.y=.65
 			preview[i].show()
 		return
 	p=cover_cursor(p,mouse)
@@ -2178,7 +2184,8 @@ func preview_at(p):
 				hint.position=spot.goal+Vector3.UP*.1
 				hint.rotation.y=Search.facing(self,spot,p)
 				var model=hint.get_child(0)
-				if spot.get("down",false):
+				if front.enabled: ducken.show_ghost(hint,spot)
+				elif spot.get("down",false):
 					model.rotation.x=-PI*.43
 					model.position.y=.52
 				else: model.scale.y=.65
@@ -2190,6 +2197,7 @@ func preview_at(p):
 		for i in mini(slots.size(),preview.size()):
 			preview[i].position=follow_position(slots[groups.chosen[i]],cover_vehicle,edge)+Vector3.UP*.1
 			preview[i].rotation.y=cover_vehicle.hull.rotation.y
+			if front.enabled: ducken.show_ghost(preview[i],{"goal":preview[i].position,"tank":cover_vehicle})
 			preview[i].show()
 		return
 	if not groups.whole(s):

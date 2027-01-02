@@ -278,6 +278,8 @@ static func frame(f,s,i,person,point,dt,walking,seated,at_cover,aiming):
 	if walking: person.still=0.0
 	else: person.still=person.get("still",1.0)+dt
 	var moving=person.still<.10 and not seated
+	var rise=-1.0
+	var step_out=false
 	var low=person.crouched or at_cover or s.stress>=1
 	if seated: clip="sitzen"
 	elif person.prone: clip="kriechen" if moving else "liegen"
@@ -286,7 +288,14 @@ static func frame(f,s,i,person,point,dt,walking,seated,at_cover,aiming):
 	elif f.rescue.jobs.has(person.id) or s.has("building") and s.pos.distance_to(s.goal)<1.3: clip="arbeit"
 	elif person.get("throw_at",-9.0)>now-1.1: clip="wurf"
 	elif person.get("hit_at",-9.0)>now-.33 and not low: clip="treffer"
-	elif low and not (aiming and person.get("peek",Vector3.ZERO).y>.2): clip="knien"
+	elif low:
+		# Wie weit er sich aufrichtet, bestimmt die Höhe der Deckung vor ihm.
+		var post=s.posts.get(i,f.EMPTY_POST) if s.line<0 else f.member_plan(s,i)
+		var tall=f.ducken.shelter(person,post,point)
+		var up=f.ducken.exposed(person,s.stress,aiming)
+		rise=f.ducken.stance(tall,up)
+		step_out=up and tall>0
+		clip="knien" if rise<0 else "hocke"
 	else: clip="zielen" if aiming else "ruhe"
 	var c=f.front.volk.clips[clip]
 	if clip!=person.get("clip",""):
@@ -294,7 +303,12 @@ static func frame(f,s,i,person,point,dt,walking,seated,at_cover,aiming):
 		person.mix=1.0 if person.has("clip") else 0.0
 		person.clip=clip
 		person.beat=fposmod(person.id*.371,1.0) if not ONCE.has(clip) else 0.0
-	if STRIDE.has(clip): person.beat=fposmod(person.beat+step/STRIDE[clip],1.0)
+		if clip=="hocke": person.beat=0.0 if person.get("rise",1.0)<0 else 1.0
+	person.rise=rise if low and not moving else 1.0
+	var out=person.get("peek",Vector3.ZERO)*.72 if step_out else Vector3.ZERO
+	person.lean=person.get("lean",Vector3.ZERO).lerp(Vector3(out.x,0,out.z),minf(1,dt*7))
+	if clip=="hocke": person.beat=move_toward(person.beat,rise,dt*3.4)
+	elif STRIDE.has(clip): person.beat=fposmod(person.beat+step/STRIDE[clip],1.0)
 	else: person.beat=minf(1,person.beat+dt/c[2]) if ONCE.has(clip) else fposmod(person.beat+dt/c[2],1.0)
 	person.mix=maxf(0,person.mix-dt*5.5)
 	person.row=c[0]+person.beat*c[1]

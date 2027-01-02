@@ -4,11 +4,17 @@
 
 `Bodengefecht.bat` im Stammordner doppelklicken. Die Fregatte kommt aus dem Weltall herunter, die Rampe geht auf und die Runde läuft.
 
-**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten. Wer der offenen Fabrik zu nahe kommt, trifft auf das letzte Aufgebot: mehrere Trupps und Panzer auf einmal. Sie hält rund dreißig Panzertreffer aus und zerfällt sichtbar: Bei zwei Dritteln kippt der erste Schlot, bei einem Drittel der nächste, dann greift der Gegner noch einmal an. Oben steht, wie viel Prozent noch stehen.
+**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild liegt als große Kuppel über dem ganzen Werksgelände. Kein Schuss geht hinein oder heraus, hindurchlaufen kann man. Er hält, bis drei der vier Flaggen genommen sind, und bleibt danach unten. Wer der offenen Fabrik zu nahe kommt, trifft auf das letzte Aufgebot: mehrere Trupps und Panzer auf einmal. Sie hält rund dreißig Panzertreffer aus und zerfällt sichtbar: Bei zwei Dritteln kippt der erste Schlot, bei einem Drittel der nächste, dann greift der Gegner noch einmal an. Oben steht, wie viel Prozent noch stehen.
 
 **Zweiter Auftrag, Verteidigen:** Im Menü oder nach der Runde auf „Flagge B halten“ stellen. Flagge A und B gehören dir, um B stehen schon Straßensperren, MG-Nester, ein Bunker und Panzersperren. Du hast zweieinhalb Minuten zum Eingraben, dann kommen zwölf Minuten lang Angriffswellen, auch von den Seiten. Fällt B, bleiben sechzig Sekunden für den Gegenstoß. Die Angreifer stürmen in Sprüngen und unter Rauch. Aufgeriebene Trupps laufen heim und verstärken die nächste Welle, angeschlagene Gegnerpanzer werden an ihrer Flagge geflickt und kommen wieder.
 
-**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Wer leergeschossen ist, lädt an einer eigenen Flagge langsam nach (18 m Umkreis), der Gegner genauso. Zugleich führst du höchstens 12 Fahrzeuge und 96 Soldaten. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
+**Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Wer leergeschossen ist, lädt an einer eigenen Flagge langsam nach (18 m Umkreis), der Gegner genauso. Zugleich führst du höchstens 12 Fahrzeuge und 96 Soldaten. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die an Bord sind.
+
+**Rückzug:** Ein Klick ruft alle Soldaten und Fahrzeuge zum Schiff, sie steigen wirklich ein. Eine Uhr läuft. Man kann sofort abfliegen, 30 Sekunden länger warten oder abbrechen. Wer noch draußen ist, wenn die Fregatte abhebt, bleibt zurück.
+
+**Ducken:** Die Haltung richtet sich nach der Höhe der Deckung. Hinter flachen Dingen kniet man, hinter Sandsäcken taucht man nur zum Schießen so weit auf, wie nötig, an hohen Wänden tritt man an der Ecke heraus. Nach jedem Feuerstoß verschwindet der Mann zum Nachladen und ist dann kaum zu treffen. Die Vorschau zeigt jede Haltung und färbt den Platz: grün gut, blau ordentlich, orange offenes Feld.
+
+**Panzer:** Sie halten Abstand, suchen sich selbst Stellungen und drehen die Front zur Gefahr. Wird ein eigener Panzer ohne Befehl getroffen, rangiert er in der Nähe in Deckung.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
 
@@ -63,6 +69,11 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
 | `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
+| `rueckzug.gd` | Rückzug zur Fregatte mit Uhr |
+| `panzerposten.gd` | Panzer suchen Stellungen |
+| `kuppel.gdshader` | Schild über dem Werksgelände |
+| `ducken.gd`, `vorschau.gdshader` | Haltung je nach Deckung, Vorschau |
+| `symbole.gd` | alle Befehlssymbole |
 | `halten.gd` | Auftrag Verteidigen |
 | `ortsplan.gd` | die drei Schlachtfelder |
 | `kompanie.gd` | Überlebende und Gefallene über mehrere Schlachten, Anschluss ans Hauptspiel |
@@ -79,7 +90,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `abwehr.gd`, `lage.gd`, `beschuss.gd` | Verhalten der Gegner |
 | `baukasten.gd` | zwölf eigene Kartenteile |
 
-**Soldaten:** Jede Panzerplatte hängt an einem von fünfzehn Knochen. Der Shader liest die Haltung aus `soldat_haltung.bin`, darum kostet ein ganzer Trupp nur einen Zeichenaufruf. Die Folgen heißen ruhe, zielen, lauf, sprint, gang, knien, schleichen, liegen, kriechen, sitzen, sterben, arbeit, wurf und treffer.
+**Soldaten:** Jede Panzerplatte hängt an einem von fünfzehn Knochen. Der Shader liest die Haltung aus `soldat_haltung.bin`, darum kostet ein ganzer Trupp nur einen Zeichenaufruf. Die Folgen heißen ruhe, zielen, lauf, sprint, gang, knien, schleichen, liegen, kriechen, sitzen, sterben, arbeit, wurf, treffer und hocke. `hocke` ist stufenlos von tief bis aufrecht und entsteht mit `python haltung_ducken.py`.
 
 **Kartenbaukasten:** Im Testmenü ein Teil wählen und platzieren. „Karte sichern" behält die eigenen Teile für dieses Schlachtfeld (jedes hat seine eigene Sicherung), sie sind dann in jeder neuen Runde dabei und man kann daran weiterbauen, „Eigene Teile löschen" räumt sie ab. „Wetter wechseln" schaltet durch alle Wetterlagen.
 

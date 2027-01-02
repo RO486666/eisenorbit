@@ -10,6 +10,8 @@ func run():
 	var tank=f.primary_armor
 	var enemy=f.vehicles[1]
 	var a=f.front.towns[0]
+	# Hier geht es nur um die Sichtweite, deshalb steht der Wachpanzer fest an der Flagge.
+	enemy.hull.position=a+Vector3(0,0,4)
 	tank.hull.position=a+Vector3(-47,0,8)
 	tank.set_goal(tank.hull.position)
 	tank.hull.rotation.y=-PI/2

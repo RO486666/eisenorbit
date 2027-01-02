@@ -43,11 +43,10 @@ func casualty(f,person,p,amount):
 		# Gefallene Gegner brauchen kein Zeichen, eigene Verwundete ein deutliches.
 		if person.enemy: mark.material_override.albedo_color.a=0
 		var sign_=Sprite3D.new()
-		sign_.texture=f.cockpit.command_icon("medic")
-		sign_.pixel_size=.017
+		sign_.texture=f.cockpit.command_icon("wounded")
+		sign_.pixel_size=.011
 		sign_.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		sign_.no_depth_test=true
-		sign_.modulate=Color(1,.42,.38)
 		mark.add_child(sign_)
 		sign_.position.y=1.5
 		if person.enemy: sign_.hide()

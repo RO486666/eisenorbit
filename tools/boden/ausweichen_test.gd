@@ -39,6 +39,10 @@ func run():
 	if other.aboard.is_empty(): other.aboard=v.aboard.duplicate()
 	other.set_goal(v.hull.position)
 	for i in 500: f.fight(.05)
+	# Im Stand rücken eigene Panzer von selbst auseinander, der Weg muss nur zu Ende gehen.
+	for i in 200:
+		if other.hull.position.distance_to(other.goal)<1: break
+		f.fight(.05)
 	assert(other.hull.position.distance_to(other.goal)<1)
 	assert(other.hull.position.distance_to(v.hull.position)>5)
 	print("AUSWEICHEN OK")

@@ -19,7 +19,11 @@ static func cover_factor(f,s,v,victim,hit_point):
 		if direction.length()>2 and normal.dot(direction.normalized())>.49*normal.length():
 			return .10 if line.deep else (.16 if line.get("nest",false) else .5 if f.debris.half(line,hit_point) else .26)
 	if settled and spot.has("prop"):
-		if (spot.prop-hit_point).normalized().dot(direction.normalized())>.35: return .30
+		if (spot.prop-hit_point).normalized().dot(direction.normalized())>.35:
+			if not f.front.enabled: return .30
+			# Hohe Deckung schützt besser als ein Baumstamm.
+			var tall=f.ducken.shelter(f.groups.people[v.ids[victim]],spot,hit_point)
+			return .24 if tall>=f.ducken.TALL else .30 if tall>=f.ducken.LOW else .42
 	if f.vehicles.any(func(vehicle): return vehicle.blocks_fire(s.pos,hit_point)): return .15
 	if f.primary_armor.sheltered(hit_point): return .5
 	return 1.0
@@ -55,6 +59,8 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 	var target_id=v.ids[victim]
 	var cover=1.0 if f.is_vehicle_rider(v) else cover_factor(f,s,v,victim,hit_point)
 	v.flank=cover>.9
+	# Wer gerade hinter der Deckung nachlädt, ist kaum zu treffen.
+	if cover<.9 and f.ducken.hidden(f.groups.people[target_id]): cover*=.55
 	var hits=0
 	for id in shooters:
 		var i=s.ids.find(id)
