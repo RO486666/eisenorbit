@@ -11,6 +11,8 @@ permissions:
 concurrency:
   group: engine
   cancel-in-progress: true
+defaults:
+  run: {shell: bash}   # mit pipefail
 env:
   WEB: https://github.com/godotengine/godot/releases/download/4.7.2-stable
 jobs:
@@ -22,11 +24,13 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: "21"}
       - run: git clone -q --depth 1 -b 4.7.2-stable https://github.com/godotengine/godot.git /tmp/godot
-      - run: pip install -q scons && echo y | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" > /dev/null
+      - run: pip install -q scons && (yes || true) | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" | tail -3 && ls "$ANDROID_HOME/ndk"
       - run: |
           curl -sSfL -o /tmp/t.zip $WEB/Godot_v4.7.2-stable_export_templates.tpz
           unzip -q -j /tmp/t.zip templates/android_release.apk -d /tmp && rm /tmp/t.zip
-      - run: TEMPLATE=/tmp/android_release.apk ARCH=arm64 OUT="$PWD/engine-arm64.apk" bash tools/build_engine.sh /tmp/godot
+      - run: |   # Die letzten Zeilen eines Fehlers stehen auch ohne Anmeldung am Lauf.
+          TEMPLATE=/tmp/android_release.apk ARCH=arm64 OUT="$PWD/engine-arm64.apk" bash tools/build_engine.sh /tmp/godot 2>&1 | tee /tmp/bau.txt || {
+            echo "::error::$(ls "$ANDROID_HOME/ndk" | tr '\n' ' ') $(tail -25 /tmp/bau.txt | tr '\n' '~' | tail -c 3500)"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: {name: "engine-arm64", path: "engine-arm64.apk"}
   windows:
@@ -40,7 +44,9 @@ jobs:
           sudo apt-get -qq update && sudo apt-get -qq install mingw-w64 > /dev/null
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
-      - run: bash tools/build_engine_windows.sh /tmp/godot
+      - run: |
+          bash tools/build_engine_windows.sh /tmp/godot 2>&1 | tee /tmp/bau.txt || {
+            echo "::error::$(tail -25 /tmp/bau.txt | tr '\n' '~' | tail -c 3500)"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: {name: engine-windows, path: "windows/engine.exe.xz"}
   ablegen:
