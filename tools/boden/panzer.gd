@@ -742,7 +742,12 @@ func roll(dt):
 	if moving and remaining>.1:
 		point=field.drive_grid.next_waypoint(self)
 		var delta=point-hull.position
-		if delta.length()<=.05:
+		if stalled>3 and remaining<9 and field.pilot.vehicle!=self:
+			# Der Platz ist besetzt: Hier ist er angekommen, statt ewig davor zu warten.
+			goal=hull.position
+			stalled=0
+			if self==field.primary_armor: field.tank_goal=goal
+		elif delta.length()<=.05:
 			stalled+=dt
 			if not drive_route.get("blocked",false) and final_yaw!=null: turn=front_turn(final_yaw)
 		else:
