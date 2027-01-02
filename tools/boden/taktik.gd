@@ -405,6 +405,10 @@ func build_menu():
 	hit.custom_minimum_size=Vector2(0,36)
 	hit.add_theme_font_size_override("font_size",15)
 	if f.front.enabled:
+		var aid=f.action(menu,"Hilfe · AN" if f.helper.on else "Hilfe · AUS",func(): pass)
+		aid.pressed.connect(func(): aid.text=f.helper.toggle())
+		aid.custom_minimum_size=Vector2(0,34)
+		aid.add_theme_font_size_override("font_size",12)
 		level_button(menu,Vector2(0,34),12)
 		var versus=Label.new()
 		versus.text="Neue Runde gegen"
@@ -1257,6 +1261,22 @@ func draw_life():
 		draw_rect(Rect2(10,y-15,font.get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+16,20),Color(.03,.07,.12,.72*fade))
 		draw_string(font,Vector2(18,y),n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(n.color,fade))
 
+func draw_help():
+	# Ein Satz Hilfe unten in der Mitte, zwischen Truppkarte und Befehlen.
+	var text=f.helper.text
+	if text=="": return
+	var font=ThemeDB.fallback_font
+	var wide=minf(470,size.x*.36)
+	var inner=wide-58
+	var tall=font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,inner,15).y
+	var box=Rect2(size.x*.43-wide*.5,size.y-tall-34,wide,tall+20)
+	var fade=clampf(minf(f.helper.until,14.0-f.helper.until)*3,0,1)
+	draw_rect(box,Color(.03,.07,.12,.86*fade))
+	draw_rect(Rect2(box.position,Vector2(4,box.size.y)),Color(green,fade))
+	draw_circle(box.position+Vector2(25,box.size.y*.5),11,Color(green,.22*fade))
+	draw_string(font,box.position+Vector2(14,box.size.y*.5+6),"?",HORIZONTAL_ALIGNMENT_CENTER,22,17,Color(green,fade))
+	draw_multiline_string(font,box.position+Vector2(46,10+font.get_ascent(15)),text,HORIZONTAL_ALIGNMENT_LEFT,inner,15,-1,Color(.93,.97,1,fade))
+
 func draw_logistics():
 	for team in f.squads:
 		if team.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
@@ -1281,6 +1301,7 @@ func _draw():
 	if f.front.enabled:
 		draw_logistics()
 		draw_life()
+		draw_help()
 	if f.selected==2 and f.front.enabled: draw_drive()
 	draw_hits()
 	if f.reveal_map: draw_string(ThemeDB.fallback_font,Vector2(12,302),"ALLES SEHEN · AN",HORIZONTAL_ALIGNMENT_LEFT,190,13,f.GOLD)

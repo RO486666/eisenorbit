@@ -49,6 +49,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
 | `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
+| `hilfe.gd` | kurze Hilfe für die ersten Runden, im Menü abschaltbar |
 | `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |
 | `himmel.gdshader` | Himmel, Ringplanet, Berge |
 | `landeschiff.gd`, `anflug.gd` | Fregatte, Landung, Ersatzschiff |

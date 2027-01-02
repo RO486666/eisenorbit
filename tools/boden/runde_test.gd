@@ -60,6 +60,7 @@ func plan_attack(target):
 
 func run():
 	set_meta("volk",["dominat","vael","schwarm"][arg("volk",0)])
+	set_meta("haerte",arg("haerte",1))
 	f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	f.set_process(false)

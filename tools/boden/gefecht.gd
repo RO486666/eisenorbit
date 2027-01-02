@@ -280,6 +280,7 @@ func _ready():
 	if front.enabled:
 		wucht.setup(self)
 		roads.pockets=true
+		helper.setup(self)
 		if DisplayServer.get_name()!="headless":
 			klang=preload("res://klang.gd").new()
 			klang.setup.call_deferred(self)
@@ -1198,6 +1199,7 @@ func _unhandled_input(e):
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
 			if front.enabled:
+				helper.ordered=true
 				if mouse.click(e.position,true): return
 				if selected==2: armor.hunt=null
 				else: mouse.drop(groups.chosen)
@@ -1732,6 +1734,7 @@ func impact():
 
 var debris=preload("res://truemmer.gd").new()
 var klang=null
+var helper=preload("res://hilfe.gd").new()
 var weather=preload("res://wetter.gd").new()
 var life=preload("res://leben.gd").new()
 
@@ -1778,6 +1781,7 @@ func fight(dt):
 		wucht.advance(dt)
 		debris.tick(dt)
 		life.tick(dt)
+		helper.tick(dt)
 		weather.tick(dt)
 		front.flags.tick(self)
 	for vehicle in vehicles:
