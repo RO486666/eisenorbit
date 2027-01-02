@@ -253,6 +253,7 @@ func _ready():
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	front.volk.begin(self)
+	pilot.f=self
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
@@ -1077,6 +1078,7 @@ func facing_plan(p):
 	return spots
 
 func _unhandled_input(e):
+	if pilot.input(e): return
 	if facing_drag!=null and e is InputEventMouseButton and e.button_index==2 and not e.pressed:
 		var drag=facing_drag
 		var end=ground(e.position)
@@ -1143,6 +1145,7 @@ func _unhandled_input(e):
 				if cockpit.test_panel.visible:
 					cockpit.toggle()
 					command("Testtreffer")
+			KEY_Y: if front.enabled: pilot.toggle()
 			KEY_G: command("Granate")
 			KEY_F,KEY_SPACE: command("Kanone")
 			KEY_E: dig()
@@ -1937,7 +1940,8 @@ func toggle_reveal():
 func _process(dt):
 	if cinema!=null: return cinema.step(minf(dt,.05))
 	var move=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	if number_field.has_focus(): move=Vector3.ZERO
+	if number_field.has_focus() or pilot.active(): move=Vector3.ZERO
+	pilot.step(dt)
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
 	if front.enabled: wucht.shake_camera(dt)
@@ -2325,6 +2329,7 @@ func riding_vehicle(team):
 	return riding.get(team.ids[0])
 
 var riding={}
+var pilot=preload("res://lenkung.gd").new()
 var drop_turn=0
 
 func is_vehicle_rider(team):

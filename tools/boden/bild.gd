@@ -27,7 +27,22 @@ func run():
 	f.elevation=float(arg.hoehe)
 	f.yaw=float(arg.dreh)
 	f.enemy_deployed=true
+	if arg.get("lenken","0")=="1":
+		# Blick beim Selbststeuern: ein Panzer fährt am gewünschten Ort los.
+		var v=f.vehicles.filter(func(o): return o.owner==1 and o.kind=="panzer")[0]
+		v.hull.position=f.drive_grid.world(f.drive_grid.closest_free(Vector3(f.focus.x,0,f.focus.z)))
+		v.hull.rotation.y=-PI/2+f.yaw
+		f.select_vehicle(v)
+		f.pilot.toggle()
+		f.pilot.fire=true
+		f.pilot.throttle=1
+		f.pilot.aim=v.hull.position+f.pilot.forward()*30
+		f.yaw=v.hull.rotation.y
 	for i in int(float(arg.zeit)*20): f.fight(.05)
+	if f.pilot.active():
+		f.focus=f.pilot.place()+f.pilot.forward()*9+Vector3.UP
+		f.pilot.cross.position=f.pilot.aim+Vector3.UP*.15
+		f.pilot.show()
 	for s in f.squads: if s.hp>0: f.formation(s)
 	f.update_camera()
 	f.refresh()

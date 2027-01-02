@@ -96,11 +96,15 @@ func tick(dt):
 			gun.tracked=target(gun)
 			gun.track_next=field.battle.time+.125
 		var aim=gun.tracked
+		var hand=field.pilot.gun!=null and is_same(field.pilot.gun,gun)
+		if hand:
+			aim=field.pilot.aim
+			gun.reload=maxf(0,gun.reload-dt*.6)
 		if aim==null: continue
 		var offset=aim-gun.position
 		var bearing=atan2(-offset.x,-offset.z)-gun.node.rotation.y
 		gun.pivot.rotation.y=rotate_toward(gun.pivot.rotation.y,bearing,dt*2)
-		if gun.reload>0 or absf(angle_difference(gun.pivot.rotation.y,bearing))>.08: continue
+		if gun.reload>0 or absf(angle_difference(gun.pivot.rotation.y,bearing))>.08 or hand and (not field.pilot.fire or aim.distance_to(gun.position)<8): continue
 		gun.ammo-=1
 		gun.shots+=1
 		gun.disclosed=field.battle.time+3

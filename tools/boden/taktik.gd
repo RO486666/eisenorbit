@@ -530,6 +530,7 @@ func build_commands():
 	add_command("screen","Nebel",func(): f.armor.screen_smoke())
 	add_command("reverse","Rückwärts",func(): f.armor.reverse=not f.armor.reverse)
 	add_command("cannon","Kanone",f.command.bind("Kanone"),"F")
+	add_command("pilot","Selbst steuern",func(): f.pilot.toggle(),"Y")
 	add_command("tank_mg","MG Feuer einstellen",func(): f.armor.toggle_mg(),"V")
 	var hatch=f.primary_armor.hatch
 	hatch.reparent(command_row,false)
@@ -584,7 +585,7 @@ func chosen_group_count():
 
 func arrange_front():
 	# Ein Block rechts unten, die Mitte bleibt frei für das Gefecht.
-	var order=["HE","AT","ATX","Koax","cannon","crouch","prone","fire","cover","trench","sacks","nest","grenade","smoke","incendiary","mine","tank_mine","depot","artillery","bandage","auto","group","tank_mg","screen","reverse","hatch","service","cargo","ride"]
+	var order=["HE","AT","ATX","Koax","cannon","crouch","prone","fire","cover","trench","sacks","nest","grenade","smoke","incendiary","mine","tank_mine","depot","artillery","bandage","auto","group","pilot","tank_mg","screen","reverse","hatch","service","cargo","ride"]
 	var shown=order.filter(func(key): return command_buttons[key].visible)
 	var rows=1 if shown.size()<=6 else 2
 	var columns=ceili(float(shown.size())/rows)
@@ -604,7 +605,7 @@ func arrange_front():
 func arrange_old():
 	var tank=f.selected==2
 	var middle=["HE","AT","ATX","Koax"] if tank else ["crouch","prone","fire","cover","trench","auto","group","split","ride","artillery","nest","depot"]
-	var right=["screen","hatch","reverse","service","tank_mg","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair"]
+	var right=["screen","hatch","reverse","service","tank_mg","pilot","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair","pilot"]
 	var start=421 if tank else 245
 	var divider=roundf(size.x*.685)
 	arrange_buttons(middle,4 if tank else 6,start,divider-start-10)
@@ -650,7 +651,7 @@ func update_commands():
 		if vehicle.owner==1 and vehicle.hp>0:
 			visible_commands=["cannon","tank_mg","hatch","artillery","service"]
 			if f.front.enabled:
-				visible_commands.append_array(["screen","reverse"])
+				visible_commands.append_array(["screen","reverse","pilot"])
 				if vehicle.kind=="panzer":
 					visible_commands.erase("cannon")
 					visible_commands.append_array(["HE","AT","ATX","Koax"])
@@ -732,6 +733,9 @@ func update_commands():
 		if f.logistics.selected_box(f)==null and f.selected!=2: spare.append("cargo")
 		if chosen_group_count()<2: spare.append("group")
 		visible_commands=visible_commands.filter(func(id): return not id in spare)
+		if f.selected!=2 and f.guns.emplacements.any(func(g): return g.side==1 and g.crew.any(func(id): return ids.has(id))): visible_commands.append("pilot")
+		if f.pilot.active(): visible_commands=["pilot"]
+		command_buttons.pilot.text="Beenden" if f.pilot.active() else "Selbst steuern"
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
 	unit_area.visible=f.front.enabled and (f.selected==2 or not ids.is_empty())
@@ -1366,6 +1370,7 @@ const GLYPHS={
 	"reverse":"M12 5L4 12L12 19 M20 5L12 12L20 19",
 	"screen":"M5 17C0 16 1 9 6 9C7 3 16 3 17 9C24 9 24 17 18 17H5 M7 21H17",
 	"cannon":"M12 1V7 M12 17V23 M1 12H7 M17 12H23 M12 4A8 8 0 1 1 11.99 4 M11 12H13",
+	"pilot":"M12 2A10 10 0 1 0 12.01 2 M12 9A3 3 0 1 0 12.01 9 M2 11H9 M15 11H22 M12 15V22",
 	"tank_mg":"M2 5H14L21 8H2Z M2 12H15L22 15H2Z M2 19H13L20 22H2Z",
 	"auto":"M2 4H14L21 7H2Z M2 11H15L22 14H2Z M2 18H13L20 21H2Z",
 	"hatch":"M13 6V3H3V21H13V18 M9 12H22L17 7 M22 12L17 17",

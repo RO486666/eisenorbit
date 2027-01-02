@@ -715,6 +715,14 @@ func roll(dt):
 			wanted=minf(wanted,sqrt(2*BRAKE*.55*delta.length())+exit_speed)
 			wanted*=sign_dir
 	elif moving and final_yaw!=null and absf(velocity)<.3: turn=front_turn(final_yaw)
+	if field.pilot.vehicle==self:
+		# Von Hand gelenkt: Gas und Lenkung kommen vom Spieler.
+		moving=false
+		set_goal(hull.position)
+		if can_drive() and not boarding:
+			wanted=field.pilot.throttle*(PACE_REVERSE if field.pilot.throttle<0 else spec.pace*1.15)*field.weather.pace
+			turn=field.pilot.steer*TURN
+		else: wanted=0.0
 	var slowing=absf(wanted)<absf(velocity) or wanted*velocity<0
 	velocity=move_toward(velocity,wanted,dt*(BRAKE if slowing else PUSH*spec.pace/PACE))
 	spin=move_toward(spin,turn,dt*TURN_PUSH*(2.2 if absf(turn)<absf(spin) else 1.0))
@@ -861,7 +869,7 @@ func duel(dt):
 		coax_time=maxf(0,coax_time-dt)
 		if not chamber.is_empty() and ready_weapon(chamber) and not boarding:
 			duel_time=maxf(0,duel_time-dt)
-		return engage(dt)
+		return field.pilot.gunner(self,dt) if field.pilot.vehicle==self else engage(dt)
 	duel_time=maxf(0,duel_time-dt)
 	if fire_order!=null and owner==1:
 		if gun or inventory.cannon<=0 or repairing: fire_order=null
@@ -989,7 +997,8 @@ func discharge(round_kind,p):
 	var end=p+Vector3.UP*(1.55 if round_kind=="AT" else .85)
 	var wall=field.wall_intercept(start,end)
 	if wall!=null: end=wall
-	if not field.vision.clear(start,start.lerp(end,.995)):
+	if field.pilot.vehicle==self: end=field.pilot.trim(start,end)
+	elif not field.vision.clear(start,start.lerp(end,.995)):
 		if owner==1: field.tell("Schussbahn blockiert")
 		return
 	disclosed_until=field.battle.time+3
