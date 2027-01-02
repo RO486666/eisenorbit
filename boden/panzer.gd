@@ -412,6 +412,11 @@ func service_point():
 	mechanic.goal=repair_target
 	return false
 
+func sparks(p,dir):
+	# Abpraller: ein paar kurze Funken springen von der Panzerung weg.
+	field.wucht.impact(p,true)
+	for i in 6: field.wucht.bolt(p,p+(dir+field.wucht.spray(.9)).normalized()*field.wucht.rng.randf_range(1.2,2.6),field.GOLD,0,16,.35)
+
 func streak(a,b,color):
 	var mesh=BoxMesh.new()
 	mesh.size=Vector3(.08,.08,a.distance_to(b))
@@ -457,9 +462,10 @@ func hit(source,power,weapon="Panzerkanone"):
 	var zone="Front" if facing>.6 else ("Heck" if facing<-.6 else "Seite")
 	var armor=field.Units.VEHICLES[kind][zone]
 	var center=tank.position+Vector3.UP*1.6
-	streak(source+Vector3.UP,center,field.RED)
+	if not field.front.enabled: streak(source+Vector3.UP,center,field.RED)
 	if power<armor*plates[zone]/100.0:
-		streak(center,center+dir*4+Vector3.UP*3+Vector3.RIGHT,field.GOLD)
+		if field.front.enabled: sparks(center+dir*2.2,dir)
+		else: streak(center,center+dir*4+Vector3.UP*3+Vector3.RIGHT,field.GOLD)
 		if friendly: report_hit(source,weapon,"Abpraller")
 		return
 	var damage=42 if zone=="Heck" else 27
@@ -490,7 +496,7 @@ func hit(source,power,weapon="Panzerkanone"):
 			field.shock(hull.position,11,1.2)
 			for i in 12:
 				var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)*3
-				streak(center,center+ray+Vector3.UP*(i%4),field.GOLD)
+				field.wucht.bolt(center,center+ray*2+Vector3.UP*(i%4),field.GOLD,0,22,.5)
 			field.damage_walls(hull.position,100)
 			field.sandbox.damage(hull.position,100,3)
 			for team in field.squads.duplicate():

@@ -117,7 +117,7 @@ func tick(dt):
 			field.wucht.cannon(mouth,-gun.pivot.global_basis.z)
 		gun.warning.position=aim+Vector3.UP*.1
 		for id in crew: field.vision.reveal(id,field.groups.people[id].pos)
-		field.primary_armor.streak(gun.pivot.to_global(Vector3(0,.9,-2.3)),gun.position+Vector3.UP*5,field.GOLD)
+		if not field.front.enabled: field.primary_armor.streak(gun.pivot.to_global(Vector3(0,.9,-2.3)),gun.position+Vector3.UP*5,field.GOLD)
 		field.tell("Feldgeschütz feuert")
 
 func target(gun):
@@ -154,7 +154,7 @@ func explode(gun):
 	field.damage_walls(point,95)
 	field.abilities.destroy_bushes(point,4.0)
 	field.sandbox.damage(point,115,3.8)
-	field.primary_armor.streak(point+Vector3(.32,6,0),point,field.GOLD)
+	if not field.front.enabled: field.primary_armor.streak(point+Vector3(.32,6,0),point,field.GOLD)
 	for team in field.squads:
 		var distance=team.pos.distance_to(point)
 		if distance<4:

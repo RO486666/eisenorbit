@@ -49,7 +49,7 @@ func drop(box,p):
 	box.node.rotation.y=0
 	box.circle.position=box.node.position+Vector3.UP*.1
 	box.circle.show()
-	box.fresh=clock+4
+	box.fresh=clock+4 if clock>5 else 0.0
 	box.label.text="MUN · %d" % box.stock
 
 func carrying(id):

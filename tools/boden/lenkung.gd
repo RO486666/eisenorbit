@@ -157,6 +157,12 @@ func follow():
 		f.elevation=pitch
 		f.distance=near
 		f.focus=place()+Vector3.UP*3.8
+		# Steht hinter dem Panzer ein Haus, rückt die Kamera davor.
+		var back=Vector3(sin(turn)*cos(pitch),sin(pitch),cos(turn)*cos(pitch))
+		for wide_ in [0.0,-1.3,1.3]:
+			var from=f.focus+back.cross(Vector3.UP).normalized()*wide_
+			var hit=f.wall_intercept(from,from+back*(near+.8))
+			if hit!=null: f.distance=minf(f.distance,maxf(2.5,hit.distance_to(from)-.8))
 	else:
 		f.distance=wide
 		f.focus=place()+Vector3.UP
