@@ -2,7 +2,6 @@ shader_type spatial;
 render_mode cull_disabled;
 // Flaggentuch: am Mast fest, zum Ende hin immer stärker im Wind.
 uniform vec4 color : source_color = vec4(1.0);
-uniform bool own = false;
 uniform int folk = 0;
 uniform float seed = 0.0;
 uniform float wind = 1.0;
@@ -18,7 +17,7 @@ void vertex() {
 void fragment() {
 	vec3 c = color.rgb;
 	vec2 p = (UV - vec2(0.5)) * vec2(1.77, 1.0);
-	if (own) {
+	if (folk == 3) {
 		// Ring und Kern: Zeichen der Union
 		float d = length(p);
 		if ((d < 0.3 && d > 0.22) || d < 0.1) c = vec3(0.95);

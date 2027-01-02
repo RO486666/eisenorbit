@@ -76,7 +76,7 @@ func say(kind,p,name="",enemy=false,force=false):
 	# Nicht alle auf einmal: wenige Zurufe bleiben besser hängen.
 	var now=f.battle.time
 	if not f.front.enabled or not force and (now<quiet or calls.size()>=4): return
-	if enemy and (f.front.volk.kind!="dominat" or not f.vision.sees_ground(p,false)): return
+	if enemy and (not f.front.volk.human() or not f.vision.sees_ground(p,false)): return
 	for c in calls: if c.p.distance_squared_to(p)<20: return
 	quiet=now+1.1
 	var lines=LINES[kind]

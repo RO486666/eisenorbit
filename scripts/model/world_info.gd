@@ -28,9 +28,9 @@ const DANGERS := {
 	"truemmer": ["Trümmerregen", "Wracks stürzen vom Himmel"],
 	"minen": ["Minenfelder", "Straßen vermint, Aufklärer voraus"],
 }
-const FOLK := {"dominat": "Dominat", "vael": "Vael", "schwarm": "Mutanten-Schwarm"}
+const FOLK := {"union": "Union", "dominat": "Dominat", "vael": "Vael", "schwarm": "Mutanten-Schwarm"}
 ## So viele Köpfe stehen am Boden: fester Teil und je Stärke 1. Gemessen an der gebauten Karte, geprüft von test/landing.gd.
-const HEADS := {"dominat": [27, 91], "vael": [25, 89], "schwarm": [39, 184]}
+const HEADS := {"union": [27, 91], "dominat": [27, 91], "vael": [25, 89], "schwarm": [39, 184]}
 
 const WILD := 99
 const RETAKE := 150.0          ## Sekunden, bis der Gegner nach der Rückeroberung im Orbit selbst landet
@@ -134,10 +134,10 @@ static func _nest(sim: BattleSim, held: Array, out: Array[WorldInfo]) -> void:
 		best.guard = WILD
 
 
-## Eine Garnison dieser Mannschaft. Am Boden kämpft man selbst für die Union, als Gegner stehen dann Söldner des Dominats dort.
+## Eine Garnison dieser Mannschaft, in ihrer eigenen Rüstung.
 func _man(sim: BattleSim, t: int, power: float) -> void:
 	guard = t
-	folk = "vael" if sim.teams[t].fleet.faction.id == "vael" else "dominat"
+	folk = sim.teams[t].fleet.faction.id
 	strength = power + (0.15 if level > 2 else 0.0)
 
 
@@ -212,8 +212,9 @@ func order(supply: int) -> Dictionary:
 
 
 ## Eine einzelne Welt für den reinen Bodenkampf aus dem Menü.
-static func single(look_: String, number_: int, folk_: String, level_: int) -> WorldInfo:
+static func single(look_: String, number_: int, folk_: String, level_: int, crew_ := "union") -> WorldInfo:
 	var w := WorldInfo.new()
+	w.crew = crew_
 	var g := RandomNumberGenerator.new()
 	g.seed = number_
 	w.number = number_

@@ -197,7 +197,7 @@ func _switch(_w: WorldInfo) -> void:
 	await wait(1.0)
 	var time := v.sim.time
 	await wait(1.5)
-	ok("Während der Landung läuft der Weltraum weiter", v.sim.time > time + 0.8)
+	ok("Während der Landung läuft der Weltraum weiter", v.sim.time > time + 0.5 and v.sim.time < time + 1.3)
 	await picture("8_unten")
 	f.air = 1.0
 	var rich: float = f.front.supply_rate(f)

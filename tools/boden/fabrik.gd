@@ -3,6 +3,7 @@ extends RefCounted
 
 const DOMINAT={"wall":Color("5f5855"),"dark":Color("2f2b2c"),"trim":Color("c23a22"),"glow":Color(1,.46,.12,.2),"edge":Color("8d857f")}
 const VAEL={"wall":Color("d5d6c9"),"dark":Color("35474a"),"trim":Color("1f9d86"),"glow":Color(.45,1,.82,.2),"edge":Color("a9b3ac")}
+const UNION={"wall":Color("c3cbd0"),"dark":Color("2c3742"),"trim":Color("2f6fd0"),"glow":Color(.55,.9,1,.2),"edge":Color("8f9ba3")}
 const STACKS=[Vector3(-3.1,0,-2.1),Vector3(0,0,-2.6),Vector3(3.1,0,-2.1)]
 const TALL=[13.5,16.5,12.0]
 
@@ -14,7 +15,7 @@ static func body(f,mesh):
 
 static func build(f,plant):
 	if f.front.volk.kind=="schwarm": return
-	var c=VAEL if f.front.volk.kind=="vael" else DOMINAT
+	var c={"vael":VAEL,"union":UNION}.get(f.front.volk.kind,DOMINAT)
 	var kit=f.kit
 	kit.begin()
 	# Sockel mit Toren, darüber die auskragende Halle auf Stützen.

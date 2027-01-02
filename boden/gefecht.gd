@@ -320,6 +320,7 @@ func _ready():
 		debris.setup(self)
 		weather.setup(self)
 	primary_armor.setup(self)
+	if front.enabled: front.volk.dress_vehicle(primary_armor)
 	vehicles.append(primary_armor)
 	troop_mesh = kit.soldier()
 	for role in ["MG","Pioniere","Sanitäter","Aufklärer","Panzerjäger","Scharfschütze","Schildträger"]:

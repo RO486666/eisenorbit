@@ -47,10 +47,17 @@ func portrait(tank,role="",kind="panzer"):
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	add_child(viewport)
-	var model=f.body(f.tank_mesh("transporter" if kind=="apc" else "tank") if tank else f.role_meshes.get(role,f.troop_mesh))
+	var parts=f.front.volk.vehicle_look(kind) if tank else []
+	var paint=null
+	if tank and f.front.enabled and f.front.volk.own!="union":
+		paint=StandardMaterial3D.new()
+		paint.vertex_color_use_as_albedo=true
+		paint.roughness=.6
+	var model=f.body(parts[0] if tank else f.role_meshes.get(role,f.troop_mesh))
 	viewport.add_child(model)
 	if tank:
-		var head=f.body(f.tank_mesh({"apc":"turret_apc","flak":"turret_flak","art":"turret_art","flame":"turret_flame"}.get(kind,"turret")))
+		var head=f.body(parts[1])
+		for part in [model,head]: if paint!=null: part.material_override=paint
 		head.position.y=1.8
 		viewport.add_child(head)
 	var camera=Camera3D.new()

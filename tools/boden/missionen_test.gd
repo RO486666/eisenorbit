@@ -34,6 +34,23 @@ func run():
 	var job=f.front.job
 	assert(job!=null and job.spots.size()==3 and "0/3" in f.front.goal_text(f))
 	for s in job.spots: assert(not f.front.on_road(s.p,4) and job.marks().has(s.p))
+	# Die Geschütze feuern auf Ansammlungen: Wer aus dem Kreis läuft, lebt, wer stehen bleibt, fällt.
+	var crew=f.squads.filter(func(s): return not s.enemy and s.title=="Schützen")[0]
+	move(crew,Vector3(-20,0,20))
+	crew.erase("unload")
+	job.shoot(job.spots[0])
+	assert(job.shells.size()==1 and job.shells[0].p.distance_to(crew.pos)<6)
+	move(crew,Vector3(-20,0,50))
+	for i in 130: job.cannon(.05)
+	assert(job.shells.is_empty() and crew.ids.size()==8)
+	move(crew,Vector3(-20,0,20))
+	job.shoot(job.spots[1])
+	for i in 130: job.cannon(.05)
+	assert(crew.ids.size()<4,"Der Einschlag muss wehtun")
+	move(crew,job.spots[2].p+Vector3(5,0,0))
+	assert(job.crowd()==null or job.crowd().distance_to(job.spots[2].p)>=20,"Nah am Geschütz ist man sicher")
+	f.spawn("Schützen",f.headquarters_ramp(),8,false,false)
+	f.squads.erase(crew)
 	# Ein Geschütz fällt durch Beschuss, eines durch eine gelegte Ladung.
 	f.sandbox.damage(job.spots[0].p,9999,1)
 	f.front.goal_tick(f,.1)

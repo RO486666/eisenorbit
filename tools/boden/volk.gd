@@ -1,21 +1,27 @@
 extends RefCounted
-## Die Gegner der Runde: Dominat stürmt mit Soldaten, Vael heilen im Kampf und springen nah heran,
-## der Schwarm kennt keine Deckung und kommt in Masse aus dem Boden.
+## Die Seiten der Runde. Eigene Fraktion (own) und Gegner (kind) sind frei wählbar:
+## Union und Dominat kämpfen mit Soldaten und Panzern, Vael heilen im Kampf und springen nah heran,
+## der Schwarm der Mutanten kennt keine Deckung und kommt in Masse aus dem Boden.
 ## Das Hauptspiel setzt die Fraktion über die Szene: get_tree().set_meta("volk","vael").
 
 const Shape=preload("res://volk_fahrzeuge.gd")
-const NAMES={"dominat":"Dominat","vael":"Vael","schwarm":"Schwarm"}
-const GOAL={"dominat":"Fabrik","vael":"Fabrik","schwarm":"Brutnest"}
+const NAMES={"union":"Union","dominat":"Dominat","vael":"Vael","schwarm":"Mutanten"}
+const GOAL={"union":"Fabrik","dominat":"Fabrik","vael":"Fabrik","schwarm":"Brutmutter"}
 const ABOUT={
+	"union":"Gut gepanzert und geordnet: Deckung, Umgehen, Panzer.",
 	"dominat":"Soldaten mit Taktik: Deckung, Umgehen, Panzer.",
 	"vael":"Heilen sich im Kampf und springen nah heran. Schnell nachsetzen!",
 	"schwarm":"Keine Deckung, keine Angst, nur Masse. Haltet Abstand!"}
 # Mesh, Lebenspunkte, Tempo, Faktor für die Truppgröße
 const VAEL={"Feindschützen":["waechter",90,1.2,1.0],"Feind-MG":["strahler",90,1.1,1.0],"Panzerjäger":["lanze",90,1.2,1.0],"Scharfschütze":["fernauge",80,1.15,1.0],"Schildträger":["weber",110,1.2,1.0]}
 const BROOD={"Feindschützen":["beisser",35,1.55,2.75],"Feind-MG":["speier",70,.95,1.0],"Panzerjäger":["sprenger",55,1.35,1.5],"Scharfschütze":["speier",70,.95,1.0],"Schildträger":["beisser",32,1.55,5.0]}
-const SHOTS={"dominat":Color("ff8a5c"),"vael":Color("c58cff"),"schwarm":Color("b6ff4a")}
+const SHOTS={"union":Color("8fc4ff"),"dominat":Color("ff8a5c"),"vael":Color("c58cff"),"schwarm":Color("b6ff4a")}
 var f
 var kind="dominat"
+## Die Fraktion des Spielers
+var own="union"
+## Was die eigenen Leute besonders können: Trefferquote, erlittener Schaden, Tempo, Heilung je Sekunde
+const TRAITS={"union":[1.0,1.0,1.0,0.0],"dominat":[1.12,1.08,1.0,0.0],"vael":[1.0,1.12,1.1,1.5]}
 var meshes={}
 var clips={}
 var clock=0.0
@@ -32,11 +38,16 @@ func begin(field):
 		for key in ["haltungen","folgen"]: if home.has_meta(key): home.remove_meta(key))
 	kind=str(f.get_tree().get_meta("volk","dominat"))
 	if not NAMES.has(kind): kind="dominat"
+	own=preload("res://landeschiff.gd").crew(f.get_tree())
 	f.front.hard=clampi(int(f.get_tree().get_meta("haerte",1)),0,2)
 
 func next_round(id):
 	f.get_tree().set_meta("volk",id)
 	f.restart()
+
+## Menschen in Rüstung, mit Deckung, Panzern und Geschützen
+func human(): return kind in ["union","dominat"]
+func trait_(n): return TRAITS[own][n]
 
 func table(): return VAEL if kind=="vael" else BROOD if kind=="schwarm" else {}
 func shot(): return SHOTS[kind]
@@ -52,7 +63,10 @@ func mesh(name):
 	return meshes[name]
 
 func dress(team):
-	if kind=="dominat" or not team.enemy: return
+	if not team.enemy:
+		if own!="union": team.pace=trait_(2)
+		return
+	if human(): return
 	var entry=table().get(team.title,table()["Feindschützen"])
 	team.kin=entry[0]
 	team.pace=entry[2]
@@ -73,10 +87,11 @@ func dress(team):
 
 func figure(role,enemy):
 	# Die Rüstung gehört zur Seite, die Ausrüstung zur Aufgabe.
-	var side="union" if not enemy else "vael" if kind=="vael" else "dominat"
+	var side=own if not enemy else kind if kind!="schwarm" else "dominat"
 	if side=="vael" and role=="Schildträger": role="Weber"
-	var key=side+role
-	if not meshes.has(key): meshes[key]=preload("res://soldat.gd").new().build(side,role)
+	var twin=enemy and side==own
+	var key=side+role+("2" if twin else "")
+	if not meshes.has(key): meshes[key]=preload("res://soldat.gd").new().build(side,role,(Color("f2a52c") if side=="dominat" else Color("e5452c")) if twin else null)
 	return meshes[key]
 
 func look(person): return figure(person.role,true) if kind=="vael" and person.has("skin") else mesh(person.skin) if person.has("skin") else null
@@ -119,8 +134,13 @@ func worm(p):
 	tween.tween_callback(body.queue_free)
 
 func dress_vehicle(v):
-	if v.owner>=0: return
-	if kind=="dominat":
+	var side=kind if v.owner<0 else own if v.owner>0 else "union"
+	if side=="union":
+		if v.owner>=0 or own!="union" or not f.front.enabled: return
+		# Zwei Flotten der Union: Die fremde trägt rote Platten.
+		for node in [v.hull.get_child(0),v.gun_node.get_child(0),v.barrel]: if node!=null: node.mesh=repaint(node.mesh)
+		return
+	if side=="dominat":
 		if not f.front.enabled: return
 		var steel=f.steel_paint()
 		steel.set_shader_parameter("wear",1.35)
@@ -129,8 +149,8 @@ func dress_vehicle(v):
 			node.mesh=rust(node.mesh,node==v.hull.get_child(0))
 			node.material_override=steel
 		return
-	v.beast=kind=="schwarm"
-	v.hover=kind=="vael"
+	v.beast=side=="schwarm"
+	v.hover=side=="vael"
 	var body=v.hull.get_child(0)
 	var head=v.gun_node.get_child(0)
 	var look_=(BEASTS if v.beast else HOVERS)[v.kind]
@@ -145,7 +165,29 @@ func dress_vehicle(v):
 		v.barrel.mesh=mesh("reisser_maul" if v.beast else "zinken_rohr")
 		v.barrel.material_override=paint
 	walkers.append({"v":v,"mat":paint,"at":v.hull.position,"way":0.0,"pace":0.0})
-	v.haste=1.15 if v.beast else 1.25
+	v.haste=1.15 if v.beast else 1.25 if v.owner<0 else 1.1
+
+func vehicle_look(kind_):
+	# Wanne und Turm der eigenen Fraktion für die Bilder im Menü.
+	var body=f.tank_mesh("transporter" if kind_=="apc" else "tank")
+	var head=f.tank_mesh({"apc":"turret_apc","flak":"turret_flak","art":"turret_art","flame":"turret_flame"}.get(kind_,"turret"))
+	if own=="dominat": return [rust(body,true),rust(head,false)]
+	if own=="vael": return [mesh(HOVERS[kind_][0]),mesh(HOVERS[kind_][1])]
+	return [body,head]
+
+func repaint(source):
+	var key="rot%d"%source.get_instance_id()
+	if meshes.has(key): return meshes[key]
+	var a=source.surface_get_arrays(0)
+	var colors=a[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var c=colors[i]
+		if c.b>c.r*2.0 and c.b>.08 and not (c.g>.4 and c.b>c.r*1.5): colors[i]=Color(.58,.06,.03,c.a)
+	a[Mesh.ARRAY_COLOR]=colors
+	var steel=ArrayMesh.new()
+	steel.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	meshes[key]=steel
+	return steel
 
 func rust(source,spikes):
 	# Gleiche Bauteile, aber rostiger Stahl, rote Platten, glühende Scheinwerfer und Rammdornen.
@@ -191,9 +233,9 @@ func dress_factory(plant):
 # ---- Ankunft ----
 
 func arrival(dest):
-	# Dominat kommt von der Fabrik, Vael springen nah heran, der Schwarm gräbt sich hoch.
+	# Soldaten kommen von der Fabrik, Vael springen nah heran, der Schwarm gräbt sich hoch.
 	var home=f.front.factory+Vector3(-11,0,0)
-	if kind=="dominat": return home
+	if human(): return home
 	for i in 14:
 		var way=dest.direction_to(home).rotated(Vector3.UP,f.rng.randf_range(-1.1,1.1))
 		var p=(dest+way*f.rng.randf_range(34,46)).limit_length(f.PLAY_RADIUS-9)
@@ -240,10 +282,22 @@ func tick(dt):
 			b.node.queue_free()
 			beams.erase(b)
 	clock-=dt
-	if clock>0 or kind=="dominat": return
+	if clock>0: return
 	clock=.25
+	if own=="vael": recover(.25)
+	if human(): return
 	if kind=="vael": mend(.25)
 	else: gnaw()
+
+func recover(dt):
+	for s in f.squads:
+		if s.enemy or s.hp<=0: continue
+		for id in s.ids:
+			var man=f.groups.people[id]
+			var gain=minf(trait_(3)*dt,man.get("top",100.0)-man.hp)
+			if gain<=0: continue
+			man.hp+=gain
+			s.hp+=gain
 
 func mend(dt):
 	var weavers=f.squads.filter(func(s): return s.enemy and s.hp>0 and s.get("kin","")=="weber")

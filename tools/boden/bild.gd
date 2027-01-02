@@ -17,9 +17,11 @@ func run():
 	if arg.has("groesse"): set_meta("groesse",int(arg.groesse))
 	set_meta("welt",int(arg.get("welt","0")))
 	if arg.has("planet"): set_meta("planet",arg.planet)
+	if arg.has("auftrag"): set_meta("auftrag",arg.auftrag)
 	var f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	await process_frame
+	if f.cinema!=null and arg.has("salve"): f.cinema.finish()
 	f.set_process(false)
 	f.rng.seed=int(arg.seed)
 	f.weather.change(arg.wetter,true)
@@ -59,6 +61,24 @@ func run():
 			team.members[i]=team.posts[i].goal
 		team.pos=c
 		team.goal=c
+	if arg.has("salve"):
+		# Ein Orbitalgeschütz feuert: 1 kurz nach dem Abschuss, 2 kurz vor dem Einschlag, 3 kurz danach
+		var job=f.front.job
+		if arg.salve=="1": f.focus=job.spots[0].p+Vector3.UP*3
+		else:
+			var crew=f.squads.filter(func(s): return not s.enemy and s.title=="Schützen")[0]
+			for i in crew.members.size(): crew.members[i]=Vector3(f.focus.x+(i%4)*1.6,0,f.focus.z+(i/4)*1.6)
+			crew.pos=crew.members[0]
+			crew.goal=crew.pos
+			crew.erase("unload")
+		job.shoot(job.spots[0])
+		for shell in job.shells:
+			if arg.salve!="1": f.focus=shell.p+Vector3.UP
+			shell.t={"1":6.0,"2":3.4,"3":.01}[arg.salve]
+		job.cannon(.02)
+		for i in int(float(arg.get("warten","0.15"))*30):
+			f.wucht.advance(1/30.0)
+			f.debris.tick(1/30.0)
 	if arg.has("haus"):
 		# Nächstes Haus: 1 Trupp geht hinein, 2 Wand angeschlagen und getroffen, 3 Rückwand weg, 4 oben drauf
 		var near=f.buildings.duplicate()

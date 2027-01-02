@@ -240,7 +240,7 @@ func extras(f):
 		var site=(towns+[factory])[entry[0]]
 		if stand!=null and stand.safe(site): continue
 		# Das Dominat trägt keine Schutzkuppel an die Flaggen. Die soll später von einem Gebäude kommen.
-		if entry[1]=="Schildträger" and volk.kind=="dominat": entry=[entry[0],"Feindschützen",3]
+		if entry[1]=="Schildträger" and volk.human(): entry=[entry[0],"Feindschützen",3]
 		var n=f.squads.size()
 		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),volk.size(entry[1],entry[2]),true,false)
 		var team=f.squads.back()
@@ -363,7 +363,7 @@ func raise_shield(f):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://kuppel.gdshader")
 	mat.set_shader_parameter("grand",1.0)
-	mat.set_shader_parameter("tint",{"dominat":Color("ff6a3a"),"vael":Color("58ffd0"),"schwarm":Color("b8f03c")}[volk.kind])
+	mat.set_shader_parameter("tint",{"union":Color("5aa8ff"),"dominat":Color("ff6a3a"),"vael":Color("58ffd0"),"schwarm":Color("b8f03c")}[volk.kind])
 	shell=f.body(ball)
 	shell.material_override=mat
 	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

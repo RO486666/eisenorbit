@@ -52,6 +52,8 @@ var over := false
 var invading := false        ## Der Weltraum ist erobert, jetzt geht es um die Garnisonen am Boden.
 var _lands: Array[WorldInfo] = []
 var ground := {}             ## Lage am Boden: Platz -> WorldInfo.pack()
+## So schnell vergeht die Zeit oben, während man unten kämpft.
+const BELOW_PACE := 0.6
 var below := false           ## Der Spieler ist gerade am Boden: Hier oben läuft alles weiter, nur ohne Bild und Ton.
 var calm := false            ## und dort unten ist Pause
 var front := ""              ## Planet, auf dem gerade gekämpft wird
@@ -430,7 +432,7 @@ func _scatter_stones() -> void:
 func _step_blind(dt: float) -> void:
 	if not running or calm or over or sim.winner >= 0:
 		return
-	acc = minf(acc + dt, 0.1)
+	acc = minf(acc + dt * BELOW_PACE, 0.1)
 	var began := Time.get_ticks_usec()
 	while acc >= BattleSim.STEP and sim.winner < 0:
 		acc -= BattleSim.STEP
@@ -441,7 +443,7 @@ func _step_blind(dt: float) -> void:
 		sim.fallen.clear()
 		if Time.get_ticks_usec() - began > 9000:   # Der Boden darf nicht ruckeln, dann geht es hier etwas langsamer.
 			acc = fmod(acc, BattleSim.STEP)
-	_garrisons(dt)
+	_garrisons(dt * BELOW_PACE)
 
 
 func _process(dt: float) -> void:

@@ -6,7 +6,7 @@ extends RefCounted
 const ORDERS={
 	"angriff":["Fabrik angreifen","Drei Flaggen nehmen, dann fällt der Schild. Zerstört oder erobert die Fabrik"],
 	"halten":["Flagge B halten","Grabt euch ein und haltet B, bis die Flotte zurück ist"],
-	"sabotage":["Orbitalgeschütze sprengen","Drei Geschütze beschießen die Flotte. Sprengt sie mit Panzern, Granaten oder einer Ladung"],
+	"sabotage":["Orbitalgeschütze sprengen","Drei Geschütze beschießen die Flotte und auch euch. Sprengt sie mit Panzern, Granaten oder einer Ladung"],
 	"rettung":["Gefangene befreien","Holt acht Gefangene aus dem Lager und bringt mindestens vier zum Schiff"],
 	"bergung":["Flugschreiber bergen","Findet das Wrack, nehmt den Flugschreiber und tragt ihn zum Schiff"]}
 const CHARGE=12.0
@@ -23,6 +23,16 @@ var box_at=Vector3.ZERO
 var work=0.0
 var hint=-99.0
 var chase=0.0
+## Die Orbitalgeschütze feuern: erst laden sie auf, dann fliegt das Geschoss, am Boden warnt ein roter Kreis.
+const SALVO=48.0
+const LOAD=3.0
+const FLIGHT=6.0
+const BLAST=9.0
+## Näher an einem Geschütz ist man sicher, so steil kann keins zielen.
+const SHELTER=20.0
+var salvo=70.0
+var loading=null
+var shells=[]
 
 func begin(field,title):
 	f=field
@@ -161,7 +171,121 @@ func close_sign(s):
 	if s.sign!=null: s.sign.queue_free()
 	s.sign=null
 
+func crowd():
+	# Wo stehen die meisten eigenen Leute dicht beieinander, ohne dass ein Geschütz oder die Rampe zu nah ist?
+	var points=[]
+	for s in f.squads:
+		if s.enemy or s.hp<=0 or s.has("unload") or f.is_vehicle_rider(s): continue
+		for p in s.members: points.append([p,1.0])
+	for v in f.vehicles: if v.owner==1 and v.hp>0 and v.unload==null and not v.aboard.is_empty(): points.append([v.hull.position,4.0])
+	var best=null
+	var most=2.0
+	for e in points:
+		var p=e[0]
+		if p.distance_to(f.headquarters_ramp())<34 or spots.any(func(s): return not s.done and s.p.distance_to(p)<SHELTER): continue
+		var sum=0.0
+		for o in points: if o[0].distance_squared_to(p)<BLAST*BLAST: sum+=o[1]
+		if sum>most:
+			most=sum
+			best=p
+	return best
+
+func cannon(dt):
+	for shell in shells.duplicate():
+		shell.t-=dt
+		if shell.ring!=null:
+			var k=clampf(shell.t/FLIGHT,0,1)
+			# Der äußere Kreis ist genau die Gefahr, der innere läuft als Uhr zusammen.
+			shell.clock.scale=Vector3(maxf(k,.02),1,maxf(k,.02))
+			shell.ring.visible=k>.35 or fmod(shell.t,.3)<.18
+		if shell.t>0: continue
+		shells.erase(shell)
+		if shell.ring!=null:
+			shell.ring.queue_free()
+			shell.clock.queue_free()
+		strike(shell.p)
+	if loading!=null:
+		loading.t-=dt
+		var s=loading.spot
+		if s.done:
+			loading=null
+			return
+		if f.rng.randf()<dt*22: f.wucht.puff(s.p+Vector3(f.rng.randf_range(-3,3),f.rng.randf_range(.5,6),f.rng.randf_range(-3,3)),Vector3.UP*2,Color(1,.35,.15,.9),.5,.18,.5,1)
+		if loading.t>0: return
+		loading=null
+		shoot(s)
+		return
+	salvo-=dt
+	if salvo>0: return
+	var ready=spots.filter(func(s): return not s.done)
+	if ready.is_empty(): return
+	# Jedes verlorene Geschütz lässt die übrigen länger warten.
+	salvo=SALVO*f.front.FOE_PAUSE[f.front.hard]*(1+.35*(3-ready.size()))*f.rng.randf_range(.8,1.25)
+	loading={"spot":ready[f.rng.randi()%ready.size()],"t":LOAD}
+	f.wucht.play("alarm",loading.spot.p,2)
+
+func shoot(s):
+	# Der Abschuss ist auf der ganzen Karte zu sehen und zu spüren.
+	var mouth=s.p+Vector3(-2.6,7.2,0)
+	f.wucht.flash(mouth,26,Color("ffb070"))
+	f.wucht.explosion(mouth,1.3)
+	f.wucht.play("tank",s.p,12,.55)
+	f.wucht.shake(s.p,1.4)
+	f.wucht.shake(f.focus,.35)
+	for i in 18: f.wucht.puff(s.p+Vector3(f.rng.randf_range(-4,4),.3,f.rng.randf_range(-4,4)),f.wucht.spray(5),Color(.5,.45,.4,.7),1.4,.8,3.2,1.6)
+	if DisplayServer.get_name()!="headless":
+		var tube=CylinderMesh.new()
+		tube.top_radius=.5
+		tube.bottom_radius=.7
+		tube.height=170
+		var trail=f.body(tube)
+		var mat=StandardMaterial3D.new()
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_color=Color(1,.62,.30,.9)
+		trail.material_override=mat
+		trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.add_child(trail)
+		var way=Vector3(-.48,.88,0)
+		trail.basis=Basis(Vector3.BACK,.5)
+		trail.position=mouth+way*85
+		var tween=trail.create_tween()
+		tween.tween_property(mat,"albedo_color:a",0.0,.9)
+		tween.tween_callback(trail.queue_free)
+	var p=crowd()
+	if p==null:
+		f.life.news("%s feuert auf die Flotte"%s.name,Color("ffb54a"))
+		return
+	# Ein wenig daneben, damit nicht jeder Schuss genau sitzt.
+	p+=Vector3(f.rng.randf_range(-3,3),0,f.rng.randf_range(-3,3))
+	var circle=f.ring(BLAST,f.RED)
+	circle.position=Vector3(p.x,.14,p.z)
+	var inner=f.ring(BLAST,Color("ffb54a"))
+	inner.position=circle.position
+	shells.append({"p":p,"t":FLIGHT,"ring":circle,"clock":inner})
+	f.life.news("%s feuert auf euch! Raus aus dem roten Kreis"%s.name,Color("ff7a6b"))
+	f.wucht.play("alarm",p,2)
+
+func strike(p):
+	f.wucht.explosion(p,2.6)
+	f.wucht.flash(p+Vector3.UP*4,30,Color("ffd9a0"))
+	f.wucht.shake(p,1.6)
+	f.primary_armor.crater(p)
+	f.shock(p,26,1.5)
+	f.damage_walls(p,260)
+	f.sandbox.damage(p,300,BLAST*.6)
+	for s in f.squads.duplicate():
+		if s.hp<=0 or f.is_vehicle_rider(s) or s.pos.distance_to(p)>BLAST+14: continue
+		for i in range(s.ids.size()-1,-1,-1):
+			if i>=s.ids.size(): continue
+			var d=s.members[i].distance_to(p)
+			if d<BLAST: f.groups.hurt(s,i,190*(1.1-d/BLAST))
+	for v in f.vehicles:
+		if v.hp>0 and v.unload==null and v.hull.position.distance_to(p)<BLAST*.7: v.hit(p+Vector3.UP*3,210,"Rakete")
+
 func sabotage(dt):
+	cannon(dt)
 	for s in spots:
 		if s.done: continue
 		if s.prop.solid:

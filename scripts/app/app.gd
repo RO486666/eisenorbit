@@ -8,7 +8,7 @@ var settings := {"sound": true, "music": true, "haptics": true, "effects": true,
 	"vol_music": 0.8, "vol_battle": 0.8, "vol_ui": 0.8, "quality": 0, "rate": 1, "sparks": 1, "glare": true, "shake": 1.0, "bars": true, "pan": 1.0, "wheel": 1.0,
 	"map": "helion", "level": 1, "faction": 0, "foe": 0, "mode": 0, "fleet": 2, "ore": 1, "auto_jump": false, "full": true, "edge": true, "slow": true, "series": false, "cheats": true, "tour": 0, "manual": [], "big": true,
 	"players": 2, "siege": 1, "siege_waves": 0, "siege_prep": 1, "siege_side": 0, "auto_build": false, "auto_skip": [], "home_top": [0, 0, 0, 0, 0, 0, 0, 0], "purge": 1, "purge_size": 1, "galaxy": 1, "galaxy_open": false, "foe2": 0, "foe3": 0, "level2": 1, "level3": 1, "side1": 1, "side2": 2, "side3": 3,
-	"ground": true, "field": "veltheim", "role": 0, "drop_look": 0, "drop_folk": 0, "drop_level": 1, "drop_job": 0}
+	"ground": true, "field": "veltheim", "role": 0, "drop_look": 0, "drop_side": 0, "drop_foe": 1, "drop_level": 1, "drop_job": 0}
 ## "2.2:karte|stufe" -> {"wins", "losses", "best"}; best ist die schnellste Siegzeit in Sekunden.
 ## Einträge ohne "2.2:" stammen von älteren Karten und zählen nur noch in der Bilanz.
 var records := {}

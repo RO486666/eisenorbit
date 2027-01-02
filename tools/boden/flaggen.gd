@@ -69,8 +69,12 @@ func tick(f):
 		var owner=1 if point.progress>0 else -1 if point.progress<0 else 0
 		if owner==p.owner: continue
 		p.owner=owner
-		var color=OWN if owner>0 else {"vael":Color("2fb89b"),"schwarm":Color("9ccb3a")}.get(f.front.volk.kind,FOE) if owner<0 else NEUTRAL
+		var volk=f.front.volk
+		# Jede Fraktion hisst ihr eigenes Tuch. Nur wenn beide gleich aussähen, nimmt der Gegner Rot.
+		const CLOTH={"union":OWN,"dominat":Color("c8402a"),"vael":Color("2fb89b"),"schwarm":Color("9ccb3a")}
+		var color=CLOTH[volk.own] if owner>0 else CLOTH[volk.kind] if volk.kind!=volk.own else Color("e8a02c") if volk.own=="dominat" else FOE
+		if owner==0: color=NEUTRAL
 		p.cloth.material_override.set_shader_parameter("color",color)
-		p.cloth.material_override.set_shader_parameter("own",owner>0)
-		p.cloth.material_override.set_shader_parameter("folk",["dominat","vael","schwarm"].find(f.front.volk.kind))
-		p.lamp.material_override.albedo_color=color
+		p.cloth.material_override.set_shader_parameter("folk",["dominat","vael","schwarm","union"].find(volk.own if owner>0 else volk.kind))
+		# Der Ring am Boden sagt immer gleich, wem die Flagge gehört.
+		p.lamp.material_override.albedo_color=OWN if owner>0 else FOE if owner<0 else NEUTRAL

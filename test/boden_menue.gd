@@ -93,7 +93,7 @@ func _run() -> void:
 		ok("%s: gewählt, alles landbar" % d.title, m._field.map.id == d.id and m._lands.all(func(w: WorldInfo) -> bool: return w.land() != WorldInfo.Land.NONE))
 	await picture("4_sarvos")
 	await press("Ich verteidige")
-	ok("Andersherum: Du hältst mehr", m._field.points.filter(func(p: ControlPoint) -> bool: return p.owner == 0).size() > m._field.points.filter(func(p: ControlPoint) -> bool: return p.owner == 1).size())
+	ok("Verteidigen ist noch gesperrt", m._field.points.all(func(p: ControlPoint) -> bool: return p.owner != 0) and m.btns.any(func(b: UiButton) -> bool: return b.caption == "Ich verteidige" and b.disabled))
 	await press("Mannschaften")
 	await picture("5_mannschaften")
 	await press("Sonnensystem")
@@ -151,9 +151,14 @@ func _run() -> void:
 	await press("Singleplayer")
 	await press("Bodenkampf")
 	await press("Wüstenplanet")
-	await press("Vael")
+	App.settings.merge({"drop_side": 1, "drop_foe": 2}, true)
+	(main.screen as Menu)._build()
 	await picture("9_bodenkampf")
-	for j: Array in Menu.DROP_JOBS:
+	ok("Halten steht nicht mehr zur Wahl", not (main.screen as Menu).btns.any(func(b: UiButton) -> bool: return b.caption == "Halten"))
+	for j: Array in Menu.DROP_JOBS + [Menu.HIVE_JOB]:
+		if j == Menu.HIVE_JOB:
+			App.settings.merge({"drop_side": 2, "drop_foe": 3}, true)
+			(main.screen as Menu)._build()
 		await press(j[0])
 		await press("Landen")
 		var n := 0
@@ -162,8 +167,9 @@ func _run() -> void:
 			await get_tree().process_frame
 		await wait(0.5)
 		var f := main.landing.field
-		ok("Auftrag %s läuft, %s" % [j[0], f.company.place()], str(get_tree().get_meta("auftrag")) == j[1] and f.volk.kind == "vael" if "volk" in f else str(get_tree().get_meta("auftrag")) == j[1])
-		await picture("10_" + j[1])
+		ok("Auftrag %s läuft, %s" % [j[0], f.company.place()], str(get_tree().get_meta("auftrag")) == j[1])
+		ok("Fraktionen stimmen: %s gegen %s" % [f.front.volk.own, f.front.volk.kind], [f.front.volk.own, f.front.volk.kind] == (["vael", "schwarm"] if j == Menu.HIVE_JOB else ["dominat", "vael"]))
+		await picture("10_" + j[0])
 		f.go_home.emit()
 		while main.landing != null:
 			await get_tree().process_frame

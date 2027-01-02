@@ -109,8 +109,10 @@ func limb(a,b,bottom,top,c,grow=Vector2.ONE):
 	var x=Vector3.BACK.cross(y).normalized() if absf(y.z)<.9 else Vector3.RIGHT
 	slab((a+b)*.5,bottom*grow,top*grow,dir.length(),c,Basis(x,y,x.cross(y)).get_euler())
 
-func build(side,role=""):
-	p_=PAINT[side]
+func build(side,role="",tone=null):
+	# tone färbt die Streifen um, wenn beide Seiten dieselbe Fraktion haben.
+	p_=PAINT[side].duplicate()
+	if tone!=null: p_.tint=tone
 	var plate=p_.plate
 	var dim=p_.dim
 	var suit=p_.suit

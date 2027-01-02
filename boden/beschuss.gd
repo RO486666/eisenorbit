@@ -44,7 +44,7 @@ static func chance(f,s,i,v,victim,cover):
 	elif man.prone: value*=1.2
 	if s.stress>=PINNED: value*=.3
 	elif s.stress>=SHAKEN: value*=.65
-	if s.enemy and f.front.enabled: value=minf(.95,value*f.front.FOE_AIM[f.front.hard])
+	if f.front.enabled: value=minf(.95,value*(f.front.FOE_AIM[f.front.hard] if s.enemy else f.front.volk.trait_(0)))
 	return value
 
 static func pressure(f,p,enemy_shooter,amount):

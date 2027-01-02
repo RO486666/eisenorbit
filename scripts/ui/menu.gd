@@ -24,9 +24,12 @@ const HELD := [[0.0, 0.5], [0.6, 0.25]]
 ## dazu die Startflotte der anderen Seite. Wer ankommt, hat schon das Mutterschiff. Gemessen mit test/boden_balance.gd.
 const BOOST := [[0.65, 1.0, 1.0, 2.0], [1.15, 1.1, 1.1, 1.0]]
 const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", "ice", "moon"]
-const DROP_JOBS := [["Angriff", "angriff", "Nimm alle Flaggen und stürm am Ende die Fabrik."], ["Halten", "halten", "Halte deine Stellung, bis die Flotte dich abholt."],
-	["Sabotage", "sabotage", "Schleich dich zu den Anlagen und spreng sie."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
+## „Halten“ gibt es am Boden auch schon (auftrag=halten), es kommt erst mit der Verteidigung ins Menü.
+const DROP_JOBS := [["Angriff", "angriff", "Nimm drei Flaggen, dann fällt der Schild. Danach stürm die Fabrik."],
+	["Sabotage", "sabotage", "Spreng drei Orbitalgeschütze. Vorsicht, sie feuern auch auf dich."], ["Rettung", "rettung", "Befrei die Gefangenen und bring sie heil zurück."],
 	["Bergung", "bergung", "Hol die Fracht aus dem Wrack und bring sie zum Schiff."]]
+const HIVE_JOB := ["Ausrotten", "angriff", "Vernichte die Brutmutter. Jede zerstörte Sporenblüte schwächt ihre Brut."]
+const DROP_SIDES := ["union", "dominat", "vael", "schwarm"]
 const SIZES := [["Klein", "8 Welten"], ["Mittel", "12 Welten"], ["Groß", "18 Welten"], ["Riesig", "24 Welten"]]
 const MODES := ["Zerstörung", "Vorherrschaft"]
 const MODE_TEXT := ["Wer die feindliche Werft zerstört, gewinnt.",
@@ -273,7 +276,7 @@ static func field() -> MapDef:
 
 
 static func role() -> int:
-	return clampi(App.settings.role, 0, 1)
+	return 0   # „Ich verteidige“ kommt erst mit der Verteidigung am Boden, bis dahin ist die Taste grau.
 
 
 ## Seite jeder Mannschaft nach der Auswahl, ohne Lücken durchgezählt. Der Spieler ist auf Seite 0.
@@ -389,9 +392,9 @@ func _paint_field(b: UiButton, r: Rect2, down: bool) -> void:
 	if b.active or down:
 		Kit.key(b, r.grow(-3), down, b.active)
 	var y := r.size.y * 0.5 + 6.0 - (9.0 if b.sub != "" else 0.0)
-	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, y), 18, Kit.TEXT if b.active else Kit.DIM, 1, Kit.BOLD)
+	Kit.text(b, b.caption, Vector2(r.size.x * 0.5, y), 18, Kit.TEXT if b.active else Color(Kit.DIM, 0.45 if b.disabled else 1.0), 1, Kit.BOLD)
 	if b.sub != "":
-		Kit.text(b, b.sub, Vector2(r.size.x * 0.5, y + 18), 15, Kit.ICE if b.active else Color(Kit.DIM, 0.8), 1)
+		Kit.text(b, b.sub, Vector2(r.size.x * 0.5, y + 18), 15, Kit.ICE if b.active else Color(Kit.DIM, 0.45 if b.disabled else 0.8), 1)
 
 
 ## Zeile mit Beschriftung links, die eine Einstellung setzt.
@@ -982,7 +985,9 @@ func _build_system(f: Rect2) -> void:
 			_build())
 		row.position.y += 51
 	if with_ground():
-		_choice("Lage", "role", ROLES, row)
+		labels.append(["Lage", Vector2(row.position.x + 4, row.position.y + row.size.y * 0.5 + 6)])
+		_pick(ROLES, role(), Rect2(row.position.x + 116, row.position.y, row.size.x - 116, row.size.y), func(_i: int) -> void: pass, ["", "kommt später"])
+		btns[-1].disabled = true
 	else:
 		_choice("Sieg durch", "mode", MODES, row)
 	row.position.y += 51
@@ -1374,7 +1379,8 @@ func _build_drop() -> void:
 	var s := App.settings
 	_back_btn(Vector2(f.position.x, top))
 	var w := drop_world()
-	var job: Array = DROP_JOBS[clampi(s.drop_job, 0, DROP_JOBS.size() - 1)]
+	var jobs := drop_jobs()
+	var job: Array = jobs[clampi(s.drop_job, 0, jobs.size() - 1)]
 	var go := _btn("Landen", Rect2(f.end.x - 300, top, 300, 54), func() -> void:
 		drop.emit(w.order(900).merged({"auftrag": job[1]}, true)), Kit.AMBER, false, "", true)
 	go.lamp = true
@@ -1390,8 +1396,8 @@ func _build_drop() -> void:
 	_globes.append(Globe.planet(w.look, f.size.y * 0.24, at, at + Vector2(-300, -220), "gelb", w.number))
 	var x := f.position.x + lw + 18
 	var rw := f.end.x - x
-	var row := 72.0
-	var h := f.size.y - 3.0 * row - 8.0
+	var row := 70.0
+	var h := f.size.y - 4.0 * row - 8.0
 	var cw := (rw - 16.0) / 3.0
 	var ch := (h - 16.0) / 3.0
 	for i in DROP_LOOKS.size():
@@ -1406,13 +1412,22 @@ func _build_drop() -> void:
 		_globes.append(Globe.planet(DROP_LOOKS[i], minf(cw, ch - 30.0) * 0.44, c, c + Vector2(-60, -50), "gelb", i * 3 + 1))
 	for g in _globes:
 		_sky.add_child(g)
-	_lines([["Gegner", "drop_folk", ["Dominat", "Vael", "Mutanten"]], ["Auftrag", "drop_job", DROP_JOBS.map(func(j: Array) -> String: return j[0])],
+	var names := ["Union", "Dominat", "Vael", "Mutanten"]
+	_lines([["Deine Fraktion", "drop_side", names.slice(0, 3)], ["Gegner", "drop_foe", names], ["Auftrag", "drop_job", jobs.map(func(j: Array) -> String: return j[0])],
 		["Schwierigkeit", "drop_level", ["Leicht", "Normal", "Schwer"]]], Rect2(x, f.position.y + h + 8.0, rw, row))
+
+
+## Mutanten haben keine Anlagen, die man sprengen könnte.
+static func drop_jobs() -> Array:
+	if App.settings.drop_foe == 3:
+		return [HIVE_JOB] + DROP_JOBS.slice(2)
+	return DROP_JOBS
 
 
 static func drop_world() -> WorldInfo:
 	var s := App.settings
-	return WorldInfo.single(DROP_LOOKS[clampi(s.drop_look, 0, DROP_LOOKS.size() - 1)], dice + 1, ["dominat", "vael", "schwarm"][clampi(s.drop_folk, 0, 2)], clampi(s.drop_level, 0, 2))
+	return WorldInfo.single(DROP_LOOKS[clampi(s.drop_look, 0, DROP_LOOKS.size() - 1)], dice + 1, DROP_SIDES[clampi(s.drop_foe, 0, 3)], clampi(s.drop_level, 0, 2),
+		DROP_SIDES[clampi(s.drop_side, 0, 2)])
 
 
 func _paint_drop(b: UiButton, r: Rect2, _down: bool, w: WorldInfo, job: Array) -> void:

@@ -95,6 +95,7 @@ func hurt(s,index,amount):
 	if f.vehicles.any(func(v): return v.deck.inside(person.id)): return
 	if s.enemy: f.front.defense.alarm(f,s.members[index])
 	s.last_fire=f.battle.time
+	if not s.enemy and f.front.enabled: amount*=f.front.volk.trait_(1)
 	var loss=minf(person.hp,amount)
 	person.hp-=loss
 	person.hit_at=f.battle.time
