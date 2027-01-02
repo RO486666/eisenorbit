@@ -27,7 +27,6 @@ const PARTS={
 	"turbine":["Windturbine",Vector3(.55,3.0,.55),1.0,160],
 }
 const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine"]
-static var skin
 
 static func shape(f,kind,turn=0):
 	var kit=f.kit
@@ -129,10 +128,10 @@ static func shape(f,kind,turn=0):
 				kit.box(Vector3(sin(a)*2.3,10.8+cos(a)*2.3,-.8),Vector3(.32,4.5,.1),PALE,Vector3(0,.3,-a))
 			kit.box(Vector3(0,11.2,.7),Vector3(.15,.15,.15),ALARM)
 	var mesh=kit.finish()
-	if skin==null:
-		skin=ShaderMaterial.new()
+	if kit.skin==null:
+		var skin=ShaderMaterial.new()
 		skin.shader=preload("res://leuchtend.gdshader")
-	mesh.surface_set_material(0,skin)
+		mesh.surface_set_material(0,skin)
 	return {"mesh":mesh,"radius":PARTS[kind][2],"hp":PARTS[kind][3]}
 
 static func dress(f):

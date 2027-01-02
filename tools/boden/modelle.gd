@@ -8,6 +8,7 @@ const BLUE = Color("145fcb")
 const LIGHT = Color("84efff")
 const TAN = Color("b39b74")
 var surface := SurfaceTool.new()
+var skin
 
 func begin():
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -37,6 +38,9 @@ func tube(p: Vector3, r: float, h: float, c: Color, rot := Vector3.ZERO, taper :
 func finish():
 	surface.index()
 	var mesh = surface.commit()
+	if skin!=null:
+		mesh.surface_set_material(0,skin)
+		return mesh
 	var mat = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = false

@@ -3,7 +3,7 @@ extends RefCounted
 ## sight: wie weit man sieht, aim: wie gut man trifft, pace: wie schnell Fahrzeuge vorankommen.
 
 const KINDS={
-	"Klar":{"sight":1.0,"aim":1.0,"pace":1.0,"fog":.0017,"haze":Color("aab6bd"),"top":Color("4677a3"),"low":Color("e6d3b8"),"sun":1.32,"tint":Color("ffe9cb"),"ambient":.42,"shade":Color("b4c8ee"),"drops":0,"wind":1.0,"hint":"Volle Sicht"},
+	"Klar":{"sight":1.0,"aim":1.0,"pace":1.0,"fog":.0017,"haze":Color("aab6bd"),"top":Color("4677a3"),"low":Color("e6d3b8"),"sun":1.55,"tint":Color("ffe6c2"),"ambient":.42,"shade":Color("b4c8ee"),"drops":0,"wind":1.0,"hint":"Volle Sicht"},
 	"Regen":{"sight":.78,"aim":.85,"pace":.85,"fog":.0048,"haze":Color("7d8a94"),"top":Color("45525f"),"low":Color("8b979f"),"sun":.50,"tint":Color("c9d6e4"),"ambient":.42,"shade":Color("a9bccd"),"drops":1400,"wind":1.7,"hint":"Kürzere Sicht, schlechtes Zielen, schwerer Boden"},
 	"Nebel":{"sight":.55,"aim":.9,"pace":1.0,"fog":.0098,"haze":Color("a3adb0"),"top":Color("98a5aa"),"low":Color("c4cac7"),"sun":.48,"tint":Color("e6e8e2"),"ambient":.50,"shade":Color("c6d0d2"),"drops":0,"wind":.5,"hint":"Kaum Sicht, gut zum Anschleichen"},
 	"Staubsturm":{"sight":.5,"aim":.7,"pace":.9,"fog":.0075,"haze":Color("a5835f"),"top":Color("85705a"),"low":Color("b0936f"),"sun":.70,"tint":Color("ffd0a0"),"ambient":.40,"shade":Color("c9b7a0"),"drops":1100,"wind":2.6,"hint":"Kaum Sicht, Schüsse gehen daneben"},
@@ -53,6 +53,10 @@ func setup(field):
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white=1.6
 	env.glow_enabled=true
+	env.adjustment_enabled=true
+	env.adjustment_saturation=1.16
+	env.adjustment_contrast=1.07
+	env.adjustment_brightness=1.05
 	env.glow_intensity=.45
 	env.glow_bloom=.02
 	env.glow_hdr_threshold=.95

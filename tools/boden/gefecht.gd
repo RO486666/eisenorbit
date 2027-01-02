@@ -251,6 +251,10 @@ func _ready():
 	sandbox.enabled=not get_tree().has_meta("legacy_scenes")
 	drive_grid.field=self
 	front.enabled=sandbox.enabled and not get_tree().has_meta("practice")
+	if front.enabled:
+		# Alles Gebaute teilt sich eine verwitterte Oberfläche.
+		kit.skin=ShaderMaterial.new()
+		kit.skin.shader=preload("res://leuchtend.gdshader")
 	var id=486 if sandbox.enabled else int(get_tree().get_meta("map_number",0))
 	if id!=0: terrain_plan=preload("res://karte.gd").new(id,0 if sandbox.enabled else int(get_tree().get_meta("climate",0)))
 	front.volk.begin(self)
