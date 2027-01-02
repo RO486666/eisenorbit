@@ -1037,7 +1037,7 @@ func engage(dt):
 	if track_delay>0:
 		if tracking!=null: track_turret(tracking,dt)
 		return
-	track_delay=.085
+	track_delay=.16 if field.front.enabled else .085
 	var armor_target=null
 	var nearest=field.CANNON_RANGE+.001
 	var start=gun_node.global_position+Vector3.UP*.62

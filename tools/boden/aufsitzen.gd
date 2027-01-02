@@ -87,6 +87,7 @@ func sync_positions():
 		var team=field.groups.find_unit(id)
 		if team.is_empty():
 			riders.erase(id)
+			vehicle.field.riding.erase(id)
 			continue
 		var point=passenger_position(id)
 		team.pos=point
@@ -108,6 +109,7 @@ func advance():
 		team.goal=point
 		if team.members[0].distance_to(point)>.4: continue
 		riders[id]=waiting[id]
+		vehicle.field.riding[id]=vehicle
 		waiting.erase(id)
 	sync_positions()
 
@@ -117,6 +119,7 @@ func dismount(selection):
 		if not riders.has(id): continue
 		var point=ground_position(riders[id])
 		riders.erase(id)
+		vehicle.field.riding.erase(id)
 		var team=field.groups.find_unit(id)
 		if team.is_empty(): continue
 		team.pos=point
@@ -130,6 +133,7 @@ func dismount(selection):
 func forget(id):
 	waiting.erase(id)
 	riders.erase(id)
+	vehicle.field.riding.erase(id)
 
 func rides(team):
 	return team.ids.size()==1 and riders.has(team.ids[0])

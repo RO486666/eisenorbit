@@ -5,6 +5,8 @@ var jobs={}
 var patient=null
 var next_search=0.0
 
+var turn=0
+
 func casualty(f,person,p,amount):
 	var wounded=(not person.enemy or f.front.enabled) and amount<115 and not person.body.fatal
 	var node=f.body(f.role_meshes.get(person.role,f.troop_mesh))
@@ -126,7 +128,7 @@ func dispatch(f):
 		var best=16.0
 		var helper=-1
 		for s in f.squads:
-			if s.enemy!=body.person.enemy or s.hp<=0 or s.stress>.1 or f.battle.time-s.get("last_fire",-10)<5 or f.busy(s): continue
+			if s.hp<=0 or s.enemy!=body.person.enemy or s.pos.distance_squared_to(body.point)>600 or s.stress>.1 or f.battle.time-s.get("last_fire",-10)<5 or f.busy(s): continue
 			for id in s.ids:
 				var person=f.groups.people[id]
 				if jobs.has(id) or f.logistics.carrying(id) or person.inventory.bandages<1 or person.has("level") or person.get("sprint",false): continue
@@ -210,8 +212,14 @@ func tick(f,dt):
 			f.life.learn(medic,10)
 			f.life.say("saved",body.point,"",false,true)
 			f.tell("%s gerettet · 55 LP"%f.life.title(unit))
+	turn=(turn+1)%6
+	var slot=0
 	for body in fallen:
-		if body.wounded and body.person.enemy:
+		slot+=1
+		# Sichtbarkeit reihum prüfen, das Auge merkt die Zehntelsekunde nicht.
+		if f.front.enabled and slot%6!=turn:
+			if not body.wounded: continue
+		elif body.wounded and body.person.enemy:
 			body.node.visible=f.reveal_map or f.vision.watched(body.point)
 			body.mark.visible=body.node.visible
 		if not body.wounded:

@@ -28,8 +28,10 @@ func mark(point,radius,temporary=null):
 			if temporary!=null: temporary.append(index)
 
 func sync():
-	if revision==field.roads.revision+field.sandbox.obstacle_revision: return
-	revision=field.roads.revision+field.sandbox.obstacle_revision
+	# An der Front sperrt nur Festes den Weg, zerbrochene Mauern ändern für Panzer nichts.
+	var current=field.sandbox.hard_revision if field.front.enabled else field.roads.revision+field.sandbox.obstacle_revision
+	if revision==current: return
+	revision=current
 	grid.fill_solid_region(grid.region,false)
 	for object in field.sandbox.props:
 		if object.solid and object.kind in HARD: mark(object.position,object.radius+2.85)
@@ -114,12 +116,13 @@ func can_move(vehicle, candidate):
 		if other==vehicle: continue
 		if candidate.distance_squared_to(other.hull.position)<31 and candidate.distance_squared_to(other.hull.position)<origin.distance_squared_to(other.hull.position):
 			return false
-	for z in (range(-22,13,2) if field.front.enabled else range(-5,6,2)):
+	for z in ([] if field.front.enabled and candidate.distance_squared_to(field.headquarters.position)>1100 else range(-22,13,2) if field.front.enabled else range(-5,6,2)):
 		for x in ([-2.3,2.3] if field.front.enabled else [0]):
 			var point=field.headquarters.to_global(Vector3(x,0,z))
 			if candidate.distance_to(point)<4.6 and candidate.distance_to(point)<origin.distance_to(point): return false
 	var impacts=[]
-	for object in field.sandbox.props:
+	if field.front.enabled: field.update_obstacles()
+	for object in (field.nearby_obstacles(field.prop_cells,candidate-Vector3(3,0,3),candidate+Vector3(3,0,3)) if field.front.enabled else field.sandbox.props):
 		if not object.solid: continue
 		var distance=candidate.distance_to(object.position)
 		if distance>=object.radius+2.2 or distance>=origin.distance_to(object.position): continue
@@ -133,7 +136,7 @@ func can_move(vehicle, candidate):
 	# Erst nach Prüfung aller festen Hindernisse Kontakt auslösen.
 	for object in impacts:
 		field.sandbox.damage(object.position,object.hp,0,object)
-	for line in field.lines:
+	for line in (field.nearby_obstacles(field.wall_cells,candidate-Vector3(2.2,0,2.2),candidate+Vector3(2.2,0,2.2)) if field.front.enabled else field.lines):
 		if line.broken or line.deep: continue
 		var curve=line.curve
 		var hit=curve.get_closest_point(candidate)

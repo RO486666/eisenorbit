@@ -2,6 +2,7 @@ extends RefCounted
 
 # Halbe Breite, Höhe und halbe Tiefe in lokalen Modellkoordinaten.
 const SIZE={
+	"floodlight":Vector3(.5,.4,.5),
 	"blast":Vector3(1.9,1.35,.34),
 	"bunker":Vector3(2.6,1.9,2.1),
 	"dome_house":Vector3(3.1,2.6,3.1),

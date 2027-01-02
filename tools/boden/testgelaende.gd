@@ -21,6 +21,7 @@ var field
 var enabled=false
 var props=[]
 var obstacle_revision=0
+var hard_revision=0
 var placement=""
 var quantity=1
 var ghost: Node3D
@@ -415,6 +416,7 @@ func make_prop(kind,point,heading=0.0):
 	var object={"node":node,"position":point,"radius":shape.radius,"hp":shape.hp,"kind":kind,"heading":heading,"solid":true}
 	props.append(object)
 	obstacle_revision+=1
+	hard_revision+=1
 	field.rebuild_routes()
 	return object
 
@@ -452,6 +454,7 @@ func damage(point,amount,radius,only_object=null):
 		object.hp-=amount
 		if object.hp>0: continue
 		object.solid=false
+		if object.kind in field.drive_grid.HARD: hard_revision+=1
 		if field.front.enabled: field.roads.unblock(object)
 		obstacle_revision+=1
 		if field.front.enabled and not field.front.building: wreck(object,point)

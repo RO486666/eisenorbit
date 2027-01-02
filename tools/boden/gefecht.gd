@@ -1276,7 +1276,12 @@ func advance_members(s,dt):
 	if s.has("unload"): return ship.step_team(s,dt)
 	var carrier=riding_vehicle(s)
 	s.kick=maxf(0,s.kick-dt)
+	if front.enabled and s.get("rest",0)>0 and s.goal==s.rest_goal and s.posts.size()==s.rest_posts:
+		# Wer steht, wird nur jeden vierten Schritt neu geprüft.
+		s.rest-=1
+		return
 	s.motion.clear()
+	var quiet=front.enabled
 	for i in s.ids.size():
 		var person=groups.people[s.ids[i]]
 		var post_plan=s.posts[i] if s.posts.has(i) and not rescue.jobs.has(person.id) and not active_repairs else member_plan(s,i)
@@ -1318,9 +1323,13 @@ func advance_members(s,dt):
 						moved=roads.detour(route,point,dest,dt*speed,vehicles)
 				else: route.stuck=0.0
 		s.motion.append(moved-point)
+		if moved!=point or moved.distance_squared_to(dest)>.01 or person.get("sprint",false): quiet=false
 		s.members[i]=moved
 		person.pos=moved
 		person.goal=dest
+	s.rest=3 if quiet and carrier==null and not s.ids.any(func(id): return rescue.jobs.has(id)) else 0
+	s.rest_goal=s.goal
+	s.rest_posts=s.posts.size()
 
 func hull_blocks(hull,point,moved):
 	var q=hull.to_local(moved).abs()
@@ -1726,7 +1735,10 @@ func fight(dt):
 		vehicle.duel(dt)
 		vehicle.hull.visible=reveal_map or vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
 	guns.tick(dt)
-	for marker in stockroom.drops:
+	drop_turn=(drop_turn+1)%6
+	var markers=stockroom.drops.keys()
+	for i in range(drop_turn if front.enabled else 0,markers.size(),6 if front.enabled else 1):
+		var marker=markers[i]
 		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.watched(marker.position)
 	clock_ai-=dt
 	if clock_ai<=0:
@@ -2305,10 +2317,11 @@ func leave_vehicle_decks(ids):
 	for vehicle in vehicles: vehicle.deck.dismount(ids)
 
 func riding_vehicle(team):
-	if team.is_empty() or team.ids.size()!=1: return null
-	for vehicle in vehicles:
-		if vehicle.deck.rides(team): return vehicle
-	return null
+	if riding.is_empty() or team.is_empty() or team.ids.size()!=1: return null
+	return riding.get(team.ids[0])
+
+var riding={}
+var drop_turn=0
 
 func is_vehicle_rider(team):
 	return riding_vehicle(team)!=null
