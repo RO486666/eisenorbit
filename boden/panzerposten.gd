@@ -22,7 +22,7 @@ static func best(f,v,center,low,high,threats,spread=TAU,facing=Vector3.LEFT):
 		var angle=(fposmod(i*.618034,1.0)-.5)*spread
 		var q=center+facing.rotated(Vector3.UP,angle)*lerpf(low,high,sqrt((i+.5)/30.0))
 		q.y=0
-		if not open(f,v,q) or f.front.on_road(q,3.4): continue
+		if not open(f,v,q) or f.front.on_road(q,3.4) or f.trenches.near(q,5.5): continue
 		var score=-q.distance_to(p)*.35
 		for o in mates:
 			var gap=minf(q.distance_to(o.hull.position),q.distance_to(o.goal))

@@ -182,6 +182,7 @@ func marker(p):
 	var node=f.body(cross)
 	f.add_child(node)
 	node.position=p+Vector3(.9,0,.4)
+	node.position.y-=f.trenches.depth(node.position)
 	node.rotation=Vector3(.07,rng.randf()*TAU,.05)
 	markers.append(node)
 var markers=[]

@@ -113,6 +113,13 @@ func walls(hit,damage,only_line=null):
 					throw(piece.position+Vector3.UP*.7,away,color,3,.3,3)
 				continue
 			changed=true
+			if line.deep:
+				f.trenches.ruin(piece)
+				if not f.front.building: f.wucht.puff(piece.position+Vector3.UP*.5,Vector3.UP*2,Color(.36,.28,.2,.6),1.6,.8,2.8,1.4)
+				for s in f.squads:
+					for key in s.posts:
+						if s.posts[key].get("idx",-1)==idx and index_at(line,s.posts[key].goal)==i: s.posts[key].idx=-1
+				continue
 			piece.scale.y=.13
 			piece.rotation.x=.09
 			if line.has("model"): line.model.hide()

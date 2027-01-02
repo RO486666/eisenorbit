@@ -44,6 +44,21 @@ func run():
 		f.pilot.throttle=1
 		f.pilot.aim=v.hull.position+f.pilot.forward()*30
 		f.yaw=v.hull.rotation.y
+	if arg.has("graben"):
+		# Ein Graben mit Knick am gewünschten Ort, ein Trupp geht hinein.
+		var c=Vector3(f.focus.x,0,f.focus.z)
+		var path=PackedVector3Array([c+Vector3(-7.2,0,-2),c+Vector3(-4.8,0,-2),c+Vector3(-2.4,0,-2),c+Vector3(0,0,-2)])
+		for i in 3: path.append(path[-1]+Vector3(2.0,0,1.33))
+		f.build(path,true)
+		if arg.graben=="2": f.debris.walls(c+Vector3(-3.6,0,-1.4),200)
+		var team=f.squads.filter(func(s): return not s.enemy and s.title=="Schützen")[0]
+		var line=f.lines.size()-1
+		for i in team.ids.size():
+			var t=(i+.5)/team.ids.size()
+			team.posts[i]={"goal":f.post(line,t),"idx":line,"anchor":t}
+			team.members[i]=team.posts[i].goal
+		team.pos=c
+		team.goal=c
 	for i in int(float(arg.zeit)*20): f.fight(.05)
 	if f.pilot.active():
 		f.pilot.aim=f.pilot.place()+f.pilot.forward()*30

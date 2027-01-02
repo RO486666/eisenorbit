@@ -5,6 +5,9 @@ uniform sampler2D noise:repeat_enable,filter_linear_mipmap_anisotropic;
 uniform vec3 staub:source_color;
 uniform float decke=.45;
 uniform vec3 linie:source_color=vec3(.74,.68,.52);
+// Gräben schneiden hier ein Loch, siehe graben.gd
+uniform sampler2D graben:filter_linear,repeat_disable,hint_default_white;
+uniform float graben_weit=1.0;
 varying vec2 ort;
 varying float half_;
 varying float lines;
@@ -14,6 +17,7 @@ void vertex(){
 	lines=UV2.y;
 }
 void fragment(){
+	if (texture(graben,ort/(2.0*graben_weit)+.5).r<.5) discard;
 	float big=texture(noise,ort*.011+.4).r;
 	float mid=texture(noise,ort*.07).r;
 	float fine=texture(noise,ort*.9).r;

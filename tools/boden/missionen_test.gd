@@ -17,6 +17,7 @@ func begin(order,planet,wurf):
 
 func clear(f,p,r):
 	for s in f.squads: if s.enemy and s.pos.distance_to(p)<r: s.hp=0
+	for v in f.vehicles: if v.owner<0 and v.hull.position.distance_to(p)<r: v.hp=0
 
 func move(team,p):
 	team.pos=p

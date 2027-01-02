@@ -139,7 +139,10 @@ func tick(dt):
 				part.ghost.queue_free()
 			part.done+=dt*team.ids.size()/(WORK[site.kind]*(1.0 if team.title=="Pioniere" else 1.8))
 			# Die Säcke wachsen Lage für Lage, Erde fliegt von der Schaufel.
-			part.piece.scale.y=maxf(.13,part.done)
+			if site.kind=="Graben":
+				part.piece.get_meta("lining").visible=part.done>.75
+				f.trenches.dig(part.piece,minf(1,part.done))
+			else: part.piece.scale.y=maxf(.13,part.done)
 			if f.rng.randf()<dt*3: f.wucht.puff((part.a+part.b)*.5+Vector3(f.rng.randf_range(-1,1),.4,f.rng.randf_range(-.4,.4)),Vector3(0,1.8,0),f.wucht.DUST,.6,.15,.6,2,5)
 			if part.done<1: continue
 			part.piece.queue_free()
@@ -170,7 +173,9 @@ func stop(site):
 	for part in site.parts:
 		if part.ready: continue
 		open+=1
-		if part.piece!=null: part.piece.queue_free()
+		if part.piece!=null:
+			if site.kind=="Graben": f.trenches.dig(part.piece,0.0)
+			part.piece.queue_free()
 		elif is_instance_valid(part.ghost): part.ghost.queue_free()
 	f.deposit_supply(open*COST[site.kind]/2)
 	sites.erase(site)

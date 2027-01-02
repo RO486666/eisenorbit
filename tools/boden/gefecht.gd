@@ -78,6 +78,7 @@ var wucht=preload("res://wucht.gd").new()
 var ship=preload("res://landeschiff.gd").new()
 var mouse=preload("res://maus.gd").new()
 var barrage=preload("res://dauerfeuer.gd").new()
+var trenches=preload("res://graben.gd").new()
 const Units=preload("res://einheiten.gd")
 const Specials=preload("res://spezialisten.gd")
 const SNIPER_RANGE=45.0
@@ -179,6 +180,10 @@ func segment(a,b,trench):
 	add_child(part)
 	part.position=(a+b)*.5
 	part.rotation.y=atan2(a.z-b.z,b.x-a.x)
+	if trench and front.enabled:
+		trenches.lining(part,a.distance_to(b))
+		part.scale.x=a.distance_to(b)/STEP
+		return part
 	part.add_child(body(kit.barricade()))
 	if trench:
 		kit.begin()
@@ -198,11 +203,17 @@ func build(path,trench):
 		curve.add_point(path[i])
 		if i: pieces.append(segment(path[i-1],path[i],trench))
 	lines.append({"curve":curve,"deep":trench,"pieces":pieces,"broken":false,"hp":100})
+	if trench and front.enabled:
+		# Der Erdwall ist niedrig, Schüsse gehen darüber hinweg.
+		lines.back().height=trenches.BERM+.06
+		for piece in pieces: trenches.dig(piece,1.0)
 	if front.enabled and not front.building: close_routes(lines.back())
 	else: rebuild_routes()
 	walls.append(curve.sample_baked(curve.get_baked_length()*.5))
 
 func post(idx,t,enemy=false):
+	# In einen Graben steigt jeder von hinten, egal auf welcher Seite er kämpft.
+	if front.enabled and lines[idx].deep: enemy=false
 	var c=lines[idx].curve
 	var length=c.get_baked_length()
 	var x=t*length
@@ -273,6 +284,7 @@ func _ready():
 	front.volk.begin(self)
 	pilot.f=self
 	barrage.f=self
+	trenches.setup(self)
 	groups.f=self
 	stockroom.field=self
 	abilities.field=self
@@ -1440,6 +1452,7 @@ func formation(s):
 				s.node.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ZERO),point))
 				continue
 			if first_visible<0: first_visible=i
+			if not seated: point.y-=trenches.sink(person,point,passed)
 			if mark.visible: mark.position=point+Vector3.UP*.1
 			var post=s.posts.get(i,EMPTY_POST) if s.line<0 else member_plan(s,i)
 			var aiming=s.get("aiming",false) or s.get("shot_at",-10)>battle.time-2.2
@@ -1451,7 +1464,7 @@ func formation(s):
 			# Jeder kniet ein wenig anders, sonst sieht eine Reihe aus wie gestempelt.
 			var stance=Basis(Vector3.UP,person.turn+(fposmod(person.id*.618,1.0)-.5)*.42*float(not walking and not aiming))
 			if not walking and not seated:
-				point+=person.get("lean",Vector3.ZERO)
+				if not trenches.inside(person): point+=person.get("lean",Vector3.ZERO)
 				if s.kick>0 and not person.hold_fire: point+=stance.z*s.kick*.35
 			s.node.multimesh.set_instance_transform(i,Transform3D(stance,point))
 			continue
@@ -1607,6 +1620,7 @@ func rifle_point(team,index):
 	var person=groups.people[team.ids[index]]
 	var height=1.18
 	if is_vehicle_rider(team): height=.83
+	elif trenches.inside(person): height=.40
 	elif person.prone: height=.40
 	elif person.crouched: height=.81
 	return team.members[index]+Vector3.UP*height
@@ -2201,6 +2215,7 @@ func preview_at(p):
 		var plans=facing_plan(p)
 		for j in plans.size():
 			preview[j].position=plans[j].goal+Vector3.UP*.1
+			if front.enabled: preview[j].position.y-=trenches.depth(plans[j].goal)
 			preview[j].rotation.y=plans[j].face
 			if front.enabled: ducken.show_ghost(preview[j],plans[j])
 			preview[j].show()
@@ -2225,6 +2240,7 @@ func preview_at(p):
 				var hint=preview[j]
 				var spot=spots[j]
 				hint.position=spot.goal+Vector3.UP*.1
+				if front.enabled: hint.position.y-=trenches.depth(spot.goal)
 				hint.rotation.y=Search.facing(self,spot,p)
 				var model=hint.get_child(0)
 				if front.enabled: ducken.show_ghost(hint,spot)

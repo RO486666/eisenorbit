@@ -98,7 +98,7 @@ func district(f,center,plots):
 			plots.append(p)
 			var facing=-signum*side
 			f.place_house(p,atan2(facing.x,facing.z))
-			if count%2==0:
+			if count%5==0:
 				var line=f.lines[f.buildings.back().edges[0]]
 				f.damage_walls(line.curve.get_point_position(0),150,line)
 			added=true
@@ -106,6 +106,32 @@ func district(f,center,plots):
 		if not added: continue
 		lanes.append([center,end])
 		if count>=maxi(plan.get("homes",3),f.planet.now.get("homes",0)): break
+
+func trench(f,center):
+	# Ein kurzer Graben vor jeder Flagge, am liebsten nach Westen, dort wo Platz ist.
+	for parts in [4,3,2]:
+		for r in [13,16,19,22]:
+			for turn in [0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4]:
+				var back=Vector3.RIGHT.rotated(Vector3.UP,turn)
+				var p=center-back*r
+				if not room(f,p,back,parts*1.2): continue
+				var path=PackedVector3Array()
+				for i in parts+1: path.append(p+Vector3.RIGHT.rotated(Vector3.UP,PI/2+turn)*(i-parts*.5)*f.STEP)
+				f.build(path,true)
+				return
+
+func room(f,p,back,half):
+	# Ein Graben braucht freien Boden, kein Gerät und keine Mauer darf darüber stehen.
+	var along=back.cross(Vector3.UP)
+	for i in range(-5,6):
+		if absf(i*1.1)>half+.9: continue
+		for x in [-.5,1.0,2.5]:
+			var q=p+back*x+along*i*1.1
+			if on_road(q,.8) or on_lane(q,.8): return false
+			if f.sandbox.props.any(func(o): return o.position.distance_to(q)<o.radius+.6): return false
+			if f.lines.any(func(l): return l.curve.get_closest_point(q).distance_to(q)<1.2): return false
+			if f.buildings.any(func(h): return h.center.distance_to(q)<6.5): return false
+	return true
 
 func build(f):
 	building=true
@@ -139,6 +165,7 @@ func build(f):
 				f.sandbox.make_prop("container",store,side*.4)
 				f.sandbox.make_prop("crate",store+Vector3.RIGHT*3)
 			var post=center+Vector3(-6,0,side*8)
+			# Auf einer Seite ein Graben nach Westen, auf der anderen Sandsäcke.
 			if not on_road(post,6): f.wall(post,false,PI/2)
 			for j in 18:
 				var pos=center+Vector3.RIGHT.rotated(Vector3.UP,j*.35)*side*26
@@ -146,6 +173,7 @@ func build(f):
 				if pos.length()>133+more or on_road(pos,6) or plots.any(func(q): return q.distance_to(pos)<8): continue
 				if j%3==0: f.abilities.plant_bush(pos)
 				else: f.sandbox.make_prop("tree" if j%2 else "rock",pos)
+		if center!=factory: trench(f,center)
 		f.sandbox.make_prop("barrel",center+Vector3(9,0,-13) if center==towns[0] else center+Vector3(6,0,10))
 	ways.build(f)
 	if f.planet.now.get("nacht",false) and DisplayServer.get_name()!="headless": preload("res://scheinwerfer.gd").new().setup.call_deferred(f)
@@ -261,6 +289,11 @@ func guards(f):
 		for i in 5:
 			var team=fireteam(f,p+Vector3(-7+i%2*6,0,-6+i*3),i>=3,i,3 if i>=3 else 4)
 			team.station=p
+			if i==1 and volk.kind!="schwarm":
+				for k in f.lines.size():
+					if f.lines[k].deep and f.lines[k].curve.get_point_position(1).distance_to(p)<28:
+						f.trenches.garrison(team,k)
+						break
 		for i in (2 if p in [towns[1],towns[3],factory] or gefahren.strength>=1.25 else 1):
 			f.sandbox.place_one("dominat_tank",p+Vector3(4+8*i,0,1+i),PI/2)
 			Posten.garrison(f,f.vehicles.back(),p,watch(f,p))

@@ -56,6 +56,7 @@ func shelter(f,s,threat,retreat):
 	var best=INF
 	var dest=null
 	var wall_axis=Vector3.ZERO
+	var dug=-1
 	for house in f.buildings:
 		if not house.floor.visible: continue
 		var d=house.center.distance_to(s.pos)
@@ -72,12 +73,16 @@ func shelter(f,s,threat,retreat):
 		if d>24 or d>=best or retreat and center.distance_to(threat)<s.pos.distance_to(threat)+2: continue
 		var axis=(line.curve.sample_baked(line.curve.get_baked_length())-line.curve.sample_baked(0)).normalized()
 		var normal=axis.cross(Vector3.UP)
-		if normal.dot(center-threat)<0: normal=-normal
-		var q=center+normal*1.25
+		if normal.dot(center-threat)<0:
+			# Ein Graben schützt nur nach vorn.
+			if line.deep: continue
+			normal=-normal
+		var q=center+normal*(1.0 if line.deep else 1.25)
 		if not f.Search.available(f,q,[]): continue
 		if f.squads.any(func(t): return t!=s and t.enemy and t.hp>0 and t.goal.distance_to(q)<4): continue
 		best=d
 		wall_axis=axis
+		dug=f.lines.find(line) if line.deep else -1
 		dest=q
 	if dest==null:
 		if not retreat: return false
@@ -88,7 +93,7 @@ func shelter(f,s,threat,retreat):
 		for i in s.ids.size():
 			var post=dest+wall_axis*(i-(s.ids.size()-1)*.5)*1.9
 			if f.Search.available(f,post,[]):
-				s.posts[i]={"goal":post,"idx":-1,"anchor":.5,"gap":1.25}
+				s.posts[i]={"goal":post,"idx":dug,"anchor":.5,"gap":1.25}
 	s.shelter=true
 	return true
 

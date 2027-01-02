@@ -11,6 +11,9 @@ uniform vec3 glut:source_color;
 uniform vec3 dunst:source_color;
 // So viel größer als das kleinste Feld
 uniform float weit=0.0;
+// Gräben schneiden hier ein Loch, siehe graben.gd
+uniform sampler2D graben:filter_linear,repeat_disable,hint_default_white;
+uniform float graben_weit=1.0;
 uniform float kahl=0.0;     // 0 bewachsen, 1 überall nackter Boden
 uniform float wellen=0.0;   // Windwellen im Sand oder Schnee
 uniform float risse=0.0;    // aufgeplatzter Boden
@@ -26,6 +29,7 @@ void vertex(){
 float flach(vec2 p){ return texture(flecken,p*.17).r*.85+texture(flecken,p*.6+.3).r*.15; }
 void fragment(){
 	vec2 p=ort.xz;
+	if (texture(graben,p/(2.0*graben_weit)+.5).r<.5) discard;
 	mat2 turn=mat2(vec2(.8,.6),vec2(-.6,.8));
 	float huge=texture(flecken,p*.0052+offset).r;
 	float a=texture(flecken,p*.014+offset).r;

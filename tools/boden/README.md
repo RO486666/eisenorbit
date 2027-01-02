@@ -34,6 +34,8 @@
 
 **Sandsäcke:** Jeder Soldat trägt zwei, ein Pionier fünf, ein Abschnitt Wall braucht zwei. Neue gibt es an Munitionskisten und langsam an eigenen Flaggen.
 
+**Gräben:** Echte Löcher im Boden (`graben.gd`, `graben.gdshader`): Boden, Straße und Gras werden dort ausgeschnitten, darin steht ein Erdgitter mit Wall, Bohlen und Laufbrettern. Wer hineingeht, steht 92 cm tiefer und schützt sich nach vorn am besten von allen Deckungen. Nur Pioniere graben, ein Volltreffer verschüttet das getroffene Stück. Panzer fahren darüber. Vor jeder Flagge liegt ein Graben mit einem Trupp (`front.gd`, `trench`).
+
 **Gegner erkennen:** Sichtbare Gegner haben einen roten Umriss, aus der Ferne dazu einen Punkt (`taktik.gd`, `rim`).
 
 **Im Hauptspiel:** Nach jeder Änderung hier `python tools/boden_einbauen.py` starten, sonst merkt das Hauptspiel nichts davon.

@@ -25,6 +25,7 @@ static func grow(f,noise,offset):
 	rng.seed=4861
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://gras.gdshader")
+	f.trenches.cover(mat)
 	var colors=f.planet.now.get("halme",[["#3f5930","#73814a","#ac9d66"],["#955c40","#b59b61","#ceb67c"],["#959c9c","#bcbfb5","#d4dce4"]][f.terrain_plan.climate])
 	for i in 3:
 		var c=Color(colors[i]).srgb_to_linear()

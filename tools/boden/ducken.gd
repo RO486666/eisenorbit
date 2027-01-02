@@ -24,6 +24,7 @@ func height(post,point):
 	if post.get("idx",-1)>=0:
 		var line=f.lines[post.idx]
 		if line.broken or not f.debris.standing(line,point): return 0.0
+		if line.deep and f.front.enabled: return f.trenches.TALL
 		var tall=line.get("height",1.72 if line.get("house",false) else 1.04)
 		return tall*.62 if f.debris.half(line,point) else tall
 	if post.has("upper"): return 1.0

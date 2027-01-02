@@ -182,6 +182,7 @@ func build(f):
 			parts.append(func(tool):
 				disc(tool,spot.at,(11.5 if spot.at.distance_to(front.factory)<2 else 6.2)+more,HALF+more,reach)
 				corners(tool,spot.at,spot.dirs,HALF+more,reach))
+		f.trenches.cover(mat)
 		layer(f,parts,mat,shape[3])
 	earth(f,noise)
 
@@ -189,6 +190,7 @@ func earth(f,noise):
 	# Festgetretene Erde, wo gewohnt, gelandet und gearbeitet wird.
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://erdfleck.gdshader")
+	f.trenches.cover(mat)
 	mat.render_priority=-12
 	mat.set_shader_parameter("noise",noise)
 	f.planet.paint(mat)

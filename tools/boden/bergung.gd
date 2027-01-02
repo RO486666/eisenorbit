@@ -66,9 +66,9 @@ func fall(f,record):
 	var Figure=preload("res://soldat.gd")
 	var person=record.person
 	var node=record.node
-	record.lift=.02
+	record.lift=.02-f.trenches.depth(record.point)
 	node.mesh=f.front.volk.figure(person.role,person.enemy)
-	node.position=record.point+Vector3.UP*.02
+	node.position=record.point+Vector3.UP*record.lift
 	node.rotation=Vector3(0,person.get("turn",person.id*1.72),0)
 	var skin=Figure.material()
 	node.material_override=skin
@@ -93,9 +93,10 @@ func hurl(f,record):
 	# Beißer bleiben auf dem Rücken liegen.
 	var rest=node.rotation.x
 	var lift=node.position.y
+	var floor_=lift+f.trenches.depth(from)-f.trenches.depth(land)
 	var tween=node.create_tween()
 	tween.tween_method(func(t):
-		node.position=from.lerp(land,t)+Vector3.UP*(lift+high*4*t*(1-t))
+		node.position=from.lerp(land,t)+Vector3.UP*(lerpf(lift,floor_,t)+high*4*t*(1-t))
 		node.rotation=Vector3(rest-TAU*t,turn,sin(t*PI)*.5),0.0,1.0,.62+high*.14)
 	f.debris.throw(from+Vector3.UP*.3,dir,Color("5a4a3a"),4,.09,3.5)
 	f.wucht.puff(from+Vector3.UP*.4,Vector3.UP*2,f.wucht.DUST,1.2,.5,2.2,1.0)

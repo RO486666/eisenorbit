@@ -144,7 +144,7 @@ func watch(a):
 		a.down=maxf(a.down,f.battle.time-REBUILD+15)
 		return
 	if f.battle.time<a.down+REBUILD or not f.docked(): return
-	if f.squads.any(func(s): return s.hp>0 and s.members.any(func(p): return p.distance_to(a.at)<3.4)) or f.vehicles.any(func(v): return v.hull.position.distance_to(a.at)<6): return
+	if f.squads.any(func(s): return s.hp>0 and s.members.any(func(p): return p.distance_to(a.at)<3.4)) or f.vehicles.any(func(v): return v.hp>0 and v.hull.position.distance_to(a.at)<6): return
 	a.work.node.hide()
 	a.work=f.sandbox.make_prop("luftwerk",a.at,a.work.heading)
 	a.down=-1.0
