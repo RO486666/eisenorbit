@@ -1,0 +1,195 @@
+extends RefCounted
+## Baukasten für Karten: Deckung, Gebäude und Schmuck einer Welt der Zukunft.
+## Neues Teil: hier ein Modell, eine Größe und einen Namen eintragen, dann taucht es im Testmenü auf.
+
+const GLOW=Color(.45,.92,1,.3)
+const WARM=Color(1,.72,.35,.3)
+const ALARM=Color(1,.25,.16,.3)
+const STEEL=Color("4a5661")
+const PLATE=Color("75828a")
+const PALE=Color("a8b1b2")
+const DARK=Color("222b34")
+const RUST=Color("7c5340")
+
+## Name im Menü, halbe Breite/Höhe/halbe Tiefe als Deckung, Radius, Haltbarkeit
+const PARTS={
+	"blast":["Schutzwand",Vector3(1.9,1.35,.34),1.95,190],
+	"bunker":["Bunker",Vector3(2.6,1.9,2.1),2.9,520],
+	"dome_house":["Wohnkuppel",Vector3(3.1,2.6,3.1),3.4,420],
+	"mast":["Funkmast",Vector3(.7,2.2,.7),1.1,130],
+	"lamp":["Straßenlampe",Vector3(.16,2.4,.16),.35,40],
+	"car":["Schwebewagen (Wrack)",Vector3(1.1,1.15,2.3),1.9,120],
+	"crystal":["Kristalle",Vector3(1.0,1.9,1.0),1.35,150],
+	"hedge":["Hecke",Vector3(1.9,1.0,.45),1.3,45],
+	"log":["Baumstamm",Vector3(2.1,.62,.42),1.5,80],
+	"pipes":["Rohrleitung",Vector3(3.0,1.25,.62),2.6,160],
+	"silo":["Silo",Vector3(1.9,5.5,1.9),2.3,340],
+	"turbine":["Windturbine",Vector3(.55,3.0,.55),1.0,160],
+}
+const HARD=["blast","bunker","dome_house","mast","crystal","pipes","silo","turbine"]
+static var skin
+
+static func shape(f,kind,turn=0):
+	var kit=f.kit
+	kit.begin()
+	match kind:
+		"blast":
+			for x in [-1.26,0,1.26]:
+				kit.box(Vector3(x,.72,0),Vector3(1.2,1.3,.3),PLATE.darkened(.06*absf(x)))
+				kit.box(Vector3(x,.24,0),Vector3(1.22,.48,.68),STEEL)
+				kit.box(Vector3(x,1.16,-.17),Vector3(.8,.07,.04),GLOW)
+				kit.box(Vector3(x,1.16,.17),Vector3(.8,.07,.04),GLOW)
+			for x in [-1.9,-.63,.63,1.9]: kit.box(Vector3(x,.7,0),Vector3(.12,1.42,.46),DARK)
+		"bunker":
+			kit.box(Vector3(0,.95,0),Vector3(4.9,1.9,3.9),PLATE)
+			kit.box(Vector3(0,.35,0),Vector3(5.5,.7,4.5),STEEL)
+			kit.box(Vector3(0,1.86,0),Vector3(5.3,.34,4.3),PALE)
+			kit.box(Vector3(0,1.32,-1.97),Vector3(3.3,.36,.12),DARK)
+			kit.box(Vector3(0,1.57,-2.0),Vector3(3.3,.07,.1),GLOW)
+			for x in [-2.47,2.47]: kit.box(Vector3(x,1.32,0),Vector3(.12,.36,2.0),DARK)
+			kit.box(Vector3(0,1.0,1.98),Vector3(1.2,1.7,.12),DARK)
+			kit.box(Vector3(.75,1.3,2.0),Vector3(.1,.5,.1),WARM)
+			kit.tube(Vector3(1.7,2.5,1.2),.06,1.3,DARK)
+		"dome_house":
+			kit.tube(Vector3(0,.4,0),3.25,.8,STEEL,Vector3.ZERO,.97,14)
+			for i in 5:
+				var r=3.05*cos(i*.30)
+				kit.tube(Vector3(0,1.05+i*.55,0),r,.56,PALE.darkened(.035*i),Vector3.ZERO,cos((i+1)*.30)/cos(i*.30),14)
+			kit.tube(Vector3(0,3.75,0),.55,.5,DARK,Vector3.ZERO,.6,8)
+			for i in 5:
+				var a=i*TAU/5+.5
+				kit.box(Vector3(sin(a)*2.95,1.5,cos(a)*2.95),Vector3(1.1,.45,.16),WARM if (i+turn)%3 else DARK,Vector3(-.18,a,0))
+			kit.box(Vector3(0,1.0,-3.1),Vector3(1.5,1.9,.5),DARK)
+			kit.box(Vector3(0,2.05,-3.2),Vector3(1.7,.14,.6),GLOW)
+		"mast":
+			kit.box(Vector3(0,.3,0),Vector3(1.7,.6,1.7),STEEL)
+			kit.box(Vector3(.3,1.0,.2),Vector3(.7,1.0,.6),PLATE)
+			for i in 3:
+				var a=i*TAU/3
+				kit.tube(Vector3(sin(a)*.4,4.6,cos(a)*.4),.06,8.6,PALE,Vector3(-cos(a)*.045,0,sin(a)*.045))
+			for i in 7: kit.tube(Vector3(0,1.5+i*1.1,0),.42-.035*i,.07,PLATE,Vector3.ZERO,1,3)
+			kit.tube(Vector3(.5,7.2,0),.85,.3,PALE,Vector3(0,0,-1.1),.3,12)
+			kit.box(Vector3(0,9.1,0),Vector3(.2,.24,.2),ALARM)
+		"lamp":
+			kit.tube(Vector3(0,.12,0),.26,.24,STEEL)
+			kit.tube(Vector3(0,2.3,0),.065,4.6,PLATE)
+			kit.box(Vector3(.55,4.6,0),Vector3(1.3,.1,.22),STEEL)
+			kit.box(Vector3(.75,4.52,0),Vector3(.8,.06,.16),WARM)
+		"car":
+			kit.box(Vector3(0,.55,0),Vector3(1.9,.5,4.3),[Color("59707c"),Color("8a6a3c"),Color("6b3f3a")][turn%3],Vector3(.03,0,.07))
+			kit.box(Vector3(0,.98,.25),Vector3(1.6,.5,2.1),DARK,Vector3(.03,0,.07))
+			kit.box(Vector3(0,.72,-1.75),Vector3(1.7,.3,.9),PLATE,Vector3(.14,0,.07))
+			for x in [-.95,.95]:
+				for z in [-1.4,1.45]: kit.tube(Vector3(x,.3,z),.46,.3,DARK,Vector3(0,0,.1*x),1,10)
+			kit.box(Vector3(.5,.62,-2.2),Vector3(.4,.1,.05),WARM)
+			kit.box(Vector3(-.3,1.27,.4),Vector3(.9,.05,.7),RUST,Vector3(.2,.4,.1))
+		"crystal":
+			for i in 7:
+				var a=i*2.4+turn
+				var h=[2.7,1.9,1.5,1.2,1.0,.8,.7][i]
+				var d=0.0 if i==0 else .32+.09*i
+				kit.tube(Vector3(sin(a)*d,h*.45,cos(a)*d),.34-.025*i,h,Color(.42,.36,.95,.3) if (i+turn)%2 else Color(.25,.75,.9,.3),Vector3(cos(a)*.32*d,0,-sin(a)*.32*d),.12,5)
+			kit.tube(Vector3(0,.12,0),1.1,.26,Color("4a4650"),Vector3.ZERO,.7,7)
+		"hedge":
+			for i in 9:
+				var x=(i-4)*.44
+				kit.tube(Vector3(x,.5+.05*(i%2),.1*sin(i*2.3)),.48,.98,Color("45693f").darkened(.05*(i%4)),Vector3(.08*sin(i),i,.1*cos(i)),.68,6)
+			kit.box(Vector3(0,.14,0),Vector3(4.1,.28,.55),STEEL)
+		"log":
+			kit.tube(Vector3(0,.42,0),.4,4.2,Color("5d4838"),Vector3(0,0,PI/2),.86,9)
+			kit.tube(Vector3(2.12,.42,0),.33,.05,Color("a98a63"),Vector3(0,0,PI/2),1,9)
+			for i in 3: kit.tube(Vector3(-1+i,.85,.1*i),.07,.8,Color("514033"),Vector3(.5-.4*i,0,.4),.5,5)
+		"pipes":
+			for i in 2:
+				kit.tube(Vector3(0,.45+i*.55,(i-.5)*.5),.27,6.1,[RUST,PLATE][i],Vector3(0,0,PI/2),1,9)
+				for x in [-2,0,2]: kit.tube(Vector3(x,.45+i*.55,(i-.5)*.5),.33,.14,STEEL,Vector3(0,0,PI/2),1,9)
+			for x in [-2.6,-.9,.9,2.6]: kit.box(Vector3(x,.5,0),Vector3(.16,1.0,1.1),DARK)
+		"silo":
+			kit.tube(Vector3(0,2.9,0),1.85,5.6,PALE,Vector3.ZERO,1,14)
+			kit.tube(Vector3(0,6.1,0),1.85,.9,PLATE,Vector3.ZERO,.3,14)
+			for y in [.5,2.3,4.1]: kit.tube(Vector3(0,y,0),1.93,.16,STEEL,Vector3.ZERO,1,14)
+			kit.box(Vector3(0,3.1,-1.88),Vector3(.5,5.2,.1),DARK)
+			for i in 9: kit.box(Vector3(0,.7+i*.55,-1.95),Vector3(.44,.06,.06),PALE)
+			kit.box(Vector3(.9,4.7,-1.72),Vector3(.7,.5,.1),WARM,Vector3(0,-.5,0))
+		"turbine":
+			kit.tube(Vector3(0,.3,0),.95,.6,STEEL,Vector3.ZERO,.8,10)
+			kit.tube(Vector3(0,5.5,0),.3,10.4,PALE,Vector3.ZERO,.55,10)
+			kit.box(Vector3(0,10.8,.2),Vector3(.6,.6,1.7),PLATE)
+			for i in 3:
+				var a=i*TAU/3+turn
+				kit.box(Vector3(sin(a)*2.3,10.8+cos(a)*2.3,-.8),Vector3(.32,4.5,.1),PALE,Vector3(0,.3,-a))
+			kit.box(Vector3(0,11.2,.7),Vector3(.15,.15,.15),ALARM)
+	var mesh=kit.finish()
+	if skin==null:
+		skin=ShaderMaterial.new()
+		skin.shader=preload("res://leuchtend.gdshader")
+	mesh.surface_set_material(0,skin)
+	return {"mesh":mesh,"radius":PARTS[kind][2],"hp":PARTS[kind][3]}
+
+static func dress(f):
+	# Die Karte einrichten: Lampen an den Straßen, Deckungsinseln im Feld, ein Industriegelände um die Fabrik.
+	var front=f.front
+	var rng=RandomNumberGenerator.new()
+	rng.seed=4861
+	var put=func(kind,p,turn=0.0,gap=1.2):
+		if p.length()>131 or p.distance_to(f.headquarters.position)<33: return false
+		var r=PARTS[kind][2] if PARTS.has(kind) else 1.2
+		if f.sandbox.props.any(func(o): return o.position.distance_to(p)<r+o.radius+gap): return false
+		if f.buildings.any(func(b): return b.center.distance_to(p)<r+6.2): return false
+		if front.links.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r+3.0): return false
+		if front.lanes.any(func(e): return Geometry3D.get_closest_point_to_segment(p,e[0],e[1]).distance_to(p)<r+2.2): return false
+		if f.lines.any(func(l): return l.curve.get_closest_point(p).distance_to(p)<r+1.6): return false
+		if front.towns.any(func(t): return t.distance_to(p)<r+9.5) or front.factory.distance_to(p)<r+15: return false
+		f.sandbox.make_prop(kind,p,turn)
+		return true
+	for e in front.links:
+		var axis=e[0].direction_to(e[1])
+		var side=axis.cross(Vector3.UP)
+		var n=int(e[0].distance_to(e[1])/21)
+		for i in range(1,n):
+			var s=1 if i%2 else -1
+			put.call("lamp",e[0]+axis*i*21+side*3.9*s,atan2(-side.x*s,-side.z*s)-PI/2,.2)
+			if i%3==1: put.call("car",e[0]+axis*(i*21+8)+side*5.6*s,atan2(axis.x,axis.z)+rng.randf_range(-.5,.5))
+	for t in front.towns:
+		for i in 7:
+			var a=i*TAU/7+rng.randf()*.5
+			var out=Vector3(cos(a),0,sin(a))
+			put.call(["blast","hedge","blast","log"][i%4],t+out*rng.randf_range(20,31),-a+PI/2)
+		for i in 3: put.call(["dome_house","mast","turbine"][i],t+Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*33,rng.randf()*TAU)
+	# Deckungsinseln: Sprung für Sprung von einer zur nächsten vorrücken
+	for lane in [[Vector3(-88,0,-6),front.towns[1]],[Vector3(-84,0,-30),front.towns[0]],[front.towns[0],front.towns[2]],[front.towns[1],front.towns[2]],[front.towns[1],front.towns[3]],[front.towns[2],front.factory],[front.towns[3],front.factory]]:
+		var axis=lane[0].direction_to(lane[1])
+		var side=axis.cross(Vector3.UP)
+		var n=int(lane[0].distance_to(lane[1])/15)
+		for i in range(1,n):
+			for s in [-1,1]:
+				var p=lane[0]+axis*i*15+side*s*rng.randf_range(9,20)
+				var turn=atan2(-axis.z,axis.x)+PI/2+rng.randf_range(-.3,.3)
+				put.call(["blast","log","hedge","crystal"][rng.randi()%4],p,turn)
+				if rng.randf()<.5: put.call(["crate","barrier","sandbags"][rng.randi()%3],p+side*3.4+axis*rng.randf_range(-1.5,1.5),turn,.1)
+	for i in 10: put.call("crystal",Vector3(rng.randf_range(-110,110),0,rng.randf_range(-85,85)),0.0,3.0)
+	var base=front.factory
+	for entry in [["silo",Vector3(6,0,-20)],["silo",Vector3(1.5,0,-20.5)],["silo",Vector3(6,0,20)],["bunker",Vector3(-20,0,-14),PI/2],["bunker",Vector3(-20,0,15),PI/2],["mast",Vector3(-4,0,21)],["pipes",Vector3(-7,0,-20)],["pipes",Vector3(-10,0,20)],["blast",Vector3(-25,0,-7),PI/2],["blast",Vector3(-25,0,8),PI/2],["turbine",Vector3(4,0,-28)]]:
+		put.call(entry[0],base+entry[1],entry[2] if entry.size()>2 else 0.0,.2)
+
+const STORE="user://meine_karte.json"
+
+static func save(f):
+	var list=[]
+	for o in f.sandbox.placed: list.append([o[0],o[1].x,o[1].z,o[2]])
+	var file=FileAccess.open(STORE,FileAccess.WRITE)
+	file.store_string(JSON.stringify(list))
+	f.tell("Karte gesichert · %d eigene Teile"%list.size())
+
+static func load_own(f):
+	if not FileAccess.file_exists(STORE): return 0
+	var list=JSON.parse_string(FileAccess.get_file_as_string(STORE))
+	if not list is Array: return 0
+	for o in list:
+		if o is Array and o.size()==4: f.sandbox.place_one(str(o[0]),Vector3(o[1],0,o[2]),o[3])
+	return list.size()
+
+static func wipe(f):
+	if FileAccess.file_exists(STORE): DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
+	f.sandbox.placed.clear()
+	f.tell("Eigene Teile gelöscht · gilt ab der nächsten Runde")

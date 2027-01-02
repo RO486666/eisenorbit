@@ -12,6 +12,8 @@ const OBJECTS={
 	"Nachschubkiste":"crate","Lager":"depot","Panzersperre":"barrier","Felsen":"rock",
 	"Frachtcontainer":"container","Generator":"generator","Scheinwerfer":"floodlight",
 	"Reifenstapel":"tires","Palette":"pallet","Kraftstofftank":"fuel","Stahlträger":"beam",
+	"Schutzwand":"blast","Bunker":"bunker","Wohnkuppel":"dome_house","Funkmast":"mast","Straßenlampe":"lamp",
+	"Schwebewagen (Wrack)":"car","Kristalle":"crystal","Hecke":"hedge","Baumstamm":"log","Rohrleitung":"pipes","Silo":"silo","Windturbine":"turbine",
 	"Trümmerhaufen":"rubble","Sandsackwall":"sandbags",
 	"Schützenmine (eigen)":"mine","Panzermine (feindlich)":"enemy_tank_mine"
 }
@@ -118,7 +120,9 @@ func place(point):
 	for i in quantity:
 		var candidate=pinned+offset(i).rotated(Vector3.UP,angle)
 		if not can_place(placement,candidate): continue
-		if place_one(placement,candidate,angle): made+=1
+		if place_one(placement,candidate,angle):
+			made+=1
+			placed.append([placement,candidate,angle])
 	field.mode=""
 	ghost.hide()
 	pinned=null
@@ -266,7 +270,7 @@ var shapes={}
 
 func cached_shape(kind):
 	# Gleiche Dinge teilen sich ein Modell, Bäume wechseln zwischen sechs Formen.
-	var key=kind+(str(props.size()%6) if kind in ["tree","rock"] else "")
+	var key=kind+(str(props.size()%6) if kind in ["tree","rock","car","crystal","dome_house","turbine"] else "")
 	if not shapes.has(key): shapes[key]=prop_shape(kind)
 	return shapes[key]
 
@@ -292,7 +296,11 @@ func crown(kit):
 			kit.tube(Vector3(cos(a)*r*.42,y,sin(a)*r*.42),r*.5,1.15,leaf.darkened(.16-.05*i+.03*(j%2)),Vector3(sin(a)*.5,0,-cos(a)*.5),.12,5)
 		kit.tube(Vector3.UP*(y+.15),r*.5,1.3,leaf.darkened(.1-.04*i),Vector3.ZERO,.2,6)
 
+const Kit=preload("res://baukasten.gd")
+var placed=[]
+
 func prop_shape(kind):
+	if Kit.PARTS.has(kind): return Kit.shape(field,kind,props.size()%6)
 	var kit=field.kit
 	kit.begin()
 	var radius=.72
@@ -410,6 +418,28 @@ func make_prop(kind,point,heading=0.0):
 	field.rebuild_routes()
 	return object
 
+func wreck(object,point):
+	# Hohes kippt vom Einschlag weg, Festes zerspringt an Ort und Stelle.
+	var node=object.node
+	var away=object.position-point
+	away.y=0
+	away=away.normalized() if away.length()>.2 else Vector3.RIGHT.rotated(Vector3.UP,field.rng.randf()*TAU)
+	var tint={"tree":Color("5d4838"),"crate":Color("736848"),"pallet":Color("a28b64"),"crystal":Color("6a74d8"),"hedge":Color("45693f"),"log":Color("5d4838")}.get(object.kind,Color("75828a"))
+	if object.kind in ["tree","mast","lamp","silo","turbine","floodlight"]:
+		var from=node.transform.basis
+		var axis=Vector3.UP.cross(away).normalized()
+		var spin=func(t): node.transform.basis=Basis(axis,t)*from
+		var tween=node.create_tween()
+		tween.tween_method(spin,0.0,1.50,1.5 if object.kind in ["silo","turbine"] else 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_method(spin,1.50,1.42,.12)
+		tween.tween_method(spin,1.42,1.5,.14)
+		field.debris.throw(object.position,away,tint,5,.3,3)
+		return
+	node.scale.y=.16
+	node.rotation.z+=.1
+	field.debris.throw(object.position+Vector3.UP*.4,away,tint,9 if object.radius<2 else 20,.34 if object.radius<2 else .6,4.5)
+	field.wucht.puff(object.position+Vector3.UP*.6,Vector3.UP,Color(.5,.47,.42,.5),1.8,.6,2.6,1.2)
+
 func damage(point,amount,radius,only_object=null):
 	if only_object==null: field.logistics.damage(point,amount,radius)
 	var previous=obstacle_revision
@@ -424,8 +454,10 @@ func damage(point,amount,radius,only_object=null):
 		object.solid=false
 		if field.front.enabled: field.roads.unblock(object)
 		obstacle_revision+=1
-		object.node.scale.y=.12
-		object.node.rotation.z=.12
+		if field.front.enabled and not field.front.building: wreck(object,point)
+		else:
+			object.node.scale.y=.12
+			object.node.rotation.z=.12
 		if field.depots.has(object.node): field.depots.erase(object.node)
 		if object.kind in ["barrel","fuel"]: barrels.append(object.position)
 	if not field.front.enabled and previous!=obstacle_revision: field.rebuild_routes()

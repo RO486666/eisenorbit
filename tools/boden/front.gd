@@ -131,6 +131,8 @@ func build(f):
 		used.append(p)
 		if i%4==0: f.abilities.plant_bush(p)
 		else: f.sandbox.make_prop("rock" if i%3==0 else "tree",p,rng.randf_range(0,TAU))
+	f.sandbox.Kit.dress(f)
+	f.sandbox.Kit.load_own(f)
 	building=false
 	f.rebuild_routes()
 	rng.randomize()

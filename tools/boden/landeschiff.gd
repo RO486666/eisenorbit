@@ -249,9 +249,29 @@ func place_vehicle(v):
 	v.hull.position=p
 	v.hull.rotation=Vector3(atan2(high-low,4.8),f.headquarters.rotation.y+PI,0)
 
+var jam=0.0
+
+func clear_ramp(dt):
+	# Was vor der Rampe liegen bleibt, räumt das Schiffspersonal zur Seite.
+	jam+=dt
+	if jam<3: return
+	var mouth=f.headquarters.to_global(Vector3(0,0,CLEAR+2))
+	var side=outward().cross(Vector3.UP)
+	for o in f.vehicles:
+		if o.hp<=0 or o.unload!=null or o.hull.position.distance_to(mouth)>=6.4: continue
+		var way=side*(1 if (o.hull.position-mouth).dot(side)>=0 else -1)
+		if o.can_drive() and jam<9:
+			if jam-dt<3: o.set_goal(f.drive_grid.world(f.drive_grid.closest_free(mouth+way*12+outward()*4)))
+			continue
+		o.hull.position+=(way+outward()*.4)*dt*1.5
+		o.set_goal(o.hull.position)
+		return
+	if jam>14: jam=0.0
+
 func step_vehicle(v,dt):
 	if v.held: return
 	var blocked=f.vehicles.any(func(o): return o!=v and o.hp>0 and o.unload==null and o.hull.position.distance_to(f.headquarters.to_global(Vector3(0,0,CLEAR+2)))<6.2)
+	if blocked and v.unload>4: clear_ramp(dt)
 	v.velocity=move_toward(v.velocity,0.0 if blocked and v.unload>4 else ROLL,dt*1.4)
 	v.unload+=v.velocity*dt
 	place_vehicle(v)

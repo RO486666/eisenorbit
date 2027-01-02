@@ -465,6 +465,13 @@ func build_spawn_picker(menu):
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
 	if f.front.enabled:
+		var line=HBoxContainer.new()
+		menu.add_child(line)
+		for entry in [["Wetter wechseln",func(): f.weather.cycle()],["Karte sichern",func(): f.sandbox.Kit.save(f)],["Eigene Teile löschen",func(): f.sandbox.Kit.wipe(f)]]:
+			var b=f.action(line,entry[0],entry[1])
+			b.custom_minimum_size=Vector2(0,34)
+			b.add_theme_font_size_override("font_size",11)
+			b.size_flags_horizontal=SIZE_EXPAND_FILL
 		f.action(menu,"Bei Fregatte spawnen",func():
 			f.front.recruit(f,f.sandbox.OBJECTS[picker.get_item_text(picker.selected)],int(count.value))
 			toggle())

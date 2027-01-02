@@ -2,6 +2,18 @@ extends RefCounted
 
 # Halbe Breite, Höhe und halbe Tiefe in lokalen Modellkoordinaten.
 const SIZE={
+	"blast":Vector3(1.9,1.35,.34),
+	"bunker":Vector3(2.6,1.9,2.1),
+	"dome_house":Vector3(3.1,2.6,3.1),
+	"mast":Vector3(.7,2.2,.7),
+	"lamp":Vector3(.16,2.4,.16),
+	"car":Vector3(1.1,1.15,2.3),
+	"crystal":Vector3(1.0,1.9,1.0),
+	"hedge":Vector3(1.9,1.0,.45),
+	"log":Vector3(2.1,.62,.42),
+	"pipes":Vector3(3.0,1.25,.62),
+	"silo":Vector3(1.9,5.5,1.9),
+	"turbine":Vector3(.55,3.0,.55),
 	"crate":Vector3(.68,.94,.59),"barrel":Vector3(.48,1.18,.48),
 	"rock":Vector3(1.2,1.2,1.12),"container":Vector3(1.82,1.9,1),
 	"fuel":Vector3(1.2,1.86,.82),"generator":Vector3(.84,1.22,.7),

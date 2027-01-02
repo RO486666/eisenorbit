@@ -19,7 +19,7 @@ func run():
 	f.weather.now=f.weather.goal.duplicate()
 	f.weather.paint()
 	f.reveal_map=arg.alles=="1"
-	f.cockpit.visible=arg.ui=="1"
+	f.hud.visible=arg.ui=="1"
 	var at=arg.ort.split(",")
 	f.focus=Vector3(float(at[0]),1,float(at[1]))
 	f.distance=float(arg.weite)
