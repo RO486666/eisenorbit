@@ -722,9 +722,9 @@ func station_shields(c: int) -> bool:
 ## Erst muss die Raumstation des Gegners weg sein, egal wo. Dann braucht es Lufthoheit und eine Fregatte am Planeten.
 func landing_block(c: int) -> String:
 	if not WorldInfo.can_land():
-		return "Landen geht bisher nur am PC"
+		return "Landen geht mit dieser App noch nicht"
 	if invading:
-		return ""
+		return "" if frigate(c) != null else "Ohne Fregatte keine Landung: Fordere oben eine neue an"
 	if front != "" and worlds()[c].name != front:
 		return "Auf %s kämpfen schon deine Truppen" % front
 	if front != "" or sim.winner >= 0:
@@ -740,6 +740,39 @@ func landing_block(c: int) -> String:
 	if s[0] < SKY_NEED:
 		return "Lufthoheit %d %%, zum Landen brauchst du %d %%" % [roundi(s[0] * 100.0), roundi(SKY_NEED * 100.0)]
 	return "" if s[2] else "Ohne Fregatte keine Landung: Hol eine hierher"
+
+
+## Eigene Fregatte, die diesem Planeten am nächsten ist, sonst null.
+func frigate(c: int) -> Unit:
+	var at := sim.center_of(c)
+	var best: Unit = null
+	for u in sim.warships(sim.me):
+		if u.alive and u.def.id == "frigate" and (best == null or u.pos.distance_squared_to(at) < best.pos.distance_squared_to(at)):
+			best = u
+	return best
+
+
+## Im Orbit nach dem Sieg kommt die Fregatte zum Planeten, bevor sie landet.
+func bring_frigate(c: int) -> void:
+	var u := frigate(c)
+	var out := world_rect(c).size.x * 0.5 + 160.0
+	if u != null and u.pos.distance_to(sim.center_of(c)) > out + 200.0:
+		sim._place(u, sim.center_of(c) + Vector2(-out, 0), 0.0)
+
+
+func frigate_price() -> int:
+	return mini(int(sim.teams[sim.me].ore), _frigate_def().cost)
+
+
+func _frigate_def() -> ShipDef:
+	return sim.teams[sim.me].ships.filter(func(d: ShipDef) -> bool: return d.id == "frigate")[0]
+
+
+## Hat keine Fregatte die Raumschlacht überlebt, schickt die Werft eine neue. Reicht das Erz nicht, nimmt sie, was da ist.
+func order_frigate() -> void:
+	var ts := sim.teams[sim.me]
+	ts.ore -= frigate_price()
+	sim._add(_frigate_def(), sim.me, ts.station.pos + Vector2(420, 0), 0.0)
 
 
 ## Was von der eigenen Flotte noch da ist, hilft am Boden.

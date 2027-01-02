@@ -430,7 +430,7 @@ func build_menu():
 			b.add_theme_constant_override("icon_max_width",24)
 			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Menü"][i]
 			b.text=""
-	if f.front.enabled and f.embedded(): orbit_button()
+	if f.front.enabled and f.embedded() and not get_tree().get_meta("einsatz",{}).get("nur_boden",false): orbit_button()
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
 	test_panel.grow_horizontal=GROW_DIRECTION_BEGIN
@@ -815,6 +815,12 @@ func orbit_button():
 	orbit_key.offset_right=482
 	orbit_key.offset_top=17
 	orbit_key.offset_bottom=62
+	if f.finger!=null:
+		# Auf dem Handy ist oben rechts kein Platz, dort steht der Knopf unter der Leiste.
+		orbit_key.offset_left=-330
+		orbit_key.offset_right=-166
+		orbit_key.offset_top=66
+		orbit_key.offset_bottom=111
 	orbit_key.custom_minimum_size=Vector2(164,45)
 	orbit_key.tooltip_text="Hinauf in den Weltraum, hier unten wartet alles auf dich.\nMit Lufthoheit kommt mehr Nachschub und eine neue Fregatte."
 	orbit_key.draw.connect(func():

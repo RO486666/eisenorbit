@@ -43,7 +43,7 @@ func _draw_worlds(sim: BattleSim, n: float, big: float) -> void:
 		var at := r.get_center()
 		if w.cell == hover:
 			draw_arc(at, r.size.x * 0.5 + 10.0 * n, 0, TAU, 72, Color(1, 1, 1, 0.75), 4.0 * n, true)
-		if not w.held():
+		if not w.held() or view.invading:   # Im Orbit beschriftet orbit_hud.gd die Planeten.
 			continue
 		var free := view.landing_block(w.cell) == ""
 		var air: Array = [0.0, 0.0, false] if view.station_shields(w.cell) else view.sky(w.cell)

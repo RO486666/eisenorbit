@@ -47,10 +47,31 @@ def put(path, data):
         path.write_bytes(data)
 
 
-def main():
-    emulator = "--emulator" in sys.argv
+def export(stage, preset, out):
+    """Baut aus dem Ordner stage eine APK mit dem eigenen Testschlüssel."""
     sdk = Path(os.environ.get("ANDROID_HOME") or Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk")
     jdk = java()
+    key = BUILD / "boden-test.keystore"
+    if not key.exists():
+        subprocess.run([jdk / "bin/keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey",
+                        "-keyalg", "RSA", "-keysize", "2048", "-validity", "9999", "-dname", "CN=Eisenorbit Test"], check=True)
+    put(HOME / "Godot/editor_settings-4.7.tres", (
+        '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+        f'export/android/android_sdk_path = "{sdk.as_posix()}"\nexport/android/java_sdk_path = "{jdk.as_posix()}"\n').encode())
+    env = dict(os.environ, APPDATA=str(HOME), LOCALAPPDATA=str(HOME), GODOT_ANDROID_KEYSTORE_DEBUG_PATH=str(key),
+               GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey", GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android")
+    out.unlink(missing_ok=True)
+    subprocess.run([GODOT, "--headless", "--path", stage, "--import"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log = subprocess.run([GODOT, "--headless", "--path", stage, "--export-debug", preset, out], env=env, capture_output=True, text=True, encoding="utf8", errors="replace")
+    if not out.exists():
+        print(log.stdout[-3000:], log.stderr[-3000:])
+        return 1
+    print(f"{out.name}: {out.stat().st_size / 1e6:.0f} MB")
+    return 0
+
+
+def main():
+    emulator = "--emulator" in sys.argv
     files = collect()
     STAGE.mkdir(parents=True, exist_ok=True)
     for old in STAGE.glob("*.gd*"):
@@ -70,24 +91,8 @@ def main():
         preset = preset.replace("arm64-v8a=true", "arm64-v8a=false").replace("x86_64=false", "x86_64=true")
     put(STAGE / "export_presets.cfg", preset.encode())
 
-    key = BUILD / "boden-test.keystore"
-    if not key.exists():
-        subprocess.run([jdk / "bin/keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey",
-                        "-keyalg", "RSA", "-keysize", "2048", "-validity", "9999", "-dname", "CN=Eisenorbit Test"], check=True)
-    put(HOME / "Godot/editor_settings-4.7.tres", (
-        '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
-        f'export/android/android_sdk_path = "{sdk.as_posix()}"\nexport/android/java_sdk_path = "{jdk.as_posix()}"\n').encode())
-    env = dict(os.environ, APPDATA=str(HOME), LOCALAPPDATA=str(HOME), GODOT_ANDROID_KEYSTORE_DEBUG_PATH=str(key),
-               GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey", GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android")
-    out = BUILD / ("Eisenorbit-Bodenkampf-Emulator.apk" if emulator else "Eisenorbit-Bodenkampf.apk")
-    out.unlink(missing_ok=True)
-    subprocess.run([GODOT, "--headless", "--path", STAGE, "--import"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    log = subprocess.run([GODOT, "--headless", "--path", STAGE, "--export-debug", "Boden", out], env=env, capture_output=True, text=True, encoding="utf8", errors="replace")
-    if not out.exists():
-        print(log.stdout[-3000:], log.stderr[-3000:])
-        return 1
-    print(f"{out.name}: {out.stat().st_size / 1e6:.0f} MB")
-    return 0
+    return export(STAGE, "Boden", BUILD / ("Eisenorbit-Bodenkampf-Emulator.apk" if emulator else "Eisenorbit-Bodenkampf.apk"))
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

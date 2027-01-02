@@ -94,6 +94,7 @@ func show_menu() -> void:
 func start_drop(order: Dictionary) -> void:
 	_clear()
 	Menu.dice = randi() % 1000000
+	order["nur_boden"] = true   # Hier gibt es keinen Weltraum, in den man hinauf könnte.
 	landing = Landing.new(order)
 	landing.done.connect(func(_r: Dictionary) -> void:
 		show_menu()
@@ -274,6 +275,8 @@ func _land(w: WorldInfo) -> void:
 	if battle.landing_block(w.cell) != "":
 		return
 	battle.hud.card.visible = false
+	if battle.invading:
+		battle.bring_frigate(w.cell)
 	battle.shelve(true)
 	battle.front = w.name
 	battle.sim.contest = w.cell

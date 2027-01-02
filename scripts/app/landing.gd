@@ -31,10 +31,14 @@ func _ready() -> void:
 ## Fenster, Eingabe und Ton so, wie der Boden sie braucht.
 func _take_screen() -> void:
 	var win := get_window()
-	_old = {"size": win.content_scale_size, "msaa": get_viewport().msaa_3d, "touch": Input.emulate_touch_from_mouse, "title": win.title}
-	win.content_scale_size = Vector2i(1440, 810)
-	get_viewport().msaa_3d = Viewport.MSAA_4X
-	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	_old = {"size": win.content_scale_size, "msaa": get_viewport().msaa_3d, "touch": Input.emulate_touch_from_mouse, "mouse": Input.emulate_mouse_from_touch, "title": win.title}
+	# Auf dem Handy ist alles größer und die Grafik sparsamer, siehe finger.gd.
+	var small := OS.has_feature("mobile") or Engine.has_meta("finger")
+	win.content_scale_size = Vector2i(1108, 623) if small else Vector2i(1440, 810)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if small else Viewport.MSAA_4X
+	RenderingServer.directional_shadow_atlas_set_size(2048 if small else 4096, true)
+	if small:
+		Input.emulate_mouse_from_touch = true
 	Input.emulate_touch_from_mouse = false
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	Sfx.hush(true)
@@ -133,6 +137,8 @@ func _give_screen() -> void:
 	win.title = _old.title
 	get_viewport().msaa_3d = _old.msaa
 	Input.emulate_touch_from_mouse = _old.touch
+	Input.emulate_mouse_from_touch = _old.mouse
+	get_viewport().scaling_3d_scale = 1.0
 	for shape: int in [Input.CURSOR_ARROW]:
 		Input.set_custom_mouse_cursor(null, shape)
 	RenderingServer.directional_shadow_atlas_set_size(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"), true)

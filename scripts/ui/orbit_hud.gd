@@ -15,6 +15,7 @@ var news_t := 0.0
 var news_col := Kit.GREEN
 var _menu: UiButton
 var _down: UiButton
+var _order: UiButton            ## neue Fregatte, wenn keine mehr da ist
 var _clock := 0.0
 
 
@@ -37,6 +38,16 @@ func _ready() -> void:
 	_down.lamp = true
 	_down.visible = view.front != ""
 	add_child(_down)
+	_order = UiButton.new("Fregatte anfordern: %d Erz" % view.frigate_price(), -1, func() -> void:
+		view.order_frigate()
+		_order.visible = false
+		tell("Eine neue Fregatte ist da, ihr könnt landen")
+		if card.visible:
+			view.fill_card(card, card.info.cell))
+	_order.accent = Kit.AMBER
+	_order.lamp = true
+	_order.visible = view.front == "" and view.frigate(0) == null
+	add_child(_order)
 	card.land.connect(func(w: WorldInfo) -> void: land.emit(w))
 	add_child(card)
 	get_viewport().size_changed.connect(_layout)
@@ -50,6 +61,8 @@ func _layout() -> void:
 	_menu.size = Vector2(120, 48)
 	_down.position = Vector2(s.x * 0.5 - 170, 126)
 	_down.size = Vector2(340, 50)
+	_order.position = Vector2(s.x * 0.5 - 170, s.y - 80)
+	_order.size = _down.size
 	card.position = Vector2(s.x - card.size.x - 16, maxf(14.0, (s.y - card.size.y) * 0.5))
 
 

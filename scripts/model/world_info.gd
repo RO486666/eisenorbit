@@ -58,10 +58,10 @@ static func allowed(cfg: Dictionary, sim: BattleSim) -> bool:
 	return cfg.get("ground", false) and sim.swarm == null and not cfg.has("galaxy") and not cfg.has("humans") and not cfg.has("swarm") and not cfg.has("purge")
 
 
-## Läuft der Bodenkampf auf diesem Gerät? Das Handy ist noch nicht so weit, und die kleine Engine
-## der fertigen Pakete ist ohne 3D gebaut.
+## Läuft der Bodenkampf auf diesem Gerät? Die kleine Engine der fertigen Pakete ist noch ohne 3D gebaut,
+## dort bleibt er gesperrt. In der Testfassung fürs Handy (tools/spiel_handy.py) geht er.
 static func can_land() -> bool:
-	return Desk.on and ClassDB.can_instantiate(&"Camera3D") and ResourceLoader.exists("res://boden/gefecht.tscn")
+	return ClassDB.can_instantiate(&"Camera3D") and ResourceLoader.exists("res://boden/gefecht.tscn")
 
 
 ## Ein Eintrag je Platz im Sonnensystem.

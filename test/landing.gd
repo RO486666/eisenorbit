@@ -2,6 +2,7 @@ extends Node
 ## Vom Weltraum auf den Planeten: Steckbriefe, Sieg oben, Landung, Rückkehr und das ganze System erobert.
 ##   godot --headless --path . res://test/landing.tscn
 ##   godot --path . res://test/landing.tscn -- bilder      dazu Bilder nach user://landung_*.png
+##   Mit dem Wort finger dahinter läuft der Boden wie auf dem Handy.
 
 var main: Main
 var bad := 0
@@ -43,6 +44,8 @@ func tap(p: Vector2) -> void:
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("finger"):
+		Engine.set_meta("finger", true)
 	OS.add_logger(slips)
 	App.records = {}
 	App.settings.tips = false
@@ -95,6 +98,17 @@ func _run() -> void:
 	var hud := main.screen as OrbitHud
 	ok("Orbit offen, Gegner fort", hud != null and v.sim.warships(1).is_empty())
 	await picture("3_orbit")
+	for u: Unit in v.sim.warships(0):
+		if u.def.id == "frigate":
+			u.alive = false
+	main.show_orbit()
+	await wait(0.5)
+	hud = main.screen as OrbitHud
+	ok("Ohne Fregatte auch nach dem Sieg keine Landung (%s)" % v.landing_block(c), v.landing_block(c).contains("Fregatte") and hud._order.visible)
+	await picture("3b_ohne_fregatte")
+	hud._order.pressed.emit()
+	await wait(0.3)
+	ok("Neue Fregatte angefordert, Landen frei", v.landing_block(c) == "" and not hud._order.visible)
 	await tap(v.to_screen(v.world_rect(c).get_center()))
 	await wait(1.2)
 	ok("Klick im Orbit öffnet den Steckbrief, Landen ist frei", hud.card.visible and hud.card.info.cell == c and not hud.card._go.disabled)
@@ -219,7 +233,7 @@ func _switch(_w: WorldInfo) -> void:
 	ok("Woanders landen geht jetzt nicht", v.worlds().all(func(o: WorldInfo) -> bool: return o == w or not o.held() or v.landing_block(o.cell) != ""))
 	v.hud.dive_btn.pressed.emit()
 	await wait(1.2)
-	ok("Wieder unten, es geht weiter", not main.landing.held and f.visible and f.battle.time > below and get_window().content_scale_size == Vector2i(1440, 810) and not get_viewport().disable_3d)
+	ok("Wieder unten, es geht weiter", not main.landing.held and f.visible and f.battle.time > below and get_window().content_scale_size == (Vector2i(1108, 623) if Engine.has_meta("finger") else Vector2i(1440, 810)) and not get_viewport().disable_3d)
 	f.front.finished = true
 	f.finish_round("Test", true)
 	await get_tree().process_frame
