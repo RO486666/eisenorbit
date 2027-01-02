@@ -7,7 +7,7 @@ const KINDS={
 	"Regen":{"sight":.78,"aim":.85,"pace":.85,"fog":.0048,"haze":Color("7d8a94"),"top":Color("45525f"),"low":Color("8b979f"),"sun":.50,"tint":Color("c9d6e4"),"ambient":.42,"shade":Color("a9bccd"),"drops":1400,"wind":1.7,"hint":"Kürzere Sicht, schlechtes Zielen, schwerer Boden"},
 	"Nebel":{"sight":.55,"aim":.9,"pace":1.0,"fog":.0098,"haze":Color("a3adb0"),"top":Color("98a5aa"),"low":Color("c4cac7"),"sun":.48,"tint":Color("e6e8e2"),"ambient":.50,"shade":Color("c6d0d2"),"drops":0,"wind":.5,"hint":"Kaum Sicht, gut zum Anschleichen"},
 	"Staubsturm":{"sight":.5,"aim":.7,"pace":.9,"fog":.0075,"haze":Color("a5835f"),"top":Color("85705a"),"low":Color("b0936f"),"sun":.70,"tint":Color("ffd0a0"),"ambient":.40,"shade":Color("c9b7a0"),"drops":1100,"wind":2.6,"hint":"Kaum Sicht, Schüsse gehen daneben"},
-	"Dämmerung":{"sight":.8,"aim":.95,"pace":1.0,"fog":.0026,"haze":Color("46506e"),"top":Color("1c2747"),"low":Color("d4714a"),"sun":.62,"tint":Color("ffb489"),"ambient":.40,"shade":Color("7f97d8"),"drops":0,"wind":.8,"hint":"Dunkler, Mündungsfeuer verrät jeden"},
+	"Dämmerung":{"sight":.8,"aim":.95,"pace":1.0,"fog":.0026,"haze":Color("46506e"),"top":Color("1c2747"),"low":Color("d4714a"),"sun":.85,"tint":Color("ffb489"),"ambient":.58,"shade":Color("7f97d8"),"drops":0,"wind":.8,"hint":"Dunkler, Mündungsfeuer verrät jeden"},
 }
 var f
 var kind="Klar"

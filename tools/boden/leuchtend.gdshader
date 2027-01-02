@@ -36,5 +36,6 @@ void fragment() {
 	tone=mix(tone,vec3(.13,.092,.055),smoothstep(.5,.0,ground+.3*(big-.5))*.6*wall);
 	ALBEDO=mix(tone,c,lamp);
 	EMISSION=c*lamp*1.5;
-	ROUGHNESS=.86-.25*chip;
+	ROUGHNESS=.93;
+	SPECULAR=.25;
 }
