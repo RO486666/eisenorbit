@@ -3,6 +3,7 @@ extends Node2D
 ## Zeigt ein Gefecht an und übersetzt Berührungen in Befehle.
 ## Logik läuft in BattleSim, hier wird nur interpoliert und gezeichnet.
 
+signal picked_world(cell: int)   ## nach dem Sieg im Weltraum angeklickt, -1: daneben
 signal parked                    ## Spieler geht ins Menü, das Gefecht liegt eingefroren bereit
 signal left                      ## Multiplayer: Spieler verlässt das laufende Gefecht
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
@@ -45,6 +46,8 @@ var cam_pos := Vector2.ZERO
 var hud: Hud
 var cinema: Cinema
 var over := false
+var invading := false        ## Der Weltraum ist erobert, jetzt geht es um die Garnisonen am Boden.
+var _lands: Array[WorldInfo] = []
 var clock := 0.0
 var sky_time := 0.0              ## dreht die Planeten, steht in der Pause still
 
@@ -598,6 +601,103 @@ func _finish(outcome: int) -> void:
 	if sim.swarm == null and cfg.has("galaxy"):
 		foes = _survivors(1)
 	ended.emit(outcome, left, {"foes": foes, "time": sim.time, "built": a.built, "lost": a.lost, "kills": a.kills, "mined": a.mined, "damage": a.damage})
+
+
+# ------------------------------------------------------------------ Planeten und Landung
+
+## Steckbriefe aller Plätze, leer in Spielarten ohne Landung.
+func worlds() -> Array[WorldInfo]:
+	if _lands.is_empty() and WorldInfo.allowed(cfg, sim):
+		_lands = WorldInfo.survey(sim, cfg)
+	return _lands
+
+
+## Kugel eines Planeten in der Welt.
+func world_rect(c: int) -> Rect2:
+	var g := _worlds[c]
+	var r := g.size.x * 0.5 / g.span
+	return Rect2(g.get_rect().get_center() - Vector2(r, r), Vector2(r, r) * 2.0)
+
+
+## Planet unter diesem Ort oder -1.
+func world_at(w: Vector2) -> int:
+	for c in worlds().size():
+		var r := world_rect(c)
+		if sim.fog.owner(sim, c) != Fog.UNKNOWN and r.get_center().distance_to(w) < r.size.x * 0.5 + 10.0 / zoom:
+			return c
+	return -1
+
+
+func to_screen(w: Vector2) -> Vector2:
+	return (w - cam_pos) * zoom + get_viewport_rect().size * 0.5
+
+
+## Was von der eigenen Flotte noch da ist, hilft am Boden.
+func drop_supply() -> int:
+	return mini(1500, 700 + 20 * sim.warships(sim.me).size())
+
+
+func fill_card(card: PlanetCard, c: int) -> void:
+	var w := worlds()[c]
+	var t := sim.cell_owner(c)
+	card.owner_name = "Niemandem unterstellt" if t < 0 else "Gehört dir" if t == sim.me else "Gehört %s" % title(t)
+	card.owner_col = Kit.team_color(t)
+	var cp: ControlPoint = sim.cells[c]
+	card.bonus = "%s: %s" % [ControlPoint.TITLES[cp.kind], ControlPoint.EFFECTS[cp.kind]] if cp != null else "Heimatwelt"
+	card.supply = drop_supply()
+	card.why = "Erst die Raumschlacht gewinnen, dann landen" if not invading else "" if WorldInfo.can_land() else "Landen geht bisher nur am PC"
+	card.open(w, (sim.system.suns[0][0] - world_rect(c).get_center()).normalized(), sim.map.sun)
+
+
+## Sieg im Weltraum: Der Rest der gegnerischen Flotte ist fort, besetzte Welten bleiben beim Gegner.
+func invade() -> void:
+	invading = true
+	sim.fog.off = true
+	for t in sim.teams.size():
+		if sim.teams[t].side != sim.eye:
+			for u: Unit in sim.team_units[t]:
+				u.alive = false
+	if sim.kern != null:
+		sim.kern.sweep()
+	else:
+		sim._sweep()
+	for i in range(sim.fields.size() - 1, -1, -1):
+		if sim.teams[sim.fields[i].team].side != sim.eye:
+			sim.fields.remove_at(i)
+	for cp in sim.points:
+		if worlds()[cp.cell].held():
+			cp.owner = range(sim.teams.size()).filter(func(t: int) -> bool: return sim.teams[t].side != sim.eye)[0]
+		else:
+			cp.owner = sim.me
+	select([] as Array[Unit])
+	_paint_worlds()
+	_glide_zoom = 0.0
+	overview_all()
+
+
+func overview_all() -> void:
+	glide(sim.size * 0.5, _zoom_min())
+
+
+## Diese Welt ist auch am Boden genommen.
+func conquered(c: int) -> void:
+	worlds()[c].taken = true
+	if sim.cells[c] != null:
+		sim.cells[c].owner = sim.me
+	_paint_worlds()
+
+
+## Während des Bodenkampfs ruht hier alles.
+func shelve(on: bool) -> void:
+	visible = not on
+	process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	_fog_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
+	for l: CanvasLayer in find_children("*", "CanvasLayer", true, false):
+		if on:
+			l.set_meta("shown", l.visible)
+			l.visible = false
+		else:
+			l.visible = l.get_meta("shown", true)
 
 
 func thaw() -> void:

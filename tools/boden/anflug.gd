@@ -26,10 +26,7 @@ var landed=false
 var thump=false
 
 static func picture(name):
-	var path=ProjectSettings.globalize_path("res://../../assets/"+name).simplify_path()
-	if not FileAccess.file_exists(path): return null
-	var image=Image.load_from_file(path)
-	return ImageTexture.create_from_image(image) if image!=null else null
+	return preload("res://quelle.gd").picture(name)
 
 func begin(field):
 	f=field
@@ -130,7 +127,7 @@ func orbit_stage():
 	ball.rings=48
 	planet=f.body(ball)
 	var ground=StandardMaterial3D.new()
-	ground.albedo_texture=picture(["world_terra.webp","world_rust.webp","world_ice.webp"][f.terrain_plan.climate])
+	ground.albedo_texture=picture("world_%s.webp"%f.get_tree().get_meta("einsatz",{}).get("aussehen",["terra","rust","ice"][f.terrain_plan.climate]))
 	ground.albedo_color=Color(.60,.64,.70)
 	ground.roughness=1
 	ground.disable_fog=true
@@ -188,7 +185,7 @@ func space(dt):
 	var fade=clampf(1-t*.8,0,1)
 	var fire=smoothstep(0,.55,drop)
 	veil.color=Color(0,0,0,fade) if t<ENTRY else Color(1,.48,.17,fire*.28).lerp(Color(.93,.95,.97,1),smoothstep(.5,1.0,drop))
-	title.text="EISENORBIT\nKorrun · %s"%f.front.plan.name if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: Flagge B halten, bis die Flotte zurück ist.\nGrabt euch ein, der Gegner kommt in Wellen." if f.front.stand!=null else "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
+	title.text="%s\n%s"%[f.company.place().to_upper(),f.front.plan.name] if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: Flagge B halten, bis die Flotte zurück ist.\nGrabt euch ein, der Gegner kommt in Wellen." if f.front.stand!=null else "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
 	title.modulate.a=clampf(minf((t-.6)*1.6,minf(absf(t-3.1)*3,(ENTRY+.9-t)*1.6)),0,1)
 
 var flames=[]

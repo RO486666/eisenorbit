@@ -26,6 +26,15 @@ Offline-Weltraumstrategie für Android und Windows in Draufsicht. Eigene Werft a
 
 Am PC (`scripts/app/desk.gd`, `Desk.on`) wählt die linke Maustaste aus und zieht Rahmen, die rechte schickt los, greift an und dreht beim Ziehen die Front. Was gesetzt werden soll, folgt dem Mauszeiger schon vor dem Klick. Alle Tasten stehen im Spiel unter Einstellungen, Tasten (`Desk.KEYS`). Texte schreibt `Desk.say` von „Tippe“ auf „Klicke“ um. Zum Ausprobieren unter Linux: `EISENORBIT_PC=1 godot --path .`, geprüft wird mit `test/pc.tscn`.
 
+## Landung auf Planeten (Probe)
+
+Nur im Gefecht, nicht in Galaxis, Verteidigung, Säuberung und Mehrspieler. Ein Klick auf einen Planeten zeigt seinen Steckbrief (`scripts/ui/planet_card.gd`): Landschaft, Wetter, Gefahren, Garnison. Alles folgt aus der Zahl des Sonnensystems (`scripts/model/world_info.gd`), derselbe Planet bleibt also gleich. Nach dem Sieg im Weltraum führt „Planeten erobern“ in den Orbit (`scripts/ui/orbit_hud.gd`). Dort wählt man einen roten Planeten und landet, `scripts/app/landing.gd` zeigt so lange den Bodenkampf. Sind alle Garnisonen gefallen, gehört das System dem Spieler.
+
+- Der Bodenkampf entsteht in `tools/boden/`. `python tools/boden_einbauen.py` kopiert ihn nach `boden/`, dort nichts von Hand ändern. `--pruefen` sagt, ob die Kopie noch passt.
+- Die kleine Engine der fertigen Pakete ist ohne 3D gebaut (`disable_3d` in `tools/engine_options.py`). Darum geht die Landung bisher nur mit dem normalen Godot: `Eisenorbit.bat`. Vor einer Veröffentlichung braucht die Engine 3D.
+- Der Stand im Orbit wird noch nicht eingefroren: Wer das Spiel dort schließt, fängt neu an.
+- Test: `godot --headless --path . res://test/landing.tscn`, mit `-- bilder` und Fenster auch Bilder.
+
 ## Updates
 
 - **Handy:** Das installierte Spiel sucht beim Start nach einer neuen Version, lädt nur das Spielpaket (rund 12 MB), prüft die Signatur und zeigt „Update ist da“. Ohne Internet startet es normal. Startet ein Update zweimal nicht, nimmt das Spiel die alte Version. Code: `scripts/app/updater.gd` und `tools/engine.patch`.

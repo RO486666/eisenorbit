@@ -37,7 +37,7 @@ func setup(field):
 
 func store():
 	# Nur das echte Spiel merkt sich etwas, Bilder und Proben nicht.
-	if not save or f.get_tree().current_scene!=f: return
+	if not save or not preload("res://quelle.gd").real(f): return
 	var file=ConfigFile.new()
 	file.set_value("hilfe","an",on)
 	file.set_value("hilfe","gesehen",seen.keys())

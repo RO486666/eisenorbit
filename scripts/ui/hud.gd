@@ -79,6 +79,7 @@ var drop_sel: UiButton        ## Auswahl aufheben
 var pause_btn: UiButton
 var cheat_btn: UiButton       ## nur zum Testen, siehe Cheats
 var cheats: Cheats
+var card := PlanetCard.new()   ## Steckbrief des angeklickten Planeten
 var pause_box: Control
 var options: Menu             ## Einstellungen über dem Pausenfenster
 var ice := false              ## pause_box ist das Eis nach dem Verlassen der App
@@ -288,6 +289,7 @@ func _ready() -> void:
 		if i != Mission.Kind.REACT:
 			missions[n].pull = _mission_pull.bind(i)
 	root.add_child(cheats)
+	root.add_child(card)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -403,7 +405,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn, auto_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, card, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn, auto_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -470,6 +472,22 @@ func refresh() -> void:
 		b.queue_redraw()
 	if info_unit != null:
 		info.queue_redraw()
+
+
+## Steckbrief eines Planeten zeigen, -1 schließt ihn.
+func show_world(c: int) -> void:
+	if c < 0:
+		card.visible = false
+		return
+	Sfx.play("click", 0.5)
+	view.fill_card(card, c)
+	_place_card()
+
+
+func _place_card() -> void:
+	var s := room()
+	# Links neben der Karte, damit Übersicht und Pause erreichbar bleiben.
+	card.position = Vector2(s.x - _m.z - MAP.x - 10.0 - card.size.x, clampf(_m.y + 52.0, 8.0, maxf(8.0, s.y - _m.w - card.size.y - CARD_H - SLIM - 12.0)))
 
 
 func toast(s: String, col := Kit.TEXT, secs := 3.0) -> void:
@@ -1266,6 +1284,8 @@ func _back() -> void:
 		job_box.visible = false
 	elif cheats.visible:
 		cheats.visible = false
+	elif card.visible:
+		card.visible = false
 	elif tray == Tray.UPGRADES and not picked:
 		toggle_upgrades()
 	elif tray == Tray.TOWERS and not picked:

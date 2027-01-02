@@ -4,6 +4,8 @@ extends Node
 
 var battle: BattleView
 var screen: Node
+var landing: Landing       ## Bodenkampf, solange einer läuft
+var _stats := {}           ## Ergebnis der Raumschlacht für die Abrechnung am Ende
 
 
 func _ready() -> void:
@@ -33,7 +35,7 @@ func _notification(what: int) -> void:
 
 ## Am PC: Esc ist die Zurück-Taste, F11 oder Alt und Eingabe wechseln zwischen Vollbild und Fenster.
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not Desk.on or not e.pressed or e.echo:
+	if not Desk.on or not e.pressed or e.echo or landing != null:   # Am Boden gelten dessen Tasten.
 		return
 	if e.keycode == KEY_ESCAPE:
 		if not (screen is Menu and screen.page == "start"):   # Beendet wird nur mit der Taste dafür
@@ -46,15 +48,17 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _clear() -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
-	for n: Node in [battle, screen]:
+	for n: Node in [battle, screen, landing]:
 		if n != null:
-			n.set("visible", false)   # Sonst malt es noch ein Bild lang mit den Farben des nächsten.
+			if n != landing:
+				n.set("visible", false)   # Sonst malt es noch ein Bild lang mit den Farben des nächsten.
 			n.process_mode = Node.PROCESS_MODE_DISABLED
 			for layer: CanvasLayer in n.find_children("*", "CanvasLayer", true, false):
 				layer.visible = false
 			n.queue_free()
 	battle = null
 	screen = null
+	landing = null
 
 
 func show_menu() -> void:
@@ -191,11 +195,13 @@ func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	layer.layer = 8
 	layer.scale = Vector2.ONE * App.hud_scale()
 	var won := outcome > 0
-	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", [
-		["Menü", Kit.LINE, show_menu],
-		["Neue Wahl", Kit.LINE, _again.bind(cfg)],
-		["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.again(cfg))],
-	], rows, Kit.GREEN if won else Kit.RED)
+	_stats = {"time": st.time, "kills": st.kills, "lost": st.lost, "men": 0, "tries": 0}
+	var bases := battle.worlds().filter(func(w: WorldInfo) -> bool: return w.held()).size()
+	var keys := [["Menü", Kit.LINE, show_menu], ["Neue Wahl", Kit.LINE, _again.bind(cfg)], ["Nochmal", Kit.AMBER, func() -> void: start_battle(Menu.again(cfg))]]
+	if won and bases > 0:   # Oben ist alles erobert, jetzt kommt der Boden.
+		rows.append(["Garnisonen am Boden", bases])
+		keys = [["Menü", Kit.LINE, show_menu], ["Nochmal", Kit.LINE, keys[2][2]], ["Planeten erobern", Kit.AMBER, show_orbit]]
+	var box := Dialog.make("SIEG" if won else "NIEDERLAGE", "Mit Cheats gespielt, zählt nicht für die Bilanz" if cheated else "", keys, rows, Kit.GREEN if won else Kit.RED)
 	# Oben im Fenster fliegt die Flotte des Siegers.
 	var foe := range(teams.size()).filter(func(t: int) -> bool: return teams[t].side != 0)[0] as int
 	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0 if won else foe], 0, 3)]
@@ -203,6 +209,84 @@ func _battle_over(outcome: int, left: PackedInt32Array, st: Dictionary) -> void:
 	screen = layer
 	add_child(layer)
 	Sfx.play("win" if won else "lose")
+
+
+# ------------------------------------------------------------------ Planeten erobern
+
+## Der Weltraum gehört dem Spieler: Jetzt wählt er, wo er landet.
+func show_orbit() -> void:
+	if screen != null:
+		screen.queue_free()
+	if not battle.invading:
+		battle.invade()
+	var o := OrbitHud.new(battle)
+	o.leave.connect(_leave_orbit)
+	o.land.connect(_land)
+	screen = o
+	add_child(o)
+
+
+func _leave_orbit() -> void:
+	var o := screen as OrbitHud
+	if o == null or o.get_node_or_null("Frage") != null:
+		return
+	var ask: Dialog = Dialog.make("SYSTEM VERLASSEN?", "Die Garnisonen bleiben dann stehen, dieses Gefecht ist vorbei.", [
+		["Weiter erobern", Kit.AMBER, func() -> void: o.get_node("Frage").queue_free()], ["Zum Menü", Kit.LINE, show_menu]])
+	ask.name = "Frage"
+	o.add_child(ask)
+
+
+func _land(w: WorldInfo) -> void:
+	if landing != null or not WorldInfo.can_land():
+		return
+	battle.shelve(true)
+	screen.queue_free()
+	screen = null
+	landing = Landing.new(w.order(battle.drop_supply()))
+	landing.done.connect(_lift_off.bind(w))
+	add_child(landing)
+
+
+## Zurück im Orbit.
+func _lift_off(report: Dictionary, w: WorldInfo) -> void:
+	if landing == null:
+		return
+	landing.process_mode = Node.PROCESS_MODE_DISABLED
+	remove_child(landing)
+	landing.queue_free()
+	landing = null
+	battle.shelve(false)
+	show_orbit()
+	var o := screen as OrbitHud
+	_stats.men += (report.get("gefallen", []) as Array).size()
+	if report.is_empty():
+		o.tell("Landung auf %s abgebrochen" % w.name, Kit.GOLD)
+		return
+	_stats.tries += 1
+	if not report.sieg:
+		w.tries += 1
+		o.tell("%s hält noch, aber die Besatzung ist geschwächt" % w.name, Kit.RED)
+		Sfx.play("lose", 0.6)
+		return
+	battle.conquered(w.cell)
+	Sfx.play("win", 0.7)
+	if battle.worlds().any(func(x: WorldInfo) -> bool: return x.held()):
+		o.tell("%s ist erobert!" % w.name)
+		return
+	o.add_child(_system_won())
+
+
+## Alle Garnisonen sind gefallen.
+func _system_won() -> Dialog:
+	var cfg := battle.cfg
+	var box := Dialog.make("SYSTEM EROBERT", "Der Himmel und jeder Planet gehören dir.", [
+		["Umsehen", Kit.LINE, func() -> void: (screen as OrbitHud).get_node("Sieg").queue_free()],
+		["Menü", Kit.LINE, show_menu],
+		["Neues Gefecht", Kit.AMBER, _again.bind(cfg)]],
+		[["Raumschlacht", Kit.clock(_stats.time)], ["Schiffe zerstört, verloren", "%d, %d" % [_stats.kills, _stats.lost]], ["Landungen", _stats.tries], ["Gefallene Soldaten", _stats.men]], Kit.GREEN)
+	box.name = "Sieg"
+	box.banner = Stage.FLEETS[clampi(cfg.get("factions", [0, 1])[0], 0, 3)]
+	return box
 
 
 ## Ein Gefecht im WLAN ist vorbei. Die Verbindung bleibt, alle können in der Lobby gleich weitermachen.

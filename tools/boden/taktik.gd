@@ -472,6 +472,8 @@ func build_menu():
 			show_company())
 		book.custom_minimum_size=Vector2(0,34)
 		book.add_theme_font_size_override("font_size",12)
+		f.enemy_faction_button.hide()
+	if f.front.enabled and not f.embedded():
 		var versus=Label.new()
 		versus.text="Neue Runde gegen"
 		versus.add_theme_font_size_override("font_size",12)
@@ -480,8 +482,7 @@ func build_menu():
 		map_button(menu,Vector2(0,34),12)
 		land_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
-		f.enemy_faction_button.hide()
-	for entry in [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
+	for entry in [["Noch einmal landen",f.restart],["Zurück in den Orbit",f.go_home.emit]] if f.embedded() else [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
 		var button=f.action(menu,entry[0],entry[1])
 		button.custom_minimum_size=Vector2(0,36)
 		button.add_theme_font_size_override("font_size",12)
@@ -1135,7 +1136,10 @@ func show_victory(title,won=true):
 	var row=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
 	content.add_child(row)
-	if f.front.enabled:
+	if f.embedded():
+		for entry in ([] if won else [["Noch einmal landen",f.restart]])+[["Zurück in den Orbit",f.go_home.emit],["Weiter umsehen",func(): victory.queue_free()]]:
+			f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(200,48)
+	elif f.front.enabled:
 		var heading=Label.new()
 		heading.text="Nächste Runde gegen"
 		content.add_child(heading)

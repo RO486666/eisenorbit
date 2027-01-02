@@ -277,7 +277,7 @@ func _ready():
 	player.hide()
 	barriers.hide()
 	for h in highlights: h.hide()
-	DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
+	if not embedded(): DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
 	life.f=self
@@ -368,7 +368,7 @@ func _ready():
 		formation(s)
 	refresh()
 	# Nur im echten Spiel, nicht in Tests und Werkzeugen.
-	if front.enabled and get_tree().current_scene==self and DisplayServer.get_name()!="headless": preload("res://anflug.gd").new().begin(self)
+	if front.enabled and preload("res://quelle.gd").real(self) and DisplayServer.get_name()!="headless": preload("res://anflug.gd").new().begin(self)
 
 func ensure_markers(count):
 	while preview.size()<count:
@@ -516,8 +516,14 @@ func change_enemy_faction():
 	enemy_faction_button.text="Gegner: "+["Dominat","Vael"][enemy_faction]
 	if enemy_deployed: tell("Farbe gilt für das nächste Gefecht")
 
+## Im Hauptspiel entscheidet dieses, was nach dem Bodenkampf kommt.
+signal go_home
+signal land_again
+func embedded(): return preload("res://quelle.gd").embedded(self)
+
 func restart():
-	get_tree().reload_current_scene.call_deferred()
+	if embedded(): land_again.emit()
+	else: get_tree().reload_current_scene.call_deferred()
 
 func select(i):
 	individual=-1

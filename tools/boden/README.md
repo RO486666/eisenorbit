@@ -24,7 +24,9 @@
 | Vael | heilen sich im Kampf, springen nah heran, schweben |
 | Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
 
-**Karte:** Drei Schlachtfelder, im Menü oder nach der Runde wählbar: Kreuzung, Zwei Wege und Serpentine. Sie stehen in `ortsplan.gd`, ein neues braucht nur vier Orte und die Straßen dazwischen. Das Hauptspiel wählt mit `karte` im Einsatz (0, 1, 2).
+**Karte:** Drei Schlachtfelder, im Menü oder nach der Runde wählbar: Kreuzung, Zwei Wege und Serpentine. Sie stehen in `ortsplan.gd`, ein neues braucht nur vier Orte und die Straßen dazwischen. Das Hauptspiel wählt mit `karte` im Einsatz (0, 1, 2). Dazu gibt es „Zufall“: `wuerfel.gd` macht aus einer Zahl (`wurf` im Einsatz) immer dieselbe Karte mit eigenen Flaggen, Straßen, Häusern und eigenem Bewuchs. `gefahren.gd` bringt Stürme, Nebel, Dämmerung, Trümmerregen und Minen dazu (`gefahren`) und regelt die Stärke der Besatzung (`staerke`).
+
+**Im Hauptspiel:** Nach jeder Änderung hier `python tools/boden_einbauen.py` starten, sonst merkt das Hauptspiel nichts davon.
 
 **Landschaft:** Grasland, Wüste oder Eis, im Menü oder nach der Runde wählbar, gilt ab der nächsten Runde. Karte und Deckung bleiben gleich, aber Häuser, Pflanzen, Licht und Wetter ändern sich (Lehmbau und Wüstenstation, Polarstation und Blockhütte, Tabelle `LOOKS` in `ruine.gd`): In der Wüste kommen vor allem Staubstürme, im Eis Nebel und Schneestürme, die Fahrzeuge bremsen. Das Hauptspiel setzt sie mit `welt` im Einsatz (0, 1, 2). Alle Oberflächen lesen sie aus dem globalen Shaderwert `welt` in `project.godot`.
 

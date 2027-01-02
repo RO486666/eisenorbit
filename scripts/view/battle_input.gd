@@ -88,7 +88,7 @@ func touching() -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if view.over or view.cinema.on:
+	if view.over and not view.invading or view.cinema.on:
 		return
 	if Desk.on and _mouse(e):
 		return
@@ -152,7 +152,7 @@ func _mouse(e: InputEvent) -> bool:
 
 ## Rechtsklick: bricht Angefangenes ab, sonst fliegt die Auswahl dorthin oder greift an.
 func _order(p: Vector2) -> void:
-	if touching():
+	if touching() or view.invading:
 		return
 	if not view.warping.is_empty() or view.placing >= 0 or view.aiming >= 0 or view.box_mode:
 		var sel := view.selected().duplicate() as Array[Unit]
@@ -238,7 +238,7 @@ func _begin(p: Vector2) -> void:
 		_tower_ghost(p)
 	else:
 		_mode = Mode.TAP
-		if view.aiming < 0 and not view.box_mode and not Desk.on:
+		if view.aiming < 0 and not view.box_mode and not Desk.on and not view.invading:
 			_grab = _grab_at(p)
 
 
@@ -388,7 +388,7 @@ func step(dt: float) -> void:
 				Sfx.buzz(15)
 				for u in _grab.slice(0, 40):
 					view.mark(u.pos, Kit.GREEN)
-		elif held > BOX_AFTER and view.aiming < 0:
+		elif held > BOX_AFTER and view.aiming < 0 and not view.invading:
 			_mode = Mode.BOX
 			Sfx.buzz(15)
 			_drag_box(_press)
@@ -397,8 +397,9 @@ func step(dt: float) -> void:
 		view.placing = -1
 		view._overlay.ghost = -1
 		view.hud.refresh()
-	if Desk.on and view.running and not view.over and not view.cinema.on:
-		_hover()
+	if Desk.on and (view.invading or view.running and not view.over) and not view.cinema.on:
+		if not view.invading:
+			_hover()
 		var v := Desk.push(view.get_viewport(), App.settings.edge and not _drag)
 		if v != Vector2.ZERO:
 			view.stop_glide()
@@ -898,6 +899,9 @@ func foe_at(w: Vector2, tolerance: float) -> Unit:
 
 func _tap(p: Vector2) -> void:
 	var w := view.to_world(p)
+	if view.invading:
+		view.picked_world.emit(view.world_at(w))
+		return
 	if view.aiming == BattleView.AIM_RALLY:
 		sim.tell(&"set_rally", [sim.me, w])
 		view.hud.set_auto(true)
@@ -942,6 +946,8 @@ func _tap(p: Vector2) -> void:
 	if own != null:
 		_tap_own(own)
 		return
+	if (sel.is_empty() or Desk.on) and not Input.is_key_pressed(KEY_SHIFT):
+		view.hud.show_world(view.world_at(w))
 	if not sel.is_empty() and Desk.on:
 		if not Input.is_key_pressed(KEY_SHIFT):
 			view.select([] as Array[Unit])

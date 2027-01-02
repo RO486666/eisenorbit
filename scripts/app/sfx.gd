@@ -67,6 +67,19 @@ func music() -> void:
 			p.play()
 
 
+## Am Boden spielt der Bodenkampf seine eigene Musik, so lange schweigt diese hier.
+func hush(on: bool) -> void:
+	if on:
+		if _fade != null:
+			_fade.kill()
+		for n: String in _songs:
+			_songs[n].stop()
+		for p in _players:
+			p.stop()
+	else:
+		music()
+
+
 ## Blendet weich zum anderen Lied über. Jedes macht später da weiter, wo es aufgehört hat.
 func song(n: String) -> void:
 	if n == _song:

@@ -16,8 +16,7 @@ var bolt_at=8.0
 var rng=RandomNumberGenerator.new()
 
 static func file(name):
-	var path=ProjectSettings.globalize_path("res://../../assets/audio/"+name+".ogg").simplify_path()
-	return AudioStreamOggVorbis.load_from_file(path) if FileAccess.file_exists(path) else null
+	return preload("res://quelle.gd").clip(name)
 
 func setup(field):
 	f=field

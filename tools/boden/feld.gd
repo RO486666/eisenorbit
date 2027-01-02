@@ -60,9 +60,9 @@ func _ready():
 		Input.emulate_mouse_from_touch = false
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_scale = .8
-	Engine.max_fps = 144
+	if not preload("res://quelle.gd").embedded(self): Engine.max_fps = 144
 	rng.seed = terrain_plan.number if terrain_plan else 803
-	DisplayServer.window_set_title("Eisenorbit   /   Bodenprobe   •   Korrun")
+	if not preload("res://quelle.gd").embedded(self): DisplayServer.window_set_title("Eisenorbit   /   Bodenprobe   •   Korrun")
 	landscape()
 	add_child(player)
 	player.position = walk_goal
@@ -98,12 +98,8 @@ func _ready():
 	cam.current = true
 	update_camera()
 	for key in ["boom_m","boom_l"]:
-		var path = ProjectSettings.globalize_path("res://../../assets/audio/"+key+".ogg").simplify_path()
 		var a = AudioStreamPlayer.new()
-		if OS.has_feature("android"):
-			a.stream = load("res://"+key+".ogg")
-		elif FileAccess.file_exists(path):
-			a.stream = AudioStreamOggVorbis.load_from_file(path)
+		a.stream = preload("res://quelle.gd").clip(key)
 		a.volume_db = -15
 		add_child(a)
 		sounds.append(a)
@@ -319,14 +315,13 @@ func setup_fx():
 	var ball = SphereMesh.new()
 	ball.radial_segments = 8
 	ball.rings = 4
-	var sheet = null if OS.has_feature("android") else Image.load_from_file(ProjectSettings.globalize_path("res://../../assets/fire.webp").simplify_path())
 	var quad = QuadMesh.new()
 	quad.size = Vector2(9,9)
 	fire.mesh = quad
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var flame = ShaderMaterial.new()
 	flame.shader = preload("res://feuer.gdshader")
-	flame.set_shader_parameter("frames",load("res://fire.webp") if OS.has_feature("android") else ImageTexture.create_from_image(sheet))
+	flame.set_shader_parameter("frames",preload("res://quelle.gd").picture("fire.webp"))
 	fire.material_override = flame
 	add_child(fire)
 	fire.hide()

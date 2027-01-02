@@ -2,6 +2,8 @@ extends RefCounted
 ## Die Brücke zwischen den Schlachten und zum Hauptspiel.
 ##
 ## Eingang: get_tree().set_meta("einsatz",{"volk":"vael","haerte":1,"welt":0 Grasland, 1 Wüste oder 2 Eis,"karte":0 bis 2 (ortsplan.gd),"auftrag":"angriff" oder "halten","nachschub":900,"leute":[...]})
+##   Dazu je Planet: "name", "aussehen" (Bild assets/world_*.webp), "wurf" (Zahl der Zufallskarte), "gefahren" und "staerke" (gefahren.gd).
+##   Steht set_meta("orbit",true), läuft der Bodenkampf im Hauptspiel: Statt Neustart und Beenden kommen die Signale land_again und go_home.
 ##   Alles darf fehlen. "leute" sind Soldaten aus einem früheren Bericht.
 ## Ausgang: get_tree().get_meta("bericht") und das Signal round_over(bericht) am Gefecht:
 ##   {"sieg","grund","zeit","volk","leute":[{name,rolle,erfahrung,abschuesse,schlachten}],"gefallen":[{name,rolle,abschuesse}]}
@@ -36,6 +38,10 @@ func setup(field):
 			roster=data.get("leute",[])
 			fallen=data.get("gefallen",[])
 			battles=int(data.get("schlachten",0))
+
+func place():
+	# Wie der Planet heißt, auf dem gekämpft wird.
+	return str(f.get_tree().get_meta("einsatz",{}).get("name","Korrun"))
 
 func supplies():
 	# Wie viel Nachschub die Flotte mitgibt, falls das Hauptspiel etwas dazu sagt.
@@ -96,7 +102,7 @@ func close(title,won,home=null):
 
 func store():
 	# Nur das echte Spiel schreibt, Bilder und Proben nicht. Mit Hauptspiel verwaltet dieses die Leute.
-	if given or DisplayServer.get_name()=="headless" or f.get_tree().current_scene!=f: return
+	if given or DisplayServer.get_name()=="headless" or not preload("res://quelle.gd").real(f): return
 	var file=FileAccess.open(STORE,FileAccess.WRITE)
 	if file!=null: file.store_string(JSON.stringify({"schlachten":battles,"leute":roster,"gefallen":fallen}))
 
