@@ -1,9 +1,10 @@
 extends SceneTree
 # Werkzeug: Bilder der Landung nach user://anflug_<n>.png (mit --fixed-fps 30 starten)
-var shots=[1.0,2.6,4.6,6.3,8.2,10.5,12.6,14.1,15.2,20,26,34]
+var shots=[1.0,2.6,4.6,6.3,8.2,10.5,12.6,14.1,15.2,20]
 
 func _initialize():
 	if not OS.get_cmdline_user_args().is_empty(): set_meta("welt",int(OS.get_cmdline_user_args()[0]))
+	if OS.get_cmdline_user_args().size()>1: set_meta("auftrag",OS.get_cmdline_user_args()[1])
 	change_scene_to_file("res://gefecht.tscn")
 	call_deferred("run")
 

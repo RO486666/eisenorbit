@@ -76,9 +76,14 @@ func overlay():
 		else: bar.offset_top=-74
 		layer.add_child(bar)
 		bars.append(bar)
-	title.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	# Lange Aufträge brechen um, statt rechts aus dem Bild zu laufen.
+	title.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	title.offset_left=60
-	title.offset_top=-190
+	title.offset_right=-60
+	title.offset_top=-260
+	title.offset_bottom=-90
+	title.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM
+	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size",30)
 	title.add_theme_constant_override("outline_size",8)
 	title.add_theme_color_override("font_outline_color",Color(0,0,0,.7))
@@ -200,7 +205,7 @@ func space(dt):
 	var fade=clampf(1-t*.8,0,1)
 	var fire=smoothstep(0,.55,drop)
 	veil.color=Color(0,0,0,fade) if t<ENTRY else Color(1,.48,.17,fire*.28).lerp(Color(.93,.95,.97,1),smoothstep(.5,1.0,drop))
-	title.text="%s\n%s"%[f.company.place().to_upper(),f.front.plan.name] if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: Flagge B halten, bis die Flotte zurück ist.\nGrabt euch ein, der Gegner kommt in Wellen." if f.front.stand!=null else "Auftrag: Tötet die Brutmutter.\nJede lebende Spore heilt sie, jedes Ei wird zur Meute." if f.front.hive!=null else "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
+	title.text="%s\n%s"%[f.company.place().to_upper(),f.front.plan.name] if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]]
 	title.modulate.a=clampf(minf((t-.6)*1.6,minf(absf(t-3.1)*3,(ENTRY+.9-t)*1.6)),0,1)
 
 var flames=[]
@@ -257,7 +262,8 @@ func ground(dt,home):
 	eye.global_position=from.lerp(close,smoothstep(0,1,k))+Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),0)*.13*smoothstep(.55,.95,k)*(1.0 if t<TOUCH else 0.0)
 	eye.look_at(here+Vector3.UP*4.6+out*5)
 	veil.color=Color(.93,.95,.97,clampf(1-(t-CLOUDS)*1.1,0,1))
-	title.modulate.a=0
+	title.text=briefing()
+	title.modulate.a=clampf(minf((t-CLOUDS-.5)*1.6,(OPEN+.6-t)*1.6),0,1)
 	if t>=TOUCH and not thump:
 		thump=true
 		f.wucht.shake(home+out*20,1.1)
@@ -277,6 +283,15 @@ func ground(dt,home):
 		for s in f.squads: if not s.enemy and s.hp>0: f.formation(s)
 	f.wucht.advance(dt)
 	f.debris.tick(dt)
+
+func briefing():
+	# Während der Landung steht da, worum es geht.
+	if f.front.stand!=null: return "Auftrag: Flagge B halten, bis die Flotte zurück ist.\nGrabt euch ein, der Gegner kommt in Wellen."
+	if f.front.job!=null:
+		var order=preload("res://missionen.gd").ORDERS[f.get_tree().get_meta("auftrag")]
+		return "Auftrag: %s\n%s"%[order[0],order[1]]
+	if f.front.hive!=null: return "Auftrag: Tötet die Brutmutter.\nJede lebende Spore heilt sie, jedes Ei wird zur Meute."
+	return "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
 
 func unload():
 	landed=true
@@ -308,7 +323,7 @@ func finish():
 	f.cinema=null
 	f.update_camera()
 	f.company.greet()
-	f.life.news("Brückenkopf steht · "+("Befestigt Flagge B! E zieht Gräben, B Sandsäcke" if f.front.stand!=null else "Brennt Spore %s aus! Jede Spore heilt die Brutmutter"%f.front.plan.first if f.front.hive!=null else "Nehmt Flagge %s! %s"%[f.front.plan.first,f.front.plan.hint]),Color("a9d8ff"))
+	f.life.news("Brückenkopf steht · "+("Befestigt Flagge B! E zieht Gräben, B Sandsäcke" if f.front.stand!=null else "Brennt Spore %s aus! Jede Spore heilt die Brutmutter"%f.front.plan.first if f.front.hive!=null else briefing().get_slice("\n",1) if f.front.job!=null else "Nehmt Flagge %s! %s"%[f.front.plan.first,f.front.plan.hint]),Color("a9d8ff"))
 	queue_free()
 
 func _input(e):
