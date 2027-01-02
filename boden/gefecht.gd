@@ -2005,6 +2005,10 @@ func refresh():
 	for s in squads:
 		if not s.label.visible: continue
 		var rect=s.label.get_rect()
+		if front.enabled:
+			# Der Punkt bleibt über seinem Trupp. Ausweichen ließ ihn Bild für Bild höher steigen, bis in den Himmel.
+			if occupied.any(func(panel): return panel.intersects(rect)): s.label.visible=false
+			continue
 		for j in 6:
 			var padded=rect.grow(3)
 			var overlaps=false
