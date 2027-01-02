@@ -1,5 +1,79 @@
 # Eisenorbit – Bodenprobe für Windows
 
+## Die Runde: von der Landung bis zur Fabrik
+
+`Bodengefecht.bat` im Stammordner doppelklicken. Die Fregatte kommt aus dem Weltall herunter, die Rampe geht auf und die Runde läuft.
+
+**Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Auf dem Weg liegen vier Flaggen. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
+
+**Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
+
+| Gegner | Kampfweise |
+| --- | --- |
+| Dominat | Soldaten mit Taktik: Deckung, Umgehen, Panzer |
+| Vael | heilen sich im Kampf, springen nah heran, schweben |
+| Schwarm | keine Deckung, keine Angst, Masse aus dem Boden, Brutnest statt Fabrik |
+
+### Tasten im Gefecht
+
+| Taste | Wirkung |
+| --- | --- |
+| Linksklick, Rahmen | auswählen |
+| Rechtsklick | gehen, angreifen, einsteigen, Deckung nehmen; der Mauszeiger zeigt, was passiert |
+| Strg und 1 bis 9 | Auswahl als Gruppe merken |
+| 1 bis 9 | Gruppe zurückholen, zweimal tippen springt hin |
+| Y | Panzer oder Geschütz selbst steuern |
+| E | Graben mit der Maus ziehen |
+| B | Sandsäcke mit der Maus ziehen, beim Panzer: reparieren |
+| G | Granate |
+| C, Z | ducken, hinlegen |
+| Alt halten | Reichweiten und Sichtfelder zeigen |
+| WASD, Mausrad | Kamera |
+| P | Pause |
+
+Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, rechts MG, 1 Spreng, 2 Panzergranate, 3 Bunkerbrecher, Q Nebel, Y oder Escape beendet.
+
+### Was wo steckt
+
+| Datei | Inhalt |
+| --- | --- |
+| `front.gd` | Karte, Flaggen, Gegenangriffe, Sieg, Niederlage, Zeitlimit |
+| `volk.gd`, `volk_modelle.gd` | die drei Gegner |
+| `soldat.gd`, `soldat.gdshader`, `soldat_haltung.*` | Soldaten und ihre Bewegungen |
+| `gras.gd`, `erde.gdshader` | Gras und Boden |
+| `landeschiff.gd`, `anflug.gd` | Fregatte, Landung, Ersatzschiff |
+| `bauwerk.gd` | Gräben und Sandsäcke ziehen |
+| `truemmer.gd`, `wucht.gd` | örtliche Zerstörung, Einschläge, Ton |
+| `wetter.gd` | Wetter mit Wirkung auf Sicht, Zielen und Tempo |
+| `lenkung.gd` | selbst steuern |
+| `leben.gd`, `bergung.gd` | Namen, Verluste, Verwundete, Sanitäter |
+| `abwehr.gd`, `lage.gd`, `beschuss.gd` | Verhalten der Gegner |
+| `baukasten.gd` | zwölf eigene Kartenteile |
+
+**Soldaten:** Jede Panzerplatte hängt an einem von fünfzehn Knochen. Der Shader liest die Haltung aus `soldat_haltung.bin`, darum kostet ein ganzer Trupp nur einen Zeichenaufruf. Die Folgen heißen ruhe, zielen, lauf, sprint, gang, knien, schleichen, liegen, kriechen, sitzen, sterben, arbeit, wurf und treffer.
+
+**Kartenbaukasten:** Im Testmenü ein Teil wählen und platzieren. „Karte sichern" behält die eigenen Teile, „Eigene Teile löschen" räumt sie ab. „Wetter wechseln" schaltet durch alle Wetterlagen.
+
+**Quellen:** Die Bewegungen stammen aus der Universal Animation Library 1 und 2 von Quaternius (CC0). Liegen, Kriechen und die Waffenhaltung sind selbst gebaut. Alle Modelle entstehen per Code.
+
+### Prüfen
+
+Alle Dateien `*_test.gd` laufen einzeln und enden mit einer Zeile, in der OK steht:
+
+    godot --headless --path tools/boden -s front_test.gd
+
+Eine ganze Runde ohne Bild simulieren (`volk` 0 Dominat, 1 Vael, 2 Schwarm):
+
+    godot --headless --path tools/boden -s runde_test.gd -- volk=1 seed=2 zeit=2400 echt=480
+
+Ein Bild aufnehmen, es landet unter `user://bild_probe.png`:
+
+    godot --path tools/boden -s bild.gd -- name=probe ort=0,0 weite=30 wetter=Regen volk=schwarm
+
+Die folgenden Abschnitte beschreiben die älteren Probeszenen und einzelne Bausteine.
+
+## Alter Grafiktest
+
 Bodenprobe.bat im Stammordner doppelklicken. Bei einer frischen Kopie die Standardversion Godot_v4.7.2-stable_win64.exe vorher unter build ablegen. Alternativ tools/boden/project.godot mit Godot 4.7.2 öffnen und F5 drücken. Die Szene verwendet den Compatibility-Renderer.
 
 Nach dem ersten automatischen Schuss kannst du selbst testen.
