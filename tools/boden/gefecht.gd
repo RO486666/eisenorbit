@@ -2441,6 +2441,7 @@ func spawn_vehicle(position,side,paint,kind="panzer"):
 	var body_mesh=body(tank_mesh("transporter" if kind=="apc" else "tank"))
 	var paint_material=body_mesh.mesh.surface_get_material(0).duplicate()
 	paint_material.albedo_color=paint
+	if front.enabled: paint_material=steel_paint()
 	body_mesh.material_override=paint_material
 	hull.add_child(body_mesh)
 	var turret_base=Node3D.new()
@@ -2460,8 +2461,21 @@ func spawn_vehicle(position,side,paint,kind="panzer"):
 var tank_meshes={}
 func tank_mesh(part):
 	# Alle Panzer teilen sich die Netze, nur die Farbe ist eigen.
-	if not tank_meshes.has(part): tank_meshes[part]=kit.call(part)
+	if not tank_meshes.has(part): tank_meshes[part]=vehicle_kit().call(part)
 	return tank_meshes[part]
+
+var garage
+func vehicle_kit():
+	# Im echten Spiel die neuen Fahrzeuge, in den alten Prüfungen die alten.
+	if not front.enabled: return kit
+	if garage==null: garage=preload("res://fahrzeuge.gd").new()
+	return garage
+
+func steel_paint(soot=0.0):
+	var paint=ShaderMaterial.new()
+	paint.shader=preload("res://stahl.gdshader")
+	paint.set_shader_parameter("soot",soot)
+	return paint
 
 func update_tank_followers(team):
 	if team.follow.is_empty(): return

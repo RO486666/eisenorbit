@@ -354,7 +354,7 @@ func infantry(f,s):
 	if s.get("alert_until",0)>now and enemy!=null and s.get("respond_after",0)<now:
 		s.respond_after=now+12
 		s.shelter=false
-	if s.get("raid",false) and s.pos.distance_to(s.mission)<6: return
+	if s.get("raid",false) and s.has("mission") and s.pos.distance_to(s.mission)<6: return
 	if not s.get("shelter",false) or s.get("withdraw",0)>0:
 		s.withdraw=0
 		shelter(f,s,enemy if enemy!=null else f.headquarters.position,false)

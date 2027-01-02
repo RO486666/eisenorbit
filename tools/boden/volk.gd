@@ -119,8 +119,8 @@ func dress_vehicle(v):
 	if v.owner>=0: return
 	if kind=="dominat":
 		if not f.front.enabled: return
-		var steel=v.hull.get_child(0).material_override.duplicate()
-		steel.albedo_color=Color.WHITE
+		var steel=f.steel_paint()
+		steel.set_shader_parameter("wear",1.35)
 		for node in [v.hull.get_child(0),v.gun_node.get_child(0),v.barrel]:
 			if node==null: continue
 			node.mesh=rust(node.mesh,node==v.hull.get_child(0))
@@ -154,7 +154,7 @@ func rust(source,spikes):
 	for i in colors.size():
 		var c=colors[i]
 		var light=c.get_luminance()
-		if c.g>.4 and c.b>c.r*1.5: colors[i]=Color(1.0,.52,.20)
+		if c.g>.4 and c.b>c.r*1.5: colors[i]=Color(1.0,.30,.07,.2)
 		elif c.b>c.r*2.0 and c.b>.08: colors[i]=Color(.58,.05,.022)
 		else:
 			var stain=.5+.5*sin(points[i].x*2.1+points[i].z*3.3+points[i].y*5.0)

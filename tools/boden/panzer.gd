@@ -111,7 +111,11 @@ func bind_vehicle(scene,body_node,turret_node,side):
 	if scene.front.enabled:
 		var skin=turret_node.get_child(0)
 		scene.tank_mesh("barrel")
-		if not scene.tank_meshes.has("open"): scene.tank_meshes.open=scene.kit.turret(false)
+		if not hull.get_child(0).material_override is ShaderMaterial and hull.get_child(0) is MeshInstance3D:
+			# Der erste Panzer steht schon vor dem Gefecht da und wird hier umgerüstet.
+			hull.get_child(0).mesh=scene.tank_mesh("tank")
+			for part_ in [hull.get_child(0),skin]: part_.material_override=scene.steel_paint()
+		if not scene.tank_meshes.has("open"): scene.tank_meshes.open=scene.vehicle_kit().turret(false)
 		if kind=="panzer":
 			skin.mesh=scene.tank_meshes.open
 			barrel=scene.body(scene.tank_meshes.barrel)
@@ -487,6 +491,7 @@ func hit(source,power,weapon="Panzerkanone"):
 		set_goal(hull.position)
 		var burnt=StandardMaterial3D.new()
 		burnt.albedo_color=Color("302927")
+		if field.front.enabled: burnt=field.steel_paint(1.0)
 		for mesh in [tank.get_child(0),gun_node.get_child(0)]: mesh.material_override=burnt
 		if barrel!=null: barrel.material_override=burnt
 		settle()
