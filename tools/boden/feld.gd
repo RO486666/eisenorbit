@@ -220,20 +220,16 @@ func landscape():
 				kit.tube(Vector3.ZERO,1,.96,Color("69635a"),Vector3(.1,0,.2),.62,7)
 			1:
 				kit.tube(Vector3.UP*2,.24,4,Color("46362b"))
-				if wide:
-					# Nadelbaum mit gezackten Lagen und lichten Ästen.
-					for j in 7:
-						for q in 7:
-							var a=q*TAU/7+j*.9
-							kit.tube(Vector3(cos(a),0,sin(a))*(1.05-j*.13)+Vector3.UP*(1.9+j*.85),.62-j*.065,1.9-j*.12,Color("2f4a34").lightened(.03*j+.02*(q%3)),Vector3(sin(a)*.95,0,-cos(a)*.95),.05,4)
-				else: for j in 4:
+				for j in 4:
 					kit.tube(Vector3.UP*(2.5+j*1.22),2-j*.34,3,Color("324e38").lightened(.025*j),Vector3.ZERO,.05,7)
 			2:
 				for j in 3:
 					kit.box(Vector3(j*.08,.1,0),Vector3(.04,.24,.033),Color("536035"),Vector3(.3*j,0,j*.48-.5))
 		if terrain_plan and ((k==2 and terrain_plan.climate!=0) or (k==1 and terrain_plan.climate==1)): continue
 		var group = MultiMeshInstance3D.new()
-		group.multimesh = batch(kit.finish(),[680,510,12000][k])
+		var growth=kit.finish()
+		if wide and k<2: growth=preload("res://pflanzen.gd").new().call(["rock","fir"][k],1)
+		group.multimesh = batch(growth,[680,510,12000][k])
 		if k==2: group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(group)
 		for i in group.multimesh.instance_count:

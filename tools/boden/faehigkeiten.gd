@@ -235,6 +235,7 @@ func explode(mine):
 	field.tracers.append([marker,.48])
 
 func plant_bush(position):
+	if field.front.enabled: return grow(position)
 	var kit=field.kit
 	kit.begin()
 	var color=Color("415638")
@@ -248,6 +249,18 @@ func plant_bush(position):
 	var node=field.body(kit.finish())
 	field.add_child(node)
 	node.position=position
+	bushes.append(position)
+	bush_meshes[position]=node
+
+var shrubs=[]
+func grow(position):
+	# Vier Buschformen werden geteilt, jede Stelle dreht ihre anders.
+	if shrubs.is_empty():
+		for i in 4: shrubs.append(preload("res://pflanzen.gd").new().bush(i,[Color("56703a"),Color("4a6a3e"),Color("667a3c"),Color("506b45")][i]))
+	var node=field.body(shrubs[bushes.size()%4])
+	field.add_child(node)
+	node.position=position
+	node.rotation.y=bushes.size()*1.9
 	bushes.append(position)
 	bush_meshes[position]=node
 

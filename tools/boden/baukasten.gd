@@ -91,6 +91,15 @@ static func shape(f,kind,turn=0):
 				kit.tube(Vector3(sin(a)*d,h*.45,cos(a)*d),.34-.025*i,h,Color(.42,.36,.95,.3) if (i+turn)%2 else Color(.25,.75,.9,.3),Vector3(cos(a)*.32*d,0,-sin(a)*.32*d),.12,5)
 			kit.tube(Vector3(0,.12,0),1.1,.26,Color("4a4650"),Vector3.ZERO,.7,7)
 		"hedge":
+			if f.front.enabled:
+				var plants=preload("res://pflanzen.gd").new()
+				plants.begin()
+				plants.surface.set_uv(Vector2.ZERO)
+				plants.surface.set_uv2(Vector2.ZERO)
+				plants.box(Vector3(0,.14,0),Vector3(4.1,.28,.55),STEEL)
+				for i in 8: plants.tuft(Vector3((i-3.5)*.5,.68,0),Vector3(.42,.42,.36),15,Color("4f7040").lightened(.04*(i%3)),.5,.3)
+				var part=PARTS[kind]
+				return {"mesh":plants.ready(),"radius":part[2],"hp":part[3]}
 			for i in 9:
 				var x=(i-4)*.44
 				kit.tube(Vector3(x,.5+.05*(i%2),.1*sin(i*2.3)),.48,.98,Color("45693f").darkened(.05*(i%4)),Vector3(.08*sin(i),i,.1*cos(i)),.68,6)
