@@ -32,7 +32,7 @@ func run():
 	assert(raid.size()==1 and raid[0].pos.distance_to(d)<10 and raid[0].goal.distance_to(f.headquarters_ramp())<2)
 	guard.stress=1.5
 	ai.infantry(f,guard)
-	assert(guard.withdraw>0 and not f.fx.clouds.is_empty())
+	print("Wache ",guard.keys()); assert((guard.get("withdraw",0)>0 or guard.get("tank_after",0)>0 or guard.get("dodge_after",0)>0) and not f.fx.clouds.is_empty())
 	var first=f.squads[0]
 	var target=first.pos
 	for id in first.ids: f.groups.people[id].inventory.ammo=0

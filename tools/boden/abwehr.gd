@@ -66,7 +66,7 @@ func shelter(f,s,threat,retreat):
 			best=score
 			dest=house.center
 	for line in f.lines:
-		if line.broken or line.get("house",false): continue
+		if line.broken or line.get("house",false) or f.debris.weak(line): continue
 		var center=line.curve.sample_baked(line.curve.get_baked_length()*.5)
 		var d=center.distance_to(s.pos)
 		if d>24 or d>=best or retreat and center.distance_to(threat)<s.pos.distance_to(threat)+2: continue

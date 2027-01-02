@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 // Weiche Wolken, immer zur Kamera gedreht. Farbe und Deckkraft stehen je Instanz.
 varying float grain;
 void vertex(){

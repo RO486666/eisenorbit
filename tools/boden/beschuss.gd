@@ -12,12 +12,12 @@ static func cover_factor(f,s,v,victim,hit_point):
 	var settled=hit_point.distance_to(spot.goal)<.3
 	var direction=s.pos-hit_point
 	if settled and spot.has("upper"): return .38
-	if settled and spot.idx>=0 and not f.lines[spot.idx].broken:
+	if settled and spot.idx>=0 and f.debris.standing(f.lines[spot.idx],hit_point):
 		var line=f.lines[spot.idx]
 		var curve=line.curve
 		var normal=curve.sample_baked(curve.get_baked_length()*spot.anchor)-spot.goal
 		if direction.length()>2 and normal.dot(direction.normalized())>.49*normal.length():
-			return .10 if line.deep else (.16 if line.get("nest",false) else .26)
+			return .10 if line.deep else (.16 if line.get("nest",false) else .5 if f.debris.half(line,hit_point) else .26)
 	if settled and spot.has("prop"):
 		if (spot.prop-hit_point).normalized().dot(direction.normalized())>.35: return .30
 	if f.vehicles.any(func(vehicle): return vehicle.blocks_fire(s.pos,hit_point)): return .15
@@ -31,8 +31,8 @@ static func chance(f,s,i,v,victim,cover):
 	var d=s.members[i].distance_to(v.members[victim])
 	var sniper=s.title=="Scharfschütze"
 	if sniper: cover=sqrt(cover)
-	var value=(MG if s.mg else RIFLE)*lerpf(1.7,.55,clampf(d/reach,0,1))*cover
-	if sniper: value=.85*cover
+	var value=f.weather.aim*f.life.skill(man)*(MG if s.mg else RIFLE)*lerpf(1.7,.55,clampf(d/reach,0,1))*cover
+	if sniper: value=minf(.95,.85*f.life.skill(man))*cover
 	if target.prone: value*=.45
 	elif target.crouched: value*=.72
 	if v.motion.size()>victim and v.motion[victim].length()>.01: value*=.75
@@ -83,7 +83,9 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 	for i in hits:
 		var index=v.ids.find(target_id)
 		if index<0: break
+		var before=v.ids.size()
 		f.groups.bullet(v,index,f.rng.randf_range(70,120) if s.title=="Scharfschütze" else f.rng.randf_range(20,38))
+		if v.ids.size()<before and not s.enemy: f.life.credit(shooters[i%shooters.size()])
 
 static func reactions(f,s,dt):
 	# Menschen reagieren selbst: ducken, hinwerfen, wieder aufstehen.

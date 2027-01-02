@@ -458,7 +458,10 @@ func hit(source,power,weapon="Panzerkanone"):
 	var part=""
 	if hp==0:
 		if field.front.enabled:
-			for id in aboard: field.groups.people[id].hp=0
+			for id in aboard:
+				field.groups.people[id].hp=0
+				field.life.dead(field.groups.people[id],hull.position+hull.basis.x*3)
+			field.debris.throw(hull.position+Vector3.UP*1.8,Vector3.ZERO,Color("39424a"),16,.5,6)
 			aboard.clear()
 			field.fx.deploy(field,"fire",hull.position)
 			field.wucht.explosion(hull.position+Vector3.UP,1.7)
@@ -690,7 +693,7 @@ func roll(dt):
 			if not drive_route.get("blocked",false) and final_yaw!=null: turn=front_turn(final_yaw)
 		else:
 			var error=angle_difference(hull.rotation.y,atan2(-delta.x*sign_dir,-delta.z*sign_dir))
-			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else spec.pace)
+			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else spec.pace)*field.weather.pace
 			# Die letzten Zentimeter gleitet die Kette ohne neue Lenkbewegung ins Ziel.
 			close=delta.length()<.9 and absf(velocity)<1.5
 			if close: error=0
@@ -895,6 +898,11 @@ func resolve_duel(source,end,enemy,blocked):
 
 func staffed(index):
 	return not field.front.enabled or (index<aboard.size() and field.groups.people[aboard[index]].hp>0)
+
+func dry():
+	# Nichts mehr zum Schießen, je nach Bewaffnung.
+	if kind=="art": return inventory.cannon==0
+	return inventory.mg<5 or kind=="panzer" and inventory.cannon==0
 
 func ready_weapon(weapon_kind):
 	if kind!="panzer": return false

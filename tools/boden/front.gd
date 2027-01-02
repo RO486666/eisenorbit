@@ -8,6 +8,9 @@ var towns=[Vector3(-48,0,-66),Vector3(5,0,0),Vector3(66,0,-40),Vector3(68,0,48)]
 var links=[]
 var lanes=[]
 var timer=45.0
+var flags=preload('res://flaggen.gd').new()
+var owners=[]
+var counters=[]
 var rng=RandomNumberGenerator.new()
 var plant
 
@@ -83,7 +86,9 @@ func build(f):
 			plots.append(spot)
 			f.place_house(spot,.08*(j%4))
 			if plots.size()==4: break
-		if center!=factory: district(f,center,plots)
+		if center!=factory:
+			district(f,center,plots)
+			flags.nests(f,center)
 		for side in [-1,1]:
 			var store=center+Vector3(-side*9,0,side*8)
 			if not on_road(store,5.5) and not plots.any(func(q): return q.distance_to(store)<8):
@@ -135,6 +140,7 @@ func deploy(f):
 		f.add_sector("ABCD"[i],towns[i],9)
 		f.sectors.back().progress=-10
 		f.sectors.back().owner=-1
+		flags.raise(f,f.sectors.back())
 	guards(f)
 
 func extras(f):
@@ -198,11 +204,13 @@ func tick(f,dt):
 	defense.tick(f,dt)
 	goal_tick(f,dt)
 	if not f.enemy_deployed or not plant.solid or finished: return
+	counterattacks(f)
 	timer-=dt
 	if timer>0: return
-	timer=rng.randf_range(70,110)
+	# Jede verlorene Flagge kostet den Gegner Nachschub.
+	timer=rng.randf_range(90,130)*(1+.25*f.held)
 	var teams=f.squads.filter(func(s): return s.hp>0 and s.has("wave"))
-	if teams.size()>=12: return
+	if teams.size()>=8: return
 	var attack=rng.randi_range(1,4)==1
 	var sites=f.sectors.filter(func(s): return s.owner!=1)
 	if not attack and sites.is_empty(): return
@@ -210,9 +218,40 @@ func tick(f,dt):
 	var origin=factory+Vector3(-11,0,0)
 	if teams.any(func(s): return s.pos.distance_to(origin)<5): return
 	if defense.lage.heat(f,origin)>1: return
-	# Ein Zug greift gemeinsam an: drei Schützentrupps, ein MG und oft ein Panzer.
-	if rng.randf()<.55: armor_wave(f,dest)
-	for i in mini(4,12-teams.size()):
+	assault(f,dest,attack,mini(3,8-teams.size()),rng.randf()<.55)
+
+func counterattacks(f):
+	# Eine eroberte Flagge gehört dir erst richtig, wenn du den Gegenstoß überstehst.
+	if owners.size()!=f.sectors.size():
+		owners=f.sectors.map(func(s): return s.owner)
+		return
+	for i in owners.size():
+		var s=f.sectors[i]
+		if s.owner==owners[i]: continue
+		var before=owners[i]
+		owners[i]=s.owner
+		if s.owner==1:
+			f.life.say("flag",s.pos,"",false,true)
+			f.life.news("Flagge %s erobert · Rechnet mit einem Gegenangriff!"%s.title,Color("62e3a7"))
+			for team in f.squads:
+				if team.enemy or team.hp<=0 or team.pos.distance_to(s.pos)>20: continue
+				team.morale=1.0
+				for id in team.ids: f.life.learn(f.groups.people[id],4)
+			counters.append({"site":s,"at":f.battle.time+rng.randf_range(32,50)})
+		elif before==1: f.life.news("Flagge %s verloren"%s.title,Color("ff7a6b"))
+	for c in counters.duplicate():
+		if f.battle.time<c.at: continue
+		counters.erase(c)
+		if c.site.owner!=1 or f.squads.filter(func(s): return s.hp>0 and s.has("wave")).size()>=8: continue
+		assault(f,c.site.pos,false,3 if f.held>1 else 2,f.held>1)
+		f.life.news("Gegenangriff auf Flagge %s!"%c.site.title,Color("ffb54a"))
+		f.wucht.play("alarm",c.site.pos,-3)
+
+func assault(f,dest,attack,count,armored):
+	# Ein Zug greift gemeinsam an: Schützentrupps, ein MG und oft ein Panzer.
+	var origin=factory+Vector3(-11,0,0)
+	if armored: armor_wave(f,dest)
+	for i in count:
 		var group=fireteam(f,origin+Vector3(0,0,3.5*i-4),i==0,i,3 if i==0 else 4)
 		group.wave=true
 		group.raid=attack

@@ -11,6 +11,7 @@ var observers=[[],[]]:
 		observers=value
 		observer_cells=[{},{}]
 		vehicle_sight.clear()
+		ground_sight.clear()
 var next_scan=0.0
 var rays={}
 var vehicle_sight={}
@@ -32,11 +33,12 @@ func in_bush(point):
 
 func detection_range(crouched,concealed,scout,disclosed,prone=false):
 	if field.front.enabled:
-		if disclosed: return 40.0
+		var w=field.weather.sight
+		if disclosed: return 40.0*maxf(w,.7)
 		if not concealed:
-			if prone: return 22.0 if scout else 14.0
-			if crouched: return 29.0 if scout else 20.0
-			return 36.0 if scout else 25.0
+			if prone: return (22.0 if scout else 14.0)*w
+			if crouched: return (29.0 if scout else 20.0)*w
+			return (36.0 if scout else 25.0)*w
 	if disclosed: return 45.0 if scout or field.sandbox.enabled else 30.0
 	if prone:
 		if concealed: return 8.0 if scout else 2.8
@@ -63,7 +65,7 @@ func clear(a,b):
 const HALF_VIEW=PI/3
 
 func horizon(observer):
-	return 65.0 if observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent) else 45.0
+	return field.weather.sight*65.0 if observer.scout or observer.get("optics",false) or (observer.get("watch",false) and observer.silent) else 45.0*field.weather.sight
 
 func peripheral(observer):
 	return 30.0 if observer.get("optics",false) else detection_range(false,false,observer.scout,false)
@@ -95,7 +97,8 @@ func sees_vehicle(vehicle,side):
 	if not field.front.enabled: return detected(p,side,false,false,vehicle.disclosed_until>time)
 	var key=vehicle.hull.get_instance_id()*2+int(side)
 	var record=vehicle_sight.get(key)
-	if record!=null and record.pos==p and record.until==vehicle.disclosed_until and record.rev==field.roads.revision and record.time==time and record.clouds==field.fx.clouds.size():
+	# Ein Blick hält eine Fünftelsekunde, solange sich nichts Wichtiges ändert.
+	if record!=null and record.pos.distance_squared_to(p)<.6 and record.until==vehicle.disclosed_until and record.rev==field.roads.revision and absf(time-record.time)<.2 and record.clouds==field.fx.clouds.size():
 		return record.result
 	var result=vehicle_visible(vehicle,side,p)
 	vehicle_sight[key]={"time":time,"until":vehicle.disclosed_until,"rev":field.roads.revision,"pos":p,"result":result,"clouds":field.fx.clouds.size()}
@@ -133,7 +136,7 @@ func update(incremental=false):
 	next_scan=time+.15
 	pending_sight.clear()
 	sight_cursor=0
-	vehicle_sight.clear()
+	if not incremental: vehicle_sight.clear()
 	for side in 2:
 		if not incremental: contacts[side].clear()
 		observers[side].clear()
@@ -193,6 +196,17 @@ func visible_members(squad,enemy):
 	for i in squad.ids.size():
 		if sees(squad.ids[i],enemy): result.append(i)
 	return result
+
+var ground_sight={}
+
+func watched(position):
+	# Für Gefallene und Fundstücke reicht ein Blick alle halbe Sekunde, versetzt verteilt.
+	var record=ground_sight.get(position)
+	if record!=null and time<record[0]: return record[1]
+	if ground_sight.size()>600: ground_sight.clear()
+	var seen=sees_ground(position,false)
+	ground_sight[position]=[time+.45+ground_sight.size()%7*.04,seen]
+	return seen
 
 func sees_ground(position,enemy):
 	return detected(position,enemy,false,in_bush(position),false)

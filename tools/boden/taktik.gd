@@ -769,6 +769,24 @@ func show_victory(title):
 		label.add_theme_font_size_override("font_size",line[1])
 		label.add_theme_color_override("font_color",line[2])
 		content.add_child(label)
+	if f.front.enabled:
+		# Die Runde endet mit den Menschen, nicht mit Zahlen.
+		for entry in [["Gerettete Verwundete: %d"%f.life.saved,green]]+f.life.heroes().map(func(p): return ["★  %s · %s · %d Abschüsse"%[f.life.title(p),p.role,p.kills],f.GOLD])+[["Wir vergessen euch nicht:" if not f.life.lost.is_empty() else "Alle kommen nach Hause.",Color.WHITE]]:
+			var text=Label.new()
+			text.text=entry[0]
+			text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			text.add_theme_color_override("font_color",entry[1])
+			content.add_child(text)
+		if not f.life.lost.is_empty():
+			var names=Label.new()
+			var shown=f.life.lost.slice(0,24).map(func(n): return n.name)
+			names.text=" · ".join(shown)+(" und %d weitere"%(f.life.lost.size()-24) if f.life.lost.size()>24 else "")
+			names.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			names.custom_minimum_size.x=620
+			names.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			names.add_theme_font_size_override("font_size",13)
+			names.add_theme_color_override("font_color",Color("ff9c8d"))
+			content.add_child(names)
 	var row=HBoxContainer.new()
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
 	content.add_child(row)
@@ -1047,6 +1065,7 @@ func draw_map():
 		for line in f.lines:
 			if line.broken: continue
 			for i in range(1,line.curve.point_count):
+				if f.debris.gone(line,i-1): continue
 				map_walls.append(uv(line.curve.get_point_position(i-1)))
 				map_walls.append(uv(line.curve.get_point_position(i)))
 	if not map_walls.is_empty(): mini.draw_multiline(map_walls,Color("957e60"),2)
@@ -1138,6 +1157,25 @@ func floating_status(point,title,color):
 	draw_rect(Rect2(at.x-w*.5,at.y-16,w,21),dark)
 	draw_string(font,at-Vector2(w*.5,0),title,HORIZONTAL_ALIGNMENT_CENTER,w,13,color)
 
+func draw_life():
+	# Zurufe schweben über den Leuten, Nachrichten stehen links unter den Karten.
+	var font=ThemeDB.fallback_font
+	for c in f.life.calls:
+		var p=c.p+Vector3.UP*3.1
+		if f.cam.is_position_behind(p): continue
+		var at=f.cam.unproject_position(p)
+		var w=font.get_string_size(c.text,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+18
+		var box=Rect2(at.x-w*.5,at.y-18,w,24)
+		draw_rect(box,Color("f2ead8e8") if not c.enemy else Color("43201cec"))
+		draw_colored_polygon(PackedVector2Array([at+Vector2(-5,6),at+Vector2(5,6),at+Vector2(0,13)]),Color("f2ead8e8") if not c.enemy else Color("43201cec"))
+		draw_string(font,Vector2(box.position.x,at.y-1),c.text,HORIZONTAL_ALIGNMENT_CENTER,w,14,Color("1b232b") if not c.enemy else Color("ffb39d"))
+	for i in f.life.feed.size():
+		var n=f.life.feed[i]
+		var fade=clampf(n.until-f.battle.time,0,1)
+		var y=size.y*.5+i*22
+		draw_rect(Rect2(10,y-15,font.get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+16,20),Color(.03,.07,.12,.72*fade))
+		draw_string(font,Vector2(18,y),n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(n.color,fade))
+
 func draw_logistics():
 	for team in f.squads:
 		if team.enemy or team.hp<=0 or f.is_vehicle_rider(team): continue
@@ -1159,7 +1197,9 @@ func draw_logistics():
 
 func _draw():
 	draw_ranges(false)
-	if f.front.enabled: draw_logistics()
+	if f.front.enabled:
+		draw_logistics()
+		draw_life()
 	if f.selected==2 and f.front.enabled: draw_drive()
 	draw_hits()
 	if f.reveal_map: draw_string(ThemeDB.fallback_font,Vector2(12,302),"ALLES SEHEN · AN",HORIZONTAL_ALIGNMENT_LEFT,190,13,f.GOLD)
@@ -1360,10 +1400,10 @@ func draw_unit_panel(y):
 				var at=Vector2(22+40*(i%2),58+(floori(i/2.0)-(rows-1)*.5)*height)
 				var extent=Vector2(height*1.35,height)
 				draw_texture_rect(role_icons.get(roles[i],icons[0]),Rect2(at-extent*.5,extent),false)
-		draw_string(font,Vector2(85,24),unit.role if ids.size()==1 else "%d SOLDATEN" % ids.size(),HORIZONTAL_ALIGNMENT_LEFT,136,14,blue)
+		draw_string(font,Vector2(85,24),(unit.get("name",unit.role) if ids.size()==1 else "%d SOLDATEN" % ids.size()),HORIZONTAL_ALIGNMENT_LEFT,136,14,blue)
 		draw_rect(Rect2(85,35,122,6),dark)
 		draw_rect(Rect2(85,35,122*hp/(100*ids.size()),6),green)
-		draw_string(font,Vector2(85,61),"Leben   %d%%" % roundi(hp/ids.size()),HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
+		draw_string(font,Vector2(85,61),("%s · %d%%"%[f.life.RANKS[f.life.level(unit)],roundi(hp)] if ids.size()==1 and f.front.enabled else "Leben   %d%%" % roundi(hp/ids.size())),HORIZONTAL_ALIGNMENT_LEFT,135,13,Color.WHITE)
 		if f.front.enabled:
 			var ratio=ammo_fraction(ids)
 			draw_string(font,Vector2(85,77),"Munition   %d%%" % roundi(ratio*100),HORIZONTAL_ALIGNMENT_LEFT,135,12,f.GOLD if ratio>.15 else f.RED)

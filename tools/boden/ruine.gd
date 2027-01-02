@@ -111,7 +111,7 @@ static func step(f,person,route,point,post,speed):
 static func collapse(f):
 	for house in f.buildings:
 		if not house.floor.visible: continue
-		var intact=house.edges.filter(func(idx): return not f.lines[idx].broken)
+		var intact=house.edges.filter(func(idx): return not f.debris.weak(f.lines[idx]))
 		if house.upper.visible and (intact.size()<=2 or not intact.has(house.edges[0])):
 			house.upper.hide()
 			var kit=f.kit

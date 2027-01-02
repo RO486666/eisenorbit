@@ -222,6 +222,8 @@ func make_clips():
 	clips.cannon=wave(1.5,crack.bind(3.9,62.0,.16))
 	clips.blast=wave(2.2,crack.bind(2.5,44.0,.09))
 	clips.rocket=wave(.9,crack.bind(4.5,210.0,.42))
+	clips.alarm=wave(1.6,func(t): return (sin(TAU*(330+90*signf(sin(TAU*2.5*t)))*t)*.3)*minf(1,t*30)*minf(1,(1.6-t)*6))
+	clips.bell=wave(1.8,func(t): return (sin(TAU*220*t)*.5+sin(TAU*277*t)*.25+sin(TAU*330*t)*.2)*exp(-t*2.6)*minf(1,t*60)*.5)
 	# Ganze Schwingungen je Sekunde ergeben eine nahtlose Schleife.
 	clips.engine=wave(1.0,func(t):
 		var beat=.62+.38*sin(TAU*14*t)

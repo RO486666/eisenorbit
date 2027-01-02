@@ -90,6 +90,7 @@ static func plan(f,p):
 			var t=(j+.5)/count
 			var q=f.post(k,t)
 			var wall=line.curve.sample_baked(length*t)
+			if not f.debris.standing(line,wall): continue
 			if not line.deep:
 				var side=(p-wall).dot(q-wall)
 				if side<-.04 or (absf(side)<=.04 and away.dot(q-wall)<0): q=wall*2-q

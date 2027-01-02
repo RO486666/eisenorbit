@@ -125,9 +125,13 @@ func height(x: float,z: float) -> float:
 	var outside = smoothstep(56,99,Vector2(x,z).length())
 	return (terrain_plan.height_at(x,z) if terrain_plan else 0.0)+outside*(10+5*sin(x*.103+z*.04)+3*cos(z*.31+x*.17)+2*cos(x*.39-z*.2))
 
+var scene_env
+var scene_sun
+
 func landscape():
 	var world = WorldEnvironment.new()
 	var env = Environment.new()
+	scene_env=env
 	world.environment = env
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
@@ -144,6 +148,7 @@ func landscape():
 	env.fog_light_color = Color("c9c4ad")
 	add_child(world)
 	var sun = DirectionalLight3D.new()
+	scene_sun=sun
 	sun.rotation_degrees = Vector3(-38,53,0)
 	sun.light_color = Color("ffe7bf")
 	sun.light_energy = .95

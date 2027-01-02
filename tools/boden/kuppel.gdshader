@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
 uniform vec4 tint: source_color=vec4(.4,.85,1.,1.);
 uniform float power=1.;
 uniform float flare=0.;

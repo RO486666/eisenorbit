@@ -14,7 +14,9 @@ func casualty(f,person,p,amount):
 	if person.enemy: node.material_override=f.color_mat(Color("813d34"))
 	var record={"node":node,"point":p,"person":person,"wounded":wounded,"remaining":100.0,"medic":-1}
 	fallen.append(record)
-	if not wounded:
+	if wounded: f.life.wounded(person,p)
+	else:
+		f.life.dead(person,p)
 		if amount>=150: scatter(f,record)
 		f.stockroom.drop(person,p)
 		return
@@ -203,13 +205,17 @@ func tick(f,dt):
 		body.node.queue_free()
 		fallen.erase(body)
 		jobs.erase(id)
-		if not unit.enemy: f.tell("Verwundeter stabilisiert · 55 LP")
+		if not unit.enemy:
+			f.life.saved+=1
+			f.life.learn(medic,10)
+			f.life.say("saved",body.point,"",false,true)
+			f.tell("%s gerettet · 55 LP"%f.life.title(unit))
 	for body in fallen:
 		if body.wounded and body.person.enemy:
-			body.node.visible=f.reveal_map or f.vision.sees_ground(body.point,false)
+			body.node.visible=f.reveal_map or f.vision.watched(body.point)
 			body.mark.visible=body.node.visible
 		if not body.wounded:
-			body.node.visible=f.reveal_map or not body.person.enemy or f.vision.sees_ground(body.point,false)
+			body.node.visible=f.reveal_map or not body.person.enemy or f.vision.watched(body.point)
 			continue
 		if body.medic>=0 and jobs.has(body.medic) and jobs[body.medic].phase>0: continue
 		body.remaining-=dt
@@ -217,4 +223,5 @@ func tick(f,dt):
 			if body.medic>=0: jobs.erase(body.medic)
 			body.wounded=false
 			body.mark.queue_free()
+			f.life.dead(body.person,body.point)
 			f.stockroom.drop(body.person,body.point)

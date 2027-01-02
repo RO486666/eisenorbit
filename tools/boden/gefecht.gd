@@ -250,7 +250,12 @@ func _ready():
 	DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
-	if front.enabled: wucht.setup(self)
+	life.f=self
+	debris.f=self
+	if front.enabled:
+		wucht.setup(self)
+		debris.setup(self)
+		weather.setup(self)
 	primary_armor.setup(self)
 	vehicles.append(primary_armor)
 	troop_mesh = kit.soldier()
@@ -1378,7 +1383,7 @@ func firing_origin(s,i,aim):
 		var up=start+Vector3.UP*.43
 		if wall_intercept(start,up)==null and wall_intercept(up,aim)==null: return up
 		return null
-	if spot.idx>=0 and not lines[spot.idx].broken:
+	if spot.idx>=0 and debris.standing(lines[spot.idx],spot.goal):
 		normal=spot.goal-lines[spot.idx].curve.get_closest_point(spot.goal)
 	elif spot.has("prop"): normal=spot.goal-spot.prop
 	else: return null
@@ -1534,6 +1539,7 @@ func wall_intercept(start,finish):
 		var height=line.get("height",1.72 if line.get("house",false) else 1.04)
 		var slab=AABB(Vector3(-1.215,0,-.24),Vector3(2.43,height,.48))
 		for piece in line.pieces:
+			if piece.scale.y<.2: continue
 			var local=slab.intersects_segment(piece.to_local(start),piece.to_local(finish))
 			if local==null: continue
 			if line.get("house",false) and absf(local.x)<.57 and local.y>1.0 and local.y<1.86:
@@ -1570,6 +1576,7 @@ func wall_intercept(start,finish):
 	return nearest
 
 func damage_walls(hit,damage,only_line=null):
+	if front.enabled: return debris.walls(hit,damage,only_line)
 	var changed=false
 	for i in lines.size():
 		var line=lines[i]
@@ -1628,6 +1635,10 @@ func impact():
 			groups.blast(s,420*(1-d/6))
 			s.stress=2
 
+var debris=preload("res://truemmer.gd").new()
+var weather=preload("res://wetter.gd").new()
+var life=preload("res://leben.gd").new()
+
 func think():
 	for i in enemies.size():
 		var s=enemies[i]
@@ -1666,7 +1677,12 @@ func fight(dt):
 		Specials.tick(self,dt)
 		mouse.tick(dt)
 	fx.advance(self,dt)
-	if front.enabled: wucht.advance(dt)
+	if front.enabled:
+		wucht.advance(dt)
+		debris.tick(dt)
+		life.tick(dt)
+		weather.tick(dt)
+		front.flags.tick(self)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
 		if vehicle.kind!="apc": vehicle.tracks.update(vehicle)
@@ -1679,7 +1695,7 @@ func fight(dt):
 		vehicle.hull.visible=reveal_map or vehicle.owner>=0 or vision.sees_vehicle(vehicle,false)
 	guns.tick(dt)
 	for marker in stockroom.drops:
-		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.sees_ground(marker.position,false)
+		marker.visible=reveal_map or not marker.get_meta("enemy") or vision.watched(marker.position)
 	clock_ai-=dt
 	if clock_ai<=0:
 		think()
@@ -1930,7 +1946,7 @@ func capture(dt):
 		var blue=false
 		var red=false
 		for team in squads:
-			if team.hp<=0 or is_vehicle_rider(team) or team.title in ["Pioniere","Sanitäter","Aufklärer"] or vehicles.any(func(vehicle): return team==vehicle.personnel) or team.pos.distance_to(point.pos)>point.radius: continue
+			if team.hp<=0 or team.pos.distance_to(point.pos)>point.radius or team.title in ["Pioniere","Sanitäter","Aufklärer"] or is_vehicle_rider(team) or vehicles.any(func(vehicle): return is_same(team,vehicle.personnel)): continue
 			if team.enemy: red=true
 			else: blue=true
 		point.battle=blue and red
@@ -1940,7 +1956,8 @@ func capture(dt):
 		if absf(point.progress)>=10: point.owner=signi(int(point.progress))
 		if point.owner==1: held+=1
 		if point.title=="C": gauge=point.progress
-	income+=held*dt
+	# An der Front schickt die Fregatte auch ohne Flaggen ein wenig Nachschub.
+	income+=(2.0+held*2.0 if front.enabled and docked() and enemy_deployed else float(held))*dt
 	var delivered=floori(income)
 	if delivered>0:
 		deposit_supply(delivered)

@@ -44,7 +44,8 @@ func run():
 	assert(not f.roads.grid.is_point_solid(cell) and before==f.roads.path_revision)
 	var wall=f.lines.filter(func(line): return not line.broken and not line.get("house",false))[0]
 	f.damage_walls(wall.curve.get_point_position(0),1000,wall)
-	assert(wall.broken and before==f.roads.path_revision)
+	# Nur das getroffene Stück bricht, der Rest der Mauer steht.
+	assert(not wall.broken and wall.state[0]<=0 and wall.state[-1]>0 and before==f.roads.path_revision)
 	var incremental=f.roads.occupancy.duplicate()
 	f.rebuild_routes()
 	assert(incremental==f.roads.occupancy)

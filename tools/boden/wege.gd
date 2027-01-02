@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Debris=preload("res://truemmer.gd")
 var grid = AStarGrid2D.new()
 var revision = 0
 var path_revision=0
@@ -46,6 +47,7 @@ func rebuild(lines):
 	for line in lines:
 		if line.broken: continue
 		line.route_cells={}
+		var torn=line.has("state") and line.state.any(func(v): return v<=0)
 		var c=line.curve
 		for i in ceili(c.get_baked_length()*8)+1:
 			var p=c.sample_baked(minf(i*.125,c.get_baked_length()))
@@ -53,7 +55,7 @@ func rebuild(lines):
 			for x in range(-1,2):
 				for y in range(-1,2):
 					var near=id+Vector2i(x,y)
-					if world(near).distance_to(p)<.63: block(line,near)
+					if world(near).distance_to(p)<.63 and not (torn and Debris.gone(line,Debris.index_at(line,world(near)))): block(line,near)
 
 func free_cell(p):
 	var origin=cell(p)

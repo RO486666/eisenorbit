@@ -156,8 +156,8 @@ func serve(f,b):
 			fill(b,man.inventory,"ammo",400 if team.mg else 120 if man.role=="Schützen" else 60,1)
 	for v in f.vehicles:
 		if v.owner==(-1 if b.enemy else 1) and v.hp>0 and v.hull.position.distance_to(p)<=RADIUS:
-			fill(b,v.inventory,"cannon",20,20)
-			fill(b,v.inventory,"mg",600,1)
+			if v.kind in ["panzer","art"]: fill(b,v.inventory,"cannon",20,20)
+			if v.kind!="art": fill(b,v.inventory,"mg",600,1)
 	for gun in f.guns.emplacements:
 		if gun.side==(-1 if b.enemy else 1) and gun.hp>0 and gun.position.distance_to(p)<=RADIUS:
 			fill(b,gun,"ammo",10,20)
@@ -189,7 +189,7 @@ func demand(f,enemy):
 	for gun in f.guns.emplacements:
 		if gun.hp>0 and gun.side==side and gun.ammo==0: return gun.position
 	for v in f.vehicles:
-		if v.owner==side and v.hp>0 and (v.inventory.cannon==0 or v.inventory.mg<3):
+		if v.owner==side and v.hp>0 and v.dry():
 			return v.hull.to_global(Vector3(0,0,4))
 	for s in f.squads:
 		if s.enemy!=enemy or s.hp<=0 or f.is_vehicle_rider(s) or s.get("runner",false): continue

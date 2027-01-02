@@ -262,6 +262,36 @@ func mark_enemy():
 	field.enemy_deployed=true
 	field.enemy_button.text="Gegner entfernen"
 
+var shapes={}
+
+func cached_shape(kind):
+	# Gleiche Dinge teilen sich ein Modell, Bäume wechseln zwischen sechs Formen.
+	var key=kind+(str(props.size()%6) if kind in ["tree","rock"] else "")
+	if not shapes.has(key): shapes[key]=prop_shape(kind)
+	return shapes[key]
+
+func crown(kit):
+	var n=props.size()%6
+	var leaf=[Color("3f6b45"),Color("4d7a46"),Color("35604f"),Color("58804a"),Color("426f58"),Color("6a8447")][n]
+	if n%3==2:
+		# Laubbaum: mehrere Kronenballen an geneigten Ästen
+		for i in 6:
+			var a=i*2.4+n
+			var r=1.05-.09*i
+			var p=Vector3(cos(a)*(.95-.1*i),2.9+i*.36,sin(a)*(.95-.1*i))
+			kit.tube(p,r,r*1.1,leaf.lightened(.05*i),Vector3(.2,a,.15),.55,7)
+			kit.tube(p-Vector3.UP*r*.85,r*.55,r*.7,leaf.darkened(.2),Vector3(PI,a,0),1.6,7)
+		return
+	var tall=5+n%3
+	for i in tall:
+		# Gezackte Lagen statt glatter Kegel
+		var y=1.75+i*.72
+		var r=(1.75-.24*i)*(1.0 if n<3 else .82)
+		for j in 5:
+			var a=j*TAU/5+i*.63
+			kit.tube(Vector3(cos(a)*r*.42,y,sin(a)*r*.42),r*.5,1.15,leaf.darkened(.16-.05*i+.03*(j%2)),Vector3(sin(a)*.5,0,-cos(a)*.5),.12,5)
+		kit.tube(Vector3.UP*(y+.15),r*.5,1.3,leaf.darkened(.1-.04*i),Vector3.ZERO,.2,6)
+
 func prop_shape(kind):
 	var kit=field.kit
 	kit.begin()
@@ -277,8 +307,10 @@ func prop_shape(kind):
 			life=40
 		"tree":
 			kit.tube(Vector3.UP*1.35,.23,2.7,Color("645147"))
-			for i in 4:
-				kit.tube(Vector3.UP*(2+i*.74),1.48-.24*i,2.3,Color("3b5943"),Vector3.ZERO,.14,9)
+			if field.front.enabled: crown(kit)
+			else:
+				for i in 4:
+					kit.tube(Vector3.UP*(2+i*.74),1.48-.24*i,2.3,Color("3b5943"),Vector3.ZERO,.14,9)
 			radius=.85
 			life=58
 		"rock":
@@ -367,7 +399,7 @@ func prop_shape(kind):
 	return {"mesh":kit.finish(),"radius":radius,"hp":life}
 
 func make_prop(kind,point,heading=0.0):
-	var shape=prop_shape(kind)
+	var shape=cached_shape(kind) if field.front.enabled else prop_shape(kind)
 	var node=field.body(shape.mesh)
 	field.add_child(node)
 	node.rotation.y=heading

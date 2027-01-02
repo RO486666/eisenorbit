@@ -137,6 +137,7 @@ func can_move(vehicle, candidate):
 		if line.broken or line.deep: continue
 		var curve=line.curve
 		var hit=curve.get_closest_point(candidate)
+		if field.front.enabled and candidate.distance_to(hit)<2.1 and not field.debris.standing(line,hit): continue
 		if candidate.distance_to(hit)<2.1 and candidate.distance_to(hit)<origin.distance_to(curve.get_closest_point(origin)):
 			field.damage_walls(hit,line.hp,line)
 	return true
