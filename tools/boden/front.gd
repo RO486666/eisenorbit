@@ -431,6 +431,7 @@ func allies(f):
 		f.squads.back().origin=0
 		f.squads.back().yaw=-PI/2
 	for p in [Vector3(-98,0,10),Vector3(-98,0,19)]:
+		f.abilities.destroy_bushes(p,5)
 		var tank=f.spawn_vehicle(p,1,Color.WHITE)
 		tank.hull.rotation.y=-PI/2
 
