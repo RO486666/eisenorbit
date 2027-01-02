@@ -6,6 +6,8 @@
 
 **Ziel:** die Fabrik ganz im Osten zerstören oder fünfzehn Sekunden allein halten. Ein Schild schützt sie, bis drei der vier Flaggen genommen sind, danach bleibt er unten.
 
+**Zweiter Auftrag, Verteidigen:** Im Menü oder nach der Runde auf „Flagge B halten“ stellen. Flagge A und B gehören dir, du hast zweieinhalb Minuten zum Eingraben, dann kommen zwölf Minuten lang Angriffswellen, auch von den Seiten. Fällt B, bleiben sechzig Sekunden für den Gegenstoß.
+
 **Schwierigkeit:** Leicht, Normal oder Hart, im Menü und nach jeder Runde. Sie ändert, wie gut der Gegner trifft und beißt, wie schnell seine Panzer laden, wie oft er angreift und wie viel Nachschub du bekommst. Jede eigene Flagge bringt Nachschub und kostet den Gegner Verstärkung, und nach jeder Eroberung kommt ein Gegenangriff. Nach sechzig Minuten trifft die Gegenflotte ein, dann ist die Runde verloren. Ein Rückzug mit der Fregatte rettet alle, die am Schiff stehen.
 
 **Gegner:** Im Menü oben rechts oder nach der Runde wählbar. Das Hauptspiel setzt ihn mit `get_tree().set_meta("volk","vael")`.
@@ -53,6 +55,7 @@ Selbst steuern: W und S fahren, A und D drehen, Maus zielen, links Kanone, recht
 | `leuchtend.gdshader` | gemeinsame Oberfläche aller gebauten Dinge |
 | `schiff.gdshader` | Außenhaut der Fregatte |
 | `wagen.gd` | liegen gebliebene Schwebewagen |
+| `halten.gd` | Auftrag Verteidigen |
 | `kompanie.gd` | Überlebende und Gefallene über mehrere Schlachten, Anschluss ans Hauptspiel |
 | `hilfe.gd` | kurze Hilfe für die ersten Runden, im Menü abschaltbar |
 | `klang.gd` | Musik, Wetterklang, Waffenklang je Volk, aus dem Hauptspiel |

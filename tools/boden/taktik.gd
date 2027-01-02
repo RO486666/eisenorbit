@@ -363,7 +363,7 @@ func build_menu():
 			b.custom_minimum_size=Vector2(40,38)
 			b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
 			b.icon=command_icon(glyphs[i])
-			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Testmenü"][i]
+			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Menü"][i]
 			b.text=""
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -423,13 +423,39 @@ func build_menu():
 		versus.text="Neue Runde gegen"
 		versus.add_theme_font_size_override("font_size",12)
 		menu.add_child(versus)
+		order_button(menu,Vector2(0,34),12)
 		folk_buttons(menu,Vector2(0,34),12)
 		f.enemy_faction_button.hide()
 	for entry in [["Neu starten",f.restart],["Spiel beenden",get_tree().quit]]:
 		var button=f.action(menu,entry[0],entry[1])
 		button.custom_minimum_size=Vector2(0,36)
 		button.add_theme_font_size_override("font_size",12)
+	if f.front.enabled: sort_menu(menu,heading,hit)
 	test_panel.hide()
+
+func sort_menu(menu,heading,border):
+	# Oben steht nur, was zur Runde gehört. Die Testwerkzeuge liegen hinter einem Knopf.
+	var tools=VBoxContainer.new()
+	var rounds=VBoxContainer.new()
+	var split=border.get_index()
+	var parts=menu.get_children()
+	for i in parts.size():
+		if parts[i]!=heading: parts[i].reparent(tools if i<=split else rounds,false)
+	menu.add_child(rounds)
+	var swap=f.action(menu,"Testgelände öffnen",func(): pass)
+	swap.custom_minimum_size=Vector2(0,34)
+	swap.add_theme_font_size_override("font_size",12)
+	menu.add_child(tools)
+	tools.hide()
+	heading.text="MENÜ"
+	swap.pressed.connect(func():
+		tools.visible=not tools.visible
+		rounds.visible=not tools.visible
+		heading.text="TESTGELÄNDE" if tools.visible else "MENÜ"
+		swap.text="Zurück zum Menü" if tools.visible else "Testgelände öffnen"
+		test_panel.reset_size()
+		# Rechte Kante bleibt neben der Knopfleiste.
+		test_panel.position.x=size.x-240-test_panel.size.x)
 
 func run_cheat(kind):
 	match kind:
@@ -820,6 +846,16 @@ func folk_buttons(parent,space,letters):
 		b.add_theme_font_size_override("font_size",letters)
 		b.size_flags_horizontal=SIZE_EXPAND_FILL
 
+func order_button(parent,space,letters):
+	# Der Auftrag gilt ab der nächsten Runde.
+	var word=func(): return "Auftrag: Flagge B halten" if f.get_tree().get_meta("auftrag","angriff")=="halten" else "Auftrag: Fabrik angreifen"
+	var b=f.action(parent,word.call(),func(): pass)
+	b.pressed.connect(func():
+		f.get_tree().set_meta("auftrag","angriff" if f.get_tree().get_meta("auftrag","angriff")=="halten" else "halten")
+		b.text=word.call())
+	b.custom_minimum_size=space
+	b.add_theme_font_size_override("font_size",letters)
+
 func level_button(parent,space,letters):
 	var b=f.action(parent,"Schwierigkeit: "+f.front.LEVELS[f.front.hard],func(): pass)
 	b.pressed.connect(func(): b.text="Schwierigkeit: "+f.front.level_up(f))
@@ -877,8 +913,13 @@ func show_victory(title,won=true):
 		content.add_child(heading)
 		content.move_child(heading,row.get_index())
 		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var choice=HBoxContainer.new()
+		choice.alignment=BoxContainer.ALIGNMENT_CENTER
+		content.add_child(choice)
+		content.move_child(choice,row.get_index())
+		order_button(choice,Vector2(240,40),15)
+		level_button(choice,Vector2(210,40),15)
 		folk_buttons(row,Vector2(140,48),15)
-		level_button(row,Vector2(190,48),15)
 		f.action(row,"Weiter umsehen",func(): victory.queue_free()).custom_minimum_size=Vector2(150,48)
 	else:
 		for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
@@ -1337,6 +1378,7 @@ func _draw():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
 	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,roundi((2+f.held*2)*f.front.OWN_SUPPLY[f.front.hard]),f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.stand!=null and f.docked(): text="Nachschub  %d    +%d/s     •     %s     •     %s"%[f.supplies,roundi((2+f.held*2)*f.front.OWN_SUPPLY[f.front.hard]),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
 	var half=310 if f.front.enabled else 254
 	draw_rect(Rect2(x-half,17,half*2,45),dark)

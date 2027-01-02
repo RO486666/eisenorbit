@@ -20,6 +20,8 @@ const FOE_AIM=[.68,1.0,1.22]
 const FOE_PAUSE=[1.4,1.0,.72]
 const OWN_SUPPLY=[1.35,1.0,.85]
 var hard=1
+## Auftrag „Verteidigen“, sonst null.
+var stand=null
 
 func level_up(f):
 	# Gilt sofort und bleibt für die nächsten Runden.
@@ -159,12 +161,16 @@ func deploy(f):
 		f.sectors.back().progress=-10
 		f.sectors.back().owner=-1
 		flags.raise(f,f.sectors.back())
+	if f.get_tree().get_meta("auftrag","angriff")=="halten":
+		stand=preload("res://halten.gd").new()
+		stand.begin(f)
 	guards(f)
 
 func extras(f):
 	# Je näher an der Fabrik, desto mehr Spezialisten.
 	for entry in [[1,"Panzerjäger",2],[1,"Scharfschütze",1],[2,"Panzerjäger",2],[2,"Schildträger",1],[3,"Panzerjäger",2],[3,"Scharfschütze",1],[4,"Panzerjäger",2],[4,"Panzerjäger",2],[4,"Schildträger",1],[4,"Scharfschütze",1]]:
 		var site=(towns+[factory])[entry[0]]
+		if stand!=null and stand.safe(site): continue
 		var n=f.squads.size()
 		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),volk.size(entry[1],entry[2]),true,false)
 		var team=f.squads.back()
@@ -193,6 +199,7 @@ func guards(f):
 	for shot in defense.throws: shot.node.queue_free()
 	defense=preload('res://abwehr.gd').new()
 	for p in towns+[factory]:
+		if stand!=null and stand.safe(p): continue
 		for i in 5:
 			var team=fireteam(f,p+Vector3(-7+i%2*6,0,-6+i*3),i>=3,i,3 if i>=3 else 4)
 			team.station=p
@@ -212,10 +219,11 @@ const CALLS=[600,300,60]
 var called=0
 
 func goal_text(f):
+	if stand!=null: return stand.goal()
 	return "%d Flaggen"%KEYS if sealed() else volk.goal_name()
 
 func clock_text(f):
-	var rest=maxi(0,ceili(LIMIT-f.battle.time))
+	var rest=ceili(stand.left()) if stand!=null else maxi(0,ceili(LIMIT-f.battle.time))
 	return "%d:%02d"%[rest/60,rest%60]
 
 func time_up(f):
@@ -304,6 +312,8 @@ func goal_tick(f,dt):
 	# Die Fabrik ist das Ziel der Runde: zerstören oder 15 Sekunden halten.
 	if finished: return
 	lost(f,dt)
+	if finished: return
+	if stand!=null: return stand.tick(dt)
 	time_up(f)
 	if finished: return
 	shield_tick(f,dt)
@@ -324,7 +334,7 @@ func goal_tick(f,dt):
 func tick(f,dt):
 	defense.tick(f,dt)
 	goal_tick(f,dt)
-	if not f.enemy_deployed or not plant.solid or finished: return
+	if not f.enemy_deployed or not plant.solid or finished or stand!=null: return
 	counterattacks(f)
 	timer-=dt
 	if timer>0: return
@@ -369,9 +379,9 @@ func counterattacks(f):
 		f.life.news("Gegenangriff auf Flagge %s!"%c.site.title,Color("ffb54a"))
 		f.wucht.play("alarm",c.site.pos,-3)
 
-func assault(f,dest,attack,count,armored):
+func assault(f,dest,attack,count,armored,from=null):
 	# Ein Zug greift gemeinsam an: Schützentrupps, ein MG und oft ein Panzer.
-	var origin=volk.arrival(dest)
+	var origin=volk.arrival(dest) if from==null else from
 	if armored: armor_wave(f,dest)
 	volk.appear(origin)
 	for i in count:

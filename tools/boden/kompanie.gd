@@ -1,7 +1,7 @@
 extends RefCounted
 ## Die Brücke zwischen den Schlachten und zum Hauptspiel.
 ##
-## Eingang: get_tree().set_meta("einsatz",{"volk":"vael","haerte":1,"nachschub":900,"leute":[...]})
+## Eingang: get_tree().set_meta("einsatz",{"volk":"vael","haerte":1,"auftrag":"angriff" oder "halten","nachschub":900,"leute":[...]})
 ##   Alles darf fehlen. "leute" sind Soldaten aus einem früheren Bericht.
 ## Ausgang: get_tree().get_meta("bericht") und das Signal round_over(bericht) am Gefecht:
 ##   {"sieg","grund","zeit","volk","leute":[{name,rolle,erfahrung,abschuesse,schlachten}],"gefallen":[{name,rolle,abschuesse}]}
@@ -24,6 +24,7 @@ func setup(field):
 		var order=tree.get_meta("einsatz")
 		if order.has("volk"): tree.set_meta("volk",order.volk)
 		if order.has("haerte"): tree.set_meta("haerte",order.haerte)
+		if order.has("auftrag"): tree.set_meta("auftrag",order.auftrag)
 		if order.has("leute"):
 			given=true
 			roster=order.leute.duplicate(true)

@@ -61,6 +61,7 @@ func plan_attack(target):
 func run():
 	set_meta("volk",["dominat","vael","schwarm"][arg("volk",0)])
 	set_meta("haerte",arg("haerte",1))
+	if arg("halten",0)==1: set_meta("auftrag","halten")
 	f=load("res://gefecht.tscn").instantiate()
 	root.add_child(f)
 	f.set_process(false)
@@ -88,6 +89,9 @@ func run():
 				if f.sectors[k].owner!=1:
 					target=f.sectors[k].pos
 					break
+			if f.front.stand!=null:
+				target=f.sectors[1].pos
+				going=true
 			plan_attack(target)
 		if f.battle.time>log_next:
 			log_next=f.battle.time+60

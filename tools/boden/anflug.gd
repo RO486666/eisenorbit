@@ -188,7 +188,7 @@ func space(dt):
 	var fade=clampf(1-t*.8,0,1)
 	var fire=smoothstep(0,.55,drop)
 	veil.color=Color(0,0,0,fade) if t<ENTRY else Color(1,.48,.17,fire*.28).lerp(Color(.93,.95,.97,1),smoothstep(.5,1.0,drop))
-	title.text="EISENORBIT\nKorrun · Brückenkopf 486" if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
+	title.text="EISENORBIT\nKorrun · Brückenkopf 486" if t<3.1 else "Gegner: %s\n%s"%[f.front.volk.NAMES[f.front.volk.kind],f.front.volk.ABOUT[f.front.volk.kind]] if t<9.5 else "Auftrag: Flagge B halten, bis die Flotte zurück ist.\nGrabt euch ein, der Gegner kommt in Wellen." if f.front.stand!=null else "Auftrag: Drei Flaggen nehmen, dann fällt der Schild.\n%s zerstören oder erobern."%f.front.volk.goal_name()
 	title.modulate.a=clampf(minf((t-.6)*1.6,minf(absf(t-3.1)*3,(ENTRY+.9-t)*1.6)),0,1)
 
 var flames=[]
@@ -295,7 +295,7 @@ func finish():
 	f.cinema=null
 	f.update_camera()
 	f.company.greet()
-	f.life.news("Brückenkopf steht · Nehmt Flagge B!",Color("a9d8ff"))
+	f.life.news("Brückenkopf steht · "+("Befestigt Flagge B! E zieht Gräben, B Sandsäcke" if f.front.stand!=null else "Nehmt Flagge B!"),Color("a9d8ff"))
 	queue_free()
 
 func _input(e):
