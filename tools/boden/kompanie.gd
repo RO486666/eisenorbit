@@ -99,7 +99,25 @@ func store():
 	if file!=null: file.store_string(JSON.stringify({"schlachten":battles,"leute":roster,"gefallen":fallen}))
 
 func summary():
-	return "Kompanie 486   ·   Schlachten %d   ·   Überlebende %d   ·   Gefallene %d"%[battles,roster.size(),fallen.size()]
+	return "Kompanie 486   ·   Schlachten %d   ·   Überlebende %d   ·   Gefallene %d"%[battles,muster().size(),fallen.size()]
+
+func muster():
+	# Alle Lebenden: wer gerade kämpft und wer im Schiff wartet, die Erfahrensten zuerst.
+	var all=roster.duplicate()
+	if report.is_empty():
+		for id in f.groups.ids():
+			var person=f.groups.people[id]
+			if person.get("battles",0)>0:
+				var now=entry(person)
+				now.schlachten-=1
+				all.append(now)
+	all.sort_custom(func(a,b): return a.erfahrung>b.erfahrung)
+	return all.map(func(p): return "%s %s · %s · %s · %s"%[f.life.RANKS[f.life.level({"xp":p.erfahrung})],p.name,p.rolle,count(p.abschuesse,"Abschuss","Abschüsse"),count(p.schlachten,"Schlacht","Schlachten")])
+
+func memorial():
+	return fallen.map(func(p): return "†  %s%s"%[p.name,"" if int(p.abschuesse)==0 else " · "+count(p.abschuesse,"Abschuss","Abschüsse")])
+
+func count(n,one,many): return "%d %s"%[int(n),one if int(n)==1 else many]
 
 func reset():
 	roster=[]

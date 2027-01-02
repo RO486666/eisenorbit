@@ -410,15 +410,11 @@ func build_menu():
 		aid.custom_minimum_size=Vector2(0,34)
 		aid.add_theme_font_size_override("font_size",12)
 		level_button(menu,Vector2(0,34),12)
-		var fresh=f.action(menu,"Neue Kompanie aufstellen",func(): pass)
-		fresh.pressed.connect(func():
-			# Erst nachfragen: die alten Namen sind danach weg.
-			if fresh.text.begins_with("Sicher"):
-				f.company.reset()
-				fresh.text="Neue Kompanie ab der nächsten Runde"
-			else: fresh.text="Sicher? Alle Namen sind dann weg")
-		fresh.custom_minimum_size=Vector2(0,34)
-		fresh.add_theme_font_size_override("font_size",12)
+		var book=f.action(menu,"Kompanie und Gedenktafel",func():
+			toggle()
+			show_company())
+		book.custom_minimum_size=Vector2(0,34)
+		book.add_theme_font_size_override("font_size",12)
 		var versus=Label.new()
 		versus.text="Neue Runde gegen"
 		versus.add_theme_font_size_override("font_size",12)
@@ -845,6 +841,61 @@ func folk_buttons(parent,space,letters):
 		b.custom_minimum_size=space
 		b.add_theme_font_size_override("font_size",letters)
 		b.size_flags_horizontal=SIZE_EXPAND_FILL
+
+var company=null
+
+func show_company():
+	# Links die Lebenden mit Rang und Abschüssen, rechts die Gefallenen.
+	if company!=null: company.queue_free()
+	company=PanelContainer.new()
+	add_child(company)
+	company.z_index=25
+	company.add_theme_stylebox_override("panel",f.panel(dark,f.GOLD))
+	var content=VBoxContainer.new()
+	content.add_theme_constant_override("separation",10)
+	company.add_child(content)
+	var heading=Label.new()
+	heading.text=f.company.summary()
+	heading.add_theme_color_override("font_color",f.GOLD)
+	heading.add_theme_font_size_override("font_size",18)
+	content.add_child(heading)
+	var columns=HBoxContainer.new()
+	columns.add_theme_constant_override("separation",18)
+	content.add_child(columns)
+	for side in [["Im Einsatz",f.company.muster(),green,"Noch keine Schlacht überlebt."],["Wir vergessen euch nicht",f.company.memorial(),Color("ff9c8d"),"Noch niemand gefallen."]]:
+		var box=VBoxContainer.new()
+		columns.add_child(box)
+		var title=Label.new()
+		title.text=side[0]
+		title.add_theme_color_override("font_color",side[2])
+		box.add_child(title)
+		var scroll=ScrollContainer.new()
+		scroll.custom_minimum_size=Vector2(360,330)
+		scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		box.add_child(scroll)
+		var text=Label.new()
+		text.text="\n".join(side[1]) if not side[1].is_empty() else side[3]
+		text.add_theme_font_size_override("font_size",14)
+		text.size_flags_horizontal=SIZE_EXPAND_FILL
+		scroll.add_child(text)
+	var row=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	content.add_child(row)
+	f.action(row,"Schließen",func():
+		company.queue_free()
+		company=null).custom_minimum_size=Vector2(170,40)
+	var fresh=f.action(row,"Neue Kompanie aufstellen",func(): pass)
+	fresh.custom_minimum_size=Vector2(300,40)
+	fresh.pressed.connect(func():
+		# Erst nachfragen: die alten Namen sind danach weg.
+		if fresh.text.begins_with("Sicher"):
+			f.company.reset()
+			show_company()
+		else: fresh.text="Sicher? Alle Namen sind dann weg")
+	company.reset_size()
+	company.set_anchors_and_offsets_preset(PRESET_CENTER)
+	company.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	company.grow_vertical=Control.GROW_DIRECTION_BOTH
 
 func order_button(parent,space,letters):
 	# Der Auftrag gilt ab der nächsten Runde.
@@ -1377,8 +1428,8 @@ func _draw():
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
 	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,roundi((2+f.held*2)*f.front.OWN_SUPPLY[f.front.hard]),f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
-	if f.front.stand!=null and f.docked(): text="Nachschub  %d    +%d/s     •     %s     •     %s"%[f.supplies,roundi((2+f.held*2)*f.front.OWN_SUPPLY[f.front.hard]),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,roundi(f.front.supply_rate(f)),f.held,f.sectors.size(),f.front.goal_text(f),f.front.clock_text(f)]
+	if f.front.stand!=null and f.docked(): text="Nachschub  %d    +%d/s     •     %s     •     %s"%[f.supplies,roundi(f.front.supply_rate(f)),f.front.goal_text(f),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
 	var half=310 if f.front.enabled else 254
 	draw_rect(Rect2(x-half,17,half*2,45),dark)

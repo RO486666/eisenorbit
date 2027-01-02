@@ -24,7 +24,8 @@ func run():
 	assert(waves.call()==0 and "befestigen" in f.front.goal_text(f))
 	f.battle.time=151
 	f.front.tick(f,.1)
-	assert(waves.call()==2 and stand.wave==1)
+	assert(waves.call()==3 and stand.wave==1)
+	assert(f.vehicles.any(func(v): return v.owner<0 and v.mission!=null))
 	# Dritte Welle: zusätzlich von der Seite.
 	stand.wave=2
 	f.battle.time=400

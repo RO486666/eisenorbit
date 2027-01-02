@@ -218,6 +218,10 @@ const LIMIT=3600.0
 const CALLS=[600,300,60]
 var called=0
 
+func supply_rate(f):
+	# Beim Verteidigen ist die Flotte fort, dann kommt nur halb so viel an.
+	return (2.0+f.held*2.0)*OWN_SUPPLY[hard]*(.5 if stand!=null else 1.0)
+
 func goal_text(f):
 	if stand!=null: return stand.goal()
 	return "%d Flaggen"%KEYS if sealed() else volk.goal_name()
@@ -394,9 +398,9 @@ func assault(f,dest,attack,count,armored,from=null):
 		if not attack: group.station=dest
 		group.duty=i%3
 
-func armor_wave(f,dest):
-	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null).size()>=3: return
-	var p=factory+Vector3(-20,0,2)
+func armor_wave(f,dest,aside=Vector3.ZERO,most=3):
+	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null).size()>=most: return
+	var p=factory+Vector3(-20,0,2)+aside
 	if not f.sandbox.can_place("dominat_tank",p): return
 	f.sandbox.place_one("dominat_tank",p,PI/2)
 	f.vehicles.back().mission=dest

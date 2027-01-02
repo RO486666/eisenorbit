@@ -20,7 +20,7 @@ func begin(field):
 	for i in [0,1]:
 		f.sectors[i].owner=1
 		f.sectors[i].progress=10
-	f.deposit_supply(500)
+	f.deposit_supply(200)
 
 func safe(p):
 	# In diesen Orten stehen am Anfang keine Gegner.
@@ -49,23 +49,24 @@ func tick(dt):
 		return f.finish_round("Flagge B gehalten · %d Wellen abgewehrt"%wave)
 	if f.battle.time<next or left()<25: return
 	var busy=f.squads.filter(func(s): return s.hp>0 and s.has("wave")).size()
-	if busy>=9:
-		next=f.battle.time+6
+	if busy>=15:
+		next=f.battle.time+5
 		return
 	wave+=1
 	var late=clampf((f.battle.time-READY)/LENGTH,0,1)
-	next=f.battle.time+lerpf(105,68,late)*front.FOE_PAUSE[front.hard]
-	var size=mini(2+int(late*2.6),9-busy)
-	front.assault(f,post.pos,false,size,wave%2==0 or late>.6)
+	next=f.battle.time+lerpf(82,50,late)*front.FOE_PAUSE[front.hard]
+	var size=mini(3+int(late*4.5),16-busy)
+	front.assault(f,post.pos,false,size,false)
+	# Erst ein Panzer, am Ende drei nebeneinander.
+	for k in 1+int(late*2.5): front.armor_wave(f,post.pos,Vector3(-9*k,0,(k%2)*6),6)
 	var side=""
-	if wave%3==0 and busy+size<8:
+	if wave%3==0 and busy+size<14:
 		# Die Zange: ein zweiter Zug kommt über einen der Nachbarorte.
 		var town=front.towns[2 if wave%2 else 3]
-		front.assault(f,post.pos,false,2,false,town+Vector3(-9,0,0))
+		front.assault(f,post.pos,false,2+int(late*2),false,town+Vector3(-9,0,0))
 		side=" und aus dem "+("Norden" if town.z<0 else "Süden")
 	if not last and left()<150:
 		last=true
-		front.armor_wave(f,post.pos)
 		f.life.news("Der letzte Ansturm! Haltet durch",Color("ffb54a"))
 	else: f.life.news("Welle %d kommt aus dem Osten%s"%[wave,side],Color("ffb54a"))
 	f.wucht.play("alarm",post.pos,-3)
