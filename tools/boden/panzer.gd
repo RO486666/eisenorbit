@@ -17,6 +17,21 @@ var reverse=false
 var weapon="HE"
 var pending="HE"
 const LOAD_SECONDS=3.4
+# Fahrgefühl an der Front: 40 Tonnen, kein Spielzeug.
+const PACE=4.6
+const PACE_REVERSE=2.4
+const PUSH=1.35
+const BRAKE=3.0
+const TURN=.62
+const TURN_PUSH=.85
+const TURRET_TURN=.78
+var velocity=0.0
+var spin=0.0
+var barrel
+var barrel_back=0.0
+var sway=Vector3.ZERO
+var sway_speed=Vector3.ZERO
+var turret_spin=0.0
 const SWITCH_SECONDS=4.5
 var chamber=""
 var coax_time=0.0
@@ -77,6 +92,14 @@ func bind_vehicle(scene,body_node,turret_node,side):
 	gun_node=turret_node
 	owner=side
 	goal=hull.position
+	if scene.front.enabled:
+		var skin=turret_node.get_child(0)
+		scene.tank_mesh("barrel")
+		if not scene.tank_meshes.has("open"): scene.tank_meshes.open=scene.kit.turret(false)
+		skin.mesh=scene.tank_meshes.open
+		barrel=scene.body(scene.tank_meshes.barrel)
+		barrel.material_override=skin.material_override
+		turret_node.add_child(barrel)
 	deck.field=scene
 	deck.vehicle_ref=weakref(self)
 	if scene.front.enabled and side!=0:
@@ -420,6 +443,8 @@ func hit(source,power,weapon="Panzerkanone"):
 			for id in aboard: field.groups.people[id].hp=0
 			aboard.clear()
 			field.fx.deploy(field,"fire",hull.position)
+			field.wucht.explosion(hull.position+Vector3.UP,1.7)
+			field.shock(hull.position,11,1.2)
 			for i in 12:
 				var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)*3
 				streak(center,center+ray+Vector3.UP*(i%4),field.GOLD)
@@ -436,6 +461,8 @@ func hit(source,power,weapon="Panzerkanone"):
 		var burnt=StandardMaterial3D.new()
 		burnt.albedo_color=Color("302927")
 		for mesh in [tank.get_child(0),gun_node.get_child(0)]: mesh.material_override=burnt
+		if barrel!=null: barrel.material_override=burnt
+		settle()
 		gun_node.rotation.z=.38
 		gun_node.position.y-=.53
 		part="Wrack"
@@ -598,6 +625,7 @@ func blocks_fire(attacker, target):
 func drive(dt):
 	hit_time=maxf(0,hit_time-dt)
 	if self==field.primary_armor: goal=field.tank_goal
+	if field.front.enabled: return roll(dt)
 	if not can_drive() or boarding or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
 	if hull.position.distance_to(goal)<=.1:
 		align_front(dt)
@@ -620,6 +648,109 @@ func drive(dt):
 		stalled=0
 		hull.position=candidate
 		if field.sandbox.enabled: field.abilities.destroy_bushes(candidate,1.45)
+
+func roll(dt):
+	# Kette und Masse: anfahren, ausrollen, im Stand drehen, in der Kurve langsamer.
+	var before=velocity
+	var wanted=0.0
+	var turn=0.0
+	var moving=can_drive() and not boarding and deck.waiting.is_empty() and not (field.shot_vehicle==self and field.fire_time>=0)
+	var sign_dir=-1 if reverse else 1
+	var remaining=hull.position.distance_to(goal)
+	var close=false
+	var point=goal
+	if moving and remaining>.1:
+		point=field.drive_grid.next_waypoint(self)
+		var delta=point-hull.position
+		if delta.length()<=.05:
+			stalled+=dt
+			if not drive_route.get("blocked",false) and final_yaw!=null: turn=front_turn(final_yaw)
+		else:
+			var error=angle_difference(hull.rotation.y,atan2(-delta.x*sign_dir,-delta.z*sign_dir))
+			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else PACE)
+			# Die letzten Zentimeter gleitet die Kette ohne neue Lenkbewegung ins Ziel.
+			close=delta.length()<.9 and absf(velocity)<1.5
+			if close: error=0
+			turn=clampf(error*2.6,-TURN,TURN)
+			wanted=limit*clampf(1.15-absf(error)*1.9,0,1)
+			var path=drive_route.get("path",[])
+			var index=drive_route.get("index",0)
+			var exit_speed=.12
+			if index<path.size()-1:
+				var corner=delta.angle_to(field.drive_grid.world(path[index+1])-point)
+				exit_speed=lerpf(limit,.7,clampf(corner/1.1,0,1))
+			wanted=minf(wanted,sqrt(2*BRAKE*.55*delta.length())+exit_speed)
+			wanted*=sign_dir
+	elif moving and final_yaw!=null and absf(velocity)<.3: turn=front_turn(final_yaw)
+	var slowing=absf(wanted)<absf(velocity) or wanted*velocity<0
+	velocity=move_toward(velocity,wanted,dt*(BRAKE if slowing else PUSH))
+	spin=move_toward(spin,turn,dt*TURN_PUSH*(2.2 if absf(turn)<absf(spin) else 1.0))
+	if absf(spin)>.0005: hull.rotation.y=wrapf(hull.rotation.y+spin*dt,-PI,PI)
+	if final_yaw!=null and absf(velocity)<.05 and absf(angle_difference(hull.rotation.y,final_yaw))<.006:
+		if remaining<=.1 or hull.position.distance_to(point)<=.05:
+			hull.rotation.y=final_yaw
+			final_yaw=null
+			spin=0
+	if absf(velocity)>.002:
+		var step=-hull.basis.z*velocity*dt
+		if close: step=(point-hull.position).limit_length(absf(velocity)*dt)
+		var candidate=hull.position+Vector3(step.x,0,step.z)
+		if field.drive_grid.can_move(self,candidate):
+			stalled=0
+			hull.position=candidate
+			field.abilities.destroy_bushes(candidate,1.45)
+		else:
+			velocity=0
+			stalled+=dt
+			if moving:
+				drive_route.blocked=true
+				drive_route.retry=Time.get_ticks_msec()+150
+	settle_suspension(dt,(velocity-before)/maxf(dt,.001))
+	if hull.visible: field.wucht.wheel_dust(hull,velocity,spin,dt)
+
+func front_turn(wanted_yaw):
+	return clampf(angle_difference(hull.rotation.y,wanted_yaw)*2.6,-TURN,TURN)
+
+func settle_suspension(dt,push):
+	if hp<=0: return
+	sway_speed.x+=clampf(push,-9,5)*.55*dt
+	sway_speed.z+=spin*velocity*.45*dt
+	if absf(velocity)>.4: sway_speed+=Vector3(randf_range(-1,1),0,randf_range(-1,1))*dt*absf(velocity)*.16
+	# Gedämpfte Federung in kurzen Schritten, damit große Zeitschritte ruhig bleiben.
+	var parts=ceili(dt/.02)
+	var h=dt/parts
+	for i in parts:
+		sway_speed+=(-sway*38-sway_speed*6.2)*h
+		sway+=sway_speed*h
+	sway.x=clampf(sway.x,-.11,.11)
+	sway.z=clampf(sway.z,-.11,.11)
+	barrel_back=maxf(0,barrel_back-dt*1.15)
+	pose()
+
+func pose():
+	var tilt=Basis.from_euler(Vector3(sway.x,0,sway.z))
+	hull.get_child(0).basis=tilt
+	gun_node.position=tilt*(Vector3.UP*1.8)
+	var local=Vector3(sway.x,0,sway.z).rotated(Vector3.UP,-gun_node.rotation.y)
+	gun_node.rotation.x=local.x
+	gun_node.rotation.z=local.z
+	if barrel!=null: barrel.position.z=barrel_back
+
+func settle():
+	if not field.front.enabled: return
+	sway=Vector3.ZERO
+	sway_speed=Vector3.ZERO
+	barrel_back=0
+	velocity=0
+	spin=0
+	pose()
+
+func kick(direction):
+	# Rückstoß: Rohr fährt zurück, die Wanne nickt gegen die Schussrichtung.
+	var local=hull.basis.inverse()*direction
+	sway_speed.x-=local.z*.50
+	sway_speed.z+=local.x*.58
+	barrel_back=.62
 
 func align_front(dt):
 	if final_yaw==null: return
@@ -648,7 +779,13 @@ func point_turret(point,step):
 	var delta=point-hull.position
 	var desired=atan2(-delta.x,-delta.z)-hull.rotation.y
 	gun_node.rotation.y=rotate_toward(gun_node.rotation.y,desired,step)
-	return absf(angle_difference(gun_node.rotation.y,desired))<.1
+	return absf(angle_difference(gun_node.rotation.y,desired))<(.035 if field.front.enabled else .1)
+
+func track_turret(point,dt):
+	var delta=point-hull.position
+	var error=absf(angle_difference(gun_node.rotation.y,atan2(-delta.x,-delta.z)-hull.rotation.y))
+	turret_spin=move_toward(turret_spin,minf(TURRET_TURN,.06+error*2.4),dt*1.3)
+	return point_turret(point,dt*turret_spin)
 
 func fire_at(point):
 	if field.front.enabled and point.distance_to(hull.position)>field.CANNON_RANGE: return
@@ -661,6 +798,7 @@ func fire_at(point):
 	field.fx.launch(field,gun_node.to_global(Vector3(0,.62,-5.84)),point+Vector3.UP*.8,true,0,resolve_ground.bind(point))
 
 func resolve_ground(point):
+	if field.front.enabled: field.shock(point,9,1.5)
 	field.primary_armor.crater(point)
 	field.abilities.destroy_bushes(point,4)
 	field.damage_walls(point,110)
@@ -770,7 +908,7 @@ func systems(dt):
 
 func impact_round(kind,source,p):
 	if kind=="HE":
-		field.fx.deploy(field,"fire",p)
+		field.wucht.explosion(p)
 		resolve_ground(p)
 		return
 	if kind=="Koax":
@@ -784,6 +922,8 @@ func impact_round(kind,source,p):
 					return
 		return
 	var laser=kind=="ATX"
+	field.wucht.explosion(p+Vector3.UP,.7)
+	field.shock(p,5,.7)
 	field.damage_walls(p,450 if laser else 50)
 	field.sandbox.damage(p,650 if laser else 50,3 if laser else 1)
 	for other in field.vehicles:
@@ -803,7 +943,11 @@ func discharge(kind,p):
 	var target=Vector3(end.x,p.y,end.z)
 	var muzzle=gun_node.to_global(Vector3(0,.62,-5.84))
 	if muzzle.distance_to(start)>start.distance_to(end): muzzle=start
-	if kind!="Koax": duel_time=LOAD_SECONDS
+	if kind!="Koax":
+		duel_time=LOAD_SECONDS
+		var direction=muzzle.direction_to(end)
+		field.wucht.cannon(muzzle,direction,kind=="ATX")
+		kick(direction)
 	if kind=="ATX":
 		atx-=1
 		streak(muzzle,end,Color("65efff"))
@@ -814,8 +958,7 @@ func discharge(kind,p):
 	else:
 		inventory.cannon-=1
 		field.fx.launch(field,muzzle,end,true,0,impact_round.bind(kind,hull.position,target))
-		if kind=="AT": field.fx.rounds.back().duration*=.33
-		if field.sounds[0].stream and not field.sounds[0].playing: field.sounds[0].play()
+		if kind=="AT": field.fx.rounds.back().duration*=.6
 
 func burst(muzzle,end,p):
 	if inventory.mg<3 or not field.vision.clear(muzzle,muzzle.lerp(end,.995)): return
@@ -832,14 +975,14 @@ func engage(dt):
 	if fire_order!=null:
 		if not ready_weapon(pending) or hull.position.distance_to(fire_order)>(field.TANK_MG_RANGE if pending=="Koax" else field.CANNON_RANGE):
 			fire_order=null
-		elif point_turret(fire_order,dt*2.4) and (coax_time<=0 if pending=="Koax" else chamber==pending and duel_time<=0):
+		elif track_turret(fire_order,dt) and (coax_time<=0 if pending=="Koax" else chamber==pending and duel_time<=0):
 			discharge(pending,fire_order)
 			fire_order=null
 		return
 	# Slew continuously between scans. Never fire using a stored point.
 	track_delay-=dt
 	if track_delay>0:
-		if tracking!=null: point_turret(tracking,dt*2.4)
+		if tracking!=null: track_turret(tracking,dt)
 		return
 	track_delay=.085
 	var armor_target=null
@@ -866,7 +1009,7 @@ func engage(dt):
 	var target=armor_target if armor_target!=null else infantry
 	tracking=target
 	if target==null: return
-	var aligned=point_turret(target,dt*2.4)
+	var aligned=track_turret(target,dt)
 	var kind="HE" if armor_target==null else "AT"
 	var choosing=owner==1 and field.armor==self and field.mode=="Kanone" and weapon!="Koax"
 	if not choosing: load_round(kind)

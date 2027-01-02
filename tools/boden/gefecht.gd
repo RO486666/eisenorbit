@@ -71,6 +71,7 @@ var logistics=preload("res://nachschub.gd").new()
 var rescue=preload("res://bergung.gd").new()
 var payload="grenades"
 var fx=preload("res://feldwirkung.gd").new()
+var wucht=preload("res://wucht.gd").new()
 var buildings=[]
 var headquarters: MeshInstance3D
 var headquarters_tag=Label.new()
@@ -238,6 +239,7 @@ func _ready():
 	DisplayServer.window_set_title("Eisenorbit   /   Korrun   •   Brückenkopf")
 	tank.position = Vector3(9,0,10)
 	tank_goal = tank.position
+	if front.enabled: wucht.setup(self)
 	primary_armor.setup(self)
 	vehicles.append(primary_armor)
 	troop_mesh = kit.soldier()
@@ -997,7 +999,12 @@ func show_tank_goal(p):
 			part.material_override=tint
 			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tank_ghost.add_child(part)
-		tank_ghost.get_child(1).position=armor.gun_node.position
+		tank_ghost.get_child(1).position=Vector3.UP*1.8
+		if armor.barrel!=null:
+			var tube=body(armor.barrel.mesh)
+			tube.material_override=tint
+			tube.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tank_ghost.get_child(1).add_child(tube)
 	tank_ghost.position=facing_drag.point
 	tank_ghost.rotation.y=atan2(-dir.x,-dir.z)
 	tank_ghost.show()
@@ -1571,8 +1578,18 @@ func damage_walls(hit,damage,only_line=null):
 		Ruin.collapse(self)
 		if not front.enabled: rebuild_routes()
 
+func shock(p,radius,force):
+	# Druckwelle: auch wer nicht getroffen wird, geht in Deckung.
+	for s in squads:
+		if s.hp<=0 or is_vehicle_rider(s): continue
+		var d=s.pos.distance_to(p)
+		if d<radius: s.stress=minf(2,s.stress+force*(1.1-d/radius))
+
 func impact():
 	super.impact()
+	if front.enabled:
+		wucht.explosion(shot_end,.75 if bomb.visible else 1.5)
+		shock(shot_end,7 if bomb.visible else 12,1.2)
 	primary_armor.crater(shot_end-Vector3.UP*.15)
 	damage_walls(shot_end,50 if bomb.visible else 100)
 	abilities.destroy_bushes(shot_end,3.8 if not bomb.visible else 2.4)
@@ -1624,6 +1641,7 @@ func fight(dt):
 		orbit(dt)
 		front.tick(self,dt)
 	fx.advance(self,dt)
+	if front.enabled: wucht.advance(dt)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
 		vehicle.tracks.update(vehicle)
@@ -1827,6 +1845,7 @@ func _process(dt):
 	if number_field.has_focus(): move=Vector3.ZERO
 	focus=(focus+move.rotated(Vector3.UP,yaw)*distance*.65*dt).limit_length(PLAY_RADIUS)
 	update_camera()
+	if front.enabled: wucht.shake_camera(dt)
 	fight(battle.frame_delta(dt))
 	for s in squads:
 		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
@@ -2228,7 +2247,7 @@ func spawn_vehicle(position,side,paint):
 	add_child(hull)
 	hull.position=position
 	hull.rotation.y=PI if side<0 else 0.0
-	var body_mesh=body(kit.tank())
+	var body_mesh=body(tank_mesh("tank"))
 	var paint_material=body_mesh.mesh.surface_get_material(0).duplicate()
 	paint_material.albedo_color=paint
 	body_mesh.material_override=paint_material
@@ -2236,7 +2255,7 @@ func spawn_vehicle(position,side,paint):
 	var turret_base=Node3D.new()
 	hull.add_child(turret_base)
 	turret_base.position.y=1.8
-	var turret_mesh=body(kit.turret())
+	var turret_mesh=body(tank_mesh("turret"))
 	turret_mesh.material_override=paint_material
 	turret_base.add_child(turret_mesh)
 	var vehicle=preload("res://panzer.gd").new()
@@ -2244,6 +2263,12 @@ func spawn_vehicle(position,side,paint):
 	vehicle.deployed_enemy=side<0
 	vehicles.append(vehicle)
 	return vehicle
+
+var tank_meshes={}
+func tank_mesh(part):
+	# Alle Panzer teilen sich die Netze, nur die Farbe ist eigen.
+	if not tank_meshes.has(part): tank_meshes[part]=kit.call(part)
+	return tank_meshes[part]
 
 func update_tank_followers(team):
 	if team.follow.is_empty(): return

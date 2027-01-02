@@ -66,6 +66,15 @@ func advance(f,dt):
 			if shot.hit.is_valid(): shot.hit.call()
 
 func launch(f,start,end,heavy,delay=0.0,hit=Callable()):
+	if f.front.enabled and not heavy:
+		# Leichte Geschosse kommen aus dem festen Vorrat.
+		f.wucht.bolt(start,end,Color("ffb446"),delay)
+		f.wucht.muzzle(start,start.direction_to(end),true)
+		if hit.is_valid():
+			var marker=Node3D.new()
+			f.add_child(marker)
+			rounds.append({"node":marker,"start":start,"end":end,"age":-delay,"duration":maxf(.03,start.distance_to(end)/130.0),"hit":hit})
+		return
 	var mesh=BoxMesh.new()
 	mesh.size=Vector3(.19,.19,1.18) if heavy else Vector3(.075,.075,.94)
 	var node=f.body(mesh)
@@ -82,4 +91,4 @@ func launch(f,start,end,heavy,delay=0.0,hit=Callable()):
 		node.add_child(tip)
 		tip.position.z=-.56
 	node.visible=delay==0
-	rounds.append({"node":node,"start":start,"end":end,"age":-delay,"duration":maxf(.12,start.distance_to(end)/(39.0 if heavy else 65.0)),"hit":hit})
+	rounds.append({"node":node,"start":start,"end":end,"age":-delay,"duration":maxf(.08,start.distance_to(end)/95.0) if f.front.enabled else maxf(.12,start.distance_to(end)/(39.0 if heavy else 65.0)),"hit":hit})

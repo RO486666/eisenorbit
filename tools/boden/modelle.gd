@@ -112,7 +112,7 @@ func tank():
 			box(Vector3(.81*s,1.73,1.6+j*.139),Vector3(1.02,.08,.08),DARK)
 	return finish()
 
-func turret():
+func turret(with_gun=true):
 	begin()
 	tube(Vector3.ZERO,1.69,.29,DARK)
 	tube(Vector3(0,.56,0),1.85,.88,WHITE,Vector3.ZERO,.84)
@@ -128,14 +128,22 @@ func turret():
 	box(Vector3(.84,1.31,-.6),Vector3(.55,.41,.61),DARK)
 	box(Vector3(.84,1.32,-.914),Vector3(.42,.18,.04),LIGHT)
 	box(Vector3(0,.55,-1.62),Vector3(.93,.8,.82),BLUE)
-	for seg in [[-2.31,.27,1.17,WHITE],[-4.12,.15,2.6,DARK],[-5.47,.22,.73,EDGE],[-5.79,.23,.09,LIGHT]]:
-		tube(Vector3(0,.62,seg[0]),seg[1],seg[2],seg[3],Vector3(PI/2,0,0))
+	if with_gun: gun_tube()
 	# Bord-MG auf der Luke und koaxiales MG rechts neben dem Rohr.
 	box(Vector3(-.84,1.32,-.32),Vector3(.32,.54,.41),DARK)
 	tube(Vector3(-.84,1.61,-.87),.082,1.13,DARK,Vector3(PI/2,0,0))
 	box(Vector3(-1.04,1.48,-.43),Vector3(.28,.28,.40),EDGE)
 	box(Vector3(.5,.63,-1.89),Vector3(.20,.20,.53),DARK)
 	tube(Vector3(.5,.63,-2.36),.065,.62,EDGE,Vector3(PI/2,0,0))
+	return finish()
+
+func gun_tube():
+	for seg in [[-2.31,.27,1.17,WHITE],[-4.12,.15,2.6,DARK],[-5.47,.22,.73,EDGE],[-5.79,.23,.09,LIGHT]]:
+		tube(Vector3(0,.62,seg[0]),seg[1],seg[2],seg[3],Vector3(PI/2,0,0))
+
+func barrel():
+	begin()
+	gun_tube()
 	return finish()
 
 func barricade():
