@@ -9,7 +9,7 @@ const DOME_POWER=260.0
 static func tick(f,dt):
 	for s in f.squads:
 		if s.hp<=0 or s.has("unload"): continue
-		if s.title=="Schildträger" and not s.has("kin"): dome(f,s,dt)
+		if s.title=="Schildträger" and not s.has("kin") and not (s.enemy and f.front.enabled): dome(f,s,dt)
 		elif s.title=="Panzerjäger": rockets(f,s)
 
 # ---- Raketen ----

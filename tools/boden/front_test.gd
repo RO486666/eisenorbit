@@ -45,5 +45,6 @@ func run():
 	f.sandbox.damage(f.front.plant.position,5000,1)
 	f.front.tick(f,90)
 	assert(not f.front.plant.solid and total==f.squads.size())
+	assert(not f.squads.any(func(s): return s.enemy and (s.title=="Schildträger" or s.has("dome"))),"Schutzkuppel an einer Flagge")
 	print("FRONT OK")
 	quit()

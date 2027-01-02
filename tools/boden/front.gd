@@ -190,6 +190,8 @@ func extras(f):
 	for entry in [[1,"Panzerjäger",2],[1,"Scharfschütze",1],[2,"Panzerjäger",2],[2,"Schildträger",1],[3,"Panzerjäger",2],[3,"Scharfschütze",1],[4,"Panzerjäger",2],[4,"Panzerjäger",2],[4,"Schildträger",1],[4,"Scharfschütze",1]]:
 		var site=(towns+[factory])[entry[0]]
 		if stand!=null and stand.safe(site): continue
+		# Das Dominat trägt keine Schutzkuppel an die Flaggen. Die soll später von einem Gebäude kommen.
+		if entry[1]=="Schildträger" and volk.kind=="dominat": entry=[entry[0],"Feindschützen",3]
 		var n=f.squads.size()
 		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),volk.size(entry[1],entry[2]),true,false)
 		var team=f.squads.back()
