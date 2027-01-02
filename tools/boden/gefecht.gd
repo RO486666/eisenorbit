@@ -219,12 +219,12 @@ func active():
 
 func spawn(title,p,n,enemy,mg):
 	var root = MultiMeshInstance3D.new()
-	root.multimesh = batch(role_meshes.get(title,troop_mesh),n)
+	root.multimesh = batch(front.volk.figure(title,enemy) if front.enabled else role_meshes.get(title,troop_mesh),n,front.enabled)
 	var shader = ShaderMaterial.new()
 	shader.shader = preload("res://trupp.gdshader")
 	shader.set_shader_parameter("enemy",enemy)
 	shader.set_shader_parameter("moving_mask",0)
-	root.material_override = shader
+	root.material_override = preload("res://soldat.gd").material() if front.enabled else shader
 	add_child(root)
 	var label = Label.new()
 	badge(label,Vector2.ZERO,0)
@@ -233,6 +233,7 @@ func spawn(title,p,n,enemy,mg):
 	label.add_theme_stylebox_override("normal",panel(Color("101d2ad9"),RED if enemy else CYAN))
 	var team = { "title":title,"pos":p,"goal":p,"hp":n*100.0,"n":n,"enemy":enemy,"mg":mg,"node":root,"label":label,"delay":.4,"stress":0.0,"cool":0.0,"yaw":PI if enemy else 0.0,"cover":-1,"line":-1,"marks":[],"kick":0.0,"flank":false,"follow":{},"motion":[],"follow_edge":"heck" }
 	for i in n: team.marks.append(ring(.43,CYAN))
+	if front.enabled: team.rig=true
 	team.anchor=.5
 	team.gap=1.15
 	team.route={}
@@ -281,6 +282,9 @@ func _ready():
 	troop_mesh = kit.soldier()
 	for role in ["MG","Pioniere","Sanitäter","Aufklärer","Panzerjäger","Scharfschütze","Schildträger"]:
 		role_meshes[role]=kit.soldier(role)
+	if front.enabled:
+		troop_mesh=Figure.statue(front.volk.figure("",false),"zielen")
+		for role in role_meshes: role_meshes[role]=Figure.statue(front.volk.figure(role,false),"zielen")
 	if terrain_plan:
 		if not front.enabled: terrain_plan.decorate(self)
 		var shift=front.shift()
@@ -656,7 +660,7 @@ func detach(s,j):
 	solo.hp=groups.people[solo.ids[0]].hp
 	solo.mg=s.mg
 	solo.title=groups.people[solo.ids[0]].role
-	solo.node.multimesh.mesh=role_meshes.get(solo.title,troop_mesh)
+	solo.node.multimesh.mesh=front.volk.figure(solo.title,false) if front.enabled else role_meshes.get(solo.title,troop_mesh)
 	solo.yaw=s.yaw
 	solo.stress=s.stress
 	solo.members[0]=pos
@@ -1345,6 +1349,8 @@ func hull_blocks(hull,point,moved):
 
 const EMPTY_POST={"idx":-1}
 
+const Figure=preload("res://soldat.gd")
+
 func formation(s):
 	var n=s.ids.size()
 	s.node.multimesh.visible_instance_count=n
@@ -1358,6 +1364,10 @@ func formation(s):
 		return
 	s.node.material_override.set_shader_parameter("seated",seated)
 	s.node.material_override.set_shader_parameter("phase",battle.time*11)
+	var rig=s.has("rig")
+	if s.kick>0: s.shot_at=battle.time
+	var passed=clampf(battle.time-s.get("drawn",battle.time),0,.3)
+	s.drawn=battle.time
 	for i in s.n:
 		var mark=s.marks[i]
 		mark.visible=i<n and selected!=2 and groups.chosen.has(s.ids[i])
@@ -1367,6 +1377,25 @@ func formation(s):
 		var delta_pos=s.motion[i] if i<s.motion.size() else Vector3.ZERO
 		var walking=not paused and delta_pos.length()>.001
 		if walking: bits|=1<<i
+		if rig:
+			if s.enemy and not reveal_map and not vision.sees(person.id,false):
+				s.node.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ZERO),point))
+				continue
+			if first_visible<0: first_visible=i
+			if mark.visible: mark.position=point+Vector3.UP*.1
+			var post=s.posts.get(i,EMPTY_POST) if s.line<0 else member_plan(s,i)
+			var aiming=s.get("aiming",false) or s.get("shot_at",-10)>battle.time-2.2
+			var face=atan2(-delta_pos.x,-delta_pos.z) if walking else post.face if post.has("face") and not seated and not aiming else s.yaw
+			# Niemand dreht sich auf der Stelle um hundertachtzig Grad.
+			person.turn=rotate_toward(person.get("turn",face),face,passed*9) if not seated else face
+			var covered=post.idx>=0 and point.distance_to(post.goal)<.2
+			s.node.multimesh.set_instance_custom_data(i,Figure.frame(self,s,i,person,point,passed,walking,seated,covered,aiming))
+			var stance=Basis(Vector3.UP,person.turn)
+			if s.kick>0 and not walking and not seated and not person.hold_fire:
+				var lean=person.get("peek",Vector3.ZERO)*(s.kick/.12)
+				point+=Vector3(lean.x,0,lean.z)+stance.z*s.kick*.35
+			s.node.multimesh.set_instance_transform(i,Transform3D(stance,point))
+			continue
 		if mark.visible: mark.position=point+Vector3.UP*.1
 		var basis=Basis(Vector3.UP,atan2(-delta_pos.x,-delta_pos.z) if walking else s.yaw)
 		var plan=s.posts.get(i,EMPTY_POST) if s.line<0 else member_plan(s,i)

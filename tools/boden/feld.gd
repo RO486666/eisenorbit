@@ -113,11 +113,15 @@ func body(mesh: Mesh) -> MeshInstance3D:
 	b.mesh = mesh
 	return b
 
-func batch(mesh: Mesh, n: int) -> MultiMesh:
+func batch(mesh: Mesh, n: int, rig: bool=false) -> MultiMesh:
 	var m = MultiMesh.new()
 	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_custom_data = rig
 	m.mesh = mesh
+	m.use_colors = rig
 	m.instance_count = n
+	if rig:
+		for i in n: m.set_instance_color(i,Color.WHITE)
 	return m
 
 func height(x: float,z: float) -> float:

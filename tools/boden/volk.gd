@@ -45,8 +45,11 @@ func dress(team):
 	var entry=table().get(team.title,table()["Feindschützen"])
 	team.kin=entry[0]
 	team.pace=entry[2]
-	team.node.multimesh.mesh=mesh(entry[0])
-	team.node.material_override.set_shader_parameter("enemy",false)
+	if kind=="schwarm":
+		team.erase("rig")
+		team.node.multimesh.mesh=mesh(entry[0])
+		team.node.material_override=ShaderMaterial.new()
+		team.node.material_override.shader=preload("res://trupp.gdshader")
 	for id in team.ids:
 		var man=f.groups.people[id]
 		man.hp=float(entry[1])
@@ -57,7 +60,15 @@ func dress(team):
 		team.wild=true
 		team.bite=entry[0]!="speier"
 
-func look(person): return mesh(person.skin) if person.has("skin") else null
+func figure(role,enemy):
+	# Die Rüstung gehört zur Seite, die Ausrüstung zur Aufgabe.
+	var side="union" if not enemy else "vael" if kind=="vael" else "dominat"
+	if side=="vael" and role=="Schildträger": role="Weber"
+	var key=side+role
+	if not meshes.has(key): meshes[key]=preload("res://soldat.gd").new().build(side,role)
+	return meshes[key]
+
+func look(person): return figure(person.role,true) if kind=="vael" and person.has("skin") else mesh(person.skin) if person.has("skin") else null
 
 func dress_vehicle(v):
 	if kind=="dominat" or v.owner>=0: return

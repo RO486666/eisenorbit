@@ -16,6 +16,7 @@ func casualty(f,person,p,amount):
 	node.position=p+Vector3.UP*.29
 	if person.enemy and skin==null: node.material_override=f.color_mat(Color("813d34"))
 	var record={"node":node,"point":p,"person":person,"wounded":wounded,"remaining":100.0,"medic":-1}
+	if f.front.enabled and not (person.enemy and f.front.volk.kind=="schwarm"): fall(f,record)
 	fallen.append(record)
 	if wounded: f.life.wounded(person,p)
 	else:
@@ -40,6 +41,23 @@ func casualty(f,person,p,amount):
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	mark.add_child(label)
 	label.position.y=1.1
+
+func fall(f,record):
+	# Der Mann bricht zusammen und bleibt liegen, wo er stand.
+	var Figure=preload("res://soldat.gd")
+	var person=record.person
+	var node=record.node
+	record.lift=.02
+	node.mesh=f.front.volk.figure(person.role,person.enemy)
+	node.position=record.point+Vector3.UP*.02
+	node.rotation=Vector3(0,person.get("turn",person.id*1.72),0)
+	var skin=Figure.material()
+	node.material_override=skin
+	var low=person.prone or person.crouched
+	var begin=.45 if low else .05
+	skin.set_shader_parameter("fixed_row",Figure.row("sterben",begin))
+	var drop=node.create_tween()
+	drop.tween_method(func(t): skin.set_shader_parameter("fixed_row",Figure.row("sterben",t)),begin,1.0,1.0 if low else 1.7)
 
 func scatter(f,record):
 	record.node.queue_free()
@@ -160,7 +178,7 @@ func tick(f,dt):
 				cancel=s.goal!=job.order or f.busy(s) or s.stress>.1 or f.battle.time>job.until or s.get("last_fire",-10)>f.battle.time-1
 			else: cancel=s.goal.distance_to(goal)>.1 or f.is_vehicle_rider(s)
 		if cancel:
-			body.node.position=body.point+Vector3.UP*.29
+			body.node.position=body.point+Vector3.UP*body.get("lift",.29)
 			body.medic=-1
 			jobs.erase(id)
 			continue
@@ -172,11 +190,11 @@ func tick(f,dt):
 			continue
 		if job.phase==1:
 			body.point=body.point.move_toward(pos,maxf(0,body.point.distance_to(pos)-.69))
-			body.node.position=pos+Vector3.UP*1.46 if automatic else body.point+Vector3.UP*.29
+			body.node.position=pos+Vector3.UP*1.46 if automatic else body.point+Vector3.UP*body.get("lift",.29)
 			body.mark.position=body.point+Vector3.UP*.1
 			if pos.distance_to(job.dest)<.55:
 				job.phase=2
-				body.node.position=body.point+Vector3.UP*.29
+				body.node.position=body.point+Vector3.UP*body.get("lift",.29)
 			continue
 		if s.stress>.1 or medic.hp<job.start_hp:
 			job.start_hp=medic.hp

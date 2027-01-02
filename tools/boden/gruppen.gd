@@ -96,6 +96,7 @@ func hurt(s,index,amount):
 	s.last_fire=f.battle.time
 	var loss=minf(person.hp,amount)
 	person.hp-=loss
+	person.hit_at=f.battle.time
 	s.hp=maxf(0,s.hp-loss)
 	if person.hp>0: return
 	var carrier=f.riding_vehicle(s)

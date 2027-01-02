@@ -120,6 +120,7 @@ func grenade(f,s,target):
 		if not f.vision.clear(start,end): continue
 		if f.squads.any(func(t): return t.enemy and t.hp>0 and t.pos.distance_to(target)<5): return
 		man.inventory.grenades-=1
+		man.throw_at=f.battle.time
 		f.vision.reveal(id,s.members[i])
 		s.grenade_after=f.battle.time+12
 		var node=f.body(SphereMesh.new())
