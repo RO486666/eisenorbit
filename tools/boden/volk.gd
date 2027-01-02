@@ -17,11 +17,19 @@ const SHOTS={"dominat":Color("ff8a5c"),"vael":Color("c58cff"),"schwarm":Color("b
 var f
 var kind="dominat"
 var meshes={}
+var clips={}
 var clock=0.0
 var beams=[]
 
 func begin(field):
 	f=field
+	# Netze und Haltungen müssen vor dem Grafikserver verschwinden, sonst stürzt das Beenden ab.
+	var home=f.get_tree().root
+	preload("res://soldat.gd").prepare()
+	clips=home.get_meta("folgen")
+	f.tree_exiting.connect(func():
+		meshes.clear()
+		for key in ["haltungen","folgen"]: if home.has_meta(key): home.remove_meta(key))
 	kind=str(f.get_tree().get_meta("volk","dominat"))
 	if not NAMES.has(kind): kind="dominat"
 
@@ -71,7 +79,16 @@ func figure(role,enemy):
 func look(person): return figure(person.role,true) if kind=="vael" and person.has("skin") else mesh(person.skin) if person.has("skin") else null
 
 func dress_vehicle(v):
-	if kind=="dominat" or v.owner>=0: return
+	if v.owner>=0: return
+	if kind=="dominat":
+		if not f.front.enabled: return
+		var steel=v.hull.get_child(0).material_override.duplicate()
+		steel.albedo_color=Color.WHITE
+		for node in [v.hull.get_child(0),v.gun_node.get_child(0),v.barrel]:
+			if node==null: continue
+			node.mesh=rust(node.mesh,node==v.hull.get_child(0))
+			node.material_override=steel
+		return
 	v.beast=kind=="schwarm"
 	v.hover=kind=="vael"
 	var body=v.hull.get_child(0)
@@ -85,6 +102,43 @@ func dress_vehicle(v):
 		v.barrel.mesh=mesh("brecher_maul" if v.beast else "schweber_rohr")
 		v.barrel.material_override=paint
 	v.haste=1.15 if v.beast else 1.25
+
+func rust(source,spikes):
+	# Gleiche Bauteile, aber rostiger Stahl, rote Platten, glühende Scheinwerfer und Rammdornen.
+	var key="rost%d"%source.get_instance_id()
+	if meshes.has(key): return meshes[key]
+	var a=source.surface_get_arrays(0)
+	var colors=a[Mesh.ARRAY_COLOR]
+	var points=a[Mesh.ARRAY_VERTEX]
+	for i in colors.size():
+		var c=colors[i]
+		var light=c.get_luminance()
+		if c.g>.4 and c.b>c.r*1.5: colors[i]=Color(1.0,.52,.20)
+		elif c.b>c.r*2.0 and c.b>.08: colors[i]=Color(.58,.05,.022)
+		else:
+			var stain=.5+.5*sin(points[i].x*2.1+points[i].z*3.3+points[i].y*5.0)
+			var base=clampf(light,.012,.42)
+			colors[i]=Color(.60,.55,.52).lerp(Color(.62,.36,.22),stain*.55)*(base*.95)
+			colors[i].a=1
+	a[Mesh.ARRAY_COLOR]=colors
+	var steel=ArrayMesh.new()
+	steel.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	if spikes:
+		f.kit.begin()
+		for i in 5:
+			var x=(i-2)*.72
+			f.kit.tube(Vector3(x,.78,-3.75),.13,1.25,Color("8d8580"),Vector3(-PI/2-.18,0,x*.12),.04,6)
+		f.kit.box(Vector3(0,.82,-3.22),Vector3(3.5,.30,.22),Color("5d5653"))
+		var horns=f.kit.finish().surface_get_arrays(0)
+		var tool=SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tool.append_from(steel,0,Transform3D.IDENTITY)
+		var extra=ArrayMesh.new()
+		extra.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,horns)
+		tool.append_from(extra,0,Transform3D.IDENTITY)
+		steel=tool.commit()
+	meshes[key]=steel
+	return steel
 
 func dress_factory(plant):
 	if kind!="schwarm": return

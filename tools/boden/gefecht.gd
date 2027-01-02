@@ -315,7 +315,9 @@ func _ready():
 		place_house(Vector3(-25,0,9))
 		place_house(Vector3(25,0,-9))
 	guns.create(Vector3(15,0,15) if not terrain_plan else Vector3(19,0,17)+front.shift())
-	if front.enabled: front.build(self)
+	if front.enabled:
+		front.build(self)
+		preload("res://gras.gd").grow(self,soil,terrain_plan.phase)
 	elif sandbox.enabled: sandbox.arrange()
 	select(0)
 	cockpit=preload("res://taktik.gd").new()
@@ -1290,6 +1292,13 @@ func advance_members(s,dt):
 		# Wer steht, wird nur jeden vierten Schritt neu geprüft.
 		s.rest-=1
 		return
+	if front.enabled and (s.get("off",false) or s.enemy and not s.node.visible) and not s.ids.is_empty():
+		# Wer nicht im Bild ist, geht in halb so vielen, doppelt so großen Schritten.
+		s.owed=s.get("owed",0.0)+dt
+		s.odd=not s.get("odd",false)
+		if s.odd: return
+		dt=minf(s.owed,.12)
+	s.owed=0.0
 	s.motion.clear()
 	var quiet=front.enabled
 	for i in s.ids.size():
@@ -1945,6 +1954,17 @@ func refresh():
 	highlights[1].visible=mode in ["Granate","Rauch","Brand","Kanone","Artillerie","Testtreffer","Lager"] and p!=null
 	if highlights[1].visible: highlights[1].position=p+Vector3.UP*.07
 
+func due(s):
+	# Außerhalb des Bildes reichen fünf Haltungen je Sekunde, weit weg zwanzig.
+	var wait=battle.time-s.get("drawn",-9.0)
+	if wait<0 or wait>.2 or s.ids.is_empty(): return true
+	if not [s.members[0],s.members[s.ids.size()-1],s.pos].any(func(p): return cam.is_position_in_frustum(p+Vector3.UP)):
+		s.label.visible=false
+		s.off=true
+		return false
+	s.off=false
+	return wait>.045 or cam.position.distance_squared_to(s.pos)<3600
+
 func toggle_reveal():
 	reveal_map=not reveal_map
 	for vehicle in vehicles:
@@ -1977,6 +1997,7 @@ func _process(dt):
 	fight(battle.frame_delta(dt))
 	for s in squads:
 		if s.hp<=0 and not s.node.visible and not s.label.visible: continue
+		if s.has("rig") and s.hp>0 and not due(s): continue
 		formation(s)
 	refresh()
 

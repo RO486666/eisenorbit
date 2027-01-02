@@ -9,7 +9,6 @@ const PAINT={
 	"dominat":{"plate":Color("a39a94"),"dim":Color("78706c"),"suit":Color("2c2527"),"tint":Color("f0482f"),"glow":Color("ffc08a")},
 	"vael":{"plate":Color("dcdccf"),"dim":Color("9fa8a2"),"suit":Color("2a3436"),"tint":Color("2cc4a6"),"glow":Color("b8ffe6")},
 }
-static var clips={}
 var bone=0
 var p_={}
 
@@ -19,7 +18,7 @@ static func prepare():
 	var home=tree.root
 	if home.has_meta("haltungen"): return home.get_meta("haltungen")
 	var info=JSON.parse_string(FileAccess.get_file_as_string("res://soldat_haltung.json"))
-	clips=info.folgen
+	home.set_meta("folgen",info.folgen)
 	var image=Image.create_from_data(int(info.knochen)*3,int(info.zeilen),false,Image.FORMAT_RGBAF,FileAccess.get_file_as_bytes("res://soldat_haltung.bin"))
 	var texture=ImageTexture.create_from_image(image)
 	home.set_meta("haltungen",texture)
@@ -60,7 +59,8 @@ static func statue(mesh,clip,t=.3):
 
 static func row(clip,t):
 	# Zeile in der Haltungsdatei, t läuft von 0 bis 1.
-	var c=clips[clip]
+	prepare()
+	var c=Engine.get_main_loop().root.get_meta("folgen")[clip]
 	return c[0]+clampf(t,0,1)*c[1]
 
 func part(m,pos,col,angles=Vector3.ZERO):
@@ -288,7 +288,7 @@ static func frame(f,s,i,person,point,dt,walking,seated,at_cover,aiming):
 	elif person.get("hit_at",-9.0)>now-.33 and not low: clip="treffer"
 	elif low and not (aiming and person.get("peek",Vector3.ZERO).y>.2): clip="knien"
 	else: clip="zielen" if aiming else "ruhe"
-	var c=clips[clip]
+	var c=f.front.volk.clips[clip]
 	if clip!=person.get("clip",""):
 		person.old_row=person.get("row",float(c[0]))
 		person.mix=1.0 if person.has("clip") else 0.0

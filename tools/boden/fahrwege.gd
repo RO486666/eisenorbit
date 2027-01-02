@@ -110,6 +110,27 @@ func next_waypoint(vehicle):
 		return position
 	return goal if state.exact else world(state.end)
 
+func run_over(vehicle,team,i):
+	# Vierzig Tonnen halten nicht an: Wer schnell genug ist, springt zur Seite, die anderen nicht.
+	var man=field.groups.people[team.ids[i]]
+	var p=team.members[i]
+	var hull=vehicle.hull
+	var now=field.battle.time
+	if man.get("dodged",-9.0)<now-5 and not man.prone and field.rng.randf()<.6:
+		man.dodged=now
+		var side=hull.basis.x*(1 if hull.to_local(p).x>0 else -1)
+		for way in [side,-side]:
+			var q=p+Vector3(way.x,0,way.z)*2.9
+			if field.roads.grid.is_point_solid(field.roads.cell(q)): continue
+			team.members[i]=q
+			man.pos=q
+			team.routes[i].clear()
+			team.stress=maxf(team.stress,1.2)
+			field.wucht.puff(q,Vector3(0,.7,0),field.wucht.DUST,.5,.2,.7,2,4)
+			return
+	field.wucht.puff(p+Vector3.UP*.3,Vector3(0,1.1,0),field.wucht.DUST,.7,.2,.9,2,4)
+	field.groups.hurt(team,i,200)
+
 func can_move(vehicle, candidate):
 	var origin=vehicle.hull.position
 	for other in field.vehicles:
@@ -121,6 +142,7 @@ func can_move(vehicle, candidate):
 			var point=field.headquarters.to_global(Vector3(x,0,z))
 			if candidate.distance_to(point)<4.6 and candidate.distance_to(point)<origin.distance_to(point): return false
 	var impacts=[]
+	var victim=[]
 	if field.front.enabled: field.update_obstacles()
 	for object in (field.nearby_obstacles(field.prop_cells,candidate-Vector3(3,0,3),candidate+Vector3(3,0,3)) if field.front.enabled else field.sandbox.props):
 		if not object.solid: continue
@@ -131,9 +153,14 @@ func can_move(vehicle, candidate):
 	for team in field.squads:
 		if team.hp<=0 or field.is_vehicle_rider(team): continue
 		if team.pos.distance_squared_to(candidate)>64: continue
-		for point in team.members.slice(0,team.ids.size()):
-			if candidate.distance_squared_to(point)<3.65 and candidate.distance_squared_to(point)<origin.distance_squared_to(point): return false
+		var hostile=field.front.enabled and team.enemy!=(vehicle.owner<0) and vehicle.owner!=0
+		for i in team.ids.size():
+			var point=team.members[i]
+			if candidate.distance_squared_to(point)<3.65 and candidate.distance_squared_to(point)<origin.distance_squared_to(point):
+				if not hostile: return false
+				victim=[team,i]
 	# Erst nach Prüfung aller festen Hindernisse Kontakt auslösen.
+	if not victim.is_empty(): run_over(vehicle,victim[0],victim[1])
 	for object in impacts:
 		field.sandbox.damage(object.position,object.hp,0,object)
 	for line in (field.nearby_obstacles(field.wall_cells,candidate-Vector3(2.2,0,2.2),candidate+Vector3(2.2,0,2.2)) if field.front.enabled else field.lines):

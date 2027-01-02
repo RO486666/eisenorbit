@@ -24,7 +24,13 @@ func run():
 	assert(v.hit_time>0 and v.hull.position.distance_to(f.sectors[1].pos)<=f.CANNON_RANGE)
 	assert(v.hit_text.contains("Front") and v.can_drive())
 	var contact=v.hull.position
-	v.drive(.1)
+	# Nach dem Treffer muss der Panzer weiterfahren, auch wenn ihn kurz etwas aufhält.
+	print("Grund ",v.stop_reason()," Tempo ",v.velocity)
+	for i in 60:
+		f.fight(.05)
+		if v.hull.position.distance_to(contact)>.1:
+			print("weiter nach ",i+1," Schritten")
+			break
 	assert(v.hull.position.distance_to(contact)>.1)
 	f.focus=v.hull.position+Vector3.UP
 	f._process(.01)

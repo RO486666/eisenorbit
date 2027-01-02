@@ -132,6 +132,8 @@ func height(x: float,z: float) -> float:
 var scene_env
 var scene_sun
 
+var soil
+
 func landscape():
 	var world = WorldEnvironment.new()
 	var env = Environment.new()
@@ -186,6 +188,7 @@ func landscape():
 	var img = noise.get_seamless_image(768,768)
 	img.generate_mipmaps()
 	mat.set_shader_parameter("flecken",ImageTexture.create_from_image(img))
+	soil=img
 	if terrain_plan:
 		env.fog_density=.0015
 		mat.set_shader_parameter("biome",terrain_plan.climate)
@@ -209,6 +212,7 @@ func landscape():
 		b.position = Vector3(-19+i*2.39,0,-3.3+pow(i-4,2)*.063)
 		b.rotation.y = -atan((i-4)*.053)
 		barriers.add_child(b)
+	var wide=terrain_plan and terrain_plan.number==486 and get("front")!=null and get("front").enabled
 	for k in 3:
 		kit.begin()
 		match k:
@@ -216,7 +220,13 @@ func landscape():
 				kit.tube(Vector3.ZERO,1,.96,Color("69635a"),Vector3(.1,0,.2),.62,7)
 			1:
 				kit.tube(Vector3.UP*2,.24,4,Color("46362b"))
-				for j in 4:
+				if wide:
+					# Nadelbaum mit gezackten Lagen und lichten Ästen.
+					for j in 7:
+						for q in 7:
+							var a=q*TAU/7+j*.9
+							kit.tube(Vector3(cos(a),0,sin(a))*(1.05-j*.13)+Vector3.UP*(1.9+j*.85),.62-j*.065,1.9-j*.12,Color("2f4a34").lightened(.03*j+.02*(q%3)),Vector3(sin(a)*.95,0,-cos(a)*.95),.05,4)
+				else: for j in 4:
 					kit.tube(Vector3.UP*(2.5+j*1.22),2-j*.34,3,Color("324e38").lightened(.025*j),Vector3.ZERO,.05,7)
 			2:
 				for j in 3:
@@ -238,6 +248,10 @@ func landscape():
 			if k == 2 and abs(p.x-3.8+1.6*sin(p.z*.13))<3: scale_factor *= .09
 			p.y = height(p.x,p.z)
 			group.multimesh.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor),p))
+		if wide and k==2:
+			# Auf der großen Karte wächst richtiges Gras, siehe gras.gd.
+			group.queue_free()
+			continue
 		if flat_map:
 			# Keep every instance, but cull vegetation by tile instead of drawing the entire map.
 			var tiles={}

@@ -19,8 +19,10 @@ void fragment(){
 	}
 	float road=1.-smoothstep(2.4,4.6,spur+b);
 	float tread=1.-smoothstep(.27,.75,abs(spur-1.6));
-	float dry=smoothstep(.49,.84,.67*a+.32*b+.37*road+.12*kies);
-	vec3 dirt=mix(vec3(.035,.089,.023),vec3(.17,.198,.061),b);
+	float fein=texture(flecken,ort*2.9).r;
+	// Grüne Flächen enden in Büscheln und Krümeln statt in weichen Wolken.
+	float dry=smoothstep(.56,.74,.67*a+.32*b+.37*road+.16*(kies-.5)+.22*(fein-.5));
+	vec3 dirt=mix(vec3(.050,.112,.030),vec3(.20,.235,.075),b);
 	vec3 mud=mix(vec3(.113,.072,.041),vec3(.37,.267,.16),b);
 	if (biome==1){
 		dirt=mix(vec3(.32,.122,.051),vec3(.62,.346,.131),a);
@@ -29,6 +31,6 @@ void fragment(){
 		dirt=mix(vec3(.25,.39,.52),vec3(.86,.94,.98),a);
 		mud=mix(vec3(.14,.21,.31),vec3(.5,.62,.75),b);
 	}
-	ALBEDO=mix(dirt,mud,dry)*(.63+.65*kies)* (1.-.27*tread);
+	ALBEDO=mix(dirt,mud,dry)*(.55+.45*kies+.42*fein)* (1.-.27*tread);
 	ROUGHNESS=.96;
 }
