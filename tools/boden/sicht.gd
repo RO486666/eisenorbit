@@ -146,7 +146,7 @@ func update(incremental=false):
 			if field.vehicles.any(func(v): return v.deck.inside(person.id)): continue
 			var spot=field.member_plan(squad,i)
 			var yaw=spot.get("face",squad.yaw) if squad.members[i].distance_to(spot.goal)<.3 else squad.yaw
-			observers[side].append({"id":person.id,"pos":squad.members[i],"scout":person.role=="Aufklärer","watch":in_bush(squad.members[i]),"silent":person.hold_fire,"forward":Vector3.FORWARD.rotated(Vector3.UP,yaw),"height":.5 if person.prone else (1.0 if person.crouched else 1.45)})
+			observers[side].append({"id":person.id,"pos":squad.members[i],"scout":person.role in ["Aufklärer","Scharfschütze"],"watch":in_bush(squad.members[i]),"silent":person.hold_fire,"forward":Vector3.FORWARD.rotated(Vector3.UP,yaw),"height":.5 if person.prone else (1.0 if person.crouched else 1.45)})
 	for vehicle in field.vehicles:
 		if vehicle.owner!=0 and vehicle.hp>0:
 			observers[int(vehicle.owner<0)].append({"tank_id":vehicle.hull.get_instance_id(),"pos":vehicle.hull.position,"scout":false,"forward":-vehicle.hull.basis.z,"optics":field.front.enabled and vehicle.staffed(3),"height":2.65 if field.front.enabled else 1.35})

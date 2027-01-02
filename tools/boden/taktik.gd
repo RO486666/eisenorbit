@@ -26,6 +26,12 @@ var pause_button: Button
 var show_ranges=true
 var scroll=ScrollContainer.new()
 var mini=Control.new()
+var unit_area=Control.new()
+var command_area=Control.new()
+var request_panel=PanelContainer.new()
+var request_cards=[]
+var slots=[]
+var vehicle_icons={}
 var blue=Color("69d8ff")
 var green=Color("62e3a7")
 var dark=Color("09151fed")
@@ -33,17 +39,17 @@ var icons=[]
 var role_icons={}
 
 
-func portrait(tank,role=""):
+func portrait(tank,role="",kind="panzer"):
 	var viewport=SubViewport.new()
 	viewport.size=Vector2i(154,110)
 	viewport.transparent_bg=true
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	add_child(viewport)
-	var model=f.body(f.kit.tank() if tank else f.role_meshes.get(role,f.troop_mesh))
+	var model=f.body(f.tank_mesh("transporter" if kind=="apc" else "tank") if tank else f.role_meshes.get(role,f.troop_mesh))
 	viewport.add_child(model)
 	if tank:
-		var head=f.body(f.kit.turret())
+		var head=f.body(f.tank_mesh({"apc":"turret_apc","flak":"turret_flak","art":"turret_art","flame":"turret_flame"}.get(kind,"turret")))
 		head.position.y=1.8
 		viewport.add_child(head)
 	var camera=Camera3D.new()
@@ -97,10 +103,146 @@ func setup(scene):
 	build_inventory()
 	build_menu()
 	build_commands()
+	if f.front.enabled: build_front()
 	f.primary_armor.bar.hide()
 	f.primary_armor.status.hide()
 	f.objective.hide()
 	f.orders.hide()
+
+const SLOT_GLYPHS={"ammo":"M4 20V9L6 4L8 9V20Z M10 20V9L12 4L14 9V20Z M16 20V9L18 4L20 9V20Z","grenades":"grenade","smoke":"smoke","incendiary":"incendiary","bandages":"bandage","kits":"repair","sandbags":"M3 20V15H11V20Z M13 20V15H21V20Z M8 14V9H16V14Z","mines":"mine","cannon":"AT","mg":"tank_mg","artillery":"artillery","rockets":"M3 9H15L21 12L15 15H3Z M3 6L7 9 M3 18L7 15"}
+
+func build_front():
+	# Aufgeräumt: Trupps links oben, Karte rechts oben, Auswahl links unten, Befehle rechts unten.
+	f.mouse.f=f
+	for kind in f.Units.VEHICLES: vehicle_icons[kind]=portrait(true,"",kind)
+	left_rail.set_anchors_preset(PRESET_TOP_LEFT)
+	left_rail.grow_vertical=Control.GROW_DIRECTION_END
+	left_rail.offset_left=12
+	left_rail.offset_top=12
+	for child in left_rail.get_children(): child.visible=child==scroll
+	scroll.custom_minimum_size=Vector2(222,238)
+	mini.set_anchors_preset(PRESET_TOP_RIGHT)
+	mini.offset_left=-180
+	mini.offset_right=5
+	mini.offset_top=12
+	mini.offset_bottom=197
+	command_plate.mouse_filter=MOUSE_FILTER_IGNORE
+	for area in [unit_area,command_area]:
+		add_child(area)
+		area.hide()
+	unit_area.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	unit_area.tooltip_text="Anklicken öffnet das Inventar"
+	unit_area.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index==1: toggle_inventory())
+	move_child(unit_area,0)
+	move_child(command_area,0)
+	build_slots()
+	build_requests()
+
+func build_slots():
+	inventory_panel.offset_left=12
+	inventory_panel.offset_top=-180
+	inventory_panel.offset_bottom=-180
+	inventory_text.hide()
+	inventory_picker.hide()
+	var content=inventory_panel.get_child(0)
+	var grid=GridContainer.new()
+	grid.columns=4
+	content.add_child(grid)
+	content.move_child(grid,1)
+	for key in f.stockroom.LABELS:
+		var slot=f.action(grid,"0",func():
+			f.stockroom.item=key
+			refresh_inventory())
+		style_command(slot)
+		slot.custom_minimum_size=Vector2(66,56)
+		slot.icon=command_icon(SLOT_GLYPHS[key])
+		slot.tooltip_text=f.stockroom.LABELS[key]
+		slot.set_meta("item",key)
+		slots.append(slot)
+
+func toggle_inventory():
+	inventory_panel.visible=not inventory_panel.visible
+	refresh_inventory()
+
+func same_soldier(pixel):
+	# Zweiter Klick auf den schon gewählten Soldaten öffnet sein Inventar, wie bei Men of War.
+	if f.selected==2:
+		return f.vehicle_at(pixel)==f.armor and f.armor.owner==1 and f.soldier_at(pixel).is_empty()
+	var hit=f.soldier_at(pixel)
+	return f.groups.chosen.size()==1 and not hit.is_empty() and hit[0].ids[hit[1]]==f.groups.chosen[0]
+
+func build_requests():
+	add_child(request_panel)
+	request_panel.hide()
+	request_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
+	var content=VBoxContainer.new()
+	content.add_theme_constant_override("separation",8)
+	request_panel.add_child(content)
+	var head=HBoxContainer.new()
+	content.add_child(head)
+	var title=Label.new()
+	title.text="FREGATTE  ·  TRUPPEN ANFORDERN"
+	title.size_flags_horizontal=SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color",blue)
+	title.add_theme_font_size_override("font_size",16)
+	head.add_child(title)
+	var leave=f.action(head,"Schließen",func(): inspect_ship=false)
+	leave.custom_minimum_size=Vector2(96,32)
+	leave.add_theme_font_size_override("font_size",13)
+	var grid=GridContainer.new()
+	grid.columns=4
+	content.add_child(grid)
+	for entry in f.Units.LIST:
+		var card=f.action(grid,"",f.ship.request.bind(entry))
+		style_command(card)
+		card.custom_minimum_size=Vector2(152,112)
+		card.tooltip_text=entry.name+": "+entry.text
+		var picture=TextureRect.new()
+		card.add_child(picture)
+		picture.texture=vehicle_icons[entry.vehicle] if entry.has("vehicle") else role_icons.get(entry.role,icons[0])
+		picture.position=Vector2(24,2)
+		picture.size=Vector2(104,64)
+		picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.mouse_filter=MOUSE_FILTER_IGNORE
+		for row in [["%d × %s"%[entry.count,entry.name] if entry.get("count",1)>1 else entry.name,66,14,Color.WHITE],["%d Nachschub"%entry.cost,87,13,f.GOLD]]:
+			var label=Label.new()
+			card.add_child(label)
+			label.text=row[0]
+			label.position=Vector2(4,row[1])
+			label.size=Vector2(144,20)
+			label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			label.add_theme_font_size_override("font_size",row[2])
+			label.add_theme_color_override("font_color",row[3])
+			label.mouse_filter=MOUSE_FILTER_IGNORE
+		request_cards.append([card,entry])
+
+func refresh_requests():
+	if inspect_ship and not f.docked(): inspect_ship=false
+	request_panel.visible=inspect_ship
+	if not inspect_ship: return
+	for card in request_cards:
+		card[0].disabled=f.supplies<card[1].cost
+		card[0].modulate=Color(1,1,1,.45) if card[0].disabled else Color.WHITE
+	request_panel.reset_size()
+	request_panel.position=Vector2((size.x-request_panel.size.x)*.5,74)
+
+func refresh_slots():
+	if not inventory_panel.visible: return
+	var carriers=f.stockroom.selected()
+	if carriers.is_empty():
+		inventory_panel.hide()
+		return
+	for slot in slots:
+		var key=slot.get_meta("item")
+		var count=f.stockroom.total(key)
+		slot.text=str(count)
+		slot.visible=count>0 or key==f.stockroom.item
+		slot.modulate=blue if key==f.stockroom.item else Color.WHITE
+	inventory_panel.get_child(0).get_child(0).text="INVENTAR  ·  "+f.stockroom.LABELS[f.stockroom.item]
+	inventory_panel.reset_size()
+	inventory_panel.position=Vector2(12,size.y-180-inventory_panel.size.y)
 
 func build_inventory():
 	var toggle_inventory=f.action(left_rail,"Inventar öffnen",func():
@@ -156,9 +298,10 @@ func build_inventory():
 func toggle_fog():
 	f.toggle_reveal()
 	reveal_button.text="Alles sehen · AN" if f.reveal_map else "Alles sehen · AUS"
-	if fog_button!=null: fog_button.text="Nebel · AUS" if f.reveal_map else "Nebel · AN"
+	if fog_button!=null: fog_button.modulate=f.GOLD if f.reveal_map else Color.WHITE
 
 func build_menu():
+	if f.front.enabled: top_menu=VBoxContainer.new()
 	add_child(top_menu)
 	top_menu.set_anchors_preset(PRESET_TOP_RIGHT)
 	top_menu.grow_horizontal=GROW_DIRECTION_BEGIN
@@ -181,11 +324,25 @@ func build_menu():
 	for button in buttons:
 		button.custom_minimum_size=Vector2(80 if f.front.enabled else 92,45)
 		button.add_theme_font_size_override("font_size",12)
+	if f.front.enabled:
+		top_menu.offset_left=-228
+		top_menu.offset_right=-188
+		top_menu.offset_top=12
+		top_menu.add_theme_constant_override("separation",2)
+		var glyphs=["eye","ship","pause","menu"]
+		for i in 4:
+			var b=top_menu.get_child(i)
+			style_command(b)
+			b.custom_minimum_size=Vector2(40,38)
+			b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+			b.icon=command_icon(glyphs[i])
+			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Testmenü"][i]
+			b.text=""
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
 	test_panel.grow_horizontal=GROW_DIRECTION_BEGIN
-	test_panel.offset_left=-360
-	test_panel.offset_right=-14
+	test_panel.offset_left=-360 if not f.front.enabled else -586
+	test_panel.offset_right=-14 if not f.front.enabled else -240
 	test_panel.offset_top=71
 	test_panel.offset_bottom=71
 	test_panel.add_theme_stylebox_override("panel",f.panel(dark,blue))
@@ -288,6 +445,7 @@ func build_spawn_picker(menu):
 func focus_ship():
 	f.focus=f.headquarters.position+Vector3.UP
 	inspect_ship=f.docked()
+	if f.front.enabled: refresh_requests()
 
 func build_commands():
 	command_row=f.hud.get_node("Befehle")
@@ -377,7 +535,31 @@ func arrange_buttons(order,columns,x,width):
 		var hints={"HE":"Plasma-Druckwelle gegen Infanterie und Deckung","AT":"Penetrator gegen Panzer","ATX":"Bunkerbrecher · an der Fregatte nachladen","Koax":"Koaxiales MG · Ziel anklicken","cover":"Deckung wählen · Wand, Haus oder Hindernis anklicken","cargo":"Kiste mit zwei Soldaten oder einem Panzer transportieren"}
 		b.tooltip_text=hints.get(key,b.text)
 
+func chosen_group_count():
+	var found={}
+	for id in f.groups.chosen: found[f.groups.people[id].group]=true
+	return found.size()
+
 func arrange_front():
+	# Ein Block rechts unten, die Mitte bleibt frei für das Gefecht.
+	var order=["HE","AT","ATX","Koax","cannon","crouch","prone","fire","cover","trench","nest","grenade","smoke","incendiary","mine","tank_mine","depot","artillery","bandage","auto","group","tank_mg","screen","reverse","hatch","service","cargo","ride"]
+	var shown=order.filter(func(key): return command_buttons[key].visible)
+	var rows=1 if shown.size()<=6 else 2
+	var columns=ceili(float(shown.size())/rows)
+	var hints={"HE":"Plasma-Druckwelle gegen Infanterie und Deckung","AT":"Penetrator gegen Panzer","ATX":"Bunkerbrecher · an der Fregatte nachladen","Koax":"Koaxiales MG · Ziel anklicken","cover":"Deckung wählen · Wand, Haus oder Hindernis anklicken"}
+	var cell=Vector2(82,64)
+	var wide=columns*cell.x+16
+	command_area.position=Vector2(size.x-wide-10,size.y-rows*cell.y-50)
+	command_area.size=Vector2(wide,rows*cell.y+40)
+	unit_area.position=Vector2(8,size.y-170)
+	unit_area.size=Vector2(412 if f.selected==2 else 230,162)
+	for i in shown.size():
+		var b=command_buttons[shown[i]]
+		b.position=command_area.position+Vector2(10+cell.x*(i%columns),33+cell.y*(i/columns))-command_plate.position
+		b.size=cell-Vector2(6,6)
+		if hints.has(shown[i]): b.tooltip_text=hints[shown[i]]
+
+func arrange_old():
 	var tank=f.selected==2
 	var middle=["HE","AT","ATX","Koax"] if tank else ["crouch","prone","fire","cover","trench","auto","group","split","ride","artillery","nest","depot"]
 	var right=["screen","hatch","reverse","service","tank_mg","cargo","ride","artillery"] if tank else ["grenade","smoke","incendiary","cargo","rescue","medic","bandage","mine","tank_mine","repair"]
@@ -419,14 +601,18 @@ func update_commands():
 	var visible_commands=[]
 	var vehicle=f.armor
 	var bottom=-176 if f.front.enabled else -142
-	left_rail.offset_top=bottom-left_rail.size.y
-	left_rail.offset_bottom=bottom
+	if not f.front.enabled:
+		left_rail.offset_top=bottom-left_rail.size.y
+		left_rail.offset_bottom=bottom
 	if f.selected==2:
 		if vehicle.owner==1 and vehicle.hp>0:
 			visible_commands=["cannon","tank_mg","hatch","artillery","service"]
 			if f.front.enabled:
-				visible_commands.erase("cannon")
-				visible_commands.append_array(["HE","AT","ATX","Koax","screen","reverse"])
+				visible_commands.append_array(["screen","reverse"])
+				if vehicle.kind=="panzer":
+					visible_commands.erase("cannon")
+					visible_commands.append_array(["HE","AT","ATX","Koax"])
+				else: visible_commands.erase("artillery")
 				for kind in ["HE","AT","ATX","Koax"]:
 					var btn=command_buttons[kind]
 					btn.disabled=not vehicle.ready_weapon(kind)
@@ -440,9 +626,11 @@ func update_commands():
 			command_buttons.service.disabled=vehicle.hp==100 or vehicle.boarding
 			command_buttons.service.text="Abbrechen" if vehicle.repairing else "Reparatur"
 			if not f.deck.riders.is_empty() or not f.deck.waiting.is_empty(): visible_commands.append("ride")
-			command_buttons.cannon.disabled=vehicle.gun or vehicle.inventory.cannon==0 or vehicle.repairing
+			command_buttons.cannon.disabled=vehicle.gun or vehicle.repairing or (vehicle.inventory.cannon==0 if vehicle.kind in ["panzer","art"] else vehicle.inventory.mg<2)
+			if f.front.enabled: command_buttons.cannon.text="Ziel"
 			command_buttons.tank_mg.text="MG Feuer frei" if vehicle.mg_hold_fire else "MG stoppen"
-			command_buttons.tank_mg.disabled=vehicle.inventory.mg<=0
+			command_buttons.tank_mg.disabled=vehicle.inventory.mg<=0 and vehicle.kind!="art"
+			if vehicle.kind!="panzer": command_buttons.tank_mg.text="Feuer frei" if vehicle.mg_hold_fire else "Feuer halt"
 			ride_command.text="Absitzen (%d/4)" % f.deck.riders.size() if not f.deck.riders.is_empty() else "Aufsitzen abbrechen"
 		elif vehicle.owner==0 and vehicle.hp>0 and not vehicle.personnel.is_empty():
 			visible_commands=["hatch"]
@@ -494,8 +682,17 @@ func update_commands():
 		if cargo!=null or f.selected==2 or ids.size()>=2:
 			visible_commands.append("cargo")
 			command_buttons.cargo.text=("Absetzen" if cargo.moving else "Abbrechen") if cargo!=null else ("Aufladen" if f.selected==2 else "Kiste tragen")
+	if f.front.enabled:
+		# Was die Maus kann, braucht keinen Knopf.
+		var spare=["repair","medic","rescue","split"]
+		if not ride_command.text.begins_with("Absitzen") and not "abbrechen" in ride_command.text: spare.append("ride")
+		if f.logistics.selected_box(f)==null and f.selected!=2: spare.append("cargo")
+		if chosen_group_count()<2: spare.append("group")
+		visible_commands=visible_commands.filter(func(id): return not id in spare)
 	for id in command_buttons:
 		command_buttons[id].visible=id in visible_commands
+	unit_area.visible=f.front.enabled and (f.selected==2 or not ids.is_empty())
+	command_area.visible=unit_area.visible and not visible_commands.is_empty()
 	if f.front.enabled:
 		command_plate.visible=f.selected==2 or not ids.is_empty()
 		if command_plate.visible:
@@ -520,6 +717,9 @@ func update_commands():
 	command_plate.offset_top=minf(-137,command_row.position.y-size.y-43) if command_row.visible else -137
 
 func refresh_inventory():
+	if f.front.enabled:
+		refresh_requests()
+		return refresh_slots()
 	if inspect_ship and (not f.docked() or f.focus.distance_to(f.headquarters.position)>17): inspect_ship=false
 	platoon.visible=inspect_ship
 	platoon.disabled=not f.docked() or f.supplies<f.PLATOON_COST
@@ -549,6 +749,35 @@ func refresh_inventory():
 		if count>0 or key==f.stockroom.item or (inspect_ship and nearby==f.headquarters) or (key=="ammo" and f.selected!=2) or (key=="cannon" and f.selected==2):
 			lines.append("%s   %d%s" % [heading,count,warehouse])
 	inventory_text.text="\n".join(lines) if has_selection or inspect_ship else "Einheit wählen"
+
+var victory=null
+func show_victory(title):
+	var lost=0
+	for body in f.rescue.fallen:
+		if not body.person.enemy: lost+=1
+	var beaten=f.rescue.fallen.size()-lost
+	victory=PanelContainer.new()
+	add_child(victory)
+	victory.add_theme_stylebox_override("panel",f.panel(dark,green))
+	var content=VBoxContainer.new()
+	content.add_theme_constant_override("separation",12)
+	victory.add_child(content)
+	for line in [["SIEG",44,green],[title,22,Color.WHITE],["Zeit %d:%02d   ·   Ausgeschaltet %d   ·   Eigene Verluste %d"%[int(f.battle.time)/60,int(f.battle.time)%60,beaten,lost],16,blue]]:
+		var label=Label.new()
+		label.text=line[0]
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size",line[1])
+		label.add_theme_color_override("font_color",line[2])
+		content.add_child(label)
+	var row=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	content.add_child(row)
+	for entry in [["Neue Runde",f.restart],["Weiter umsehen",func(): victory.queue_free()]]:
+		f.action(row,entry[0],entry[1]).custom_minimum_size=Vector2(170,48)
+	victory.reset_size()
+	victory.set_anchors_and_offsets_preset(PRESET_CENTER)
+	victory.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	victory.grow_vertical=Control.GROW_DIRECTION_BOTH
 
 func toggle():
 	test_panel.visible=not test_panel.visible
@@ -630,14 +859,22 @@ func refresh_frame():
 var last_camera=Transform3D.IDENTITY
 
 func update_cards(redraw=true):
-	pause_button.text="Fortsetzen" if f.paused else "Pause"
+	if f.front.enabled:
+		pause_button.tooltip_text="Fortsetzen" if f.paused else "Pause"
+		pause_button.modulate=f.GOLD if f.paused else Color.WHITE
+	else: pause_button.text="Fortsetzen" if f.paused else "Pause"
 	refresh_inventory()
 	var cursor=get_viewport().get_mouse_position()
-	tank_hint.text=f.tank_hover_text(cursor) if get_viewport().gui_get_hovered_control()==null else ""
+	if f.front.enabled:
+		var hover=f.mouse.under(cursor) if get_viewport().gui_get_hovered_control()==null and not f.groups.drag and not f.paused else {"kind":"pick","text":""}
+		f.mouse.cursor(hover.kind)
+		tank_hint.text=hover.text
+	else: tank_hint.text=f.tank_hover_text(cursor) if get_viewport().gui_get_hovered_control()==null else ""
 	tank_hint.visible=not tank_hint.text.is_empty()
 	if tank_hint.visible:
 		tank_hint.reset_size()
 		tank_hint.position=Vector2((size.x-tank_hint.size.x)*.5,65)
+		if f.front.enabled: tank_hint.position=(cursor+Vector2(24,20)).min(size-tank_hint.size)
 	update_commands()
 	var teams=f.groups.teams().values()
 	var row_vehicles=[]
@@ -660,6 +897,7 @@ func update_cards(redraw=true):
 		var picked=f.selected==2 and f.armor==vehicle if tank else f.selected!=2 and ids.any(func(id): return f.groups.chosen.has(id))
 		b.set_meta("ids",ids)
 		var title="Beutepanzer" if tank and vehicle!=f.primary_armor else "Panzer"
+		if tank and f.front.enabled: title=vehicle.spec.name
 		if not tank:
 			title=f.groups.people[ids[0]].role
 			for id in ids:
@@ -667,7 +905,7 @@ func update_cards(redraw=true):
 				hp+=person.hp/(ids.size()*100.0)
 				if title!=person.role: title="Verband"
 			title=title.replace("Besatzung","Crew").replace("Mechaniker","Technik")
-		b.get_child(0).texture=role_icons.get(title,icons[int(tank)])
+		b.get_child(0).texture=vehicle_icons[vehicle.kind] if tank and f.front.enabled else role_icons.get(title,icons[int(tank)])
 		var detail="%d%%" % vehicle.hp if tank else "%d · %d%%" % [ids.size(),roundi(hp*100)]
 		b.disabled=hp<=0
 		b.get_child(1).text=title+"\n"+detail
@@ -705,7 +943,10 @@ func range_profiles():
 			if eye.get("tank_id",-1)!=f.armor.hull.get_instance_id(): continue
 			weapon="Kanone"
 			reach=f.CANNON_RANGE if f.armor.ready_weapon("AT") or f.armor.ready_weapon("ATX") else 0
-			secondary=f.TANK_MG_RANGE if f.armor.inventory.mg>=3 and f.armor.staffed(1) else 0
+			if f.armor.kind!="panzer":
+				weapon=f.armor.spec.name
+				reach=f.armor.spec.reach
+			secondary=f.TANK_MG_RANGE if f.armor.kind=="panzer" and f.armor.inventory.mg>=3 and f.armor.staffed(1) else 0
 		else:
 			if not eye.has("id") or not f.groups.chosen.has(eye.id): continue
 			var team=f.groups.find_unit(eye.id)
@@ -909,9 +1150,11 @@ func draw_logistics():
 			floating_status(v.hull.position+Vector3.UP*4.8,v.repair_label(),green)
 		if v.owner!=1: continue
 		var empty=[]
-		if v.inventory.cannon==0: empty.append("HE/AT")
-		if v.inventory.mg<3: empty.append("MG")
-		if v.atx==0: empty.append("ATX")
+		if v.kind=="panzer":
+			if v.inventory.cannon==0: empty.append("HE/AT")
+			if v.inventory.mg<3: empty.append("MG")
+			if v.atx==0: empty.append("ATX")
+		elif v.inventory.cannon==0 if v.kind=="art" else v.inventory.mg<3: empty.append("MUNITION")
 		if not empty.is_empty(): floating_status(v.hull.position+Vector3.UP*4," · ".join(empty)+" LEER",f.RED)
 
 func _draw():
@@ -936,25 +1179,30 @@ func _draw():
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: Fabrik" % [f.supplies,f.held,f.held,f.sectors.size()]
+	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="Fabrik halten   %d / 15 s"%f.front.hold
 	draw_rect(Rect2(x-254,17,508,45),dark)
 	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
 	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)
 	var status_y=y-130 if f.front.enabled else command_row.position.y-6 if command_row.visible else y-18
 	if f.selected==2 or not f.groups.chosen.is_empty():
 		var top=y+command_plate.offset_top
-		draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
-		draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
+		if f.front.enabled:
+			for area in [unit_area,command_area]:
+				if not area.visible: continue
+				draw_rect(area.get_rect(),Color("08131fe8"))
+				draw_rect(area.get_rect(),Color("476579"),false,1.5)
+		else:
+			draw_rect(Rect2(0,top,size.x,y-top),Color("08131ff3"))
+			draw_line(Vector2(0,top),Vector2(size.x,top),Color("476579"),2)
 		draw_unit_panel(y)
 		x=(390+size.x-10)*.5
 		if f.front.enabled:
 			var tank=f.selected==2
-			var start=421 if tank else 245
-			var divider=roundf(size.x*.685)
-			x=(start+divider)*.5
-			draw_line(Vector2(divider,top+12),Vector2(divider,y-12),Color("39586b"))
-			draw_string(font,Vector2(divider+17,top+28),"FAHRZEUGAKTIONEN" if tank else "FELDAKTIONEN",HORIZONTAL_ALIGNMENT_LEFT,230,13,blue)
+			x=command_area.position.x+command_area.size.x*.5
+			status_y=command_area.position.y+34
 			if tank: draw_crew(font,top)
-			else: draw_string(font,Vector2(14,top+26),"TRUPPSTATUS",HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
+			else: draw_string(font,Vector2(14,top+26),"TRUPP  ·  Klick: Inventar",HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
 	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
@@ -977,7 +1225,7 @@ func _draw():
 			): msg+="   •   Seitendeckung"
 			if f.groups.chosen.all(func(id): return f.groups.people[id].prone): msg+="   •   Liegend"
 			elif f.groups.chosen.all(func(id): return f.groups.people[id].crouched): msg+="   •   Geduckt"
-		var width=minf(610,size.x*.685-(421 if f.selected==2 else 245)-12) if f.front.enabled and command_plate.visible else 512
+		var width=maxf(240,command_area.size.x-16) if f.front.enabled and command_plate.visible else 512
 		draw_string(font,Vector2(x-width*.5,status_y-12),msg,HORIZONTAL_ALIGNMENT_CENTER,width,13 if f.front.enabled else 15,f.GOLD)
 
 func draw_crew(font,top):
@@ -996,6 +1244,10 @@ func draw_crew(font,top):
 		draw_string(font,at+Vector2(117,0),"#%d" % v.aboard[i] if v.staffed(i) else "frei",HORIZONTAL_ALIGNMENT_RIGHT,42,12,tint)
 
 const GLYPHS={
+	"eye":"M1 12Q12 2 23 12Q12 22 1 12Z M12 8A4 4 0 1 1 11.99 8",
+	"ship":"M12 1L17 8V17L21 21H3L7 17V8Z M9 12H15 M9 23V21 M15 23V21",
+	"pause":"M7 4V20 M17 4V20",
+	"menu":"M3 5H21 M3 12H21 M3 19H21",
 	"cover":"M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z M8 12H16",
 	"HE":"M12 2L15 9L22 7L17 14L21 21L12 17L4 21L7 14L2 7L9 9Z",
 	"AT":"M2 9H15L22 12L15 15H2Z M6 9V15 M17 3V7 M17 17V21",
@@ -1032,7 +1284,7 @@ const GLYPHS={
 
 func command_icon(id):
 	var image=Image.new()
-	var path=GLYPHS.get(id,"M3 12H21")
+	var path=GLYPHS.get(id,id if id.begins_with("M") else "M3 12H21")
 	image.load_svg_from_string('<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="%s" fill="none" stroke="#92dcff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>' % path)
 	return ImageTexture.create_from_image(image)
 
@@ -1069,7 +1321,7 @@ func draw_unit_panel(y):
 		draw_circle(Vector2(44,55),17,steel)
 		draw_circle(Vector2(44,55),12,Color("263b4a"))
 		draw_rect(Rect2(40,5,8,47),dead if v.gun or v.hp<=0 else blue)
-		draw_string(font,Vector2(90,20),"PANZER   %d%%" % v.hp,HORIZONTAL_ALIGNMENT_LEFT,130,14,shell if v.hp<100 else green)
+		draw_string(font,Vector2(90,20),"%s   %d%%" % [v.spec.name.to_upper(),v.hp],HORIZONTAL_ALIGNMENT_LEFT,130,14,shell if v.hp<100 else green)
 		if f.front.enabled:
 			for zone in v.plates:
 				var tint=dead if v.hp<=0 or v.plates[zone]<=30 else warn if v.plates[zone]<100 else steel

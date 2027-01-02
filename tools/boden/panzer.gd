@@ -27,6 +27,14 @@ const TURN_PUSH=.85
 const TURRET_TURN=.78
 var velocity=0.0
 var mission=null
+var kind="panzer"
+var unload=null
+var hunt=null
+var burst_side=1
+var duel_hits=0
+var shots_left=3
+var spec:
+	get: return field.Units.VEHICLES[kind]
 var spin=0.0
 var barrel
 var barrel_back=0.0
@@ -37,12 +45,13 @@ const SWITCH_SECONDS=4.5
 var chamber=""
 var coax_time=0.0
 
-func load_round(kind):
-	if kind=="Koax" or chamber==kind or not ready_weapon(kind): return
+func load_round(round_kind):
+	if round_kind=="Koax" or chamber==round_kind or not ready_weapon(round_kind): return
 	duel_time=LOAD_SECONDS if chamber.is_empty() else SWITCH_SECONDS
-	chamber=kind
+	chamber=round_kind
 
 func load_status():
+	if kind!="panzer" and not gun and staffed(2): return "lädt %.1f s"%duel_time if kind=="art" and duel_time>0 else "feuerbereit"
 	if gun or not staffed(2): return "Kanone ausgefallen"
 	if chamber.is_empty(): return "Kammer leer"
 	if not ready_weapon(chamber): return chamber+" leer"
@@ -97,10 +106,15 @@ func bind_vehicle(scene,body_node,turret_node,side):
 		var skin=turret_node.get_child(0)
 		scene.tank_mesh("barrel")
 		if not scene.tank_meshes.has("open"): scene.tank_meshes.open=scene.kit.turret(false)
-		skin.mesh=scene.tank_meshes.open
-		barrel=scene.body(scene.tank_meshes.barrel)
-		barrel.material_override=skin.material_override
-		turret_node.add_child(barrel)
+		if kind=="panzer":
+			skin.mesh=scene.tank_meshes.open
+			barrel=scene.body(scene.tank_meshes.barrel)
+			barrel.material_override=skin.material_override
+			turret_node.add_child(barrel)
+		if kind in ["apc","flak"]: inventory={"cannon":0,"mg":900,"kits":1,"artillery":0}
+		elif kind=="art": inventory={"cannon":24,"mg":0,"kits":1,"artillery":0}
+		elif kind=="flame": inventory={"cannon":0,"mg":600,"kits":1,"artillery":0}
+		if kind!="panzer": atx=0
 	deck.field=scene
 	deck.vehicle_ref=weakref(self)
 	if scene.front.enabled and side!=0:
@@ -418,21 +432,24 @@ func hit(source,power,weapon="Panzerkanone"):
 	var tank=hull
 	var dir=(source-tank.position).normalized()
 	var facing=-tank.basis.z.dot(dir)
-	var armor=105 if facing>.6 else (35 if facing<-.6 else 65)
+	var zone="Front" if facing>.6 else ("Heck" if facing<-.6 else "Seite")
+	var armor=field.Units.VEHICLES[kind][zone]
 	var center=tank.position+Vector3.UP*1.6
 	streak(source+Vector3.UP,center,field.RED)
-	var zone="Front" if armor==105 else ("Heck" if armor==35 else "Seite")
 	if power<armor*plates[zone]/100.0:
 		streak(center,center+dir*4+Vector3.UP*3+Vector3.RIGHT,field.GOLD)
 		if friendly: report_hit(source,weapon,"Abpraller")
 		return
-	var damage=42 if armor==35 else 27
+	var damage=42 if zone=="Heck" else 27
 	if field.front.enabled:
 		plates[zone]=maxi(0,plates[zone]-45)
 		if weapon=="ATX": damage=90 if zone=="Front" else 115
+		elif weapon=="Rakete": damage=34 if zone=="Front" else (46 if zone=="Seite" else 62)
+		elif weapon in ["Flak","Flammen"]: damage=9
 		elif weapon=="AT": damage=32 if zone=="Front" else (48 if zone=="Seite" else 68)
 		if zone=="Seite": repair_side=1 if tank.basis.x.dot(dir)>0 else -1
-		if zone=="Heck" or power>=160 or hp-damage<=25:
+		if kind!="panzer" and damage>9: damage=roundi(damage*1.35)
+		if (zone=="Heck" or power>=160 or hp-damage<=25) and damage>12:
 			if critical<0: critical=0
 	hp=maxi(0,hp-damage)
 	var evacuated=not deck.riders.is_empty()
@@ -467,9 +484,10 @@ func hit(source,power,weapon="Panzerkanone"):
 		gun_node.rotation.z=.38
 		gun_node.position.y-=.53
 		part="Wrack"
-	elif armor==105:
+	elif damage<=12: part="Streifschuss"
+	elif zone=="Front":
 		part="Frontpanzerung"
-	elif armor==35:
+	elif zone=="Heck":
 		engine=true
 		part="Motor"
 	elif tank.basis.x.dot(dir)>0 and (not field.front.enabled or power<105):
@@ -626,6 +644,10 @@ func blocks_fire(attacker, target):
 func drive(dt):
 	hit_time=maxf(0,hit_time-dt)
 	if self==field.primary_armor: goal=field.tank_goal
+	if unload!=null:
+		field.ship.step_vehicle(self,dt)
+		if hull.visible: field.wucht.wheel_dust(hull,velocity,0,dt)
+		return
 	if field.front.enabled: return roll(dt)
 	if not can_drive() or boarding or not deck.waiting.is_empty() or field.shot_vehicle==self and field.fire_time>=0: return
 	if hull.position.distance_to(goal)<=.1:
@@ -668,7 +690,7 @@ func roll(dt):
 			if not drive_route.get("blocked",false) and final_yaw!=null: turn=front_turn(final_yaw)
 		else:
 			var error=angle_difference(hull.rotation.y,atan2(-delta.x*sign_dir,-delta.z*sign_dir))
-			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else PACE)
+			var limit=minf(field.tank_travel_speed(self),PACE_REVERSE if reverse else spec.pace)
 			# Die letzten Zentimeter gleitet die Kette ohne neue Lenkbewegung ins Ziel.
 			close=delta.length()<.9 and absf(velocity)<1.5
 			if close: error=0
@@ -684,7 +706,7 @@ func roll(dt):
 			wanted*=sign_dir
 	elif moving and final_yaw!=null and absf(velocity)<.3: turn=front_turn(final_yaw)
 	var slowing=absf(wanted)<absf(velocity) or wanted*velocity<0
-	velocity=move_toward(velocity,wanted,dt*(BRAKE if slowing else PUSH))
+	velocity=move_toward(velocity,wanted,dt*(BRAKE if slowing else PUSH*spec.pace/PACE))
 	spin=move_toward(spin,turn,dt*TURN_PUSH*(2.2 if absf(turn)<absf(spin) else 1.0))
 	if absf(spin)>.0005: hull.rotation.y=wrapf(hull.rotation.y+spin*dt,-PI,PI)
 	if final_yaw!=null and absf(velocity)<.05 and absf(angle_difference(hull.rotation.y,final_yaw))<.006:
@@ -758,14 +780,24 @@ func align_front(dt):
 	hull.rotation.y=rotate_toward(hull.rotation.y,final_yaw,dt*(1.12 if field.front.enabled else 2))
 	if absf(angle_difference(hull.rotation.y,final_yaw))<.001: final_yaw=null
 
-func attack_order(point,kind="HE"):
+func attack_order(point,round_kind="HE"):
+	if field.front.enabled and kind!="panzer":
+		if owner!=1 or hp<=0 or gun or not staffed(2): return field.tell("Waffe nicht bereit")
+		var d=point.distance_to(hull.position)
+		if d>spec.reach: return field.tell("Außer Reichweite · %d m"%spec.reach)
+		if kind=="art" and d<28: return field.tell("Ziel zu nah für die Haubitze")
+		fire_order=point
+		shots_left=3
+		charge=0
+		track_delay=0
+		return field.tell("Ziel für %s"%spec.name)
 	if field.front.enabled:
-		if not ready_weapon(kind): return field.tell("Waffe nicht bereit")
-		var reach=field.TANK_MG_RANGE if kind=="Koax" else field.CANNON_RANGE
+		if not ready_weapon(round_kind): return field.tell("Waffe nicht bereit")
+		var reach=field.TANK_MG_RANGE if round_kind=="Koax" else field.CANNON_RANGE
 		if point.distance_to(hull.position)>reach: return field.tell("Außer Reichweite")
 		if point.distance_to(hull.position)<4: return field.tell("Ziel zu nah")
-		load_round(kind)
-		pending=kind
+		load_round(round_kind)
+		pending=round_kind
 		fire_order=point
 		return
 	if owner!=1 or hp<=0 or gun or inventory.cannon<=0:
@@ -811,7 +843,7 @@ func resolve_ground(point):
 		if field.is_vehicle_rider(squad): continue
 		for i in range(squad.ids.size()-1,-1,-1):
 			var distance=squad.members[i].distance_to(point)
-			if distance<3.6: field.groups.hurt(squad,i,160 if distance<=1.2 else 115*(1-distance/3.6))
+			if distance<3.6 and not (field.front.enabled and field.Specials.absorb(field,squad.members[i],point,60,not squad.enemy)): field.groups.hurt(squad,i,160 if distance<=1.2 else 115*(1-distance/3.6))
 
 func duel(dt):
 	if owner==0 or hp<=0: return
@@ -864,10 +896,11 @@ func resolve_duel(source,end,enemy,blocked):
 func staffed(index):
 	return not field.front.enabled or (index<aboard.size() and field.groups.people[aboard[index]].hp>0)
 
-func ready_weapon(kind):
+func ready_weapon(weapon_kind):
+	if kind!="panzer": return false
 	if owner==0 or hp<=0 or repairing or not staffed(2): return false
-	if kind=="Koax": return inventory.mg>=3
-	return not gun and (atx>0 if kind=="ATX" else inventory.cannon>0)
+	if weapon_kind=="Koax": return inventory.mg>=3
+	return not gun and (atx>0 if weapon_kind=="ATX" else inventory.cannon>0)
 
 func screen_smoke():
 	if field.paused or owner!=1 or hp<=0 or smoke_delay>0: return
@@ -882,12 +915,12 @@ func clear_damage():
 func systems(dt):
 	if hp<=0: return
 	smoke_delay=maxf(0,smoke_delay-dt)
-	if field.docked() and atx<2 and owner==1 and hull.position.distance_to(field.headquarters.position)<=14:
+	if field.docked() and kind=="panzer" and atx<2 and owner==1 and hull.position.distance_to(field.headquarters.position)<=(24 if field.front.enabled else 14):
 		charge+=dt
 		if charge>=5:
 			atx=2
 			charge=0
-	else: charge=0
+	elif kind=="panzer": charge=0
 	if critical<0: return
 	critical+=dt
 	if critical>=14:
@@ -907,12 +940,16 @@ func systems(dt):
 		puff.scale=Vector3.ONE*(.45+phase*.85)
 		puff.material_override.albedo_color=Color("ff7321") if critical>=6 and phase<.4 else Color("383b40")
 
-func impact_round(kind,source,p):
-	if kind=="HE":
+func impact_round(round_kind,source,p):
+	if round_kind!="Koax" and field.Specials.absorb(field,p,source,140,owner<0):
+		field.wucht.explosion(p+Vector3.UP*2,.6)
+		return
+	if round_kind=="HE":
 		field.wucht.explosion(p)
 		resolve_ground(p)
 		return
-	if kind=="Koax":
+	if round_kind=="Koax":
+		field.Beschuss.pressure(field,p,owner<0,.16)
 		field.damage_walls(p,12)
 		field.sandbox.damage(p,12,1)
 		for team in field.squads:
@@ -922,19 +959,19 @@ func impact_round(kind,source,p):
 					field.groups.hurt(team,i,15)
 					return
 		return
-	var laser=kind=="ATX"
+	var laser=round_kind=="ATX"
 	field.wucht.explosion(p+Vector3.UP,.7)
 	field.shock(p,5,.7)
 	field.damage_walls(p,450 if laser else 50)
 	field.sandbox.damage(p,650 if laser else 50,3 if laser else 1)
 	for other in field.vehicles:
 		if other!=self and other.hp>0 and other.hull.position.distance_to(p)<3.15:
-			other.hit(source,200 if laser else 130,kind)
+			other.hit(source,200 if laser else 130,round_kind)
 			break
 
-func discharge(kind,p):
+func discharge(round_kind,p):
 	var start=gun_node.global_position+Vector3.UP*.62
-	var end=p+Vector3.UP*(1.55 if kind=="AT" else .85)
+	var end=p+Vector3.UP*(1.55 if round_kind=="AT" else .85)
 	var wall=field.wall_intercept(start,end)
 	if wall!=null: end=wall
 	if not field.vision.clear(start,start.lerp(end,.995)):
@@ -944,22 +981,27 @@ func discharge(kind,p):
 	var target=Vector3(end.x,p.y,end.z)
 	var muzzle=gun_node.to_global(Vector3(0,.62,-5.84))
 	if muzzle.distance_to(start)>start.distance_to(end): muzzle=start
-	if kind!="Koax":
+	if round_kind!="Koax":
+		# Fahrt und Entfernung kosten Genauigkeit.
+		var loose=start.distance_to(end)*.011+absf(velocity)*.42
+		if wall==null:
+			end+=Vector3(field.rng.randf_range(-1,1),0,field.rng.randf_range(-1,1))*loose
+			target=Vector3(end.x,p.y,end.z)
 		duel_time=LOAD_SECONDS
 		var direction=muzzle.direction_to(end)
-		field.wucht.cannon(muzzle,direction,kind=="ATX")
+		field.wucht.cannon(muzzle,direction,round_kind=="ATX")
 		kick(direction)
-	if kind=="ATX":
+	if round_kind=="ATX":
 		atx-=1
 		streak(muzzle,end,Color("65efff"))
-		impact_round(kind,hull.position,target)
-	elif kind=="Koax":
+		impact_round(round_kind,hull.position,target)
+	elif round_kind=="Koax":
 		coax_time=.6
 		burst(gun_node.to_global(Vector3(.5,.63,-2.68)),end,target)
 	else:
 		inventory.cannon-=1
-		field.fx.launch(field,muzzle,end,true,0,impact_round.bind(kind,hull.position,target))
-		if kind=="AT": field.fx.rounds.back().duration*=.6
+		field.fx.launch(field,muzzle,end,true,0,impact_round.bind(round_kind,hull.position,target))
+		if round_kind=="AT": field.fx.rounds.back().duration*=.6
 
 func burst(muzzle,end,p):
 	if inventory.mg<3 or not field.vision.clear(muzzle,muzzle.lerp(end,.995)): return
@@ -972,7 +1014,8 @@ var track_delay=0.0
 var tracking=null
 
 func engage(dt):
-	if repairing or boarding: return
+	if kind!="panzer": return field.Specials.engage(field,self,dt)
+	if repairing or boarding or unload!=null: return
 	if fire_order!=null:
 		if not ready_weapon(pending) or hull.position.distance_to(fire_order)>(field.TANK_MG_RANGE if pending=="Koax" else field.CANNON_RANGE):
 			fire_order=null
@@ -1011,11 +1054,11 @@ func engage(dt):
 	tracking=target
 	if target==null: return
 	var aligned=track_turret(target,dt)
-	var kind="HE" if armor_target==null else "AT"
+	var shell="HE" if armor_target==null else "AT"
 	var choosing=owner==1 and field.armor==self and field.mode=="Kanone" and weapon!="Koax"
-	if not choosing: load_round(kind)
-	if not choosing and aligned and chamber==kind and duel_time<=0 and ready_weapon(kind) and hull.position.distance_to(target)>=4:
-		discharge(kind,target)
+	if not choosing: load_round(shell)
+	if not choosing and aligned and chamber==shell and duel_time<=0 and ready_weapon(shell) and hull.position.distance_to(target)>=4:
+		discharge(shell,target)
 	if infantry==null or nearest>field.TANK_MG_RANGE or mg_hold_fire or reload_time>0: return
 	var end=infantry+Vector3.UP*.85
 	var direction=hull.position.direction_to(infantry)

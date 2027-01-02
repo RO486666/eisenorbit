@@ -40,7 +40,7 @@ func board(selection,interior=false):
 	if field.paused or vehicle.owner!=1 or vehicle.hp<=0 or vehicle.repairing or vehicle.boarding:
 		return field.tell("Aufsitzen braucht einen besetzten eigenen Panzer")
 	var remaining=[]
-	for index in ([4,5,6,7,0,1,2,3] if interior else [0,1,2,3]):
+	for index in ([4,5,6,7,8,9,10,11] if vehicle.kind=="apc" else [4,5,6,7,0,1,2,3] if interior else [0,1,2,3]):
 		if not riders.values().has(index) and not waiting.values().has(index): remaining.append(index)
 	if remaining.is_empty(): return field.tell("Alle vier Plätze sind belegt")
 	var requested=selection.duplicate()
@@ -70,6 +70,7 @@ func board(selection,interior=false):
 func ground_position(index):
 	var seat=SEATS[index%4]
 	if index>=4: seat.z-=3.5
+	if index>=8: seat.z+=1.7
 	var x=signf(seat.x)*3.2
 	var point=vehicle.hull.to_global(Vector3(x,0,seat.z))
 	point.y=0

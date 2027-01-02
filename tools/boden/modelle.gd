@@ -81,10 +81,89 @@ func soldier(role=""):
 			box(Vector3(0,1.20,.47),Vector3(.47,.47,.23),Color("e7e7dc"))
 			box(Vector3(0,1.20,.594),Vector3(.28,.071,.02),Color("c14b45"))
 			box(Vector3(0,1.20,.597),Vector3(.071,.29,.02),Color("c14b45"))
+		"Panzerjäger":
+			tube(Vector3(.31,1.60,-.12),.105,1.45,EDGE,Vector3(PI/2,0,0))
+			tube(Vector3(.31,1.60,.66),.16,.25,DARK,Vector3(PI/2,0,0))
+			tube(Vector3(.31,1.60,-.95),.085,.32,BLUE,Vector3(-PI/2,0,0),.1)
+			for x in [-.12,.12]: tube(Vector3(x,1.45,.50),.065,.75,BLUE)
+		"Scharfschütze":
+			box(Vector3(.11,1.35,-1.18),Vector3(.045,.05,.95),EDGE)
+			box(Vector3(.11,1.35,-1.66),Vector3(.075,.08,.16),WHITE)
+			tube(Vector3(.11,1.50,-.42),.045,.34,BLACK,Vector3(PI/2,0,0))
+			box(Vector3(0,1.25,.40),Vector3(.52,.72,.07),Color("55654c"))
+		"Schildträger":
+			box(Vector3(0,1.3,.46),Vector3(.52,.75,.34),WHITE)
+			tube(Vector3(0,2.0,.46),.05,.7,DARK)
+			for i in 3: tube(Vector3(0,1.8+i*.2,.46),.13,.05,LIGHT)
+			tube(Vector3(0,2.42,.46),.13,.24,LIGHT,Vector3.ZERO,.5,10)
 		"Aufklärer":
 			box(Vector3(0,1.72,-.26),Vector3(.42,.14,.12),Color("55755b"))
 			box(Vector3(-.23,1.79,.42),Vector3(.034,.65,.034),DARK)
 			box(Vector3(-.23,2.095,.42),Vector3(.051,.052,.051),LIGHT)
+	return finish()
+
+func transporter():
+	begin()
+	box(Vector3(0,1.55,.45),Vector3(3.3,1.15,5.0),WHITE)
+	box(Vector3(0,1.0,.1),Vector3(2.7,.7,5.6),DARK)
+	box(Vector3(0,1.42,-2.45),Vector3(3.2,.5,1.6),WHITE,Vector3(-.42,0,0))
+	box(Vector3(0,1.02,-2.85),Vector3(3.0,.6,.9),EDGE,Vector3(.4,0,0))
+	box(Vector3(0,2.16,.7),Vector3(2.8,.16,4.3),EDGE)
+	box(Vector3(0,1.5,3.0),Vector3(2.3,1.0,.12),DARK)
+	for s in [-1,1]:
+		box(Vector3(s*1.67,1.62,1.3),Vector3(.08,.62,1.5),BLUE)
+		for j in 3: box(Vector3(s*1.69,1.86,-.9+j*.75),Vector3(.06,.16,.48),LIGHT)
+		box(Vector3(s*1.05,1.44,-3.02),Vector3(.5,.15,.1),LIGHT)
+		for j in 4:
+			var z=-2.15+j*1.45
+			tube(Vector3(s*1.62,.56,z),.56,.5,BLACK,Vector3(0,0,PI/2),1.0,14)
+			tube(Vector3(s*1.9,.56,z),.3,.06,EDGE,Vector3(0,0,PI/2),1.0,10)
+			box(Vector3(s*1.7,1.15,z),Vector3(.7,.12,1.3),EDGE)
+	return finish()
+
+func turret_apc():
+	begin()
+	tube(Vector3(0,.62,0),.82,.5,WHITE,Vector3.ZERO,.74,8)
+	box(Vector3(0,.66,-.62),Vector3(.5,.34,.6),BLUE)
+	for s in [-1,1]: tube(Vector3(s*.13,.68,-1.45),.055,1.5,DARK,Vector3(PI/2,0,0))
+	box(Vector3(.45,1.0,0),Vector3(.3,.22,.3),DARK)
+	return finish()
+
+func turret_flak():
+	begin()
+	tube(Vector3.ZERO,1.6,.3,DARK)
+	box(Vector3(0,.55,.2),Vector3(2.2,.95,2.4),WHITE)
+	box(Vector3(0,1.1,.5),Vector3(1.5,.2,1.5),EDGE)
+	box(Vector3(0,1.7,1.0),Vector3(1.5,.7,.1),EDGE)
+	for j in 5: box(Vector3(-.56+j*.28,1.7,.93),Vector3(.13,.52,.05),LIGHT)
+	for s in [-1,1]:
+		box(Vector3(s*1.45,.75,0),Vector3(.62,.8,1.4),BLUE)
+		for x in [-.13,.13]:
+			tube(Vector3(s*1.45+x,1.0,-1.9),.075,2.9,DARK,Vector3(PI/2-.12,0,0))
+			for j in 3: tube(Vector3(s*1.45+x,.97+j*.07,-1.5-j*.55),.12,.1,LIGHT,Vector3(PI/2-.12,0,0))
+	return finish()
+
+func turret_art():
+	begin()
+	tube(Vector3.ZERO,1.7,.3,DARK)
+	box(Vector3(0,.95,.75),Vector3(3.0,1.6,3.5),WHITE)
+	box(Vector3(0,1.1,-1.05),Vector3(2.5,1.1,.5),WHITE,Vector3(-.35,0,0))
+	for s in [-1,1]: box(Vector3(s*1.52,1.0,1.0),Vector3(.08,.8,2.0),BLUE)
+	box(Vector3(0,1.8,1.0),Vector3(1.4,.14,1.5),EDGE)
+	var axis=Vector3(0,.64,-.77)
+	for seg in [[1.0,.34,1.6,EDGE],[3.0,.2,3.4,DARK],[5.0,.26,.7,EDGE]]:
+		tube(Vector3(0,1.15,-1.0)+axis*seg[0],seg[1],seg[2],seg[3],Vector3(-.877,0,0))
+	for j in 3: tube(Vector3(0,1.15,-1.0)+axis*(2.0+j*.9),.25,.14,LIGHT,Vector3(-.877,0,0))
+	return finish()
+
+func turret_flame():
+	begin()
+	tube(Vector3.ZERO,1.69,.29,DARK)
+	tube(Vector3(0,.5,0),1.75,.8,WHITE,Vector3.ZERO,.82)
+	for s in [-1,1]:
+		tube(Vector3(s*.7,.75,1.5),.5,1.9,BLUE,Vector3(PI/2,0,0),1.0,10)
+		tube(Vector3(s*.35,.55,-2.3),.14,1.8,DARK,Vector3(PI/2,0,0))
+		tube(Vector3(s*.35,.55,-3.25),.2,.3,Color("ffb04a"),Vector3(PI/2,0,0))
 	return finish()
 
 func tank():

@@ -57,7 +57,7 @@ func build(f):
 	f.deposit_supply(800)
 	var base=f.headquarters.position
 	var junction=Vector3(66,0,0)
-	links=[[base,towns[1]],[towns[0],towns[1]],[towns[1],towns[2]],[towns[1],towns[3]],[towns[2],junction],[junction,towns[3]],[towns[1],junction],[junction,factory]]
+	links=[[f.headquarters.to_global(Vector3(0,0,20)),towns[1]],[towns[0],towns[1]],[towns[1],towns[2]],[towns[1],towns[3]],[towns[2],junction],[junction,towns[3]],[towns[1],junction],[junction,factory]]
 	var kit=f.kit
 	kit.begin()
 	for edge in links:
@@ -71,11 +71,10 @@ func build(f):
 		for j in range(2,int(length/5)-2):
 			kit.box(edge[0]+axis*(j*5+2)+Vector3.UP*.022,Vector3(.13,.02,2),Color("cdb784"),rot)
 	f.add_child(f.body(kit.finish()))
-	for side in [-1,1]:
-		f.wall(base+Vector3(side*9,0,1),false,PI/2)
-		f.wall(base+Vector3(side*5,0,9))
-		f.sandbox.make_prop("container",base+Vector3(side*6,0,5))
-		f.sandbox.make_prop("floodlight",base+Vector3(side*6,0,-5))
+	# Brückenkopf vor der Rampe: Stellungen nach Osten, Lichter am Rand der Landezone.
+	for z in [-26,-18,8,16]: f.wall(Vector3(-88,0,z),false,PI/2)
+	for p in [Vector3(-106,0,24),Vector3(-102,0,24)]: f.sandbox.make_prop("container",p)
+	for p in [Vector3(-104,0,-8),Vector3(-124,0,6),Vector3(-113,0,26)]: f.sandbox.make_prop("floodlight",p)
 	for center in towns+[factory]:
 		var plots=[]
 		for j in 24:
@@ -138,6 +137,24 @@ func deploy(f):
 		f.sectors.back().owner=-1
 	guards(f)
 
+func extras(f):
+	# Je näher an der Fabrik, desto mehr Spezialisten.
+	for entry in [[1,"Panzerjäger",2],[1,"Scharfschütze",1],[2,"Panzerjäger",2],[2,"Schildträger",1],[3,"Panzerjäger",2],[3,"Scharfschütze",1],[4,"Panzerjäger",2],[4,"Panzerjäger",2],[4,"Schildträger",1],[4,"Scharfschütze",1]]:
+		var site=(towns+[factory])[entry[0]]
+		var n=f.squads.size()
+		f.spawn(entry[1],f.roads.world(f.roads.free_cell(site+Vector3(-10+n%3*3,0,9-n%4*6))),entry[2],true,false)
+		var team=f.squads.back()
+		team.sandbox_guard=true
+		team.yaw=PI/2
+		team.duty=0
+		team.station=site
+	for entry in [[2,"flak"],[3,"flame"],[4,"flak"],[4,"art"]]:
+		var site=(towns+[factory])[entry[0]]
+		for offset in [Vector3(-13,0,1),Vector3(14,0,-4),Vector3(-14,0,8),Vector3(1,0,13),Vector3(-22,0,-2)]:
+			if not f.sandbox.can_place("dominat_tank",site+offset): continue
+			f.spawn_vehicle(site+offset,-1,Color("df8569"),entry[1]).hull.rotation.y=PI/2
+			break
+
 func fireteam(f,p,mg,index,size=4):
 	f.spawn("Feind-MG" if mg else "Feindschützen",p,size,true,mg)
 	var team=f.squads.back()
@@ -157,13 +174,33 @@ func guards(f):
 		f.sandbox.place_one("dominat_tank",p+Vector3(4,0,1),PI/2)
 		if p in [towns[1],towns[3],factory]: f.sandbox.place_one("dominat_tank",p+Vector3(12,0,2),PI/2)
 		f.sandbox.place_one("enemy_gun",p+Vector3(0,0,-9),PI/2)
+	extras(f)
+
+var hold=0.0
+var finished=false
+var sabotage=0.0
+
+func goal_tick(f,dt):
+	# Die Fabrik ist das Ziel der Runde: zerstören oder 15 Sekunden halten.
+	if finished: return
+	var own=0
+	var foes=0
+	for s in f.squads:
+		if s.hp<=0 or s.pos.distance_to(factory)>14: continue
+		if s.enemy: foes+=s.ids.size()
+		elif not f.is_vehicle_rider(s): own+=s.ids.size()
+	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 else -.7),0,15)
+	if plant.solid and hold<15: return
+	finished=true
+	f.finish_round("Fabrik zerstört" if not plant.solid else "Fabrik erobert")
 
 func tick(f,dt):
 	defense.tick(f,dt)
-	if not f.enemy_deployed or not plant.solid: return
+	goal_tick(f,dt)
+	if not f.enemy_deployed or not plant.solid or finished: return
 	timer-=dt
 	if timer>0: return
-	timer=rng.randf_range(55,90)
+	timer=rng.randf_range(70,110)
 	var teams=f.squads.filter(func(s): return s.hp>0 and s.has("wave"))
 	if teams.size()>=12: return
 	var attack=rng.randi_range(1,4)==1
@@ -172,6 +209,7 @@ func tick(f,dt):
 	var dest=f.headquarters_ramp() if attack else sites[rng.randi_range(0,sites.size()-1)].pos
 	var origin=factory+Vector3(-11,0,0)
 	if teams.any(func(s): return s.pos.distance_to(origin)<5): return
+	if defense.lage.heat(f,origin)>1: return
 	# Ein Zug greift gemeinsam an: drei Schützentrupps, ein MG und oft ein Panzer.
 	if rng.randf()<.55: armor_wave(f,dest)
 	for i in mini(4,12-teams.size()):
@@ -182,6 +220,7 @@ func tick(f,dt):
 		group.mission=group.goal
 		f.spread_team(group)
 		if not attack: group.station=dest
+		group.duty=i%3
 
 func armor_wave(f,dest):
 	if f.vehicles.filter(func(v): return v.hp>0 and v.owner<0 and v.mission!=null).size()>=3: return
@@ -193,13 +232,12 @@ func armor_wave(f,dest):
 
 func allies(f):
 	# Eigene Startstärke: ein verstärkter Zug mit drei Panzern.
-	var base=f.headquarters.position
-	for entry in [["Schützen",Vector3(13,0,-24),8],["Schützen",Vector3(20,0,-24),8],["MG",Vector3(27,0,-22),4]]:
-		f.spawn(entry[0],base+entry[1],entry[2],false,entry[0]=="MG")
+	for entry in [["Schützen",Vector3(-106,0,-16),8],["Schützen",Vector3(-99,0,-16),8],["MG",Vector3(-92,0,-12),4]]:
+		f.spawn(entry[0],entry[1],entry[2],false,entry[0]=="MG")
 		f.squads.back().origin=0
 		f.squads.back().yaw=-PI/2
-	for offset in [Vector3(21,0,2),Vector3(21,0,13)]:
-		var tank=f.spawn_vehicle(base+offset,1,Color.WHITE)
+	for p in [Vector3(-98,0,10),Vector3(-98,0,19)]:
+		var tank=f.spawn_vehicle(p,1,Color.WHITE)
 		tank.hull.rotation.y=-PI/2
 
 func recruit(f,kind,count):

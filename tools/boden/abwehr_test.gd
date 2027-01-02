@@ -44,7 +44,7 @@ func run():
 		if f.groups.people[first.ids[0]].inventory.ammo>0 and f.groups.people[other.ids[0]].inventory.ammo>0: break
 	for enemy in [false,true]:
 		var team=f.logistics.helpers[enemy]
-		print("Bote ",enemy," ",team.pos," ",team.goal," ",team.members)
+		print(f.battle.time,"Bote ",enemy," ",team.pos," ",team.goal," ",team.members)
 	assert(f.groups.people[first.ids[0]].inventory.ammo>0)
 	assert(f.groups.people[other.ids[0]].inventory.ammo>0)
 	assert(f.vehicles.slice(1).any(func(v): return not f.front.on_road(v.goal,5)))

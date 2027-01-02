@@ -18,6 +18,9 @@ func run():
 	assert(roles=={"Schützen":6,"MG":3,"Sanitäter":1,"Pioniere":2})
 	f.supplies=20
 	f.orbit(.1)
+	assert(f.docked())
+	f.ship.cancel()
+	f.orbit(.1)
 	assert(not f.docked() and f.supplies==0)
 	var ai=f.front.defense
 	var town=f.front.towns[0]

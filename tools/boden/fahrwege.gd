@@ -33,8 +33,12 @@ func sync():
 	grid.fill_solid_region(grid.region,false)
 	for object in field.sandbox.props:
 		if object.solid and object.kind in HARD: mark(object.position,object.radius+2.85)
-	for z in range(-5,6,2):
-		mark(field.headquarters.to_global(Vector3(0,0,z)),5.25)
+	if field.front.enabled:
+		for x in [-2.3,2.3]:
+			for z in range(-22,13,3): mark(field.headquarters.to_global(Vector3(x,0,z)),5.4)
+	else:
+		for z in range(-5,6,2):
+			mark(field.headquarters.to_global(Vector3(0,0,z)),5.25)
 
 func closest_free(point):
 	var origin=cell(point)
@@ -110,9 +114,10 @@ func can_move(vehicle, candidate):
 		if other==vehicle: continue
 		if candidate.distance_squared_to(other.hull.position)<31 and candidate.distance_squared_to(other.hull.position)<origin.distance_squared_to(other.hull.position):
 			return false
-	for z in range(-5,6,2):
-		var point=field.headquarters.to_global(Vector3(0,0,z))
-		if candidate.distance_to(point)<4.6 and candidate.distance_to(point)<origin.distance_to(point): return false
+	for z in (range(-22,13,2) if field.front.enabled else range(-5,6,2)):
+		for x in ([-2.3,2.3] if field.front.enabled else [0]):
+			var point=field.headquarters.to_global(Vector3(x,0,z))
+			if candidate.distance_to(point)<4.6 and candidate.distance_to(point)<origin.distance_to(point): return false
 	var impacts=[]
 	for object in field.sandbox.props:
 		if not object.solid: continue

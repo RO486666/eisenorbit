@@ -1,6 +1,6 @@
 extends RefCounted
 
-const LABELS={"ammo":"Gewehrmunition","grenades":"Handgranaten","smoke":"Rauchgranaten","incendiary":"Brandgranaten","bandages":"Verbände","kits":"Reparatursets","sandbags":"Sandsäcke","mines":"Minen","cannon":"Panzermunition","mg":"Panzer-MG","artillery":"Artillerie"}
+const LABELS={"ammo":"Gewehrmunition","grenades":"Handgranaten","smoke":"Rauchgranaten","incendiary":"Brandgranaten","bandages":"Verbände","kits":"Reparatursets","sandbags":"Sandsäcke","mines":"Minen","cannon":"Panzermunition","mg":"Panzer-MG","artillery":"Artillerie","rockets":"Raketen"}
 var field
 var drops={}
 var item="grenades"
@@ -15,6 +15,7 @@ func loadout(team):
 		"kits":1 if role=="Pioniere" else 0,
 		"sandbags":1 if team.get("mg",false) else 0,
 		"mines":3 if role=="Pioniere" else 0,
+		"rockets":4 if role=="Panzerjäger" else 0,
 	}
 
 func selected():
@@ -33,8 +34,8 @@ func total(key):
 	for carrier in selected(): count+=carrier.inventory.get(key,0)
 	return count
 
-const DEPOT_CAPACITY={"ammo":360,"grenades":8,"smoke":8,"incendiary":8,"bandages":12,"kits":4,"sandbags":4,"mines":12,"cannon":12,"mg":360,"artillery":3}
-const FRIGATE_STOCK={"ammo":2400,"grenades":32,"smoke":32,"incendiary":32,"bandages":36,"kits":12,"sandbags":10,"mines":24,"cannon":40,"mg":1800,"artillery":12}
+const DEPOT_CAPACITY={"ammo":360,"grenades":8,"smoke":8,"incendiary":8,"bandages":12,"kits":4,"sandbags":4,"mines":12,"cannon":12,"mg":360,"artillery":3,"rockets":8}
+const FRIGATE_STOCK={"ammo":2400,"grenades":32,"smoke":32,"incendiary":32,"bandages":36,"kits":12,"sandbags":10,"mines":24,"cannon":40,"mg":1800,"artillery":12,"rockets":24}
 
 func stores():
 	var result=field.depots.duplicate()
@@ -51,6 +52,11 @@ func store_at(position, pixel):
 		if position.distance_to(depot.position)<=2.7: return depot
 	var ship=field.headquarters
 	if not field.docked() or not is_instance_valid(ship): return null
+	if field.front.enabled:
+		# Der ganze Rumpf ist anklickbar.
+		var origin=ship.to_local(field.cam.project_ray_origin(pixel))
+		var far=ship.to_local(field.cam.project_ray_origin(pixel)+field.cam.project_ray_normal(pixel)*400)
+		return ship if AABB(Vector3(-6.2,.6,-25),Vector3(12.4,6,34)).intersects_segment(origin,far)!=null or AABB(Vector3(-2.9,0,9),Vector3(5.8,1.5,6.2)).intersects_segment(origin,far)!=null else null
 	var local=ship.to_local(position)
 	if absf(local.x)<=2.65 and local.z>=-5.6 and local.z<=7.4: return ship
 	var ray=field.cam.project_ray_normal(pixel)
@@ -77,7 +83,7 @@ func interact(position, pixel):
 		var stores_inventory=stock(store)
 		var receive=mode=="Entnehmen"
 		var central=store==field.headquarters
-		var distance_limit=10.0 if central else 9.0
+		var distance_limit=(21.0 if field.front.enabled else 10.0) if central else 9.0
 		var room=DEPOT_CAPACITY[item]-stores_inventory.get(item,0) if not central and not receive else 2147483647
 		if room<=0: return field.tell("Lager voll   •   "+LABELS[item])
 		for carrier in carriers:

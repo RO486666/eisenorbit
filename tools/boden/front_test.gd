@@ -7,7 +7,7 @@ func run():
 	root.add_child(f)
 	f.set_process(false)
 	await process_frame
-	assert(f.sectors.size()==4 and f.vehicles.filter(func(v): return v.owner>0).size()==3 and f.vehicles.filter(func(v): return v.owner<0).size()==8)
+	assert(f.sectors.size()==4 and f.vehicles.filter(func(v): return v.owner>0).size()==3 and f.vehicles.filter(func(v): return v.owner<0).size()==12)
 	var n=f.squads.size()
 	f.front.recruit(f,"Schützen",2)
 	assert(f.squads.size()==n+2)

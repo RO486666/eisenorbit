@@ -6,6 +6,7 @@ var next_counter=0.0
 var tank_moves={}
 var throws=[]
 var smoke_sites={}
+var lage=preload("res://lage.gd").new()
 
 func closest_site(f,p):
 	var site=null
@@ -197,10 +198,79 @@ func smoke(f,s,danger):
 		s.smoke_after=now+70
 		break
 
+func free_fire(f,s,on):
+	for id in s.ids: f.groups.people[id].hold_fire=not on
+
+func under_fire(f,s):
+	# Im Laufen beschossen: runter von der Bahn und in Deckung, statt weiter ins Feuer.
+	if s.pos.distance_to(s.goal)<3 or s.get("dodge_after",0)>f.battle.time: return false
+	if s.stress<.7 and lage.heat(f,s.goal)<1.2: return false
+	s.dodge_after=f.battle.time+7
+	var q=lage.hide(f,s,16)
+	if q==null: return false
+	if s.stress>1: smoke(f,s,s.get("last_contact",f.headquarters.position))
+	s.shelter=true
+	s.pause_until=f.battle.time+5
+	move(f,s,q)
+	return true
+
+func hunters(f,s):
+	# Panzerjäger legen sich auf die Seite des Panzers und wechseln nach jedem Schuss den Platz.
+	var now=f.battle.time
+	var tanks=lage.near(s.pos,75,true)
+	if tanks.is_empty() or s.ids.all(func(id): return f.groups.people[id].inventory.get("rockets",0)<1): return false
+	if s.stress>=1:
+		var q=lage.hide(f,s,18)
+		if q!=null and s.get("hunt_after",0)<now:
+			s.hunt_after=now+6
+			move(f,s,q)
+		return true
+	if s.get("hunt_after",0)>now: return true
+	var tank=tanks[0]
+	s.last_contact=tank.p
+	var fired=s.get("rocket_after",0)>now-2
+	var ready=s.pos.distance_to(tank.p)<32 and f.vision.clear(s.pos+Vector3.UP*1.4,tank.p+Vector3.UP*1.3)
+	if ready and not fired: return true
+	s.hunt_after=now+(7 if fired else 4)
+	var q=lage.hide(f,s,14) if fired else lage.behind(f,s,tank,18,29)
+	if q==null: q=lage.step(f,s,tank.p,13) if s.pos.distance_to(tank.p)>30 else lage.hide(f,s,14)
+	if q!=null: move(f,s,q)
+	return true
+
+func facing_tank(f,s):
+	# Gewehre helfen nicht gegen Panzer: weg aus der Sicht, Rauch, Raketen rufen.
+	var now=f.battle.time
+	var tanks=lage.near(s.pos,40,true)
+	if tanks.is_empty(): return false
+	var tank=tanks[0]
+	var sees=f.vision.clear(tank.p+Vector3.UP*2.2,s.pos+Vector3.UP)
+	for helper in f.squads:
+		if helper.enemy and helper.hp>0 and helper.title=="Panzerjäger" and helper.pos.distance_to(tank.p)<80: helper.alert_until=now+20
+	var foot=lage.near(s.pos,24).filter(func(k): return not k.tank)
+	if not sees:
+		# Im Versteck warten und nur auf nahe Fußtruppen schießen, sonst verrät man sich.
+		free_fire(f,s,not foot.is_empty())
+		if not foot.is_empty(): return false
+		return s.pos.distance_to(tank.p)<32
+	if s.get("tank_after",0)>now: return true
+	s.tank_after=now+6
+	s.last_contact=tank.p
+	var q=lage.hide(f,s,22)
+	if q==null: return false
+	if s.pos.distance_to(tank.p)<30 or s.stress>.4: smoke(f,s,tank.p)
+	s.shelter=true
+	s.raid=false
+	move(f,s,q)
+	return true
+
 func infantry(f,s):
 	var now=f.battle.time
 	if s.ids.any(func(id): return f.rescue.jobs.has(id)): return
+	if s.title=="Panzerjäger" and hunters(f,s): return
 	if s.get("withdraw",0)>now: return
+	if s.title=="Schildträger": return escort(f,s)
+	if s.title!="Panzerjäger" and facing_tank(f,s): return
+	if under_fire(f,s) or s.get("pause_until",0)>now: return
 	if s.get("hidden_guard",false):
 		for id in s.ids: f.groups.people[id].hold_fire=false
 		s.withdraw=0
@@ -242,20 +312,33 @@ func infantry(f,s):
 		if f.buildings.any(func(h): return h.floor.visible and h.center.distance_to(enemy)<6.5): grenade(f,s,enemy)
 		if not s.mg and s.get("duty",1)!=0 and s.stress<.6 and now>=s.get("flank_after",0) and s.pos.distance_to(enemy)<29 and (s.n<4 or base_of_fire(f,s,enemy)):
 			var side=s.pos.direction_to(enemy).cross(Vector3.UP)
-			var q=flank_spot(f,s,enemy,side*(1 if s.get("duty",1)==1 else -1))
-			if q.length()<f.PLAY_RADIUS:
+			var way=1 if s.get("duty",1)==1 else -1
+			var q=flank_spot(f,s,enemy,side*way)
+			if lage.heat(f,q)>.8 or lage.heat(f,s.pos.lerp(q,.5))>1: q=flank_spot(f,s,enemy,-side*way)
+			if q.length()<f.PLAY_RADIUS and lage.heat(f,q)<1.2:
 				move(f,s,q)
 				s.flank_after=now+17
 				s.shelter=false
 				return
 	elif s.get("search_until",0)>now and not s.mg:
-		if not s.get("searching",false):
-			move(f,s,s.last_contact)
+		# Nicht blind dorthin laufen, wo es knallt: ein Trupp späht von der Seite, die anderen sichern.
+		if s.get("duty",0)==1 and not s.get("searching",false) and lage.heat(f,s.last_contact)<.5:
+			var side=s.pos.direction_to(s.last_contact).cross(Vector3.UP)
+			var q=lage.step(f,s,flank_spot(f,s,s.last_contact,side))
+			if q!=null: move(f,s,q)
 			s.searching=true
 		return
 	if enemy!=null: s.searching=false
 	if s.has("mission") and enemy==null and s.pos.distance_to(s.mission)>6:
-		if s.goal.distance_to(s.mission)>2: move(f,s,s.mission)
+		# Sprungweise vor: der nächste Sprung beginnt erst, wenn der letzte zu Ende ist.
+		if s.pos.distance_to(s.goal)<1.5 or s.goal.distance_to(s.mission)<2 and lage.heat(f,s.goal)>.6:
+			var close=not lage.near(s.pos,60).is_empty() or not lage.hot.is_empty()
+			var q=lage.step(f,s,s.mission) if close else s.mission
+			if q!=null: move(f,s,q)
+			elif s.get("smoke_after",0)<now: smoke(f,s,s.mission)
+		elif not s.has("first_move") and s.goal.distance_to(s.mission)>2:
+			move(f,s,s.mission)
+		s.first_move=true
 		return
 	if enemy==null and s.has("station") and s.get("alert_until",0)<=now:
 		s.erase("mission")
@@ -275,6 +358,16 @@ func infantry(f,s):
 		shelter(f,s,enemy if enemy!=null else f.headquarters.position,false)
 	if s.pos.distance_to(s.goal)<2:
 		for id in s.ids: f.groups.people[id].crouched=true
+
+func escort(f,s):
+	# Der Schildträger bleibt beim bedrängtesten Trupp in der Nähe.
+	if s.pos.distance_to(s.goal)>1.5: return
+	var best=.25
+	for other in f.squads:
+		if is_same(other,s) or not other.enemy or other.hp<=0 or other.pos.distance_to(s.pos)>30: continue
+		if other.stress>best and lage.heat(f,other.pos)<2.5:
+			best=other.stress
+			s.goal=f.roads.world(f.roads.free_cell(other.pos+other.pos.direction_to(s.get("last_contact",f.headquarters.position))*1.5))
 
 func base_of_fire(f,s,enemy):
 	# Erst niederhalten, dann umgehen.
@@ -329,7 +422,8 @@ func fall_back(f):
 				f.groups.people[id].crouched=false
 			smoke(f,s,s.get("last_contact",f.headquarters.position))
 			move(f,s,s.mission)
-		f.tell("Gegner zieht sich zurück")
+		f.front.timer=minf(f.front.timer,22)
+		f.tell("Gegner zieht sich zurück und ruft Verstärkung")
 
 func advance_tank(f,v):
 	# Angriffspanzer: fahren, zum Schießen halten, angeschlagen zurücksetzen.
@@ -337,7 +431,9 @@ func advance_tank(f,v):
 	var now=f.battle.time
 	if not v.can_drive(): return
 	var threat=contact(f,p,f.CANNON_RANGE-4)
-	if v.hp<=60 and threat!=null and not v.get_meta("retired",false):
+	var guns=lage.near(p,50,true).size()
+	var friends=f.vehicles.filter(func(o): return o.owner<0 and o.hp>0 and o.hull.position.distance_to(p)<35).size()
+	if threat!=null and (v.hp<=60 or guns>friends+1) and not v.get_meta("retired",false):
 		v.set_meta("retired",true)
 		for x in [-4,4]: f.fx.deploy(f,"smoke",p+p.direction_to(threat)*6+Vector3(0,0,x))
 		v.reverse=true
@@ -349,6 +445,10 @@ func advance_tank(f,v):
 	if threat!=null and not v.get_meta("retired",false):
 		if v.goal!=p:
 			v.set_goal(p+(-v.hull.basis.z)*minf(1.5,absf(v.velocity)))
+			# Die dicke Front zum gefährlichsten Ziel drehen.
+			var tanks=lage.near(p,50,true)
+			var dir=p.direction_to(tanks[0].p if not tanks.is_empty() else threat)
+			v.final_yaw=atan2(-dir.x,-dir.z)
 			tank_moves[v.hull.get_instance_id()]=now+5
 	elif v.mission!=null and not v.get_meta("retired",false) and v.goal.distance_to(v.mission)>9 and p.distance_to(v.mission)>10:
 		v.set_goal(v.mission)
@@ -356,6 +456,7 @@ func advance_tank(f,v):
 func reposition(f,v):
 	var now=f.battle.time
 	var p=v.hull.position
+	if v.kind=="art": return
 	if v.mission!=null or v.hp<=60: return advance_tank(f,v)
 	if not v.can_drive() or p.distance_to(v.goal)>1 and v.stalled<1: return
 	var id=v.hull.get_instance_id()
@@ -400,6 +501,7 @@ func tick(f,dt):
 		infantry(f,s)
 	if next_think>now: return
 	next_think=now+.85
+	lage.look(f)
 	fall_back(f)
 	for v in f.vehicles:
 		if v.owner<0: reposition(f,v)

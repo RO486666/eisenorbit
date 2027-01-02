@@ -29,7 +29,10 @@ static func chance(f,s,i,v,victim,cover):
 	var target=f.groups.people[v.ids[victim]]
 	var reach=f.weapon_reach(s)
 	var d=s.members[i].distance_to(v.members[victim])
+	var sniper=s.title=="Scharfschütze"
+	if sniper: cover=sqrt(cover)
 	var value=(MG if s.mg else RIFLE)*lerpf(1.7,.55,clampf(d/reach,0,1))*cover
+	if sniper: value=.85*cover
 	if target.prone: value*=.45
 	elif target.crouched: value*=.72
 	if v.motion.size()>victim and v.motion[victim].length()>.01: value*=.75
@@ -40,6 +43,7 @@ static func chance(f,s,i,v,victim,cover):
 	return value
 
 static func pressure(f,p,enemy_shooter,amount):
+	if not enemy_shooter: f.front.defense.lage.mark(f,p,amount*.8)
 	for team in f.squads:
 		if team.enemy==enemy_shooter or team.hp<=0 or team.pos.distance_squared_to(p)>20: continue
 		team.stress=minf(2,team.stress+amount*(.5 if team.cover>=0 or team.posts.size()>0 else 1.0))
@@ -56,6 +60,10 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 		var from=origins[id]
 		var hit=f.rng.randf()<chance(f,s,i,v,victim,cover)
 		var end=aim
+		if f.Specials.absorb(f,hit_point,from,4 if s.mg else 8,s.enemy):
+			var near=minf(f.Specials.DOME,from.distance_to(aim))
+			f.wucht.bolt(from,aim-from.direction_to(aim)*near,Color("ff8a5c") if s.enemy else Color("8fe4ff"),0)
+			continue
 		if hit: hits+=1
 		else:
 			# Fehlschüsse gehen daneben und lassen Erde spritzen.
@@ -75,7 +83,7 @@ static func fire(f,s,v,victim,shooters,origins,aim):
 	for i in hits:
 		var index=v.ids.find(target_id)
 		if index<0: break
-		f.groups.bullet(v,index,f.rng.randf_range(20,38))
+		f.groups.bullet(v,index,f.rng.randf_range(70,120) if s.title=="Scharfschütze" else f.rng.randf_range(20,38))
 
 static func reactions(f,s,dt):
 	# Menschen reagieren selbst: ducken, hinwerfen, wieder aufstehen.

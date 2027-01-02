@@ -11,8 +11,8 @@ var enemy_stock=3
 var check_at=2.0
 
 func setup(f):
-	for offset in [Vector3(17,0,-14),Vector3(17,0,-8),Vector3(17,0,-2)]:
-		var p=f.roads.world(f.roads.free_cell(f.headquarters.position+offset))
+	for spot in [Vector3(-105,0,7),Vector3(-105,0,11),Vector3(-105,0,15)]:
+		var p=f.roads.world(f.roads.free_cell(spot))
 		create(f,p,false)
 
 func create(f,p,enemy):
@@ -56,7 +56,7 @@ func selected_box(f):
 		elif box.ids.any(func(id): return f.groups.chosen.has(id)): return box
 	return null
 
-func command(f):
+func command(f,wanted=null):
 	if f.paused: return
 	var v=f.armor if f.selected==2 else null
 	var current=selected_box(f)
@@ -84,6 +84,7 @@ func command(f):
 		if box.enemy or box.tank!=null or not box.ids.is_empty(): continue
 		if nearest==null or origin.distance_to(box.node.position)<origin.distance_to(nearest.node.position): nearest=box
 	if nearest==null: return f.tell("Keine freie Munitionskiste")
+	if wanted!=null: nearest=wanted
 	nearest.tank=v
 	nearest.ids=ids
 	if v!=null:

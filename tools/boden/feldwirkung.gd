@@ -59,10 +59,16 @@ func advance(f,dt):
 		if shot.age<0: continue
 		shot.node.show()
 		var t=minf(1,shot.age/shot.duration)
+		var before=shot.node.position
 		shot.node.position=shot.start.lerp(shot.end,t)
+		if shot.has("arc"):
+			shot.node.position.y+=shot.arc*4*t*(1-t)
+			if before.distance_to(shot.node.position)>.05: shot.node.look_at(shot.node.position*2-before)
+		if shot.has("smoke"): f.wucht.puff(shot.node.position,Vector3.UP*.3,Color(.75,.73,.7,.5),.9,.16,.75,1)
 		if t>=1:
 			shot.node.queue_free()
 			rounds.erase(shot)
+			if shot.has("ring"): shot.ring.queue_free()
 			if shot.hit.is_valid(): shot.hit.call()
 
 func launch(f,start,end,heavy,delay=0.0,hit=Callable()):

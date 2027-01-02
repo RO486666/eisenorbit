@@ -12,7 +12,7 @@ func run():
 	f.select(2)
 	f.paused=true
 	ui.update_cards()
-	assert(ui.pause_button.text=="Fortsetzen" and ui.top_menu.get_child(1).text=="Fregatte")
+	assert(ui.pause_button.tooltip_text=="Fortsetzen" and ui.top_menu.get_child(1).tooltip_text=="Zur Fregatte")
 	ui.toggle()
 	ui.ranges_button.pressed.emit()
 	assert(not ui.show_ranges and ui.range_profiles()[0].reach==45)

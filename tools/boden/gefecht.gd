@@ -21,6 +21,7 @@ func weapon_reach(team):
 	var nest=team.mg and team.cover>=0 and lines[team.cover].get("nest",false)
 	if not front.enabled: return (34 if nest else 29) if team.mg else 22
 	if nest: return NEST_RANGE
+	if team.title=="Scharfschütze": return SNIPER_RANGE
 	return MG_RANGE if team.mg else RIFLE_RANGE
 
 const PLAY_RADIUS=136.0
@@ -72,6 +73,11 @@ var rescue=preload("res://bergung.gd").new()
 var payload="grenades"
 var fx=preload("res://feldwirkung.gd").new()
 var wucht=preload("res://wucht.gd").new()
+var ship=preload("res://landeschiff.gd").new()
+var mouse=preload("res://maus.gd").new()
+const Units=preload("res://einheiten.gd")
+const Specials=preload("res://spezialisten.gd")
+const SNIPER_RANGE=45.0
 var buildings=[]
 var headquarters: MeshInstance3D
 var headquarters_tag=Label.new()
@@ -84,18 +90,22 @@ func docked():
 
 func orbit(dt):
 	if docked():
-		if supplies>=30: return
+		if supplies>=30 or front.enabled and ship.active() and supplies>0: return
+		if front.enabled: ship.cancel()
 		supplies=0
 		flight=FLIGHT_TIME
 		shuttle=body(headquarters.mesh)
 		add_child(shuttle)
 		shuttle.transform=headquarters.transform
+		if front.enabled:
+			for part in [0,1]: shuttle.add_child(body(headquarters.get_child(part).mesh))
 		headquarters.hide()
 		tell("Fregatte startet · Nachschub wird aufgefüllt")
 	flight=maxf(0,flight-dt)
 	var progress=clampf(minf(FLIGHT_TIME-flight,flight)/4.0,0,1)
 	shuttle.position.y=progress*progress*65
 	shuttle.visible=progress<1
+	if front.enabled: ship.jets(shuttle,dt)
 	if docked():
 		shuttle.queue_free()
 		headquarters.show()
@@ -244,7 +254,7 @@ func _ready():
 	primary_armor.setup(self)
 	vehicles.append(primary_armor)
 	troop_mesh = kit.soldier()
-	for role in ["MG","Pioniere","Sanitäter","Aufklärer"]:
+	for role in ["MG","Pioniere","Sanitäter","Aufklärer","Panzerjäger","Scharfschütze","Schildträger"]:
 		role_meshes[role]=kit.soldier(role)
 	if terrain_plan:
 		if not front.enabled: terrain_plan.decorate(self)
@@ -576,6 +586,7 @@ func sprinting(team):
 
 func move_selected(p):
 	if groups.chosen.is_empty(): return
+	if front.enabled: mouse.drop(groups.chosen)
 	leave_vehicle_decks(groups.chosen)
 	var spots=Search.plan(self,p)
 	if not spots.is_empty(): return Search.assign(self,p,spots)
@@ -967,6 +978,8 @@ func _input(e):
 			if mode!="" or paused: return
 			var rect=Rect2(groups.start,e.position-groups.start).abs()
 			if rect.size.length()>7: groups.rectangle(rect,e.shift_pressed)
+			elif front.enabled and mouse.click(e.position,false): pass
+			elif front.enabled and cockpit.same_soldier(e.position): cockpit.toggle_inventory()
 			elif not pick_soldier(e.position,e.shift_pressed,false):
 				var p=ground(e.position)
 				if p!=null and stockroom.store_at(p,e.position)==headquarters:
@@ -1132,6 +1145,10 @@ func _unhandled_input(e):
 		if e.button_index==2:
 			mode=""
 			if selected!=2 and groups.chosen.is_empty(): return
+			if front.enabled:
+				if mouse.click(e.position,true): return
+				if selected==2: armor.hunt=null
+				else: mouse.drop(groups.chosen)
 			var store=stockroom.store_at(p,e.position)
 			if store!=null:
 				if store==headquarters: p=headquarters_ramp()
@@ -1226,6 +1243,7 @@ func slot(i,n,line):
 var active_repairs=false
 
 func advance_members(s,dt):
+	if s.has("unload"): return ship.step_team(s,dt)
 	var carrier=riding_vehicle(s)
 	s.kick=maxf(0,s.kick-dt)
 	s.motion.clear()
@@ -1409,7 +1427,7 @@ func volley(s,v,targets=[]):
 	for id in shooters:
 		groups.people[id].peek=origins[id]-rifle_point(s,s.ids.find(id))
 		groups.people[id].inventory.ammo-=1
-		groups.people[id].next_round=battle.time+(.16 if mg else .64)*(.55 if groups.people[id].get("rapid",false) else 1.0)
+		groups.people[id].next_round=battle.time+(.16 if mg else 2.6 if s.title=="Scharfschütze" else .64)*(.55 if groups.people[id].get("rapid",false) else 1.0)
 		vision.reveal(id,s.members[s.ids.find(id)])
 	s.delay=(.16 if mg else .64)*(.55 if shooters.any(func(id): return groups.people[id].get("rapid",false)) else 1.0)
 	if front.enabled: return Beschuss.fire(self,s,v,victim,shooters,origins,target_muzzle)
@@ -1583,6 +1601,7 @@ func damage_walls(hit,damage,only_line=null):
 
 func shock(p,radius,force):
 	# Druckwelle: auch wer nicht getroffen wird, geht in Deckung.
+	if front.enabled: front.defense.lage.mark(self,p,force)
 	for s in squads:
 		if s.hp<=0 or is_vehicle_rider(s): continue
 		var d=s.pos.distance_to(p)
@@ -1642,12 +1661,15 @@ func fight(dt):
 	battle.advance(dt)
 	if front.enabled:
 		orbit(dt)
+		ship.tick(dt)
 		front.tick(self,dt)
+		Specials.tick(self,dt)
+		mouse.tick(dt)
 	fx.advance(self,dt)
 	if front.enabled: wucht.advance(dt)
 	for vehicle in vehicles:
 		vehicle.drive(dt)
-		vehicle.tracks.update(vehicle)
+		if vehicle.kind!="apc": vehicle.tracks.update(vehicle)
 	step_effects(dt)
 	for vehicle in vehicles: vehicle.deck.advance()
 	vision.scan()
@@ -1699,7 +1721,7 @@ func fight(dt):
 				contacts[int(side)].append(other)
 				break
 	for s in squads:
-		if s.hp<=0: continue
+		if s.hp<=0 or s.has("unload"): continue
 		s.cool=maxf(0,s.cool-dt)
 		if front.enabled: Beschuss.reactions(self,s,dt)
 		else: s.stress=maxf(0,s.stress-dt*.42)
@@ -1749,6 +1771,10 @@ func fight(dt):
 				if distance<closest:
 					closest=distance
 					aim=position
+			if front.enabled and s.has("attack") and is_same(s.attack.get("team"),other) and not reachable.is_empty():
+				# Befohlenes Ziel geht vor.
+				closest=0.0
+				aim=other.members[reachable[0]]
 			if closest<nearest:
 				nearest=closest
 				victim=other
@@ -1771,7 +1797,7 @@ func fight(dt):
 func refresh():
 	armor.display()
 	var occupied=[Rect2(cockpit.size.x*.5-254,17,508,45)]
-	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.command_plate,cockpit.mini]:
+	for panel in [cockpit.left_rail,cockpit.top_menu,cockpit.test_panel,cockpit.unit_area if front.enabled else cockpit.command_plate,cockpit.command_area,cockpit.mini]:
 		if panel.is_visible_in_tree(): occupied.append(panel.get_global_rect())
 	for s in squads:
 		if not s.label.visible: continue
@@ -1789,7 +1815,7 @@ func refresh():
 		occupied.append(rect)
 	headquarters_tag.visible=docked() and not cam.is_position_behind(headquarters.position)
 	if headquarters_tag.visible:
-		headquarters_tag.position=cam.unproject_position(headquarters.position+Vector3.UP*3.4)-headquarters_tag.size*.5
+		headquarters_tag.position=cam.unproject_position(headquarters.position+Vector3.UP*(6.5 if front.enabled else 3.4))-headquarters_tag.size*.5
 		occupied.append(headquarters_tag.get_rect())
 	show_sectors(occupied)
 	objective.text="TEST    •    %d/%d Sektoren    +%d/s    •    %d FPS" % [held,sectors.size(),held,Engine.get_frames_per_second()]
@@ -2251,12 +2277,12 @@ func select_vehicle(vehicle):
 	armor=vehicle
 	select(2)
 
-func spawn_vehicle(position,side,paint):
+func spawn_vehicle(position,side,paint,kind="panzer"):
 	var hull=Node3D.new()
 	add_child(hull)
 	hull.position=position
 	hull.rotation.y=PI if side<0 else 0.0
-	var body_mesh=body(tank_mesh("tank"))
+	var body_mesh=body(tank_mesh("transporter" if kind=="apc" else "tank"))
 	var paint_material=body_mesh.mesh.surface_get_material(0).duplicate()
 	paint_material.albedo_color=paint
 	body_mesh.material_override=paint_material
@@ -2264,10 +2290,11 @@ func spawn_vehicle(position,side,paint):
 	var turret_base=Node3D.new()
 	hull.add_child(turret_base)
 	turret_base.position.y=1.8
-	var turret_mesh=body(tank_mesh("turret"))
+	var turret_mesh=body(tank_mesh({"apc":"turret_apc","flak":"turret_flak","art":"turret_art","flame":"turret_flame"}.get(kind,"turret")))
 	turret_mesh.material_override=paint_material
 	turret_base.add_child(turret_mesh)
 	var vehicle=preload("res://panzer.gd").new()
+	vehicle.kind=kind
 	vehicle.bind_vehicle(self,hull,turret_base,side)
 	vehicle.deployed_enemy=side<0
 	vehicles.append(vehicle)
@@ -2310,13 +2337,15 @@ func tank_travel_speed(vehicle):
 	return 6.0
 
 func setup_headquarters():
-	headquarters=body(preload("res://union_frigate.res"))
-	add_child(headquarters)
-	headquarters.position=Vector3(-11,0,36)+front.shift() if terrain_plan else Vector3(-11,0,26)
-	var toward_allies=(squads[0].pos-headquarters.position).normalized()
-	headquarters.rotation.y=atan2(toward_allies.x,toward_allies.z)
-	var ramp=body(kit.frigate_ramp())
-	headquarters.add_child(ramp)
+	if front.enabled: headquarters=ship.build(self)
+	else:
+		headquarters=body(preload("res://union_frigate.res"))
+		add_child(headquarters)
+		headquarters.position=Vector3(-11,0,36)+front.shift() if terrain_plan else Vector3(-11,0,26)
+		var toward_allies=(squads[0].pos-headquarters.position).normalized()
+		headquarters.rotation.y=atan2(toward_allies.x,toward_allies.z)
+		var ramp=body(kit.frigate_ramp())
+		headquarters.add_child(ramp)
 	rebuild_routes()
 	badge(headquarters_tag,Vector2.ZERO,0)
 	headquarters_tag.text="FREGATTE"
@@ -2340,19 +2369,30 @@ func rebuild_routes():
 					roads.block(obj,cell)
 	if not is_instance_valid(headquarters): return
 	var center=roads.cell(headquarters.position)
-	for x in range(-13,14):
-		for z in range(-13,14):
+	var span=58 if front.enabled else 13
+	for x in range(-span,span+1):
+		for z in range(-span,span+1):
 			var cell=center+Vector2i(x,z)
 			var local=headquarters.to_local(roads.world(cell))
+			if front.enabled:
+				# Rumpf und Rampe
+				if absf(local.x)<6.5 and local.z>ship.BACK and local.z<8.6 or absf(local.x)<3.2 and local.z>0 and local.z<ship.RAMP_END+.4:
+					roads.block(null,cell)
+				continue
 			if absf(local.x)<2.2 and absf(local.z)<5.4:
 				roads.block(null,cell)
 
 func headquarters_ramp():
-	return headquarters.to_global(Vector3(0,0,8.05))
+	return headquarters.to_global(Vector3(0,0,ship.CLEAR if front.enabled else 8.05))
 
 func deposit_supply(amount: int):
 	# Sektoren und spätere Orbitlieferungen zahlen hier auf dasselbe Konto ein.
 	battle.deposit(amount)
+
+func finish_round(title):
+	tell(title)
+	enemy_deployed=false
+	cockpit.show_victory(title)
 
 const PLATOON_COST=184
 func call_platoon():
@@ -2372,9 +2412,12 @@ func call_platoon():
 	for entry in [["Schützen",6],["MG",3],["Sanitäter",1],["Pioniere",2]]:
 		spawn(entry[0],spots.pop_front(),entry[1],false,entry[0]=="MG")
 		squads.back().origin=0
+		if front.enabled:
+			spread_team(squads.back())
+			ship.put_team(squads.back(),ids.size()/4)
 		ids.append_array(squads.back().ids)
 	groups.choose(ids)
-	tell("12 Soldaten an der Fregatte")
+	tell("12 Soldaten kommen über die Rampe" if front.enabled else "12 Soldaten an der Fregatte")
 
 func call_reinforcements():
 	if paused: return
@@ -2388,6 +2431,10 @@ func call_reinforcements():
 	spawn("Schützen",ramp,count,false,false)
 	var reinforcements=squads.back()
 	reinforcements.origin=0
+	if front.enabled:
+		reinforcements.goal=roads.world(roads.free_cell(ramp+ship.outward()*4))
+		spread_team(reinforcements)
+		ship.put_team(reinforcements,0)
 	groups.choose(reinforcements.ids)
 	tell("%d Schützen an der Fregatte"%count)
 
