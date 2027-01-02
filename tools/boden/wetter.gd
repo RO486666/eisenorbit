@@ -111,7 +111,9 @@ func tick(dt):
 		for v in f.vehicles:
 			if v.hp>0 or not v.hull.visible or v.hull.position.distance_to(f.focus)>75: continue
 			smoke(v.hull.position+Vector3(0,1.9,0))
-		if f.front.plant!=null and not f.front.plant.solid: smoke(f.front.factory+Vector3(2,2,-6))
+		if f.front.plant!=null:
+			if f.front.plant.solid: preload("res://fabrik.gd").smoke(f,f.front.plant)
+			else: smoke(f.front.factory+Vector3(2,2,-6))
 	ember-=dt
 	if ember<=0:
 		ember=.5

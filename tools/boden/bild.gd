@@ -43,6 +43,13 @@ func run():
 		f.focus=f.pilot.place()+f.pilot.forward()*9+Vector3.UP
 		f.pilot.cross.position=f.pilot.aim+Vector3.UP*.15
 		f.pilot.show()
+	if arg.has("sprengen"):
+		# Die Fabrik fällt, das Bild entsteht so viele Sekunden danach.
+		f.sandbox.damage(f.front.plant.position,500,1)
+		for i in int(float(arg.sprengen)*30):
+			f.wucht.advance(1/30.0)
+			f.debris.tick(1/30.0)
+			await create_timer(1/30.0).timeout
 	for s in f.squads: if s.hp>0: f.formation(s)
 	f.update_camera()
 	f.refresh()

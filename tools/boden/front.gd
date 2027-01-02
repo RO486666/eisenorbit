@@ -107,18 +107,20 @@ func build(f):
 	plant=f.sandbox.make_prop("generator",factory+Vector3(2,0,-6))
 	for i in 3:
 		f.sandbox.make_prop("fuel",factory+Vector3(7,0,-6+i*4),PI/2)
-	kit.begin()
-	for x in [-2,2]:
-		kit.tube(Vector3(x,4,0),.7,8,Color("414954"))
-		kit.tube(Vector3(x,7,0),.72,.6,Color("d55536"))
-	kit.box(Vector3(0,2,0),Vector3(6,4,4),Color("515b61"))
-	for i in 6: kit.box(Vector3(-2.5+i,3,2),Vector3(.76,.38,.1),Color("ff9933"))
-	plant.node.add_child(f.body(kit.finish()))
+	if volk.kind=="schwarm":
+		kit.begin()
+		for x in [-2,2]:
+			kit.tube(Vector3(x,4,0),.7,8,Color("414954"))
+			kit.tube(Vector3(x,7,0),.72,.6,Color("d55536"))
+		kit.box(Vector3(0,2,0),Vector3(6,4,4),Color("515b61"))
+		for i in 6: kit.box(Vector3(-2.5+i,3,2),Vector3(.76,.38,.1),Color("ff9933"))
+		plant.node.add_child(f.body(kit.finish()))
+	preload("res://fabrik.gd").build(f,plant)
 	var label=Label3D.new()
 	volk.dress_factory(plant)
 	label.text=volk.goal_name().to_upper()
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y=9
+	label.position.y=9 if volk.kind=="schwarm" else 20
 	label.pixel_size=.035
 	label.modulate=f.RED
 	plant.node.add_child(label)
@@ -250,7 +252,10 @@ func goal_tick(f,dt):
 	hold=clampf(hold+dt*(1.0 if own>0 and foes==0 else -.7),0,15)
 	if plant.solid and hold<15: return
 	finished=true
-	f.finish_round(volk.goal_name()+(" zerstört" if not plant.solid else " erobert"))
+	var text=volk.goal_name()+(" zerstört" if not plant.solid else " erobert")
+	if plant.solid or DisplayServer.get_name()=="headless": return f.finish_round(text)
+	# Erst den Einsturz ansehen, dann die Abrechnung.
+	f.get_tree().create_timer(4.5,false).timeout.connect(f.finish_round.bind(text))
 
 func tick(f,dt):
 	defense.tick(f,dt)
