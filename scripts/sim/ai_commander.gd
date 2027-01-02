@@ -462,6 +462,8 @@ func _blockade(raid: Array[Unit], from: Vector2) -> bool:
 
 ## Wie viele Planeten dem Gegner ohne die Route zwischen a und b fehlen würden.
 func _behind(a: int, b: int) -> int:
+	if sim.home[prey] < 0:   # Er ist eben erst angekommen und hat noch keine Werft.
+		return 0
 	var done := {sim.home[prey]: true}
 	var open := PackedInt32Array([sim.home[prey]])
 	while not open.is_empty():
@@ -731,6 +733,8 @@ func _pick_objective(c: Vector2) -> void:
 				s += 1100.0
 			if cp.pos == objective:
 				s -= 500.0
+			if cp.cell == sim.contest:   # Unten kämpfen schon fremde Truppen: ihnen den Nachschub abschneiden
+				s -= 1500.0
 			if s < bs:
 				bs = s
 				objective = cp.pos

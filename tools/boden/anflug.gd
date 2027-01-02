@@ -25,6 +25,9 @@ var fog=0.0
 var landed=false
 var thump=false
 
+const AIR={"terra":Color(.45,.72,1.0),"ocean":Color(.35,.8,1.0),"jungle":Color(.75,.55,1.0),"lava":Color(1.0,.45,.2),"ash":Color(.9,.5,.4),"rust":Color(1.0,.68,.45),"moon":Color(.35,.37,.42),"ice":Color(.75,.92,1.0),"city":Color(.6,.72,.95)}
+const CLOUDY={"terra":1.0,"ocean":1.0,"jungle":.8,"city":.5,"rust":.2,"ice":.6,"ash":.5}
+
 static func picture(name):
 	return preload("res://quelle.gd").picture(name)
 
@@ -53,6 +56,7 @@ func begin(field):
 	craft=f.headquarters.duplicate()
 	f.add_child(craft)
 	craft.show()
+	gear(0)
 	if t<ENTRY: orbit_stage()
 	else: f.add_child(stage)
 
@@ -106,7 +110,10 @@ func orbit_stage():
 	dome.height=5200
 	dome.flip_faces=true
 	var sky=f.body(dome)
-	sky.material_override=flat(Color(1.5,1.5,1.8),picture("nebula.webp"))
+	var haze=ShaderMaterial.new()
+	haze.shader=preload("res://orbithimmel.gdshader")
+	haze.set_shader_parameter("layers",picture("nebula.webp"))
+	sky.material_override=haze
 	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(sky)
 	var dot=QuadMesh.new()
@@ -123,24 +130,24 @@ func orbit_stage():
 	var ball=SphereMesh.new()
 	ball.radius=900
 	ball.height=1800
-	ball.radial_segments=96
-	ball.rings=48
+	ball.radial_segments=256
+	ball.rings=128
 	planet=f.body(ball)
-	var ground=StandardMaterial3D.new()
+	var ground=ShaderMaterial.new()
+	ground.shader=preload("res://orbitplanet.gdshader")
 	var globe=[f.planet.id,Color.WHITE]
 	if f.planet.BALL.has(globe[0]): globe=[f.planet.BALL[globe[0]][0],Color(f.planet.BALL[globe[0]][1])]
-	ground.albedo_texture=picture("world_%s.webp"%globe[0])
-	ground.albedo_color=Color(.60,.64,.70)*globe[1]
-	ground.roughness=1
-	ground.disable_fog=true
-	ground.rim_enabled=true
-	ground.rim=1.0
+	ground.set_shader_parameter("surface",picture("world_%s.webp"%globe[0]))
+	ground.set_shader_parameter("tone",globe[1])
+	ground.set_shader_parameter("air",AIR.get(globe[0],Color("73b8ff")))
+	ground.set_shader_parameter("clouds",CLOUDY.get(globe[0],0.0))
 	planet.material_override=ground
 	stage.add_child(planet)
 	planet.position=Vector3(120,-1010,-950)
+	planet.rotation=Vector3(0,.5+f.front.plan.get("wurf",0)%7,PI*.42)   # Die Pole liegen seitlich, unter dem Schiff zieht der Äquator vorbei.
 	# Rest der Flotte und Schüsse in der Ferne
 	for i in 4:
-		var other=f.body(preload("res://union_frigate.res"))
+		var other=f.body(f.ship.hull_mesh(f.ship.kind))
 		stage.add_child(other)
 		other.position=Vector3(-130+i*95,18+i*17-(i%2)*40,-190-i*48)
 		other.rotation.y=PI+.2*i
@@ -162,6 +169,12 @@ func tilt(amount):
 	for node in [slope,craft.get_node("Rampe") if craft!=null else null]:
 		if node!=null: node.transform=Transform3D(turn,hinge-turn*hinge)
 
+func gear(out):
+	# Die Landebeine fahren erst über dem Boden aus.
+	var feet=craft.get_node("Beine")
+	feet.visible=out>.02
+	feet.position.y=(1-out)*3.4
+
 func step(dt):
 	t+=dt
 	var home=f.headquarters.global_position
@@ -177,11 +190,11 @@ func space(dt):
 	var drop=clampf((t-ENTRY)/(CLOUDS-ENTRY),0,1)
 	craft.global_position=SPACE+Vector3(0,-22*away*away-60*drop*drop,-150*away-220*drop)
 	craft.rotation=Vector3(.05+.28*away,PI+.16*sin(t*.5),.10*sin(t*.8))
-	var behind=Vector3(lerpf(34,15,away),lerpf(9,16,away),lerpf(52,44,away))
+	var behind=Vector3(lerpf(34,15,away),lerpf(9,16,away),lerpf(52,44,away))*f.ship.G
 	var shake=drop*drop*.9
 	eye.global_position=craft.global_position+behind+Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),0)*shake
 	eye.look_at(craft.global_position+Vector3(0,-1,-24))
-	if planet!=null: planet.rotation.y+=dt*.006
+	if planet!=null: planet.rotate_object_local(Vector3.UP,dt*.008)
 	if t>ENTRY-.3: glow(drop)
 	for ray in bolts: ray.position-=ray.basis.z*dt*130
 	var fade=clampf(1-t*.8,0,1)
@@ -210,7 +223,7 @@ func glow(drop):
 		var p=fmod(t*2.6+i*.0385,1.0)
 		var a=i*2.4
 		var wide=2.2+p*5.5
-		flames[i].position=Vector3(cos(a)*wide,2.5+sin(a)*wide*.7,13-p*34)
+		flames[i].position=Vector3(cos(a)*wide,2.5+sin(a)*wide*.7,13-p*34)*f.ship.G
 		flames[i].scale=Vector3(1.6+p*2,1.2+p*2,4+p*5)
 		flames[i].material_override.albedo_color=Color(1,.55-.3*p,.2-.15*p,(1-p)*.5*smoothstep(0,.3,drop))
 
@@ -232,16 +245,17 @@ func ground(dt,home):
 	var here=home+Vector3.UP*high-out*high*.55
 	if craft!=null:
 		craft.global_position=here
+		gear(smoothstep(.35,.7,k))
 		craft.rotation=Vector3(-.16*(1-k)*sin(k*PI),f.headquarters.rotation.y,.05*sin(t*1.7)*(1-k))
 		if t<TOUCH+.3:
 			f.ship.jets(craft,dt)
 			for x in [-4.2,4.2]:
-				for z in [-19.0,2.0]: f.wucht.puff(craft.to_global(Vector3(x,1.0,z)),Vector3.DOWN*16,Color(.6,.9,1,.9),.22,1.5,.5,1)
+				for z in [-19.0,2.0]: f.wucht.puff(craft.to_global(Vector3(x,1.0,z)*f.ship.G),Vector3.DOWN*16,Color(.6,.9,1,.9),.22,1.5,.5,1)
 	var side=out.cross(Vector3.UP)
-	var from=home+out*41+side*17+Vector3.UP*5.5
-	var close=home+out*34+side*11+Vector3.UP*6.5
+	var from=home+out*56+side*24+Vector3.UP*6.5
+	var close=home+out*47+side*15+Vector3.UP*8
 	eye.global_position=from.lerp(close,smoothstep(0,1,k))+Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),0)*.13*smoothstep(.55,.95,k)*(1.0 if t<TOUCH else 0.0)
-	eye.look_at(here+Vector3.UP*3.2+out*4)
+	eye.look_at(here+Vector3.UP*4.6+out*5)
 	veil.color=Color(.93,.95,.97,clampf(1-(t-CLOUDS)*1.1,0,1))
 	title.modulate.a=0
 	if t>=TOUCH and not thump:

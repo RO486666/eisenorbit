@@ -14,6 +14,7 @@ var owner_col := Kit.NEUTRAL
 var bonus := ""              ## was er im Weltraum bringt
 var why := ""                ## warum man gerade nicht landen kann, leer: Man kann.
 var supply := 0
+var fighting := false        ## Hier kämpfen schon eigene Truppen.
 var _ball: Globe
 var _go: UiButton
 var _shut: UiButton
@@ -29,6 +30,14 @@ func _init() -> void:
 	_shut = UiButton.new("", Atlas.IC_CLOSE, close)
 	_shut.accent = Kit.LINE
 	add_child(_shut)
+
+
+## Die Lage am Himmel ändert sich, während der Steckbrief offen ist.
+func renew(now: String) -> void:
+	if visible and now != why:
+		why = now
+		_go.disabled = why != ""
+		queue_redraw()
 
 
 func close() -> void:
@@ -47,6 +56,7 @@ func open(w: WorldInfo, sun: Vector2, kind: String) -> void:
 	visible = true
 	_go.visible = w.held()
 	_go.disabled = why != ""
+	_go.caption = "Zu den Truppen" if fighting else "Landen"
 	# Bis zu den Gefahren 297, je Gefahr eine Zeile, dann die Garnison mit Taste.
 	size = Vector2(WIDE, 325.0 + maxf(1.0, w.dangers.size()) * 42.0 + (202.0 if w.held() else 36.0))
 	_shut.position = Vector2(8, 8)

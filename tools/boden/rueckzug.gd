@@ -108,7 +108,7 @@ func step():
 			s.erase("homeward")
 			s.stays=true
 			continue
-		if s.ids.all(func(id): return f.groups.people[id].pos.distance_to(ramp)<9): f.ship.take_team(s)
+		if s.ids.all(func(id): return f.groups.people[id].pos.distance_to(ramp)<14): f.ship.take_team(s)
 	var out=f.ship.outward()
 	var side=out.cross(Vector3.UP)
 	var mouth=ramp+out*5
@@ -134,7 +134,7 @@ func depart():
 	var aboard=inside()
 	for s in teams():
 		for id in s.ids:
-			if f.groups.people[id].pos.distance_to(f.headquarters_ramp())<9 or s.has("board"): aboard.append(id)
+			if f.groups.people[id].pos.distance_to(f.headquarters_ramp())<14 or s.has("board"): aboard.append(id)
 	for v in f.vehicles:
 		if v.owner==1 and v.hp>0 and v.unload!=null and not v.held: aboard.append_array(v.aboard)
 	for s in teams():

@@ -32,6 +32,7 @@ var dead := false         ## ganz leer gefressen, niemand kann ihn mehr nutzen
 var site := false         ## Säuberung: Hier schwebt eine alte Station, aus der eine Werft werden kann.
 var works := 0.0          ## wie weit die Bautrupps damit sind
 var hives := 0            ## Säuberung: Brutstöcke, solange welche leben, ist er nicht zu nehmen
+var guard := -1           ## Gefecht mit Bodenkampf: Wessen Truppen stehen unten? Erst wer sie schlägt, darf hier bauen.
 var cd := 0.0
 var burst := 0
 var target: Unit

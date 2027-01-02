@@ -77,6 +77,7 @@ var speed_btn: UiButton
 var whole_btn: UiButton       ## ganzes System zeigen und zurück
 var drop_sel: UiButton        ## Auswahl aufheben
 var pause_btn: UiButton
+var dive_btn: UiButton          ## zurück zu den Truppen am Boden, zeigt die Lufthoheit dort
 var cheat_btn: UiButton       ## nur zum Testen, siehe Cheats
 var cheats: Cheats
 var card := PlanetCard.new()   ## Steckbrief des angeklickten Planeten
@@ -252,6 +253,7 @@ func _ready() -> void:
 		speed_btn.queue_redraw()), _paint_speed)
 	pause_btn = _add(UiButton.new("", Atlas.IC_PAUSE, pause), Callable())
 	pause_btn.accent = Kit.LINE
+	dive_btn = _add(UiButton.new("", -1, func() -> void: view.dive.emit()), _paint_dive, false)
 	cheats = Cheats.new(self)
 	cheat_btn = _add(UiButton.new("", -1, func() -> void:
 		cheats.visible = not cheats.visible
@@ -337,7 +339,8 @@ func _layout() -> void:
 	var x := clampf((s.x - BAR_W) * 0.5, free, maxf(free, r - MAP.x - 8.0 - BAR_W))
 	_place(res, Rect2(x, t, 298, 44))
 	_place(rank_box, Rect2(x + 298, t, BAR_W - 298, 44))
-	_place(note, Rect2(s.x * 0.5 - 340, t + (74 if view.sim.domination else (90 if view.sim.swarm != null else 56)), 680, 70))
+	_place(dive_btn, Rect2(x, t + 50, BAR_W, 38))
+	_place(note, Rect2(s.x * 0.5 - 340, t + (74 if view.sim.domination else (90 if view.sim.swarm != null or view.cfg.get("ground", false) else 56)), 680, 70))
 	# Unter der Karte: Planeten je Mannschaft und vier kleine Tasten.
 	var y := t + MAP.y + 5.0
 	if board.visible:
@@ -405,7 +408,7 @@ func covers(p: Vector2) -> bool:
 	if pause_box != null:
 		return true
 	p /= k
-	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, cheat_btn, cheats, card, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn, auto_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
+	var list: Array = [rank_box, ship_btn, up_btn, tower_btn, special_btn, mini, pause_btn, speed_btn, whole_btn, film_btn, board, dive_btn, cheat_btn, cheats, card, drop_sel, form_btn, job_btn, form_box, job_box, box_btn, rally_btn, auto_btn] + cards + tower_cards + up_tiles + picks + chips + squads + gates + [gate_all, squad_new] + modules.shown_controls()
 	for c: Control in list:
 		if c.visible and c.get_global_rect().grow(3).has_point(p):
 			return true
@@ -451,6 +454,10 @@ func _process(dt: float) -> void:
 
 func refresh() -> void:
 	_arrange_tray()
+	dive_btn.visible = view.front != ""
+	if card.visible and card.info != null:
+		card.renew(view.landing_block(card.info.cell))
+	dive_btn.queue_redraw()
 	for c: Control in [res, rank_box, note, mini, board, box_btn, ship_btn, tower_btn, up_btn, special_btn] + chips:
 		c.queue_redraw()
 	_arrange_squads()
@@ -1330,6 +1337,14 @@ func _draw_res() -> void:
 	Kit.text(res, full, Vector2(220, 30), big, Kit.GOLD if used >= ts.supply_max - 2 else Kit.TEXT, 0, Kit.BOLD)
 	for x: float in [180.0, 298.0]:
 		res.draw_rect(Rect2(x, 10, 1, 24), Color(1, 1, 1, 0.16))
+	if view.sim.camp != null and view.sim.camp.base == null and not dive_btn.visible:
+		var job := view.sim.camp.task()
+		var bar := Rect2(0, 50, BAR_W, 34)
+		Kit.glass(res, bar, Kit.GOLD)
+		Kit.text(res, job[0], Vector2(14, 74), 18, Kit.GOLD, 0, Kit.BOLD)
+		Kit.text(res, job[1], Vector2(24 + Kit.text_w(job[0], 18, Kit.BOLD), 74), 16, Kit.TEXT, 0, Kit.FONT, BAR_W - 40 - Kit.text_w(job[0], 18, Kit.BOLD))
+		if job[2] >= 0.0:
+			res.draw_rect(Rect2(8, 80, (BAR_W - 16) * float(job[2]), 3), Kit.GOLD)
 	if view.sim.swarm != null:
 		_draw_siege(view.sim.swarm)
 	if view.sim.domination:   # Punkte der Vorherrschaft: wer leer ist, verliert
@@ -1344,6 +1359,26 @@ func _draw_res() -> void:
 			res.draw_rect(Rect2(x + w * (1.0 - f) if right else x, 52, w * f, 13), Color(col.darkened(0.18), 0.9))
 			res.draw_rect(Rect2(x + w * (1.0 - f) if right else x, 52, w * f, 2), Color(1, 1, 1, 0.35))
 			Kit.text(res, str(ceili(view.sim.tickets[s])), Vector2(x + w - 6 if right else x + 6, 63), 13, Color.WHITE, 2 if right else 0, Kit.BOLD)
+
+
+## Knopf nach unten: Dort warten die Truppen. Der Balken zeigt, wem der Himmel über ihnen gehört.
+func _paint_dive(b: UiButton, r: Rect2, down: bool) -> void:
+	Kit.key(b, r, down, true, Kit.AMBER)
+	var c := -1
+	for w in view.worlds():
+		if w.name == view.front:
+			c = w.cell
+	if c < 0:
+		return
+	var s: float = view.sky(c)[0]
+	var col := sky_col(s)
+	Kit.text(b, "Zum Boden: %s" % view.front, Vector2(14, 25), 19, Kit.TEXT, 0, Kit.BOLD, r.size.x - 200)
+	Kit.text(b, "Lufthoheit %d %%" % roundi(s * 100.0), Vector2(r.size.x - 14, 21), 16, col, 2, Kit.BOLD)
+	Kit.meter(b, Rect2(r.size.x - 132, 27, 118, 5), s, col)
+
+
+static func sky_col(s: float) -> Color:
+	return Kit.GREEN if s >= BattleView.SKY_NEED else Kit.GOLD if s >= 0.4 else Kit.RED
 
 
 ## Verteidigung: Welle, Zeit bis zur nächsten und wie viele Planeten noch fallen dürfen.

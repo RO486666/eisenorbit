@@ -4,6 +4,7 @@ extends Node2D
 ## Logik läuft in BattleSim, hier wird nur interpoliert und gezeichnet.
 
 signal picked_world(cell: int)   ## nach dem Sieg im Weltraum angeklickt, -1: daneben
+signal dive                      ## zurück zum laufenden Bodenkampf
 signal parked                    ## Spieler geht ins Menü, das Gefecht liegt eingefroren bereit
 signal left                      ## Multiplayer: Spieler verlässt das laufende Gefecht
 signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
@@ -12,6 +13,8 @@ signal ended(outcome: int, left: PackedInt32Array, stats: Dictionary)
 const RISE := 11.0                  ## so viel höher auf dem Schirm steht ein Schiff je Flughöhe
 const PART_ICONS := [Atlas.IC_ENGINE, Atlas.IC_WEAPON, Atlas.IC_SHIELD, Atlas.IC_SMALL]   ## Zeichen der Trefferzonen, Reihenfolge wie Unit.Part
 const SHADOW := Vector2(16, 24)     ## so weit daneben fällt sein Schatten auf den darunter
+const SKY_REACH := 750.0         ## so weit um den Ring eines Planeten zählt der Kampf um die Lufthoheit
+const SKY_NEED := 0.6            ## so viel Lufthoheit braucht eine Landung
 const KEEP := ["cam_pos", "zoom", "speed", "forms", "clock", "sky_time", "_wrecks", "_later", "_beams", "_streaks", "look", "ground"]
 ## Wert von aiming, während der Spieler einen Sammelpunkt setzt.
 const AIM_RALLY := 100
@@ -48,7 +51,12 @@ var cinema: Cinema
 var over := false
 var invading := false        ## Der Weltraum ist erobert, jetzt geht es um die Garnisonen am Boden.
 var _lands: Array[WorldInfo] = []
-var ground := {}             ## Landungen mitten im Gefecht: Platz -> [am Boden erobert, gescheiterte Versuche]
+var ground := {}             ## Lage am Boden: Platz -> WorldInfo.pack()
+var below := false           ## Der Spieler ist gerade am Boden: Hier oben läuft alles weiter, nur ohne Bild und Ton.
+var calm := false            ## und dort unten ist Pause
+var front := ""              ## Planet, auf dem gerade gekämpft wird
+var _skies := {}             ## Lufthoheit je Platz: [eigener Anteil, eigene Stärke, Fregatte da, gerechnet um]
+var _rule_t := 0.0
 var clock := 0.0
 var sky_time := 0.0              ## dreht die Planeten, steht in der Pause still
 
@@ -344,6 +352,8 @@ func _raise_worlds() -> void:
 		var raid := sim.swarm as Purge
 		if cp == null and raid != null and raid.base != null and raid.base.cell == c:
 			cp = raid.base   # Die Werft steht neben ihrem Planeten.
+		if cp == null and sim.camp != null and sim.camp.base != null and sim.camp.base.cell == c:
+			cp = sim.camp.base
 		var look := ""
 		var r := 430.0
 		if raid != null and c == raid.heart:
@@ -416,7 +426,28 @@ func _scatter_stones() -> void:
 
 # ------------------------------------------------------------------ Ablauf
 
+## Nur rechnen. Was in der Zwischenzeit geschieht, erzählt der Bodenkampf, siehe Main.
+func _step_blind(dt: float) -> void:
+	if not running or calm or over or sim.winner >= 0:
+		return
+	acc = minf(acc + dt, 0.1)
+	var began := Time.get_ticks_usec()
+	while acc >= BattleSim.STEP and sim.winner < 0:
+		acc -= BattleSim.STEP
+		for a in ais:
+			a.step(BattleSim.STEP)
+		sim.step()
+		sim.events.clear()
+		sim.fallen.clear()
+		if Time.get_ticks_usec() - began > 9000:   # Der Boden darf nicht ruckeln, dann geht es hier etwas langsamer.
+			acc = fmod(acc, BattleSim.STEP)
+	_garrisons(dt)
+
+
 func _process(dt: float) -> void:
+	if below:
+		_step_blind(dt)
+		return
 	if running:
 		clock += dt
 		_warm = minf(1.0, _warm + dt * 1.6)
@@ -446,6 +477,8 @@ func _process(dt: float) -> void:
 		if _end_wait <= 0.0:
 			_finish(1 if sim.winner == sim.eye else -1)
 	var fx_dt := dt * _warm * _slow if go else 0.0
+	if go and not _lands.is_empty():
+		_garrisons(dt * speed)
 	sky_time += fx_dt
 	_sparks.advance(fx_dt)
 	_smoke.advance(fx_dt)
@@ -611,9 +644,46 @@ func worlds() -> Array[WorldInfo]:
 	if _lands.is_empty() and WorldInfo.allowed(cfg, sim):
 		_lands = WorldInfo.survey(sim, cfg)
 		for c: int in ground:
-			_lands[c].taken = ground[c][0]
-			_lands[c].tries = ground[c][1]
+			_lands[c].unpack(ground[c])
+		for w in _lands:
+			remember(w.cell)
 	return _lands
+
+
+## Lufthoheit über einem Planeten: [eigener Anteil von 0 bis 1, eigene Stärke, eigene Fregatte in der Nähe]
+func sky(c: int) -> Array:
+	if invading:
+		return [1.0, 1.0, true]
+	var old: Array = _skies.get(c, [])
+	if not old.is_empty() and absf(sim.time - float(old[3])) < 0.3:
+		return old
+	var cp: ControlPoint = sim.cells[c]
+	var at := sim.center_of(c)
+	var r := (cp.ring if cp != null else 430.0) + SKY_REACH
+	var own := 0.0
+	var foe := 0.0
+	var ship := false
+	for u in sim.units:
+		if not u.alive or u.warp > 0.0 or u.building > 0.0 or u.pos.distance_squared_to(at) > r * r:
+			continue
+		var s := 0.0
+		if u.def.role == ShipDef.Role.STATION:
+			s = 3000.0 * u.hull / u.hull_max
+		elif u.def.role == ShipDef.Role.WARSHIP or u.def.role == ShipDef.Role.TOWER:
+			s = u.strength()
+		if u.side == sim.eye:
+			own += s
+			ship = ship or u.def.id == "frigate"
+		else:
+			foe += s
+	if cp != null and cp.owner >= 0:   # Der Planet schießt selbst mit.
+		if sim.teams[cp.owner].side == sim.eye:
+			own += 150.0
+		else:
+			foe += 150.0
+	var now := [own / (own + foe) if own + foe > 0.0 else 0.5, own, ship, sim.time]
+	_skies[c] = now
+	return now
 
 
 ## Kugel eines Planeten in der Welt.
@@ -637,16 +707,27 @@ func to_screen(w: Vector2) -> Vector2:
 
 
 ## Warum die Fregatte hier noch nicht landen kann, leer: Der Weg ist frei.
-## Frei ist er, sobald die Raumstation über der Heimatwelt zerstört ist oder der Planet im Orbit erobert wurde.
+## Frei ist er mit Lufthoheit und einer Fregatte am Planeten. Über einer Heimatwelt muss die Raumstation weg sein.
 func landing_block(c: int) -> String:
 	if not WorldInfo.can_land():
 		return "Landen geht bisher nur am PC"
 	if invading:
 		return ""
+	if front != "" and worlds()[c].name != front:
+		return "Auf %s kämpfen schon deine Truppen" % front
+	if front != "" or sim.winner >= 0:
+		return ""
 	var cp: ControlPoint = sim.cells[c]
-	if cp == null:
-		return "Erst die Raumstation an diesem Planeten zerstören" if sim.teams[sim.home.find(c)].alive else ""
-	return "" if cp.owner >= 0 and sim.teams[cp.owner].side == sim.eye else "Erst den Planeten im Weltraum erobern"
+	if cp == null and sim.teams[sim.home.find(c)].alive:
+		return "Erst die Raumstation an diesem Planeten zerstören"
+	if cp != null and cp.dome and cp.owner >= 0 and sim.teams[cp.owner].side != sim.eye:
+		return "Erst den Schildgenerator zerstören"
+	var s := sky(c)
+	if s[1] <= 0.0:
+		return "Schick eine Fregatte und Begleitschiffe her"
+	if s[0] < SKY_NEED:
+		return "Lufthoheit %d %%, zum Landen brauchst du %d %%" % [roundi(s[0] * 100.0), roundi(SKY_NEED * 100.0)]
+	return "" if s[2] else "Ohne Fregatte keine Landung: Hol eine hierher"
 
 
 ## Was von der eigenen Flotte noch da ist, hilft am Boden.
@@ -663,6 +744,7 @@ func fill_card(card: PlanetCard, c: int) -> void:
 	card.bonus = "%s: %s" % [ControlPoint.TITLES[cp.kind], ControlPoint.EFFECTS[cp.kind]] if cp != null else "Heimatwelt"
 	card.supply = drop_supply()
 	card.why = landing_block(c)
+	card.fighting = front != "" and w.name == front
 	card.open(w, (sim.system.suns[0][0] - world_rect(c).get_center()).normalized(), sim.map.sun)
 
 
@@ -699,21 +781,69 @@ func overview_all() -> void:
 ## Diese Welt ist auch am Boden genommen.
 func conquered(c: int) -> void:
 	worlds()[c].taken = true
+	worlds()[c].lost_t = 0.0
 	remember(c)
-	if sim.cells[c] != null:
-		sim.cells[c].owner = sim.me
+	var cp: ControlPoint = sim.cells[c]
+	if cp != null:   # Wer unten gewinnt, dem gehört der Planet, und er darf dort bauen.
+		cp.owner = sim.me
+		cp.by = sim.me
+		cp.progress = 1.0
+		cp.fresh = true
+		sim._link()
 	_paint_worlds()
 
 
 ## Auch ein eingefrorenes Gefecht weiß noch, wo schon gelandet wurde.
 func remember(c: int) -> void:
-	ground[c] = [worlds()[c].taken, worlds()[c].tries]
+	var w := _lands[c]
+	ground[c] = w.pack()
+	if sim.cells[c] != null:
+		sim.cells[c].guard = w.guard if w.held() else -1
 
 
-## Während des Bodenkampfs ruht hier alles.
+## Erobert der Gegner einen Planeten im Orbit zurück, landet er nach einer Weile auch wieder am Boden.
+func _garrisons(dt: float) -> void:
+	_rule_t += dt
+	if _rule_t < 1.0:
+		return
+	for w in worlds():
+		var cp: ControlPoint = sim.cells[w.cell]
+		if not w.taken or cp == null:
+			continue
+		if cp.owner < 0 or sim.teams[cp.owner].side == sim.eye:
+			w.lost_t = 0.0
+			continue
+		w.lost_t += _rule_t
+		if w.lost_t > WorldInfo.RETAKE:
+			w.retake(sim, cp.owner)
+			remember(w.cell)
+			hud.alarm(cp.pos, "Der Gegner ist auf %s gelandet und hält den Boden wieder" % w.name)
+	_rule_t = 0.0
+
+
+func look_at_world(c: int) -> void:
+	cam_pos = world_rect(c).get_center()
+	zoom = 0.5
+
+
+## Der Spieler ist am Boden: Die Raumschlacht läuft weiter, aber ohne Bild, Ton und Eingabe.
 func shelve(on: bool) -> void:
+	if below == on:
+		return
+	below = on
+	halt = false
 	visible = not on
-	process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	for n: Node in [input, hud]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	if on:
+		input.cancel()
+	else:
+		acc = 0.0
+		_warm = 0.0
+		_paint_worlds()
+		hud.refresh()
+		if sim.winner >= 0 and not over and _end_wait <= 0.0:   # Oben ist es inzwischen entschieden.
+			_station_falls.call_deferred()
 	_fog_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
 	for l: CanvasLayer in find_children("*", "CanvasLayer", true, false):
 		if on:
@@ -1116,6 +1246,8 @@ func _consume() -> void:
 				_discovered(p, int(a), int(b))
 			E.BASE:
 				_paint_worlds()
+				_lands.clear()
+				worlds()
 				_sparks.emit(Atlas.RING, p, 0, 900, Kit.ICE if a > 0.0 else Kit.RED, 1.2, FxPool.Mode.WAVE)
 				if a > 0.0:
 					hud.toast("Deine Werft steht! Jetzt kannst du ausbauen, und verbundene Planeten bringen Erz", Kit.GREEN, 7.0)
@@ -1273,6 +1405,20 @@ func _trade(p: Vector2, what: Trade.Ev, n: float) -> void:
 			hud.toast("Der Vorposten steht. Hier legen jetzt auch Händler an", Kit.AMBER, 4.0)
 		Trade.Ev.CLOSED:
 			hud.alarm(p, "Ein Vorposten ist gefallen!")
+
+
+## Ankunft ohne Werft: die Baustelle am Planeten.
+func _draw_yard(camp: Camp) -> void:
+	var cp := camp.site
+	if cp == null or cp.works <= 0.0:
+		return
+	var p := Purge.yard(sim, cp)
+	var d := sim.teams[camp.team].fleet.station
+	_ships.sprite(HullBatch.model(d.sprite) + Kit.SKIN[camp.team], p, (sim.system.center - cp.pos).angle(), d.length * 1.12 * (0.72 + 0.28 * cp.works), Color(1, 1, 1, 0.25 + 0.75 * cp.works).lerp(Color(0.5, 0.75, 1.0, 0.6), 1.0 - cp.works), 0.0, lerpf(0.9, 0.2, cp.works))
+	if camp.crew > 0 and randf() < 0.35:
+		var q := p + Vector2.from_angle(randf() * TAU) * randf_range(20.0, 170.0)
+		_sparks.emit(Atlas.CORE, q, 0, randf_range(24, 60), Color(0.75, 0.9, 1.0), 0.16, FxPool.Mode.FLASH)
+		_sparks.emit(Atlas.BOLT, q, randf() * TAU, 22, Color(1.0, 0.75, 0.35), randf_range(0.3, 0.6), FxPool.Mode.SPARK, randf_range(30, 90))
 
 
 ## Säuberung: alte Stationen, die Baustelle und die Signale.
@@ -1646,7 +1792,9 @@ func _colossus(p: Vector2, team: int) -> void:
 	Sfx.play("titan", 0.95)
 	Sfx.buzz(160)
 	var name: String = sim.teams[team].fleet.faction.titan
-	if team == sim.me and sim.swarm is Purge and sim.time < 10.0:
+	if team == sim.me and sim.camp != null and sim.time < 10.0:
+		hud.toast("%s ist angekommen. Bau mit deinen Bauschiffen eine Werft an einem freien Planeten" % name, Kit.GOLD, 8.0)
+	elif team == sim.me and sim.swarm is Purge and sim.time < 10.0:
 		hud.toast("%s ist angekommen. Fällt sie, bevor eine Werft steht, ist alles verloren" % name, Kit.GOLD, 6.0)
 	elif team == sim.me:
 		hud.toast("%s ist da! Dein Megaschiff trägt den Weltenstrahl" % name, Kit.GOLD, 6.0)
@@ -1821,6 +1969,8 @@ func _draw_world(k: float, dt: float) -> void:
 				_rocks.sprite(mine + Kit.SKIN[f.team], q, clock * 0.25 + i, 38.0, Color(1, 1, 1, 1.0 if ready else 0.45))
 				if ready and fmod(clock + i * 0.23, 1.6) < 0.16:
 					_glow.sprite(Atlas.GLOW, q, 0, 62.0, Color(1.0, 0.25, 0.18, 0.9))
+	if sim.camp != null:
+		_draw_yard(sim.camp)
 	if sim.swarm is Purge:
 		_draw_ruins(sim.swarm)
 	elif sim.swarm is Siege:

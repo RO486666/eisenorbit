@@ -265,7 +265,8 @@ var called=0
 
 func supply_rate(f):
 	# Beim Verteidigen ist die Flotte fort, dann kommt nur halb so viel an.
-	return (2.0+f.held*2.0)*OWN_SUPPLY[hard]*(.5 if stand!=null else 1.0)
+	# Ohne Lufthoheit kommen die Landefähren kaum durch.
+	return (2.0+f.held*2.0)*OWN_SUPPLY[hard]*(.5 if stand!=null else 1.0)*lerpf(.3,1.0,smoothstep(.25,.6,f.air))
 
 func goal_text(f):
 	if stand!=null: return stand.goal()

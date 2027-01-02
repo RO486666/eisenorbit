@@ -46,8 +46,17 @@ func _draw_worlds(sim: BattleSim, n: float, big: float) -> void:
 		if not w.held():
 			continue
 		var free := view.landing_block(w.cell) == ""
-		var say := "Klicken und landen" if free else "%d %s am Boden" % [w.heads(), "Mutanten" if w.folk == "schwarm" else "Kämpfer"]
-		var col := Kit.GREEN if free else Kit.RED.lightened(0.25)
+		var air: Array = view.sky(w.cell)
+		var say := "%d %s am Boden" % [w.heads(), "Mutanten" if w.folk == "schwarm" else "Kämpfer"]
+		if w.name == view.front:
+			say = "Hier kämpfen deine Truppen"
+		elif free:
+			say = "Klicken und landen"
+		elif air[0] >= BattleView.SKY_NEED and not air[2] and air[1] > 0.0:
+			say = "Zum Landen fehlt eine Fregatte"
+		elif air[1] > 0.0 and air[0] > 0.03:
+			say = "Lufthoheit %d %%" % roundi(air[0] * 100.0)
+		var col := Kit.GREEN if free else Kit.GOLD if air[1] > 0.0 and air[0] > 0.03 else Kit.TEAM[Swarm.TEAM].lerp(Color("b9ff5a"), 0.8) if w.folk == "schwarm" else Kit.RED.lightened(0.25)
 		if w.capital:
 			say = "%s: %s" % [w.name, say]
 		var wide := Kit.BOLD.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x * g
@@ -114,6 +123,8 @@ func _draw() -> void:
 		if live and cp.owner >= 0 and not cp.linked:
 			Kit.icon(self, Atlas.IC_CUT, Vector2(left + wide + 84.0 * g, at.y), 38.0 * g, Color(Kit.GOLD, 0.6 + 0.4 * sin(sim.time * 6.0)))
 	_draw_worlds(sim, n, big)
+	if sim.camp != null and sim.camp.base == null and sim.camp.team == sim.me:
+		_draw_camp(sim, sim.camp, n, big)
 	if sim.swarm is Purge:
 		_draw_purge(sim, sim.swarm, z, n, big)
 	elif sim.swarm != null:
@@ -340,6 +351,25 @@ func _draw_free(sim: BattleSim, w: Siege, z: float) -> void:
 		draw_arc(p, 74, 0, TAU, 40, col if fits else Kit.RED, 5, true)
 	var g := maxf(1.0, 1.05 * z)
 	_tag(ghost_pos + Vector2(0, -96.0 - 34.0 * g), "%d Pfeiler, %d Erz" % [spots.size(), spots.size() * d.cost] if spots.size() > 0 else "Hier steht schon einer", col, g)
+
+
+## Noch ohne Werft: Wo sie stehen kann, und wie weit die Bauschiffe sind.
+func _draw_camp(sim: BattleSim, camp: Camp, n: float, big: float) -> void:
+	var g := maxf(n, big * 0.5)
+	var seen := view._view_rect.grow(500)
+	for cp in sim.points:
+		if not seen.has_point(cp.pos) or camp.problem(sim, cp) != "" or camp.site != null and camp.site != cp:
+			continue
+		var p := Purge.yard(sim, cp)
+		var hurry := camp.crew < 0
+		if camp.site == cp:
+			draw_arc(p, 236.0, 0, TAU, 72, Color(0, 0.02, 0.05, 0.6), 16.0 * n, true)
+			draw_arc(p, 236.0, -PI / 2, -PI / 2 + TAU * cp.works, 72, Kit.RED if hurry else Kit.GOLD, 12.0 * n, true)
+		else:
+			for i in 6:
+				var a := view.clock * 0.25 + i * TAU / 6.0
+				draw_arc(p, 170.0, a, a + TAU / 9.0, 10, Color(Kit.GOLD, 0.35 + 0.25 * sin(view.clock * 3.0)), 5.0 * n, true)
+		_tag(p + Vector2(0, (270.0 if camp.site == cp else 200.0) + 24.0 * g), ("Gegner zu nah" if hurry else "Werft %d %%" % int(cp.works * 100.0)) if camp.site == cp else "Platz für deine Werft", Kit.RED if hurry and camp.site == cp else Kit.GOLD, g)
 
 
 ## Säuberung: Brutstöcke, alte Stationen mit Baufortschritt und geortete Signale.

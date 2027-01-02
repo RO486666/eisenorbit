@@ -11,7 +11,7 @@ const MARK := 0x4f424945
 ## Skriptklassen, die im Spielstand vorkommen dürfen.
 static func _kinds() -> Dictionary:
 	return {"sim": BattleSim, "team": TeamState, "job": TeamState.Job, "unit": Unit, "point": ControlPoint, "ore": OreField,
-		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "siege": Siege, "trade": Trade, "foreman": Foreman, "fog": Fog, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
+		"zone": Zone, "mission": Mission, "swarm": Swarm, "purge": Purge, "siege": Siege, "trade": Trade, "foreman": Foreman, "fog": Fog, "camp": Camp, "mines": MineField, "ai": AiCommander, "profile": AiCommander.Profile, "wreck": BattleView.Wreck}
 
 ## Wird nach dem Laden neu berechnet statt gespeichert.
 const SKIP := {"sim": ["system", "_grid", "events", "fallen", "kern", "_kern_asked", "_moored", "_ahead"]}
@@ -46,7 +46,7 @@ static func _book() -> void:
 		_register(id + "/werft", fl.station)
 		_register(id + "/bauschiff", fl.builder)
 		_register(id + "/frachter", fl.freighter)
-	for m: MapDef in Catalog.MAPS + Catalog.FRONTIER + Catalog.HOMELAND + [Catalog.DEFENSE]:
+	for m: MapDef in Catalog.MAPS + Catalog.GROUND + Catalog.FRONTIER + Catalog.HOMELAND + [Catalog.DEFENSE]:
 		_register("karte/" + m.id, m)
 	_register("wache/leicht", BattleSim._GUN_LIGHT)
 	_register("wache/schwer", BattleSim._GUN_HEAVY)
@@ -225,7 +225,7 @@ static func take() -> Dictionary:
 		while ts.levels.size() < Catalog.UPGRADES.size():
 			ts.levels.append(1)
 		ts.up_left.resize(Catalog.UPGRADES.size())
-		if not (out.sim.swarm is Purge and ts.side == 0):   # dort kommt das Bauschiff dazu
+		if not (out.sim.swarm is Purge and ts.side == 0) and not (out.sim.camp != null and out.sim.teams[out.sim.camp.team] == ts):   # dort kommt das Bauschiff dazu
 			ts.ships = ts.fleet.ships
 		ts.pool.resize(ts.ships.size())
 		if ts.towers.is_empty():   # Stand von vor 1.0.0.17

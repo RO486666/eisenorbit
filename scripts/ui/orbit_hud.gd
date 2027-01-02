@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal land(info: WorldInfo)
 signal leave
+signal dive                     ## zurück zum laufenden Bodenkampf
 
 var view: BattleView
 var card := PlanetCard.new()
@@ -13,6 +14,7 @@ var news := ""
 var news_t := 0.0
 var news_col := Kit.GREEN
 var _menu: UiButton
+var _down: UiButton
 var _clock := 0.0
 
 
@@ -30,6 +32,11 @@ func _ready() -> void:
 	_menu = UiButton.new("Menü", -1, func() -> void: leave.emit())
 	_menu.accent = Kit.LINE
 	add_child(_menu)
+	_down = UiButton.new("Zum Boden: %s" % view.front, -1, func() -> void: dive.emit())
+	_down.accent = Kit.AMBER
+	_down.lamp = true
+	_down.visible = view.front != ""
+	add_child(_down)
 	card.land.connect(func(w: WorldInfo) -> void: land.emit(w))
 	add_child(card)
 	get_viewport().size_changed.connect(_layout)
@@ -41,6 +48,8 @@ func _layout() -> void:
 	var s := Kit.room(marks)
 	_menu.position = Vector2(16, 14)
 	_menu.size = Vector2(120, 48)
+	_down.position = Vector2(s.x * 0.5 - 170, 126)
+	_down.size = Vector2(340, 50)
 	card.position = Vector2(s.x - card.size.x - 16, maxf(14.0, (s.y - card.size.y) * 0.5))
 
 

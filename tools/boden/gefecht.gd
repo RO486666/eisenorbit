@@ -525,6 +525,10 @@ func change_enemy_faction():
 ## Im Hauptspiel entscheidet dieses, was nach dem Bodenkampf kommt.
 signal go_home
 signal land_again
+## Kurz hinauf in den Weltraum, hier unten wartet alles.
+signal go_up
+## Lufthoheit über diesem Schlachtfeld von 0 bis 1, das Hauptspiel trägt sie ein.
+var air=1.0
 func embedded(): return preload("res://quelle.gd").embedded(self)
 
 func restart():
@@ -2608,14 +2612,14 @@ func rebuild_routes():
 			if roads.grid.is_in_boundsv(wet): roads.block(null,wet)
 	if not is_instance_valid(headquarters): return
 	var center=roads.cell(headquarters.position)
-	var span=58 if front.enabled else 13
+	var span=84 if front.enabled else 13
 	for x in range(-span,span+1):
 		for z in range(-span,span+1):
 			var cell=center+Vector2i(x,z)
 			var local=headquarters.to_local(roads.world(cell))
 			if front.enabled:
 				# Rumpf und Rampe
-				if absf(local.x)<6.5 and local.z>ship.BACK and local.z<8.6 or absf(local.x)<3.2 and local.z>0 and local.z<ship.RAMP_END+.4:
+				if absf(local.x)<6.5*ship.G and local.z>ship.BACK and local.z<8.6*ship.G or absf(local.x)<3.2*ship.G and local.z>0 and local.z<ship.RAMP_END+.4:
 					roads.block(null,cell)
 				continue
 			if absf(local.x)<2.2 and absf(local.z)<5.4:

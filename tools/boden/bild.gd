@@ -11,6 +11,7 @@ func _initialize():
 func run():
 	root.size=Vector2i(1280,720)
 	set_meta("volk",arg.get("volk","dominat"))
+	set_meta("fraktion",arg.get("fraktion","union"))
 	set_meta("karte",int(arg.get("karte","0")))
 	set_meta("wurf",int(arg.get("wurf","0")))
 	set_meta("welt",int(arg.get("welt","0")))

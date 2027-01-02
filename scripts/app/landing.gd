@@ -3,6 +3,7 @@ extends Node
 ## Zeigt den Bodenkampf (boden/, Original in tools/boden/) mitten im Hauptspiel und räumt danach wieder auf.
 
 signal done(report: Dictionary)   ## leer: abgebrochen
+signal up                         ## kurz hinauf in den Weltraum, der Bodenkampf wartet solange
 
 const SCENE := "res://boden/gefecht.tscn"
 const METAS: Array[String] = ["orbit", "einsatz", "gelandet", "volk", "haerte", "welt", "wurf", "karte", "auftrag", "bericht"]
@@ -11,6 +12,8 @@ var order := {}
 var field: Node
 var report := {}
 var ready_to_play := false
+var held := false                 ## Der Spieler ist oben, hier unten ist Pause.
+var _seen: Array[CanvasLayer] = []
 var _veil := CanvasLayer.new()
 var _old := {}
 
@@ -20,6 +23,13 @@ func _init(what: Dictionary) -> void:
 
 
 func _ready() -> void:
+	_take_screen()
+	_curtain()
+	_begin()
+
+
+## Fenster, Eingabe und Ton so, wie der Boden sie braucht.
+func _take_screen() -> void:
 	var win := get_window()
 	_old = {"size": win.content_scale_size, "msaa": get_viewport().msaa_3d, "touch": Input.emulate_touch_from_mouse, "title": win.title}
 	win.content_scale_size = Vector2i(1440, 810)
@@ -28,8 +38,40 @@ func _ready() -> void:
 	Input.emulate_touch_from_mouse = false
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	Sfx.hush(true)
-	_curtain()
-	_begin()
+
+
+## Der Spieler wechselt nach oben oder kommt zurück. Unten bleibt alles, wie es ist.
+func hold(on: bool) -> void:
+	if held == on or field == null:
+		return
+	held = on
+	field.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	field.set("visible", not on)
+	if on:
+		_seen.clear()
+		for l: CanvasLayer in field.find_children("*", "CanvasLayer", true, false):
+			if l.visible:
+				_seen.append(l)
+				l.visible = false
+		_give_screen()
+	else:
+		for l in _seen:
+			if is_instance_valid(l):
+				l.visible = true
+		_take_screen()
+		field.mouse.shape = ""   # Der eigene Mauszeiger muss neu gesetzt werden.
+	get_viewport().disable_3d = on
+
+
+## Lufthoheit über dem Schlachtfeld, von 0 bis 1.
+func air(share: float) -> void:
+	if field != null and not held:
+		field.air = share
+
+
+func news(s: String, good: bool) -> void:
+	if field != null and not held:
+		field.life.news(s, Color("62e3a7") if good else Color("ff7a6b"))
 
 
 func _curtain() -> void:
@@ -69,12 +111,22 @@ func _begin() -> void:
 	field.connect("round_over", func(r: Dictionary) -> void: report = r)
 	field.connect("go_home", func() -> void: done.emit.call_deferred(report))
 	field.connect("land_again", _begin, CONNECT_DEFERRED)
+	field.connect("go_up", func() -> void: up.emit.call_deferred())
 	add_child(field)
 	_veil.visible = false
 	ready_to_play = true
 
 
 func _exit_tree() -> void:
+	if not held:
+		_give_screen()
+	get_viewport().disable_3d = false
+	for m in METAS:
+		if get_tree().has_meta(m):
+			get_tree().remove_meta(m)
+
+
+func _give_screen() -> void:
 	var win := get_window()
 	win.content_scale_size = _old.size
 	win.title = _old.title
@@ -83,8 +135,5 @@ func _exit_tree() -> void:
 	for shape: int in [Input.CURSOR_ARROW]:
 		Input.set_custom_mouse_cursor(null, shape)
 	RenderingServer.directional_shadow_atlas_set_size(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"), true)
-	for m in METAS:
-		if get_tree().has_meta(m):
-			get_tree().remove_meta(m)
 	App.set_rate()
 	Sfx.hush(false)

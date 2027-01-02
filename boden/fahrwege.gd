@@ -41,7 +41,7 @@ func sync():
 				var id=cell(p)
 				if grid.is_in_boundsv(id): grid.set_point_solid(id,true)
 		for x in [-2.3,2.3]:
-			for z in range(-22,13,3): mark(field.headquarters.to_global(Vector3(x,0,z)),5.4)
+			for z in range(-33,18,3): mark(field.headquarters.to_global(Vector3(x,0,z)),7.2)
 	else:
 		for z in range(-5,6,2):
 			mark(field.headquarters.to_global(Vector3(0,0,z)),5.25)

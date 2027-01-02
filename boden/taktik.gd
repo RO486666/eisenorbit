@@ -11,6 +11,7 @@ var utility=GridContainer.new()
 var command_plate=Control.new()
 var command_row: HFlowContainer
 var top_menu=HBoxContainer.new()
+var orbit_key
 var test_panel=PanelContainer.new()
 var left_rail=VBoxContainer.new()
 var inventory_actions=[]
@@ -422,6 +423,7 @@ func build_menu():
 			b.add_theme_constant_override("icon_max_width",24)
 			b.tooltip_text=["Nebel an oder aus","Zur Fregatte","Pause","Menü"][i]
 			b.text=""
+	if f.front.enabled and f.embedded(): orbit_button()
 	add_child(test_panel)
 	test_panel.set_anchors_preset(PRESET_TOP_RIGHT)
 	test_panel.grow_horizontal=GROW_DIRECTION_BEGIN
@@ -794,6 +796,29 @@ func style_command(button):
 		alt.set_content_margin_all(5)
 		button.add_theme_stylebox_override(state,alt)
 	button.add_theme_stylebox_override("normal",style)
+
+func orbit_button():
+	# Hinauf in den Weltraum und zurück. Der Balken zeigt, wem der Himmel über dem Schlachtfeld gehört.
+	orbit_key=f.action(self,"",func():
+		if f.cinema==null and not f.front.finished: f.go_up.emit())
+	style_command(orbit_key)
+	orbit_key.set_anchors_preset(PRESET_CENTER_TOP)
+	orbit_key.offset_left=318
+	orbit_key.offset_right=482
+	orbit_key.offset_top=17
+	orbit_key.offset_bottom=62
+	orbit_key.custom_minimum_size=Vector2(164,45)
+	orbit_key.tooltip_text="Hinauf in den Weltraum, hier unten wartet alles auf dich.\nMit Lufthoheit kommt mehr Nachschub und eine neue Fregatte."
+	orbit_key.draw.connect(func():
+		var share=f.air
+		var tone=green if share>=.6 else Color("ffca48") if share>=.4 else Color("ff6953")
+		var font=ThemeDB.fallback_font
+		orbit_key.draw_colored_polygon(PackedVector2Array([Vector2(20,10),Vector2(29,21),Vector2(11,21)]),blue)
+		orbit_key.draw_rect(Rect2(17,21,6,7),blue)
+		orbit_key.draw_string(font,Vector2(38,19),"Zum Weltraum",HORIZONTAL_ALIGNMENT_LEFT,120,14,Color("e8f2f8"))
+		orbit_key.draw_string(font,Vector2(38,34),"Lufthoheit %d %%"%roundi(share*100),HORIZONTAL_ALIGNMENT_LEFT,120,12,tone)
+		orbit_key.draw_rect(Rect2(10,38,144,3),Color(1,1,1,.16))
+		orbit_key.draw_rect(Rect2(10,38,144*share,3),tone))
 
 func update_commands():
 	var ids=f.groups.chosen

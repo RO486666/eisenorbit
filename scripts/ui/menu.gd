@@ -16,10 +16,10 @@ const MODES_SOLO := [["Gefecht", "Flotte gegen Flotte, bis zu vier Spieler, frei
 	["Bodenkampf", "Direkt auf den Planeten: Soldaten und Panzer, ohne Raumschlacht."],
 	["Galaxis", "50 Systeme ausbauen, Handel treiben und Krieg führen."]]
 const ROLES := ["Ich greife an", "Ich verteidige"]
-const ROLE_TEXT := ["Der Feind hält schon Planeten, am Boden sitzen Garnisonen.",
+const ROLE_TEXT := ["Du kommst mit Mutterschiff und Flotte an, ohne Planeten. Bau zuerst eine Werft.",
 	"Du hältst die meisten Planeten, der Feind kommt mit großer Flotte."]
 ## Anteil der Planeten am Anfang, du und der Gegner, je Lage
-const HELD := [[0.17, 0.6], [0.6, 0.25]]
+const HELD := [[0.0, 0.5], [0.6, 0.25]]
 ## Ausgleich für die Seite mit weniger Planeten, je Lage: Startflotte, Startkapital, Einkommen. Gemessen mit test/boden_balance.gd.
 const BOOST := [[1.1, 1.2, 1.1], [0.9, 1.0, 1.0]]
 const DROP_LOOKS := ["terra", "jungle", "ocean", "city", "rust", "ash", "lava", "ice", "moon"]
@@ -344,6 +344,8 @@ static func make_config() -> Dictionary:
 		for n in f:
 			more.append(roundi(n * boost[0]))
 		out.fleets[weak] = more
+		if role() == 0:   # Wer ankommt, hat noch keine Werft und braucht erst einmal Vorräte.
+			out.arrive = 0
 		out.mods[weak] = {"ore": ore * boost[1], "supply": ROOM[size] + [12, 24, 50, 110][size], "income": boost[2]}
 	if hosting():   # Auf allen Geräten gelten die Grenzen vom Handy, damit keins davon überfordert ist.
 		out.merge({"humans": guests.size() + 1, "wide": false, "title": "Multiplayer, %s" % Catalog.map(s.map).title}, true)
@@ -926,6 +928,8 @@ func _build_setup() -> void:
 		var cfg := {"map": field(), "layout": dice, "sides": ally, "factions": _factions(), "level": App.settings.level}
 		if with_ground():
 			cfg.merge({"ground": true, "held": HELD[role()]})
+			if role() == 0:
+				cfg.arrive = 0
 		_field.setup(cfg)
 		_lands.clear()
 		if with_ground():

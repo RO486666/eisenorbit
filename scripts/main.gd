@@ -5,6 +5,11 @@ extends Node
 var battle: BattleView
 var screen: Node
 var landing: Landing       ## Bodenkampf, solange einer läuft
+var _ground: WorldInfo     ## Planet, auf dem gerade gekämpft wird
+var _air := 1.0            ## letzte gemeldete Lufthoheit dort
+var _won := false          ## Der Sieg im Weltraum ist unten schon gemeldet.
+var _air_t := 0.0
+var _shade := CanvasLayer.new()   ## kurze Blende beim Wechsel
 var _stats := {}           ## Ergebnis der Raumschlacht für die Abrechnung am Ende
 
 
@@ -19,6 +24,13 @@ func _ready() -> void:
 			Desk.fullscreen(true)
 	DisplayServer.screen_set_keep_on(true)
 	add_child(Portraits.new())
+	_shade.layer = 60
+	_shade.visible = false
+	var black := ColorRect.new()
+	black.color = Color(0.008, 0.012, 0.02)
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.add_child(black)
+	add_child(_shade)
 	add_child(Lan.new())
 	Lan.me.begun.connect(func(cfg: Dictionary) -> void: start_battle(cfg))
 	Lan.me.lost.connect(_net_lost)
@@ -35,7 +47,7 @@ func _notification(what: int) -> void:
 
 ## Am PC: Esc ist die Zurück-Taste, F11 oder Alt und Eingabe wechseln zwischen Vollbild und Fenster.
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not Desk.on or not e.pressed or e.echo or landing != null:   # Am Boden gelten dessen Tasten.
+	if not Desk.on or not e.pressed or e.echo or landing != null and not landing.held:   # Am Boden gelten dessen Tasten.
 		return
 	if e.keycode == KEY_ESCAPE:
 		if not (screen is Menu and screen.page == "start"):   # Beendet wird nur mit der Taste dafür
@@ -59,6 +71,8 @@ func _clear() -> void:
 	battle = null
 	screen = null
 	landing = null
+	_ground = null
+	_won = false
 
 
 func show_menu() -> void:
@@ -134,6 +148,7 @@ func start_battle(cfg: Dictionary, frozen := {}) -> void:
 	_stats = {"men": 0, "tries": 0}
 	add_child(battle)
 	battle.hud.card.land.connect(_land)
+	battle.dive.connect(_dive)
 	if battle.link != null and battle.link.host:
 		Lan.me.launch(battle)
 
@@ -236,6 +251,7 @@ func show_orbit() -> void:
 	var o := OrbitHud.new(battle)
 	o.leave.connect(_leave_orbit)
 	o.land.connect(_land)
+	o.dive.connect(_dive)
 	screen = o
 	add_child(o)
 
@@ -251,16 +267,100 @@ func _leave_orbit() -> void:
 
 
 func _land(w: WorldInfo) -> void:
-	if landing != null or battle.landing_block(w.cell) != "":
+	if landing != null:
+		if w == _ground:
+			_dive()
+		return
+	if battle.landing_block(w.cell) != "":
 		return
 	battle.hud.card.visible = false
 	battle.shelve(true)
+	battle.front = w.name
+	battle.sim.contest = w.cell
+	_ground = w
+	_air = 1.0
+	_won = battle.invading
 	if screen != null:   # Mitten im Gefecht gibt es keine Anzeige für den Orbit.
 		screen.queue_free()
 		screen = null
 	landing = Landing.new(w.order(battle.drop_supply()))
 	landing.done.connect(_lift_off.bind(w))
+	landing.up.connect(_rise)
 	add_child(landing)
+
+
+## Dunkel werden, umschalten, wieder hell werden.
+func _blink(swap: Callable) -> void:
+	if _shade.visible:
+		return
+	var black: ColorRect = _shade.get_child(0)
+	black.modulate.a = 0.0
+	_shade.visible = true
+	var tw := create_tween()
+	tw.tween_property(black, "modulate:a", 1.0, 0.22)
+	tw.tween_callback(swap)
+	tw.tween_interval(0.08)
+	tw.tween_property(black, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func() -> void: _shade.visible = false)
+
+
+## Vom Boden hinauf in den Weltraum. Die Truppen graben sich ein und warten.
+func _rise() -> void:
+	if landing == null or landing.held or not landing.ready_to_play:
+		return
+	_blink(func() -> void:
+		if landing == null or landing.held:
+			return
+		landing.hold(true)
+		battle.shelve(false)
+		if battle.invading:
+			show_orbit()
+		else:
+			Sfx.song("music")
+			battle.look_at_world(_ground.cell))
+
+
+## Und wieder hinunter, genau dorthin, wo es aufgehört hat.
+func _dive() -> void:
+	if landing == null or not landing.held or battle.sim.winner >= 0 and not battle.invading and not battle.over:
+		return
+	_blink(func() -> void:
+		if landing == null or not landing.held:
+			return
+		battle.hud.card.visible = false
+		battle.shelve(true)
+		if screen != null:
+			screen.queue_free()
+			screen = null
+		landing.hold(false)
+		_air_t = 0.0)
+
+
+## Solange der Spieler unten ist: Was geschieht oben?
+func _process(dt: float) -> void:
+	if landing == null or _ground == null or landing.held or not landing.ready_to_play:
+		return
+	_air_t -= dt
+	if _air_t > 0.0:
+		return
+	_air_t = 0.5
+	var sim := battle.sim
+	if sim.winner >= 0 and not battle.invading:
+		if sim.winner != sim.eye:   # Ohne Flotte kommt niemand mehr herunter oder hinauf.
+			_lift_off({}, _ground)
+			return
+		if not _won:
+			_won = true
+			landing.news("Der Weltraum gehört uns! Die feindliche Flotte ist geschlagen", true)
+	var now: float = 1.0 if _won else battle.sky(_ground.cell)[0]
+	landing.air(now)
+	if now < BattleView.SKY_NEED and _air >= BattleView.SKY_NEED:
+		landing.news("Der Gegner greift im Orbit an! Lufthoheit %d %%" % roundi(now * 100.0), false)
+	elif now < 0.35 and _air >= 0.35:
+		landing.news("Lufthoheit verloren, der Nachschub kommt kaum noch durch", false)
+	elif now >= BattleView.SKY_NEED and _air < BattleView.SKY_NEED:
+		landing.news("Der Himmel über uns ist wieder frei", true)
+	_air = now
 
 
 ## Zurück im Orbit.
@@ -271,7 +371,13 @@ func _lift_off(report: Dictionary, w: WorldInfo) -> void:
 	remove_child(landing)
 	landing.queue_free()
 	landing = null
+	_ground = null
+	battle.front = ""
+	battle.sim.contest = -1
 	battle.shelve(false)
+	if battle.sim.winner >= 0 and battle.sim.winner != battle.sim.eye and not battle.invading:
+		Sfx.song("music")
+		return   # Oben ist alles verloren, die Abrechnung kommt gleich.
 	var tell: Callable = battle.hud.toast
 	if battle.invading:
 		show_orbit()

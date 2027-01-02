@@ -81,6 +81,10 @@ func _run() -> void:
 	v.hud.card.visible = false
 	await _midway()
 	v = main.battle
+	await _arrive()
+	main.start_battle(cfg)
+	await wait(1.0)
+	v = main.battle
 	# Sieg oben
 	v.sim._fall(v.sim.teams[1])
 	await wait(5.5)
@@ -129,27 +133,175 @@ func _midway() -> void:
 	var point: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return v.worlds()[p.cell].held())[0]
 	ok("Fremder Planet gesperrt", v.landing_block(point.cell) != "")
 	point.owner = 0
-	ok("Im Orbit erobert, Landen frei", v.landing_block(point.cell) == "")
+	for u: Unit in v.sim.units:
+		if u.side != 0 and u.pos.distance_to(point.pos) < point.ring + 800.0 and u.def.role != ShipDef.Role.STATION:
+			u.alive = false
+	var big := _bring(v, point.cell, "cruiser")
+	ok("Ohne Fregatte keine Landung (%s)" % v.landing_block(point.cell), v.landing_block(point.cell).contains("Fregatte"))
+	big.alive = false
+	_bring(v, point.cell)
+	ok("Mit Fregatte frei (%s)" % v.landing_block(point.cell), v.landing_block(point.cell) == "")
 	v.sim._kill(v.sim.teams[1].station, 0)
+	for i in 6:
+		_bring(v, c)
 	await wait(0.6)
 	ok("Station zerstört, Gefecht läuft weiter, Landen frei", v.sim.winner < 0 and not v.over and v.landing_block(c) == "" and v.hud.msg.contains("landen"))
 	v.hud.show_world(c)
 	ok("Taste Landen ist an", v.hud.card.visible and not v.hud.card._go.disabled)
 	await picture("1b_station_weg")
-	var time := v.sim.time
 	v.hud.card._go.pressed.emit()
 	await _ground(w, false)
-	ok("Niederlage mitten im Gefecht gemerkt, Weltraum stand still", w.tries == 1 and main.screen == null and v.visible and v.sim.time - time < 1.0)
+	ok("Niederlage mitten im Gefecht gemerkt", w.tries == 1 and main.screen == null and v.visible)
+	for i in 6:
+		_bring(v, c)
 	main._land(w)
 	await _ground(w, true)
-	ok("Mitten im Gefecht erobert", w.taken and not v.over and v.ground[c] == [true, 1])
-	time = v.sim.time
+	ok("Mitten im Gefecht erobert", w.taken and not v.over and v.ground[c][0] == true and v.ground[c][1] == 1)
+	var time := v.sim.time
 	await wait(1.0)
 	ok("Danach geht die Raumschlacht weiter", v.sim.time > time)
 	v._lands.clear()
 	ok("Auch nach dem Einfrieren noch erobert", v.worlds()[c].taken)
-	main.start_battle(keep)
+	await _switch(w)
+
+
+## Ein Ort für die Landung: eigene Fregatte hin, Gegner weg.
+func _bring(v: BattleView, c: int, d := "frigate") -> Unit:
+	var ts := v.sim.teams[0]
+	var def: ShipDef = ts.ships.filter(func(x: ShipDef) -> bool: return x.id == d)[0]
+	var u := v.sim._add(def, 0, v.sim.center_of(c) + Vector2(420, 0), 0.0)
+	v._skies.clear()
+	return u
+
+
+## Hinauf und hinunter mitten im Bodenkampf.
+func _switch(_w: WorldInfo) -> void:
+	var v := main.battle
+	var at: ControlPoint = v.sim.points.filter(func(p: ControlPoint) -> bool: return p.owner != 0 and v.worlds()[p.cell].held())[0]
+	var w := v.worlds()[at.cell]
+	var old := get_window().content_scale_size
+	for u: Unit in v.sim.units:
+		if u.side != 0 and u.pos.distance_to(at.pos) < at.ring + 800.0:
+			u.alive = false
+	for i in 4:
+		_bring(v, at.cell)
+	ok("Mit Fregatten und Lufthoheit ist Landen frei, auch ohne den Planeten zu besitzen (%s)" % v.landing_block(at.cell), v.landing_block(at.cell) == "" and at.owner != 0)
+	main._land(w)
+	var n := 0
+	while not main.landing.ready_to_play and n < 600:
+		n += 1
+		await get_tree().process_frame
+	var f := main.landing.field
+	if f.cinema != null:
+		f.cinema.finish()
 	await wait(1.0)
+	var time := v.sim.time
+	await wait(1.5)
+	ok("Während der Landung läuft der Weltraum weiter", v.sim.time > time + 0.8)
+	await picture("8_unten")
+	f.air = 1.0
+	var rich: float = f.front.supply_rate(f)
+	f.air = 0.0
+	ok("Ohne Lufthoheit kommt weniger Nachschub", f.front.supply_rate(f) < rich * 0.5)
+	f.go_up.emit()
+	await wait(1.2)
+	var below: float = f.battle.time
+	ok("Oben: Fenster und Anzeige wie im Weltraum", main.landing.held and v.visible and not v.below and get_window().content_scale_size == old and v.hud.dive_btn.visible and not f.visible)
+	await wait(0.6)
+	await picture("9_oben")
+	ok("Der Boden wartet", f.battle.time == below)
+	ok("Woanders landen geht jetzt nicht", v.worlds().all(func(o: WorldInfo) -> bool: return o == w or not o.held() or v.landing_block(o.cell) != ""))
+	v.hud.dive_btn.pressed.emit()
+	await wait(1.2)
+	ok("Wieder unten, es geht weiter", not main.landing.held and f.visible and f.battle.time > below and get_window().content_scale_size == Vector2i(1440, 810) and not get_viewport().disable_3d)
+	f.front.finished = true
+	f.finish_round("Test", true)
+	await get_tree().process_frame
+	f.go_home.emit()
+	while main.landing != null:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	ok("Erobert: Der Planet gehört uns, Bauen ist frei", at.owner == 0 and at.guard == -1 and w.taken)
+	# Der Gegner nimmt ihn im Orbit zurück und landet nach einer Weile selbst.
+	at.owner = 1
+	w.lost_t = WorldInfo.RETAKE
+	v._rule_t = 1.0
+	v._garrisons(0.1)
+	ok("Der Gegner landet wieder", w.held() and w.guard == 1 and at.guard == 1)
+	# Oben alles verloren, während man unten ist
+	at.owner = 0
+	main._land(w)
+	n = 0
+	while main.landing != null and not main.landing.ready_to_play and n < 600:
+		n += 1
+		await get_tree().process_frame
+	ok("Wieder gelandet", main.landing != null)
+	v.sim._fall(v.sim.teams[0])
+	v.sim.winner = 1
+	await wait(6.5)
+	ok("Weltraum verloren: Auch der Bodenkampf ist vorbei", main.landing == null and v.over)
+
+
+## Der Angreifer kommt ohne Planeten an und baut zuerst eine Werft.
+func _arrive() -> void:
+	App.settings.merge({"ground": true, "role": 0, "field": Catalog.GROUND[0].id, "foe": 0, "level": 1, "fleet": 1}, true)
+	Menu.dice = 4711
+	main.start_battle(Menu.make_config())
+	await wait(6.0)
+	var v := main.battle
+	var s := v.sim
+	ok("Ankunft: kein Planet, keine Werft, Mutterschiff da", s.camp != null and s.home[0] < 0 and s.teams[0].station.def.mega and s.points.all(func(p: ControlPoint) -> bool: return p.owner != 0))
+	ok("Ohne Werft keine Schiffe", not s.can_build(0, 0))
+	ok("Die Station des Gegners ist zu sehen", s.teams[1].station.seen_by(0))
+	var mut := v.worlds().filter(func(w: WorldInfo) -> bool: return w.folk == "schwarm")
+	ok("Mutanten nur auf freien Welten (%d)" % mut.size(), mut.size() == 1 and s.cell_owner(mut[0].cell) == -1)
+	await picture("10_ankunft")
+	var free := s.points.filter(func(p: ControlPoint) -> bool: return s.camp.problem(s, p) == "")
+	free.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_to(s.camp.mother.pos) < b.pos.distance_to(s.camp.mother.pos))
+	var cp: ControlPoint = free[0]
+	var crew: Array[Unit] = []
+	for u: Unit in s.team_units[0]:
+		if u.def == s.teams[0].fleet.builder:
+			u.pos = cp.pos + Vector2(cp.ring, 0)
+			crew.append(u)
+	ok("Zwei Bauschiffe", crew.size() == 2)
+	s.order_move(crew, cp.pos + Vector2(cp.ring, 0), Formation.Type.RANKS)
+	await wait(2.0)
+	ok("Die Werft wächst (%.2f)" % cp.works, cp.works > 0.01)
+	v.glide(cp.pos, 0.6)
+	await wait(1.0)
+	await picture("11_baustelle")
+	cp.works = 0.995
+	await wait(2.0)
+	print("Lage: ", [s.camp.base, s.home[0], s.camp.crew, cp.works, cp.guard, s.teams[0].ore, s.supply(0), s.teams[0].supply_max, v.worlds()[cp.cell].mine])
+	ok("Werft steht, Schiffe bauen geht", s.camp.base == cp and s.home[0] == cp.cell and s.can_build(0, 0) and v.worlds()[cp.cell].mine)
+	await picture("12_werft")
+	# Bauen auf einem Planeten mit Garnison
+	var held: ControlPoint = s.points.filter(func(p: ControlPoint) -> bool: return p.guard == 1)[0]
+	held.owner = 0
+	held.linked = true
+	s.fog.off = true
+	ok("Über einer Garnison kann man nicht bauen", range(6).any(func(k: int) -> bool: return s.tower_problem(0, 0, held.pos + Vector2.from_angle(k) * held.ring * 0.8).contains("am Boden")))
+	held.owner = 1
+	# Einfrieren
+	v.freeze()
+	var ice := Snapshot.take()
+	ok("Einfrieren und Auftauen", not ice.is_empty() and ice.sim.camp != null and ice.sim.camp.base != null and ice.sim.teams[0].station == ice.sim.by_id[s.teams[0].station.id])
+	if not ice.is_empty():
+		main.start_battle(ice.cfg, ice)
+		await wait(1.0)
+		v = main.battle
+		v.hud.pause_box.queue_free()
+		v.hud.pause_box = null
+		v.thaw()
+		s = v.sim
+		ok("Garnisonen nach dem Auftauen gleich", v.worlds()[held.cell].held())
+	s._kill(s.teams[0].station, 1)
+	await wait(0.5)
+	ok("Werft verloren, das Mutterschiff lebt: weiter", s.winner < 0 and s.camp.base == null and s.home[0] < 0 and s.teams[0].station == s.camp.mother)
+	s._kill(s.camp.mother, 1)
+	await wait(0.5)
+	ok("Mutterschiff verloren: aus", s.winner == 1)
 
 
 func _fight(w: WorldInfo, win: bool) -> void:

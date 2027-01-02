@@ -135,6 +135,8 @@ var fields: Array[MineField] = []
 var domes: Array[Unit] = []  ## je Platz im System der Generator, dessen Schild gerade steht
 var missions: Array[Mission] = []
 var swarm: Swarm             ## Verteidigung: führt Mannschaft 1, sonst null
+var contest := -1            ## Platz des Planeten, auf dem der Spieler gerade am Boden kämpft: Dort will der Gegner den Himmel zurück.
+var camp: Camp               ## Gefecht mit Bodenkampf: Der Angreifer kommt ohne Werft an, sonst null
 var fog := Fog.new()         ## was der Spieler vom System kennt
 var closed := {}             ## gesperrte Routen, siehe lane_key(): Seiten, die nicht durchkommen, als Bits
 
@@ -215,6 +217,9 @@ func setup(cfg: Dictionary) -> void:
 		ts.rally = ts.station.pos + _forward(t) * 620.0
 		for i in ts.drones_max() if not _wild(t) else 0:
 			_spawn_drone(t)
+	if cfg.has("arrive"):
+		camp = Camp.new()
+		camp.setup(self, cfg.arrive)
 	var fleets: Array = cfg.get("fleets", [])
 	for t in fleets.size():
 		var list: Array[Unit] = []
@@ -244,6 +249,9 @@ func setup(cfg: Dictionary) -> void:
 				u.warp = WARP + 0.4 + 2.4 * i / list.size()
 				u.warp_seen = u.side == 0
 		_count_supply(t)
+	if camp != null:
+		camp.escort(self)
+		_count_supply(camp.team)
 	var held: Array = cfg.get("held", [])   # Galaxis: Der Verteidiger besitzt schon einen Teil des Systems.
 	for t in held.size():
 		for cp in claim(t, held[t]):
@@ -260,6 +268,8 @@ func setup(cfg: Dictionary) -> void:
 	fog.setup(self)
 	if cfg.get("ground", false):   # Späher haben das System schon vermessen, nur die Flotten sieht man nicht.
 		fog.reveal(self)
+		for ts in teams:   # Auch die Raumstationen gehören zur Karte, sonst sähe man dort nur einen leeren Himmel.
+			ts.station.seen = -1
 	if map.lone > 0:   # Das eigene System kennt man, nur nicht, was gerade darin herumfliegt.
 		fog.reveal(self)
 
@@ -491,6 +501,8 @@ func _add_point(c: int, kind: int, look: int, title: String) -> void:
 
 ## Die Planeten, die Mannschaft t bei diesem Anteil am Anfang besitzt: die nächsten an ihrer Heimat.
 func claim(t: int, share: float) -> Array[ControlPoint]:
+	if home[t] < 0:
+		return []
 	var near := points.duplicate()
 	var from := center_of(home[t])
 	near.sort_custom(func(a: ControlPoint, b: ControlPoint) -> bool: return a.pos.distance_squared_to(from) < b.pos.distance_squared_to(from))
@@ -508,6 +520,8 @@ func cell_at(p: Vector2) -> int:
 func cell_name(c: int) -> String:
 	if cells[c] != null:
 		return cells[c].name
+	if camp != null and camp.base != null and camp.base.cell == c:
+		return camp.base.name
 	var t := home.find(c)
 	var own: String = teams[t].fleet.faction.home
 	var twins := 0
@@ -810,7 +824,7 @@ func ev(kind: Ev, p: Vector2, a := 0.0, b := 0.0, c := 0.0) -> void:
 func can_build(t: int, ship: int) -> bool:
 	var ts := teams[t]
 	var d := ts.ships[ship]
-	return winner < 0 and ts.alive and ts.ship_lock(d) == "" and ts.ore >= d.cost and (not d.mega or megas(t) == 0) \
+	return winner < 0 and ts.alive and (camp == null or based(t)) and ts.ship_lock(d) == "" and ts.ore >= d.cost and (not d.mega or megas(t) == 0) \
 		and ts.queue.size() < ts.queue_max() and supply(t) + ts.room(d) <= ts.supply_max
 
 
@@ -875,11 +889,16 @@ func tower_problem(t: int, kind: int, p: Vector2) -> String:
 			return "Bergwerke stehen nur auf Erzbrocken. Tippe auf einen, der grün leuchtet"
 		if not holds(t, cell_at(rock.pos)):
 			return "Dieser Erzbrocken liegt nicht bei einem deiner Planeten"
+		var world: ControlPoint = cells[cell_at(rock.pos)]
+		if world != null and world.guard >= 0 and world.guard != t:
+			return "%s ist am Boden noch besetzt. Lande dort und erobere ihn, dann kannst du bauen" % world.name
 		if rock.drill != null:
 			return "Auf diesem Erzbrocken steht schon ein Bergwerk"
 		return _foe_close(t, rock.pos)
 	if not bounds.has_point(p) or not holds(t, c) or not system.inside(c, p):
 		return "Anlagen gehen nur ins Gebiet eigener, verbundener Planeten"
+	if cells[c] != null and cells[c].guard >= 0 and cells[c].guard != t:
+		return "%s ist am Boden noch besetzt. Lande dort und erobere ihn, dann kannst du bauen" % cell_name(c)
 	if towers_in(t, c) >= TOWERS_PER_SECTOR:
 		return "Bei %s stehen schon %d Anlagen" % [cell_name(c), TOWERS_PER_SECTOR]
 	if duty == ShipDef.Duty.SHIELD:
@@ -1277,6 +1296,8 @@ func step() -> void:
 			ts.foreman.step(self)
 	if swarm != null and winner < 0:
 		swarm.step(self)
+	if camp != null and winner < 0:
+		camp.step(self)
 	if tick % 6 == 0:
 		_points(STEP * 6.0)
 	if tick % 30 == 0:
@@ -3077,7 +3098,7 @@ func _kill(t: Unit, by: int) -> void:
 		_blast(t.pos, t.def.length)
 	_leave_rock(t)
 	_leave_drill(t)
-	if t == teams[t.team].station and not (swarm != null and swarm.spared(self, t)):
+	if t == teams[t.team].station and not (swarm != null and swarm.spared(self, t)) and not (camp != null and camp.spared(self, t)):
 		_fall(teams[t.team])
 
 

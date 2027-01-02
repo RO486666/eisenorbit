@@ -32,6 +32,9 @@ const FOLK := {"dominat": "Dominat", "vael": "Vael", "schwarm": "Mutanten-Schwar
 ## So viele Köpfe stehen am Boden: fester Teil und je Stärke 1. Gemessen an der gebauten Karte, geprüft von test/landing.gd.
 const HEADS := {"dominat": [27, 91], "vael": [25, 89], "schwarm": [39, 184]}
 
+const WILD := 99
+const RETAKE := 150.0          ## Sekunden, bis der Gegner nach der Rückeroberung im Orbit selbst landet
+
 var cell := 0
 var name := ""
 var look := "terra"
@@ -45,6 +48,9 @@ var level := 1
 var mine := false              ## eigene Heimatwelt
 var capital := false           ## Heimatwelt eines Gegners
 var taken := false             ## am Boden erobert
+var guard := -1                ## Mannschaft, der die Truppen gehören, WILD: niemandem
+var lost_t := 0.0              ## so lange hält der Gegner nach der Eroberung schon wieder den Orbit
+var crew := "union"           ## Fraktion des Spielers, seine Fregatte landet
 var tries := 0                 ## so oft ist die Landung schon gescheitert
 
 
@@ -68,9 +74,13 @@ static func survey(sim: BattleSim, cfg: Dictionary) -> Array[WorldInfo]:
 		var g := RandomNumberGenerator.new()
 		g.seed = sim.layout * 131 + c * 7907 + 17
 		w.cell = c
+		w.crew = sim.teams[sim.me].fleet.faction.id
 		w.number = 1 + absi(sim.layout * 131 + c * 7907) % 900000
 		w.name = sim.cell_name(c)
 		var cp: ControlPoint = sim.cells[c]
+		if cp == null and sim.camp != null and sim.camp.base != null and sim.camp.base.cell == c:
+			cp = sim.camp.base   # Hier hat der Angreifer seine Werft gebaut.
+			w.mine = sim.teams[sim.camp.team].side == sim.eye
 		var t := sim.home.find(c) if cp == null else -1
 		w.look = cp.look if cp != null else sim.teams[t].fleet.faction.home_look
 		var d: Array = TYPES[w.look]
@@ -87,24 +97,46 @@ static func survey(sim: BattleSim, cfg: Dictionary) -> Array[WorldInfo]:
 				w._man(sim, t, 1.35)
 		out.append(w)
 	# Was der Gegner am Anfang besitzt, ist auch am Boden besetzt, nah an seiner Heimat am stärksten.
-	# Auf einer Welt haben sich Mutanten eingenistet. Mehr als vier solche Welten wären zu viel Arbeit.
+	# Mehr als drei solche Welten wären zu viel Arbeit.
 	var held: Array = cfg.get("held", [])
 	for t: int in foes:
 		var n := 0
 		for cp in sim.claim(t, held[t]) if t < held.size() else []:
 			var w := out[cp.cell]
-			if n == 4 or w.land() == Land.NONE:
+			if n == 3 or w.land() == Land.NONE:
 				continue
-			w._man(sim, t, [1.1, 0.95, 0.8, 0.7][n])
-			if n == 2:
-				w.folk = "schwarm"
-				w.strength = 0.8
+			w._man(sim, t, [1.1, 0.95, 0.75][n])
 			n += 1
+	_nest(sim, held, out)
 	return out
+
+
+## Mutanten sind Feinde von allen: Sie sitzen nur auf einer Welt, die keiner Seite gehört, möglichst weit weg von beiden.
+static func _nest(sim: BattleSim, held: Array, out: Array[WorldInfo]) -> void:
+	var taken := {}
+	for t in held.size():
+		for cp in sim.claim(t, held[t]):
+			taken[cp.cell] = true
+	var best: WorldInfo = null
+	var bs := 0.0
+	for cp in sim.points:
+		if taken.has(cp.cell) or out[cp.cell].land() == Land.NONE:
+			continue
+		var s := INF
+		for ts in sim.teams:
+			s = minf(s, cp.pos.distance_to(ts.station.pos))
+		if s > bs:
+			bs = s
+			best = out[cp.cell]
+	if best != null:
+		best.folk = "schwarm"
+		best.strength = 0.8
+		best.guard = WILD
 
 
 ## Eine Garnison dieser Mannschaft. Am Boden kämpft man selbst für die Union, als Gegner stehen dann Söldner des Dominats dort.
 func _man(sim: BattleSim, t: int, power: float) -> void:
+	guard = t
 	folk = "vael" if sim.teams[t].fleet.faction.id == "vael" else "dominat"
 	strength = power + (0.15 if level > 2 else 0.0)
 
@@ -134,6 +166,27 @@ func power() -> float:
 	return maxf(0.55, strength * pow(0.85, tries))
 
 
+## Diese Welt fällt an eine andere Mannschaft zurück: Ihre Landetruppen stehen wieder unten.
+func retake(sim: BattleSim, t: int) -> void:
+	taken = false
+	tries = 0
+	_man(sim, t, 0.7)
+
+
+## Was ein eingefrorenes Gefecht über diese Welt wissen muss.
+func pack() -> Array:
+	return [taken, tries, folk, strength, guard]
+
+
+func unpack(a: Array) -> void:
+	taken = a[0]
+	tries = a[1]
+	if a.size() > 4:
+		folk = a[2]
+		strength = a[3]
+		guard = a[4]
+
+
 func heads() -> int:
 	return roundi((HEADS[folk][0] + HEADS[folk][1] * power()) / 5.0) * 5 if held() else 0
 
@@ -149,7 +202,7 @@ func grade() -> String:
 
 ## Der Auftrag für den Boden, siehe tools/boden/kompanie.gd.
 func order(supply: int) -> Dictionary:
-	return {"volk": folk, "haerte": clampi(level, 0, 2), "welt": land(), "wurf": number, "auftrag": "angriff", "nachschub": supply,
+	return {"volk": folk, "haerte": clampi(level, 0, 2), "welt": land(), "wurf": number, "auftrag": "angriff", "nachschub": supply, "fraktion": crew,
 		"name": name, "aussehen": look, "gefahren": dangers.duplicate(), "staerke": power()}
 
 
