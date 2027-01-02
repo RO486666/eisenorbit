@@ -134,7 +134,7 @@ func show():
 	info.text=("Geschütz" if gun!=null else "%s   ·   Zustand %d %%"%[vehicle.spec.name,ceili(vehicle.hp)])+"   ·   "+state+"\n"+keys
 	panel.reset_size()
 	var room=f.get_viewport().get_visible_rect().size
-	panel.position=Vector2((room.x-panel.size.x)*.5,room.y-panel.size.y-14)
+	panel.position=Vector2(maxf((room.x-panel.size.x)*.5,minf(430.0,room.x-panel.size.x-96)),room.y-panel.size.y-14)
 
 func gunner(v,dt):
 	# Ersetzt das selbstständige Zielen der Besatzung.

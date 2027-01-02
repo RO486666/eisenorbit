@@ -1492,7 +1492,7 @@ func _draw():
 			status_y=command_area.position.y+34
 			if tank: draw_crew(font,top)
 			else: draw_string(font,Vector2(14,top+26),bond(),HORIZONTAL_ALIGNMENT_LEFT,195,13,blue)
-	if f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0:
+	if not f.pilot.active() and (f.mode!="" or f.notice_time>0 or f.paused or f.armor.repairing or f.selected==2 or f.groups.chosen.size()>0):
 		var msg=f.orders.text if f.mode!="" or f.notice_time>0 or f.paused else f.primary_armor.status.text
 		if f.mode=="" and f.notice_time<=0 and not f.paused and not f.armor.repairing and f.selected!=2:
 			msg="%d ausgewählt" % f.groups.chosen.size()
