@@ -1130,6 +1130,7 @@ func _unhandled_input(e):
 		if e.keycode==KEY_ESCAPE: number_field.release_focus()
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if front.enabled and e.keycode>=KEY_1 and e.keycode<=KEY_9 and hotkey(e.keycode-KEY_0,e.ctrl_pressed): return
 		match e.keycode:
 			KEY_U: groups.group()
 			KEY_I: groups.group(true)
@@ -2394,6 +2395,39 @@ func ride_selection():
 			tell("%d abgesessen" % mounted.size())
 			return
 	deck.order()
+
+var packs={}
+
+func hotkey(number,save):
+	# Strg und Zahl merkt sich die Auswahl, die Zahl allein ruft sie zurück, zweimal tippen springt hin.
+	if save:
+		if selected==2 and groups.chosen.is_empty(): packs[number]={"vehicle":armor}
+		elif not groups.chosen.is_empty(): packs[number]={"ids":groups.chosen.duplicate()}
+		else: return true
+		tell("Gruppe %d gespeichert"%number)
+		return true
+	if not packs.has(number): return false
+	var pack=packs[number]
+	var spot
+	if pack.has("vehicle"):
+		if pack.vehicle.hp<=0 or pack.vehicle.owner!=1:
+			packs.erase(number)
+			tell("Gruppe %d ist gefallen"%number)
+			return true
+		select_vehicle(pack.vehicle)
+		spot=pack.vehicle.hull.position
+	else:
+		var alive=pack.ids.filter(func(id): return not groups.find_unit(id).is_empty() and groups.people[id].hp>0)
+		if alive.is_empty():
+			packs.erase(number)
+			tell("Gruppe %d ist gefallen"%number)
+			return true
+		groups.choose(alive)
+		spot=groups.people[alive[0]].pos
+	var now=Time.get_ticks_msec()
+	if pack.get("tapped",-999)>now-420: focus=Vector3(spot.x,1,spot.z)
+	pack.tapped=now
+	return true
 
 func select_vehicle(vehicle):
 	armor=vehicle

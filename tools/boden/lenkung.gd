@@ -127,10 +127,10 @@ func reach():
 func show():
 	var state
 	if gun!=null: state="Granaten %d   ·   %s"%[gun.ammo,"bereit" if gun.reload<=0 else "lädt %.1f s"%gun.reload]
-	elif vehicle.kind=="panzer": state="%s   ·   Spreng/Panzer %d   ·   ATX %d   ·   MG %d"%[vehicle.load_status(),vehicle.inventory.cannon,vehicle.atx,vehicle.inventory.mg]
+	elif vehicle.kind=="panzer": state="%s   ·   Granaten %d   ·   Bunkerbrecher %d   ·   MG %d"%[vehicle.load_status().replace("HE","Spreng").replace("ATX","Bunkerbrecher").replace("AT ","Panzergranate "),vehicle.inventory.cannon,vehicle.atx,vehicle.inventory.mg]
 	else: state="%s   ·   Munition %d"%[vehicle.load_status(),maxi(vehicle.inventory.mg,vehicle.inventory.cannon)]
 	var keys="Maus zielen   ·   Links feuern   ·   Y beenden"
-	if vehicle!=null: keys="W S fahren   ·   A D drehen   ·   "+("Links Kanone   ·   Rechts MG   ·   1 2 3 Munition   ·   Q Nebel   ·   Y beenden" if vehicle.kind=="panzer" else "Maus zielen   ·   Links feuern   ·   Y beenden")
+	if vehicle!=null: keys="W S fahren   ·   A D drehen   ·   "+("Links Kanone   ·   Rechts MG   ·   1 Spreng 2 Panzer 3 Bunker   ·   Q Nebel   ·   Y beenden" if vehicle.kind=="panzer" else "Maus zielen   ·   Links feuern   ·   Y beenden")
 	info.text=("Geschütz" if gun!=null else "%s   ·   Zustand %d %%"%[vehicle.spec.name,vehicle.hp])+"   ·   "+state+"\n"+keys
 	panel.reset_size()
 	var room=f.get_viewport().get_visible_rect().size

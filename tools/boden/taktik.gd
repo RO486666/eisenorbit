@@ -883,7 +883,7 @@ func add_card():
 	label.clip_text=true
 	label.size=Vector2(65,32)
 	label.position=Vector2(35,3)
-	label.add_theme_font_size_override("font_size",11)
+	label.add_theme_font_size_override("font_size",10 if f.front.enabled else 11)
 	label.mouse_filter=MOUSE_FILTER_IGNORE
 	var health=ColorRect.new()
 	b.add_child(health)
@@ -1073,6 +1073,11 @@ func range_arc(on_map,origin,axis,radius,half,color,dashed=false):
 
 func draw_ranges(on_map):
 	if on_map and not show_ranges: return
+	# Im Spiel stören die Kreise: Sie erscheinen nur, solange Alt gedrückt ist.
+	if f.front.enabled and not Input.is_key_pressed(KEY_ALT):
+		if not on_map and f.selected>=0 and not f.pilot.active():
+			draw_string(ThemeDB.fallback_font,mini.position+Vector2(2,mini.size.y*mini.scale.y+17),"Alt halten: Reichweiten",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(blue,.7))
+		return
 	var profiles=range_profiles()
 	if profiles.is_empty(): return
 	var labels=[]
@@ -1284,12 +1289,13 @@ func _draw():
 	var text="Nachschub der Fregatte  %d    +%d/s     •     Sektoren  %d/%d" % [f.supplies,f.held,f.held,f.sectors.size()]
 	if not f.docked():
 		text="Fregatte im Orbit · Rückkehr in %d s   •   Sektoren %d/%d" % [ceili(f.flight),f.held,f.sectors.size()]
-	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s" % [f.supplies,f.held,f.sectors.size(),f.front.volk.goal_name()]
-	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s" % [f.supplies,2+f.held*2,f.held,f.sectors.size(),f.front.volk.goal_name()]
+	if f.front.enabled and f.ship.dead: text="Fregatte verloren    •     Nachschub %d     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,f.held,f.sectors.size(),f.front.volk.goal_name(),f.front.clock_text(f)]
+	if f.front.enabled and f.docked(): text="Nachschub  %d    +%d/s     •     Flaggen  %d/%d     •     Ziel: %s     •     %s" % [f.supplies,2+f.held*2,f.held,f.sectors.size(),f.front.volk.goal_name(),f.front.clock_text(f)]
 	if f.front.enabled and f.front.hold>0 and not f.front.finished: text="%s halten   %d / 15 s"%[f.front.volk.goal_name(),f.front.hold]
-	draw_rect(Rect2(x-254,17,508,45),dark)
-	draw_rect(Rect2(x-254,17,508,45),Color("405261"),false,1)
-	draw_string(font,Vector2(x-254,45),text,HORIZONTAL_ALIGNMENT_CENTER,508,17,green)
+	var half=310 if f.front.enabled else 254
+	draw_rect(Rect2(x-half,17,half*2,45),dark)
+	draw_rect(Rect2(x-half,17,half*2,45),Color("405261"),false,1)
+	draw_string(font,Vector2(x-half,45),text,HORIZONTAL_ALIGNMENT_CENTER,half*2,17,green)
 	var status_y=y-130 if f.front.enabled else command_row.position.y-6 if command_row.visible else y-18
 	if f.selected==2 or not f.groups.chosen.is_empty():
 		var top=y+command_plate.offset_top

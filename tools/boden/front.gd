@@ -193,6 +193,25 @@ var sabotage=0.0
 
 var despair=0.0
 
+const LIMIT=3600.0
+const CALLS=[600,300,60]
+var called=0
+
+func clock_text(f):
+	var rest=maxi(0,ceili(LIMIT-f.battle.time))
+	return "%d:%02d"%[rest/60,rest%60]
+
+func time_up(f):
+	# Nach sechzig Minuten ist die Gegenflotte da, dann muss der Boden entschieden sein.
+	var rest=LIMIT-f.battle.time
+	while called<CALLS.size() and rest<=CALLS[called]:
+		f.life.news("Noch %s, dann trifft die Gegenflotte ein"%["10 Minuten","5 Minuten","1 Minute"][called],Color("ffca48"))
+		f.wucht.play("alarm",f.focus,-8)
+		called+=1
+	if rest>0: return
+	finished=true
+	f.finish_round("Zeit abgelaufen · Die Gegenflotte ist eingetroffen",false)
+
 func lost(f,dt):
 	# Niemand mehr da und niemand kommt mehr: die Runde ist verloren.
 	if f.battle.time<5: return
@@ -220,6 +239,8 @@ func goal_tick(f,dt):
 	# Die Fabrik ist das Ziel der Runde: zerstören oder 15 Sekunden halten.
 	if finished: return
 	lost(f,dt)
+	time_up(f)
+	if finished: return
 	var own=0
 	var foes=0
 	for s in f.squads:
