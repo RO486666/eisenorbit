@@ -286,7 +286,9 @@ func _land(w: WorldInfo) -> void:
 	if screen != null:   # Mitten im Gefecht gibt es keine Anzeige für den Orbit.
 		screen.queue_free()
 		screen = null
-	landing = Landing.new(w.order(battle.drop_supply()))
+	var order := w.order(battle.drop_supply())
+	order["ruhig"] = battle.invading   # Oben ist gewonnen, im Anflug fliegen keine Schüsse mehr.
+	landing = Landing.new(order)
 	landing.done.connect(_lift_off.bind(w))
 	landing.up.connect(_rise)
 	add_child(landing)

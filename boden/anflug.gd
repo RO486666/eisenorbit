@@ -150,13 +150,14 @@ func orbit_stage():
 	stage.add_child(planet)
 	planet.position=Vector3(120,-1010,-950)
 	planet.rotation=Vector3(0,.5+f.front.plan.get("wurf",0)%7,PI*.42)   # Die Pole liegen seitlich, unter dem Schiff zieht der Äquator vorbei.
-	# Rest der Flotte und Schüsse in der Ferne
+	# Rest der Flotte, und solange oben noch gekämpft wird, Schüsse in der Ferne
 	for i in 4:
 		var other=f.body(f.ship.hull_mesh(f.ship.kind))
 		stage.add_child(other)
 		other.position=Vector3(-130+i*95,18+i*17-(i%2)*40,-190-i*48)
 		other.rotation.y=PI+.2*i
 		other.scale=Vector3.ONE*2.4
+	if f.get_tree().get_meta("einsatz",{}).get("ruhig",false): return
 	var beam=BoxMesh.new()
 	beam.size=Vector3(.5,.5,15)
 	for i in 14:
